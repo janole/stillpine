@@ -1,0 +1,55 @@
+import { PerspectiveCamera, Scene, WebGPURenderer } from "three/webgpu";
+
+import type { Backend, BackendRequest } from "./backend.ts";
+
+// The one place that talks to the GPU and owns the camera's projection. three.js's WebGPURenderer
+// draws with WebGPU where the browser has it and falls back to WebGL 2 on its own where it
+// doesn't; `?renderer=webgl` forces the fallback so both paths can be compared on one machine.
+
+// Above two device pixels per CSS pixel the extra fill cost buys nothing visible.
+const maxPixelRatio = 2;
+
+/** A started renderer with its scene and camera. */
+export interface View
+{
+    canvas: HTMLCanvasElement;
+    backend: Backend;
+    scene: Scene;
+    camera: PerspectiveCamera;
+    /** Draws the scene once from the camera. */
+    draw: () => void;
+    /** Calls `frame` before every display refresh with the time in seconds since the page loaded. */
+    loop: (frame: (seconds: number) => void) => void;
+}
+
+/** Starts a GPU backend on the canvas; rejects when neither WebGPU nor WebGL 2 is available. */
+export async function startView(canvas: HTMLCanvasElement, request: BackendRequest): Promise<View>
+{
+    const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL: request === "webgl", powerPreference: "high-performance" });
+    renderer.shadowMap.enabled = true;
+    await renderer.init();
+    const backend: Backend = "isWebGPUBackend" in renderer.backend ? "webgpu" : "webgl";
+
+    const scene = new Scene();
+    // Metres throughout; the near plane sits close enough to look at the ground at one's feet.
+    const camera = new PerspectiveCamera(60, 1, 0.05, 2000);
+
+    const resize = (): void =>
+    {
+        renderer.setPixelRatio(Math.min(devicePixelRatio, maxPixelRatio));
+        renderer.setSize(innerWidth, innerHeight, false);
+        camera.aspect = innerWidth / innerHeight;
+        camera.updateProjectionMatrix();
+    };
+    resize();
+    window.addEventListener("resize", resize);
+
+    return {
+        canvas,
+        backend,
+        scene,
+        camera,
+        draw: () => { renderer.render(scene, camera); },
+        loop: frame => { void renderer.setAnimationLoop(time => { frame(time / 1000); }); },
+    };
+}
