@@ -1,0 +1,118 @@
+# AGENTS.md
+
+## Quality Gate
+
+Before finishing any code, package metadata or behavior-affecting change, run:
+
+```bash
+pnpm run ok  # => build + size:check + typecheck + lint:fix + test
+```
+
+`pnpm run qa` is the same without `--fix`. `size:check` gzips every file in
+`dist/` and prints the total and the largest files; it never fails.
+`pnpm run test` runs the Node tests in `test/` without a browser: only
+`?renderer=webgl` forces the fallback, and a failed start names what was tried.
+
+The check against the built site in a headless browser is **manual** locally
+and part of CI:
+
+- `smoke:check` - when a change touches startup, the renderer setup, the page,
+  the frame loop or the build. It serves `dist/` locally with every other
+  request blocked and opens it on the default backend and with
+  `?renderer=webgl`. It fails on page or console errors, a frame counter that
+  doesn't advance, a canvas that doesn't follow a resize from 960 × 540 to
+  640 × 400, or a frame with too few colours to be the scene. Then, in a
+  browser with WebGL turned off, the page must show its start failure.
+
+It needs Chromium once: `pnpm exec playwright install chromium`. CI runs
+`pnpm run qa:ci`, which is `qa` plus the smoke check. Headless Chromium has no
+WebGPU, so the check covers the WebGL 2 fallback; confirm native WebGPU by
+hand:
+
+1. `pnpm run build && pnpm run preview` and open it in a browser with WebGPU.
+2. In the console, `stillpine.backend` must be `"webgpu"`, and
+   `stillpine.frames` must grow between two reads.
+3. Repeat with `?renderer=webgl`; `stillpine.backend` must be `"webgl"`.
+   Compare both views for the same picture, and check the console for warnings.
+
+For documentation-only changes, do not run the full gate by default.
+
+## Project Overview
+
+Stillpine is one browser scene in a single root package, not a workspace:
+
+- `src/` - strict TypeScript modules.
+- `index.html`, `style.css` - the source page; it only runs through Vite.
+- `tools/` - Node scripts for the checks, run against the built site.
+- `test/` - Node tests of the pure modules, part of the gate.
+
+## Ground Rules
+
+- **A static, local site.** `pnpm run build` writes a static site to `dist/`
+  with relative paths. It requests nothing but its own files. There is no
+  deployment.
+- **Three.js as the renderer, no game engine.** It is used through
+  `three/webgpu` (`WebGPURenderer`, node materials, TSL for shaders), which
+  draws with WebGPU and falls back to WebGL 2. Everything must work on both;
+  `?renderer=webgl` forces the fallback. No other runtime dependencies
+  without the operator's say.
+- **Metres throughout.** One unit is one metre.
+- **Reproducible.** Geometry and materials follow from a seed, so views and
+  frame times can be compared across builds.
+- **Attribution.** Record the origin and licence of any reused code or asset
+  in the module that uses it, and in `index.html`'s third-party notices when
+  it ships. Avoid anything with unclear reuse rights.
+- The canvas fills the window, capped at two device pixels per CSS pixel.
+- Only `src/renderer.ts` talks to the GPU and owns the camera's projection.
+- Modules share nothing through globals; `window.stillpine` exists only for
+  the checks in `tools/`.
+
+## Working Agreement
+
+- Every change lands through a pull request against `main`. Branch from a
+  fresh `origin/main`, ideally in a worktree of its own. Hand-made branches
+  use the house prefixes (`feat/…`, `fix/…`, `refactor/…`, `chore/…`,
+  `docs/…`); an agent workspace keeps the `agent/…` branch it was created
+  with. One branch per change.
+- Write the PR body from `.github/PULL_REQUEST_TEMPLATE.md`; `gh pr create
+  --body-file` skips the template, so load it deliberately. Open PRs as ready.
+- Agents merge with `gh pr merge <n> --squash` once `pnpm run ok` has passed
+  locally; don't wait for CI. The squash commit takes the PR title and body,
+  so keep both accurate up to the merge.
+- If the branch falls behind `main`, merge `main` into it. Never rebase a
+  pushed branch, never force-push, never push to `main` directly.
+- Check each visual change in the production preview, on WebGPU and with
+  `?renderer=webgl`, at the same camera, time and drawing resolution, and say
+  in the PR which backend was actually used.
+
+## Architecture Guardrails
+
+- **Features are modules.** The road, trees, ground cover, water and light
+  each live in their own modules, enter the scene at one seam wired in one
+  place, and can be switched off for comparisons.
+- Keep modules small and explicit. Abstract where a second implementation, a
+  test or a switch will use the seam, not before.
+
+## Style
+
+- TypeScript strict mode is authoritative.
+- Follow the ESLint/style rules: Allman braces, sorted single-line imports,
+  separate type imports, 4-space indent, double quotes, semicolons and
+  trailing commas on multiline.
+- Keep the explicit `.ts` import paths; Vite and `allowImportingTsExtensions`
+  rely on them.
+- Add a one-line JSDoc comment to every exported function, type and class
+  unless the name alone is unambiguous.
+- Keep comments concise and focused on non-obvious intent. No dead code.
+
+## Documentation
+
+- `README.md` - the front door: pitch, controls, how to run it. About one
+  screen; never describe modules in it.
+- `docs/ARCHITECTURE.md` - one line per `src/` module, grouped by feature,
+  once the first real modules land.
+- The code - rationale in each module's header comment and the JSDoc on its
+  exports.
+
+Keep committed docs self-contained: a reader should not need private plans,
+local notes or another repository.

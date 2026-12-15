@@ -1,0 +1,43 @@
+html,
+body {
+    height: 100%;
+    margin: 0;
+}
+body {
+    overflow: hidden;
+    background: #1d2420;
+}
+canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.instructions {
+    position: absolute;
+    bottom: 3%;
+    inset-inline: 0;
+    text-align: center;
+    color: #e8eee6;
+    font:
+        500 clamp(10px, 1.8vmin, 16px)/1.5 system-ui,
+        sans-serif;
+    pointer-events: none;
+}
+.instructions > span {
+    display: table;
+    max-width: 60ch;
+    margin: 2px auto;
+    padding: 1px 8px;
+    background: rgb(15 20 17 / 80%);
+}
+.instructions > .backend {
+    position: fixed;
+    top: 8px;
+    right: 8px;
+    margin: 0;
+    opacity: 0.6;
+}
+.instructions > .failure {
+    padding: 8px 14px;
+    background: rgb(90 20 15 / 90%);
+}
