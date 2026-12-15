@@ -1,0 +1,244 @@
+import { createNoise2, fbm, smoothstep } from "./noise.ts";
+
+// The shared, seeded terrain sampler: road centreline, ground height and normal, distance to the
+// road and to the shoreline. Every layer that touches the ground asks this module, so the road,
+// plants, trees, water and the walking camera agree on one surface. Pure, so Node tests can probe
+// it at the bend, the road edge and the waterline.
+//
+// Metres throughout, y up. A heading (yaw) follows three.js's camera: 0 looks down -z, positive
+// turns left, so the forward vector is (-sin yaw, -cos yaw) in x and z.
+//
+// The layout is fixed and the seed only varies relief, the lake outline and placement: the walk
+// starts at the origin looking down -z, runs straight, bends right around a bank that hides the
+// lake, passes a clearing on the outside of the bend, and opens towards the lake about 50 m in.
+
+/** A point on the road centreline. */
+export interface RoadPoint
+{
+    x: number;
+    y: number;
+    z: number;
+    /** Heading along increasing distance. */
+    yaw: number;
+}
+
+/** Where a ground point lies relative to the road. */
+export interface RoadSample
+{
+    /** Horizontal distance to the centreline. */
+    distance: number;
+    /** Signed offset across the road: positive to the right when facing along it. */
+    side: number;
+    /** Distance along the centreline of the nearest point. */
+    along: number;
+}
+
+/** A circle on the ground plane. */
+export interface Circle
+{
+    x: number;
+    z: number;
+    radius: number;
+}
+
+/** The terrain sampler shared by every layer. */
+export interface Terrain
+{
+    seed: number;
+    /** Half the drivable width of the road. */
+    roadHalfWidth: number;
+    /** Distance along the road where the walk starts and ends. */
+    walk: { start: number; end: number };
+    /** The road's length, measured from its first point. */
+    road: { start: number; end: number };
+    /** Height of the lake surface. */
+    waterLevel: number;
+    /** The lake's nominal outline (the shoreline wobbles around it). */
+    lake: Circle;
+    /** The clearing on the outside of the bend, kept free of trees. */
+    clearing: Circle;
+    /** The square of ground that exists: centre and half the side. */
+    bounds: Circle;
+    /** The centreline at a distance along the road, clamped to its ends. */
+    roadPoint: (along: number) => RoadPoint;
+    /** Nearest centreline point to a ground position. */
+    roadAt: (x: number, z: number) => RoadSample;
+    /** Signed horizontal distance to the shoreline: positive on land, negative in the water. */
+    shore: (x: number, z: number) => number;
+    /** Ground height; under water this is the lake bed. */
+    height: (x: number, z: number) => number;
+    /** Unit ground normal as [x, y, z]. */
+    normal: (x: number, z: number) => [number, number, number];
+}
+
+/** How the centreline turns: a run of `length` metres at constant curvature (yaw per metre). */
+interface Segment
+{
+    length: number;
+    curvature: number;
+}
+
+// Straight, the 30 m right-hand bend around the bank, a short straight past the lake view, then a
+// gentle left away from the shore so the road never meets the water.
+const segments: Segment[] = [
+    { length: 18, curvature: 0 },
+    { length: 30, curvature: -1 / 24 },
+    { length: 7, curvature: 0 },
+    { length: 25, curvature: 1 / 22 },
+    { length: 30, curvature: 0 },
+];
+const roadBehind = 25;
+const step = 0.5;
+const roadHalfWidth = 2.2;
+
+/** Builds the sampler for a seed. */
+export function createTerrain(seed: number): Terrain
+{
+    const relief = createNoise2(seed);
+    const detail = createNoise2(seed + 101);
+    const outline = createNoise2(seed + 202);
+
+    const points = traceCentreline();
+    const first = points[0];
+    if (!first) {throw new Error("The road needs points.");}
+    const roadStart = -roadBehind;
+    const roadEnd = roadStart + (points.length - 1) * step;
+
+    const roadPoint = (along: number): RoadPoint =>
+    {
+        const t = (Math.min(Math.max(along, roadStart), roadEnd) - roadStart) / step;
+        const i = Math.min(Math.floor(t), points.length - 2);
+        const a = points[i] ?? first;
+        const b = points[i + 1] ?? a;
+        const f = t - i;
+        return { x: a.x + (b.x - a.x) * f, y: roadHeight(roadStart + t * step), z: a.z + (b.z - a.z) * f, yaw: a.yaw + (b.yaw - a.yaw) * f };
+    };
+
+    const roadAt = (x: number, z: number): RoadSample =>
+    {
+        let best = Infinity;
+        let bestAlong = roadStart;
+        let bestSide = 0;
+        for (let i = 0; i < points.length - 1; i++)
+        {
+            const a = points[i] ?? first;
+            const b = points[i + 1] ?? a;
+            const ex = b.x - a.x;
+            const ez = b.z - a.z;
+            const t = Math.min(Math.max(((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez), 0), 1);
+            const dx = x - (a.x + ex * t);
+            const dz = z - (a.z + ez * t);
+            const d2 = dx * dx + dz * dz;
+            if (d2 < best)
+            {
+                best = d2;
+                bestAlong = roadStart + (i + t) * step;
+                // Right of the heading is (cos yaw, -sin yaw); the segment direction stands in for it.
+                bestSide = (dx * -ez + dz * ex) / step;
+            }
+        }
+        const distance = Math.sqrt(best);
+        return { distance, side: Math.sign(bestSide) * distance, along: bestAlong };
+    };
+
+    // The lake sits ahead and to the right of the end of the walk, below the road.
+    const lakeView = roadPoint(50);
+    const forwardX = -Math.sin(lakeView.yaw);
+    const forwardZ = -Math.cos(lakeView.yaw);
+    const lake: Circle = { x: lakeView.x + forwardX * 76 - forwardZ * 36, z: lakeView.z + forwardZ * 76 + forwardX * 36, radius: 48 };
+    const waterLevel = roadHeight(50) - 4.5;
+
+    const shore = (x: number, z: number): number =>
+    {
+        const angle = Math.atan2(z - lake.z, x - lake.x);
+        // Noise around a circle in the angle's sine and cosine, so the outline closes on itself.
+        const wobble = fbm(outline, 3 + Math.cos(angle) * 1.6, 3 + Math.sin(angle) * 1.6, 3) * 9;
+        return Math.hypot(x - lake.x, z - lake.z) - lake.radius - wobble;
+    };
+
+    const bend = roadPoint(26);
+    const clearing: Circle = { x: bend.x - Math.cos(bend.yaw) * 14, z: bend.z + Math.sin(bend.yaw) * 14, radius: 8 };
+
+    const landHeight = (x: number, z: number): number =>
+    {
+        const road = roadAt(x, z);
+        const base = roadHeight(road.along);
+        // Relief grows away from the road, so the road sits on a level bed with soft shoulders.
+        const away = smoothstep(roadHalfWidth + 0.2, roadHalfWidth + 5, road.distance);
+        const reach = smoothstep(3, 28, road.distance);
+        const toClearing = Math.hypot(x - clearing.x, z - clearing.z);
+        const open = 1 - 0.85 * (1 - smoothstep(clearing.radius * 0.6, clearing.radius * 1.5, toClearing));
+        const rolling = fbm(relief, x / 42, z / 42, 4) * 3.2 * reach * open;
+        const bumps = detail(x / 7, z / 7) * 0.35 * open;
+        // The bank on the inside of the bend that hides the lake from the start.
+        const bank = 4.2 * smoothstep(roadHalfWidth + 2, 12, road.side) * (1 - smoothstep(16, 30, road.side))
+            * smoothstep(-15, -3, road.along) * (1 - smoothstep(18, 30, road.along));
+        // The outside of the bend climbs slowly, as if the road were cut into a slope.
+        const uphill = 1.6 * smoothstep(4, 30, -road.side);
+        return base + away * (rolling + bumps + bank + uphill);
+    };
+
+    const height = (x: number, z: number): number =>
+    {
+        const toShore = shore(x, z);
+        if (toShore < 0) {return waterLevel - Math.min(3, -toShore * 0.4);}
+        const above = Math.max(landHeight(x, z) - waterLevel, 0.6);
+        const t = 1 - Math.min(toShore / 20, 1);
+        return waterLevel + above * (1 - t * t);
+    };
+
+    const normal = (x: number, z: number): [number, number, number] =>
+    {
+        const e = 0.25;
+        const dx = (height(x + e, z) - height(x - e, z)) / (2 * e);
+        const dz = (height(x, z + e) - height(x, z - e)) / (2 * e);
+        const length = Math.hypot(dx, 1, dz);
+        return [-dx / length, 1 / length, -dz / length];
+    };
+
+    return {
+        seed,
+        roadHalfWidth,
+        walk: { start: 0, end: 50 },
+        road: { start: roadStart, end: roadEnd },
+        waterLevel,
+        lake,
+        clearing,
+        bounds: { x: 40, z: -40, radius: 170 },
+        roadPoint,
+        roadAt,
+        shore,
+        height,
+        normal,
+    };
+}
+
+/** A gentle grade down towards the lake with one shallow rise and dip. */
+function roadHeight(along: number): number
+{
+    return -0.035 * along + 0.45 * Math.sin(along * 0.11);
+}
+
+/** Integrates the segments into points every `step` metres, starting `roadBehind` behind the origin. */
+function traceCentreline(): { x: number; z: number; yaw: number }[]
+{
+    const points = [];
+    for (let along = -roadBehind; along < 0; along += step) {points.push({ x: 0, z: -along, yaw: 0 });}
+    let x = 0;
+    let z = 0;
+    let yaw = 0;
+    points.push({ x, z, yaw });
+    for (const segment of segments)
+    {
+        for (let travelled = 0; travelled < segment.length - 1e-9; travelled += step)
+        {
+            // Midpoint heading over each step, exact enough for arcs at half-metre spacing.
+            const mid = yaw + segment.curvature * step / 2;
+            x += -Math.sin(mid) * step;
+            z += -Math.cos(mid) * step;
+            yaw += segment.curvature * step;
+            points.push({ x, z, yaw });
+        }
+    }
+    return points;
+}

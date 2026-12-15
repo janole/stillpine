@@ -41,3 +41,6 @@ canvas {
     padding: 8px 14px;
     background: rgb(90 20 15 / 90%);
 }
+.instructions > .hidden {
+    display: none;
+}

@@ -4,10 +4,12 @@ import { serveDist } from "./serve-dist.mjs";
 
 // Opens the built site, served locally with every other request blocked, and fails on page or
 // console errors, a missing handle, a frame counter that doesn't move, a canvas that doesn't
-// follow a resize, or a frame with too few colours to be the scene. It runs once on the default
-// backend and once with `?renderer=webgl`, then in a browser with WebGL turned off, where the page
-// must show its start failure instead of a blank canvas. The canvas is read back in the same task
-// that draws it, before the browser clears it, by copying it into a 2D canvas.
+// follow a resize, a frame with too few colours to be the scene, W that doesn't walk, R that
+// doesn't return to the start pose, or views and a route that differ between the backends. It
+// runs once on the default backend and once with `?renderer=webgl`, then in a browser with WebGL
+// turned off, where the page must show its start failure instead of a blank canvas. The canvas is
+// read back in the same task that draws it, before the browser clears it, by copying it into a 2D
+// canvas.
 const sizes = [{ width: 960, height: 540 }, { width: 640, height: 400 }];
 
 const server = await serveDist();
@@ -41,6 +43,26 @@ const readFrame = () =>
     return { width: canvas.clientWidth, height: canvas.clientHeight, pixels: canvas.width, colours: colours.size };
 };
 
+/** Walks forward with W, checks the camera moved at eye height, and that R returns to the start pose. */
+async function checkWalk(page, query)
+{
+    const label = query || "default";
+    await page.evaluate(() => window.stillpine.reset());
+    const start = await page.evaluate(() => window.stillpine.pose());
+    await page.keyboard.down("KeyW");
+    await page.waitForFunction(z => window.stillpine.pose().z < z - 0.5, start.z, { timeout: 30_000 });
+    await page.keyboard.up("KeyW");
+    const moved = await page.evaluate(() => window.stillpine.pose());
+    if (moved.mode !== "free" || Math.abs(moved.x - start.x) > 1e-6) throw new Error(`${label}: W did not walk straight ahead (${JSON.stringify(moved)}).`);
+    await page.keyboard.press("KeyR");
+    const reset = await page.evaluate(() => window.stillpine.pose());
+    if (JSON.stringify(reset) !== JSON.stringify(start)) throw new Error(`${label}: R reset to ${JSON.stringify(reset)}, not ${JSON.stringify(start)}.`);
+    const views = await page.evaluate(() => window.stillpine.views.map(name => { window.stillpine.view(name); return window.stillpine.pose(); }));
+    await page.evaluate(() => window.stillpine.route(23.5));
+    const route = await page.evaluate(() => { window.stillpine.pause(); window.stillpine.setTime(23.5); window.stillpine.draw(); return window.stillpine.pose(); });
+    return JSON.stringify({ start, views, route });
+}
+
 /** Opens the site with a query and checks frames, pixels and resize; returns what it saw. */
 async function check(browser, query)
 {
@@ -61,9 +83,10 @@ async function check(browser, query)
         if (frame.colours < 64) throw new Error(`${query || "default"}: canvas looks blank at ${size.width} × ${size.height} (${frame.colours} colours).`);
         frames.push(frame);
     }
+    const walk = await checkWalk(page, query);
     if (errors.length) throw errors[0];
     await page.context().close();
-    return { backend, frames };
+    return { backend, frames, walk };
 }
 
 // Software WebGL, so the check also runs on machines without a GPU, such as CI.
@@ -74,6 +97,7 @@ try
     const first = await check(browser, "");
     const forced = await check(browser, "?renderer=webgl");
     if (forced.backend !== "webgl") throw new Error(`?renderer=webgl opened on "${forced.backend}".`);
+    if (forced.walk !== first.walk) throw new Error("The start pose, views or route differ between the backends.");
 
     const { page } = await openPage(noGpu);
     await page.goto(sitePage);
@@ -82,7 +106,7 @@ try
     if (!failure?.startsWith("Stillpine could not start")) throw new Error(`Without WebGL the page says "${failure}".`);
 
     const colours = result => result.frames.map(frame => frame.colours).join("/");
-    console.log(`smoke: ok, ${first.backend} by default (${colours(first)} colours at ${sizes.map(size => size.width + " × " + size.height).join(", then ")}), forced webgl (${colours(forced)} colours), frames advancing, no console errors; without WebGL the page explains the failure`);
+    console.log(`smoke: ok, ${first.backend} by default (${colours(first)} colours at ${sizes.map(size => size.width + " × " + size.height).join(", then ")}), forced webgl (${colours(forced)} colours), frames advancing, W walks and R resets to the same pose, views and route match on both, no console errors; without WebGL the page explains the failure`);
 }
 finally
 {

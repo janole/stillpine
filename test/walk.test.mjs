@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "../src/route.ts";
+import { readSettings } from "../src/settings.ts";
+import { createTerrain } from "../src/terrain.ts";
+import { canStand, eyeHeight, eyePosition, stepPose, turnPose } from "../src/walker.ts";
+
+// Walking follows the ground at eye height, can leave the road, stops at the water; the views and
+// the scripted walk are the same poses every time.
+
+const terrain = createTerrain(1);
+const forward = { forward: 1, strafe: 0, run: false };
+
+test("walking forward for a second covers walking pace along the road", () =>
+{
+    const start = startPose(terrain);
+    let pose = start;
+    for (let i = 0; i < 60; i++) {pose = stepPose(terrain, pose, forward, 1 / 60);}
+    assert.ok(Math.abs(Math.hypot(pose.x - start.x, pose.z - start.z) - 1.4) < 1e-9);
+    assert.ok(pose.z < start.z, "forward at the start is down -z");
+    const [, y] = eyePosition(terrain, pose);
+    assert.ok(Math.abs(y - terrain.height(pose.x, pose.z) - eyeHeight) < 1e-9);
+});
+
+test("the walker can step several metres off the road and back", () =>
+{
+    let pose = turnPose(startPose(terrain), Math.PI / 2, 0);
+    for (let i = 0; i < 6 * 60; i++) {pose = stepPose(terrain, pose, forward, 1 / 60);}
+    const off = terrain.roadAt(pose.x, pose.z);
+    assert.ok(off.distance > 7, `only ${off.distance} m off the road`);
+    assert.ok(off.side < 0, "turning left should leave on the left");
+});
+
+test("the walker stops at the waterline", () =>
+{
+    const { lake } = terrain;
+    let pose = { x: lake.x - lake.radius - 25, z: lake.z, yaw: -Math.PI / 2, pitch: 0 };
+    assert.ok(canStand(terrain, pose.x, pose.z));
+    for (let i = 0; i < 60 * 60; i++) {pose = stepPose(terrain, pose, { ...forward, run: true }, 1 / 60);}
+    assert.ok(terrain.shore(pose.x, pose.z) >= 0.3, "walked into the lake");
+    assert.ok(terrain.shore(pose.x, pose.z) < 1, "stopped short of the water");
+});
+
+test("looking up and down stops short of vertical", () =>
+{
+    const down = turnPose(startPose(terrain), 0, -10);
+    assert.ok(down.pitch > -Math.PI / 2);
+    assert.ok(turnPose(down, 0, 20).pitch < Math.PI / 2);
+});
+
+test("the four named views stand on dry ground and are reproducible", () =>
+{
+    assert.deepEqual([...viewNames], ["bend", "verge", "grove", "lake"]);
+    const views = namedViews(terrain);
+    assert.deepEqual(namedViews(createTerrain(1)), views);
+    for (const name of viewNames)
+    {
+        const view = views[name];
+        assert.ok(canStand(terrain, view.x, view.z), `${name} is not walkable`);
+    }
+    assert.ok(terrain.roadAt(views.grove.x, views.grove.z).distance > 6, "the grove is not among the trees");
+    assert.ok(views.verge.pitch < -0.5, "the verge view does not look down");
+    assert.ok(isViewName("lake"));
+    assert.ok(!isViewName("start"));
+});
+
+test("the scripted walk goes from the start to the end of the walk and turns back", () =>
+{
+    const first = routePose(terrain, 0);
+    const start = startPose(terrain);
+    assert.ok(Math.hypot(first.x - start.x, first.z - start.z) < 1, "the route starts away from the start pose");
+    const walked = routePose(terrain, 40);
+    const end = terrain.roadPoint(terrain.walk.end);
+    assert.ok(Math.hypot(walked.x - end.x, walked.z - end.z) < 1, "the walk ends away from the lake view");
+    // Never faster than a brisk walk.
+    for (let t = 0; t < routeDuration; t += 0.1)
+    {
+        const a = routePose(terrain, t);
+        const b = routePose(terrain, t + 0.1);
+        assert.ok(Math.hypot(b.x - a.x, b.z - a.z) / 0.1 < 1.5, `too fast at ${t.toFixed(1)} s`);
+    }
+    const last = routePose(terrain, routeDuration);
+    const back = terrain.roadPoint(terrain.walk.end - 15);
+    const lookBack = Math.atan2(-(back.x - last.x), -(back.z - last.z));
+    assert.ok(Math.abs(Math.atan2(Math.sin(last.yaw - lookBack), Math.cos(last.yaw - lookBack))) < 0.05, "the pan does not end looking back up the road");
+    assert.deepEqual(routePose(terrain, 23.5), routePose(createTerrain(1), 23.5));
+    assert.deepEqual(routePose(terrain, routeDuration + 10), last);
+});
+
+test("the address selects seed, view, route, time and layers", () =>
+{
+    assert.deepEqual(readSettings(""), { seed: 1, view: undefined, route: false, time: 0, paused: false, off: [] });
+    assert.deepEqual(readSettings("?seed=7&view=grove&route&t=12.5&pause&off=trees,lake&renderer=webgl"),
+        { seed: 7, view: "grove", route: true, time: 12.5, paused: true, off: ["trees", "lake"] });
+    assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon"), { seed: 1, view: undefined, route: false, time: 0, paused: false, off: [] });
+});

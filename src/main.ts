@@ -1,20 +1,68 @@
 import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
-import { addPlaceholder } from "./placeholder-scene.ts";
+import { attachControls } from "./controls.ts";
+import { addGround } from "./ground.ts";
+import { addLake } from "./lake.ts";
+import { addLight } from "./light.ts";
 import { startView } from "./renderer.ts";
+import type { ViewName } from "./route.ts";
+import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "./route.ts";
+import { readSettings } from "./settings.ts";
+import { createTerrain } from "./terrain.ts";
+import { lakeSightlines, placeTrees } from "./tree-placement.ts";
+import { addTrees } from "./trees.ts";
+import type { Pose } from "./walker.ts";
+import { eyePosition, stepPose, turnPose } from "./walker.ts";
 
-// Starts the renderer, builds the scene and runs the frame loop. `window.stillpine` exposes the
-// backend actually in use and a frame counter for the checks in tools/; nothing else reads it.
+// Starts the renderer, builds the scene from one seeded terrain, and runs the frame loop that
+// moves the camera either from the keys and mouse or along the scripted walk. Each layer enters
+// the scene here and can be left out with `?off=`. `window.stillpine` exposes the backend, the
+// camera pose, the views, the route, the scene clock and frame timing for the checks in tools/;
+// nothing else reads it.
+
+/** Frame-time statistics over a scripted walk. */
+interface FrameStats
+{
+    backend: Backend;
+    /** Drawing-buffer size in device pixels. */
+    width: number;
+    height: number;
+    frames: number;
+    medianMs: number;
+    p95Ms: number;
+    worstMs: number;
+}
 
 /** What the checks in tools/ may touch. */
 interface CheckHandle
 {
     canvas: HTMLCanvasElement;
     backend: Backend;
+    seed: number;
+    layers: string[];
     /** Frames drawn by the loop so far. */
     frames: number;
+    /** Milliseconds from navigation start to the first drawn frame. */
+    loadMs: number;
     /** Draws one frame now, so a check can read the canvas back in the same task. */
     draw: () => void;
+    /** The camera's pose and eye position, and whether it follows the route. */
+    pose: () => Pose & { y: number; mode: "free" | "route" };
+    views: readonly ViewName[];
+    /** Stands at a named view, under free control. */
+    view: (name: ViewName) => void;
+    /** Returns to the start pose, as the R key does. */
+    reset: () => void;
+    /** Follows the scripted walk from a time in seconds. */
+    route: (seconds?: number) => void;
+    routeDuration: number;
+    /** The scene clock in seconds; it drives the route and anything animated. */
+    time: () => number;
+    setTime: (seconds: number) => void;
+    pause: () => void;
+    play: () => void;
+    /** Plays the route from the start for `seconds` and reports the frame times. */
+    measure: (seconds: number) => Promise<FrameStats>;
 }
 
 declare global
@@ -27,25 +75,103 @@ declare global
 
 const canvas = document.querySelector("canvas");
 const status = document.querySelector("#status");
-if (!canvas || !status) {throw new Error("Stillpine needs its <canvas> and #status in the page.");}
+const help = document.querySelector("#help");
+if (!canvas || !status || !help) {throw new Error("Stillpine needs its <canvas>, #status and #help in the page.");}
 
 const request = requestedBackend(location.search);
+const settings = readSettings(location.search);
 
 try
 {
     const view = await startView(canvas, request);
-    view.camera.position.set(2.2, 1.65, 3.2);
-    view.camera.lookAt(0, 0.3, 0);
-    const placeholder = addPlaceholder(view.scene);
+    const terrain = createTerrain(settings.seed);
+    const views = namedViews(terrain);
+    const layers = ["ground", "trees", "lake"].filter(layer => !settings.off.includes(layer));
 
-    const handle: CheckHandle = { canvas, backend: view.backend, frames: 0, draw: view.draw };
+    const light = addLight(view.scene);
+    if (layers.includes("ground")) {addGround(view.scene, terrain);}
+    if (layers.includes("trees"))
+    {
+        const keepClear = Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 }));
+        addTrees(view.scene, terrain, placeTrees(terrain, keepClear, lakeSightlines(terrain)));
+    }
+    if (layers.includes("lake")) {addLake(view.scene, terrain);}
+
+    let mode: "free" | "route" = settings.route ? "route" : "free";
+    let pose: Pose = settings.view ? views[settings.view] : startPose(terrain);
+    let clock = settings.time;
+    let paused = settings.paused;
+    let last: number | undefined;
+    let frameTimes: number[] | undefined;
+
+    const controls = attachControls(canvas, () => { mode = "free"; pose = startPose(terrain); });
+    document.addEventListener("pointerlockchange", () => { help.classList.toggle("hidden", document.pointerLockElement === canvas); });
+
+    const placeCamera = (): void =>
+    {
+        const [x, y, z] = eyePosition(terrain, pose);
+        view.camera.position.set(x, y, z);
+        view.camera.rotation.set(pose.pitch, pose.yaw, 0, "YXZ");
+        light.follow(x, y, z);
+    };
+
+    const handle: CheckHandle = {
+        canvas,
+        backend: view.backend,
+        seed: terrain.seed,
+        layers,
+        frames: 0,
+        loadMs: 0,
+        draw: () => { placeCamera(); view.draw(); },
+        pose: () => ({ ...pose, y: eyePosition(terrain, pose)[1], mode }),
+        views: viewNames,
+        view: name =>
+        {
+            if (!isViewName(name)) {throw new Error(`No view called "${String(name)}".`);}
+            mode = "free";
+            pose = views[name];
+        },
+        reset: () => { mode = "free"; pose = startPose(terrain); },
+        route: (seconds = 0) => { mode = "route"; clock = seconds; },
+        routeDuration,
+        time: () => clock,
+        setTime: seconds => { clock = seconds; },
+        pause: () => { paused = true; },
+        play: () => { paused = false; },
+        measure: seconds => new Promise(resolve =>
+        {
+            mode = "route";
+            clock = 0;
+            paused = false;
+            frameTimes = [];
+            setTimeout(() =>
+            {
+                const times = [...(frameTimes ?? [])].sort((a, b) => a - b);
+                frameTimes = undefined;
+                const at = (q: number): number => times[Math.min(times.length - 1, Math.floor(q * times.length))] ?? Number.NaN;
+                resolve({ backend: view.backend, width: canvas.width, height: canvas.height, frames: times.length, medianMs: at(0.5), p95Ms: at(0.95), worstMs: times.at(-1) ?? Number.NaN });
+            }, seconds * 1000);
+        }),
+    };
     window.stillpine = handle;
-    console.info(`Stillpine: drawing with ${view.backend}${request === "webgl" ? " (forced)" : ""}.`);
+    console.info(`Stillpine: drawing with ${view.backend}${request === "webgl" ? " (forced)" : ""}, seed ${String(terrain.seed)}.`);
 
     view.loop(seconds =>
     {
-        placeholder.update(seconds);
+        const delta = last === undefined ? 0 : seconds - last;
+        last = seconds;
+        if (delta > 0) {frameTimes?.push(delta * 1000);}
+        const step = Math.min(delta, 0.1);
+        if (!paused) {clock += step;}
+
+        if (controls.takeActivity()) {mode = "free";}
+        const look = controls.takeLook();
+        if (mode === "route") {pose = routePose(terrain, clock);}
+        else {pose = stepPose(terrain, turnPose(pose, look.yaw, look.pitch), controls.walk(), step);}
+
+        placeCamera();
         view.draw();
+        if (handle.frames === 0) {handle.loadMs = Math.round(performance.now());}
         handle.frames += 1;
     });
     status.textContent = view.backend === "webgpu" ? "WebGPU" : "WebGL 2";
