@@ -21,8 +21,10 @@ and part of CI:
   request blocked and opens it on the default backend and with
   `?renderer=webgl`. It fails on page or console errors, a frame counter that
   doesn't advance, a canvas that doesn't follow a resize from 960 × 540 to
-  640 × 400, or a frame with too few colours to be the scene. Then, in a
-  browser with WebGL turned off, the page must show its start failure.
+  640 × 400, a frame with too few colours to be the scene, W that doesn't
+  walk, R that doesn't return to the start pose, or views and a route that
+  differ between the backends. Then, in a browser with WebGL turned off, the
+  page must show its start failure.
 
 It needs Chromium once: `pnpm exec playwright install chromium`. CI runs
 `pnpm run qa:ci`, which is `qa` plus the smoke check. Headless Chromium has no
@@ -34,6 +36,12 @@ hand:
    `stillpine.frames` must grow between two reads.
 3. Repeat with `?renderer=webgl`; `stillpine.backend` must be `"webgl"`.
    Compare both views for the same picture, and check the console for warnings.
+
+For visual comparisons, open `?view=<name>&pause` for each of `bend`, `verge`,
+`grove` and `lake` at one window size, and note `stillpine.canvas.width` and
+`height`. `await stillpine.measure(30)` plays the scripted walk from its start
+for 30 seconds and returns the backend, drawing-buffer size and median, p95
+and worst frame times; `stillpine.loadMs` is the time to the first frame.
 
 For documentation-only changes, do not run the full gate by default.
 

@@ -6,8 +6,20 @@ The first experiment follows 50 metres of wet gravel road. A bend hides the
 lake until the last few steps. Look down at the stones, step into the bilberry
 patches, then turn back to see how the trees and light hold up in motion.
 
-It is drawn with Three.js on WebGPU, falling back to WebGL 2. For now the page
-shows a placeholder: a lit stone on a patch of ground.
+It is drawn with Three.js on WebGPU, falling back to WebGL 2. For now the
+scene is a blockout in simple shapes: the road, the bank, a clearing, stand-in
+trees and a flat lake, all in metres.
+
+## Walk
+
+Click the view to look around with the mouse; Escape releases it. WASD or the
+arrow keys walk, Shift runs, R returns to the start. Leave the road wherever
+you like; the lake's edge stops you.
+
+The address reproduces a frame: `?view=bend` (or `verge`, `grove`, `lake`)
+stands at a named view, `?route` plays the scripted walk down the road and back,
+`?t=12` sets the scene time in seconds, `?pause` freezes it, `?seed=2` builds
+another forest and `?off=trees,lake` leaves layers out.
 
 ## Run it
 
