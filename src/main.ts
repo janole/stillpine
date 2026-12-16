@@ -10,13 +10,13 @@ import { lightLayer } from "./light.ts";
 import { probesLayer } from "./probes.ts";
 import { startView } from "./renderer.ts";
 import { roadLayer } from "./road.ts";
-import type { ViewName } from "./route.ts";
+import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "./route.ts";
 import { readSettings } from "./settings.ts";
 import { createTerrain } from "./terrain.ts";
 import { lakeSightlines, placeTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
-import type { Pose } from "./walker.ts";
+import type { Pose, Trunk } from "./walker.ts";
 import { eyePosition, stepPose, turnPose } from "./walker.ts";
 
 // Starts the renderer, builds the scene from one seeded terrain, and runs the frame loop that
@@ -24,7 +24,7 @@ import { eyePosition, stepPose, turnPose } from "./walker.ts";
 // layer listed in `layers` below, the one place to swap an implementation; `?off=` leaves layers
 // out and `?on=` adds opt-in ones. `window.stillpine` exposes the backend, the
 // camera pose, the views, the route, the scene clock and frame timing for the checks in tools/;
-// nothing else reads it.
+// nothing else reads it. The walker collides with the trunks only while the trees are drawn.
 
 /** Frame-time statistics over a scripted walk. */
 interface FrameStats
@@ -70,8 +70,8 @@ interface CheckHandle
     view: (name: ViewName) => void;
     /** Returns to the start pose, as the R key does. */
     reset: () => void;
-    /** Follows the scripted walk from a time in seconds. */
-    route: (seconds?: number) => void;
+    /** Follows the scripted walk, down to the lake or back, from a time in seconds. */
+    route: (seconds?: number, direction?: RouteDirection) => void;
     routeDuration: number;
     /** The scene clock in seconds; it drives the route and anything animated. */
     time: () => number;
@@ -80,8 +80,8 @@ interface CheckHandle
     play: () => void;
     /** With `?gputime`: draws the current pose `frames` times and reports GPU time per frame. */
     gpuTime: (frames: number) => Promise<GpuStats | undefined>;
-    /** Plays the route from the start for `seconds` and reports the frame times. */
-    measure: (seconds: number) => Promise<FrameStats>;
+    /** Plays the route, down to the lake unless told otherwise, from its start for `seconds` and reports the frame times. */
+    measure: (seconds: number, direction?: RouteDirection) => Promise<FrameStats>;
 }
 
 /** The scene's features, in the order they are built. */
@@ -105,16 +105,18 @@ const settings = readSettings(location.search);
 
 try
 {
-    const view = await startView(canvas, request, settings.gpuTiming);
+    const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio });
     const terrain = createTerrain(settings.seed);
     const views = namedViews(terrain);
     const keepClear = Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 }));
     const trees = placeTrees(terrain, keepClear, lakeSightlines(terrain));
     const active = activeLayers(layers, settings);
     const context = { scene: view.scene, camera: view.camera, setLook: view.setLook, terrain, views, trees, settings };
+    const trunks: Trunk[] = active.includes(treesLayer) ? trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 })) : [];
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
 
     let mode: "free" | "route" = settings.route ? "route" : "free";
+    let direction: RouteDirection = settings.route ?? "down";
     let pose: Pose = settings.view ? views[settings.view] : startPose(terrain);
     let clock = settings.time;
     let paused = settings.paused;
@@ -151,7 +153,7 @@ try
             pose = views[name];
         },
         reset: () => { mode = "free"; pose = startPose(terrain); },
-        route: (seconds = 0) => { mode = "route"; clock = seconds; },
+        route: (seconds = 0, way = "down") => { mode = "route"; direction = way; clock = seconds; },
         routeDuration,
         time: () => clock,
         setTime: seconds => { clock = seconds; },
@@ -173,9 +175,10 @@ try
             const at = (q: number): number => times[Math.min(times.length - 1, Math.floor(q * times.length))] ?? Number.NaN;
             return { backend: view.backend, width: canvas.width, height: canvas.height, frames, medianMs: at(0.5), p95Ms: at(0.95) };
         },
-        measure: seconds => new Promise(resolve =>
+        measure: (seconds, way = "down") => new Promise(resolve =>
         {
             mode = "route";
+            direction = way;
             clock = 0;
             paused = false;
             frameTimes = [];
@@ -202,8 +205,8 @@ try
 
         if (controls.takeActivity()) {mode = "free";}
         const look = controls.takeLook();
-        if (mode === "route") {pose = routePose(terrain, clock);}
-        else {pose = stepPose(terrain, turnPose(pose, look.yaw, look.pitch), controls.walk(), step);}
+        if (mode === "route") {pose = routePose(terrain, clock, direction);}
+        else {pose = stepPose(terrain, turnPose(pose, look.yaw, look.pitch), controls.walk(), step, trunks);}
 
         placeCamera();
         view.draw();

@@ -26,7 +26,8 @@ and part of CI:
   differ between the backends. Then, in a browser with WebGL turned off, the
   page must show its start failure.
 
-It needs Chromium once: `pnpm exec playwright install chromium`. CI runs
+It needs Chromium once: `pnpm exec playwright install chromium`. Software WebGL
+takes seconds per frame here, so a run lasts several minutes. CI runs
 `pnpm run qa:ci`, which is `qa` plus the smoke check. Headless Chromium has no
 WebGPU, so the check covers the WebGL 2 fallback; confirm native WebGPU by
 hand:
@@ -41,7 +42,9 @@ For visual comparisons, open `?view=<name>&pause` for each of `bend`, `verge`,
 `grove` and `lake` at one window size, and note `stillpine.canvas.width` and
 `height`. `await stillpine.measure(30)` plays the scripted walk from its start
 for 30 seconds and returns the backend, drawing-buffer size and median, p95
-and worst frame times; `stillpine.loadMs` is the time to the first frame.
+and worst frame times (`measure(30, "back")` walks it from the lake);
+`stillpine.loadMs` is the time to the first frame. To time at a fixed drawing
+buffer, add `?dpr=`: a 1280 × 720 window with `?dpr=1.5` draws 1920 × 1080.
 Frame times are capped by the display's refresh rate. For GPU cost below
 that cap, add `?gputime` and run `await stillpine.gpuTime(200)` at a paused
 pose: it draws that many frames and returns the median and p95 GPU time from

@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "../src/route.ts";
 import { readSettings } from "../src/settings.ts";
 import { createTerrain } from "../src/terrain.ts";
-import { canStand, eyeHeight, eyePosition, stepPose, turnPose } from "../src/walker.ts";
+import { lakeSightlines, placeTrees } from "../src/tree-placement.ts";
+import { canStand, clearTrunks, eyeHeight, eyePosition, stepPose, turnPose } from "../src/walker.ts";
 
 // Walking follows the ground at eye height, can leave the road, stops at the water; the views and
 // the scripted walk are the same poses every time.
@@ -88,12 +89,56 @@ test("the scripted walk goes from the start to the end of the walk and turns bac
     assert.deepEqual(routePose(terrain, routeDuration + 10), last);
 });
 
+test("walked back, the scripted walk returns from the lake view to the start facing up the road", () =>
+{
+    const first = routePose(terrain, 0, "back");
+    const down = routePose(terrain, 40);
+    assert.ok(Math.hypot(first.x - down.x, first.z - down.z) < 1e-9, "the way back does not start where the way down ends");
+    const last = routePose(terrain, routeDuration, "back");
+    const start = routePose(terrain, 0);
+    assert.ok(Math.hypot(last.x - start.x, last.z - start.z) < 1e-9, "the way back does not end at the start");
+    for (let t = 0; t < routeDuration; t += 0.1)
+    {
+        const a = routePose(terrain, t, "back");
+        const b = routePose(terrain, t + 0.1, "back");
+        assert.ok(Math.hypot(b.x - a.x, b.z - a.z) / 0.1 < 1.5, `too fast at ${t.toFixed(1)} s`);
+    }
+    // Facing the start, half-way back.
+    const mid = routePose(terrain, 20, "back");
+    const ahead = { x: mid.x - Math.sin(mid.yaw), z: mid.z - Math.cos(mid.yaw) };
+    const s = terrain.roadPoint(terrain.walk.start);
+    assert.ok(Math.hypot(ahead.x - s.x, ahead.z - s.z) < Math.hypot(mid.x - s.x, mid.z - s.z), "the way back faces away from the start");
+});
+
+test("walking into a trunk slides around it and never passes through", () =>
+{
+    const views = namedViews(terrain);
+    const keepClear = Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 }));
+    const trunks = placeTrees(terrain, keepClear, lakeSightlines(terrain)).filter(tree => !tree.young && terrain.roadAt(tree.x, tree.z).distance > 4)
+        .map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius }));
+    const tree = trunks[Math.floor(trunks.length / 2)];
+    // Two metres from the trunk, aimed a hand's width beside its centre.
+    let pose = { x: tree.x + 2, z: tree.z + 0.05, yaw: Math.PI / 2, pitch: 0 };
+    assert.ok(canStand(terrain, pose.x, pose.z));
+    let closest = Infinity;
+    for (let i = 0; i < 4 * 60; i++)
+    {
+        pose = stepPose(terrain, pose, forward, 1 / 60, trunks);
+        closest = Math.min(closest, Math.hypot(pose.x - tree.x, pose.z - tree.z));
+    }
+    assert.ok(closest >= tree.radius + 0.3 - 1e-9, "the walker entered the trunk");
+    assert.ok(pose.x < tree.x - 1, "the walker stuck at the trunk instead of sliding past");
+    assert.deepEqual(clearTrunks(trunks, tree.x, tree.z), [tree.x + tree.radius + 0.3, tree.z]);
+});
+
 test("the address selects seed, view, route, time and layers", () =>
 {
-    assert.deepEqual(readSettings(""), { seed: 1, view: undefined, route: false, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false });
-    assert.deepEqual(readSettings("?seed=7&view=grove&route&t=12.5&pause&off=trees,lake&on=probes&shadows=single&shadowmap=1024&gputime&renderer=webgl"),
-        { seed: 7, view: "grove", route: true, time: 12.5, paused: true, off: ["trees", "lake"], on: ["probes"], shadows: "single", shadowMapSize: 1024, gpuTiming: true });
-    assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon&shadows=soft&shadowmap=3000"), { seed: 1, view: undefined, route: false, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false });
+    assert.deepEqual(readSettings(""), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined });
+    assert.deepEqual(readSettings("?seed=7&view=grove&route&t=12.5&pause&off=trees,lake&on=probes&shadows=single&shadowmap=1024&gputime&dpr=1.5&renderer=webgl"),
+        { seed: 7, view: "grove", route: "down", time: 12.5, paused: true, off: ["trees", "lake"], on: ["probes"], shadows: "single", shadowMapSize: 1024, gpuTiming: true, pixelRatio: 1.5 });
+    assert.equal(readSettings("?route=back").route, "back");
+    assert.equal(readSettings("?dpr=3").pixelRatio, undefined);
+    assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon&shadows=soft&shadowmap=3000&dpr=0"), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined });
 });
 
 test("the bank hides the lake centre at the start and reveals it through the bend", () =>

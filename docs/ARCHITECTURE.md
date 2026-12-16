@@ -9,9 +9,9 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 
 - `src/main.ts` - lists the layers, runs the camera modes and the check handle.
 - `src/layer.ts` - the layer contract and the `?on=` / `?off=` switches.
-- `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera and resize.
+- `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize and pixel ratio.
 - `src/backend.ts` - which backend to ask for and the start failure message.
-- `src/settings.ts` - seed, view, route, time, layers and shadow setup from the address.
+- `src/settings.ts` - seed, view, route, time, layers, shadow setup and pixel ratio from the address.
 
 ## World
 
@@ -41,6 +41,6 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 
 ## Walking
 
-- `src/walker.ts` - poses, walking over the terrain and eye height.
+- `src/walker.ts` - poses, walking over the terrain, eye height and sliding around trunks.
 - `src/controls.ts` - keyboard, pointer-locked mouse look and reset.
-- `src/route.ts` - start pose, named views and the scripted walk.
+- `src/route.ts` - start pose, named views and the scripted walk in both directions.

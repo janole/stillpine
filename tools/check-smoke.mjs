@@ -11,6 +11,8 @@ import { serveDist } from "./serve-dist.mjs";
 // read back in the same task that draws it, before the browser clears it, by copying it into a 2D
 // canvas.
 const sizes = [{ width: 960, height: 540 }, { width: 640, height: 400 }];
+// Software WebGL draws the whole forest in seconds per frame, so waits on frames allow minutes.
+const frameWait = 240_000;
 
 const server = await serveDist();
 const sitePage = server.origin + "/index.html";
@@ -50,7 +52,7 @@ async function checkWalk(page, query)
     await page.evaluate(() => window.stillpine.reset());
     const start = await page.evaluate(() => window.stillpine.pose());
     await page.keyboard.down("KeyW");
-    await page.waitForFunction(z => window.stillpine.pose().z < z - 0.5, start.z, { timeout: 30_000 });
+    await page.waitForFunction(z => window.stillpine.pose().z < z - 0.5, start.z, { timeout: frameWait });
     await page.keyboard.up("KeyW");
     const moved = await page.evaluate(() => window.stillpine.pose());
     if (moved.mode !== "free" || Math.abs(moved.x - start.x) > 1e-6) throw new Error(`${label}: W did not walk straight ahead (${JSON.stringify(moved)}).`);
@@ -68,16 +70,16 @@ async function check(browser, query)
 {
     const { page, errors } = await openPage(browser);
     await page.goto(sitePage + query);
-    await page.waitForFunction(() => (window.stillpine?.frames ?? 0) >= 3, null, { timeout: 30_000 });
+    await page.waitForFunction(() => (window.stillpine?.frames ?? 0) >= 3, null, { timeout: frameWait });
     const backend = await page.evaluate(() => window.stillpine.backend);
     const before = await page.evaluate(() => window.stillpine.frames);
-    await page.waitForFunction(count => window.stillpine.frames >= count + 5, before, { timeout: 30_000 });
+    await page.waitForFunction(count => window.stillpine.frames >= count + 5, before, { timeout: frameWait });
 
     const frames = [];
     for (const size of sizes)
     {
         await page.setViewportSize(size);
-        await page.waitForFunction(({ width }) => window.stillpine.canvas.clientWidth === width, size);
+        await page.waitForFunction(({ width }) => window.stillpine.canvas.clientWidth === width, size, { timeout: frameWait });
         const frame = await page.evaluate(readFrame);
         if (frame.width !== size.width || frame.height !== size.height) throw new Error(`${query || "default"}: canvas is ${frame.width} × ${frame.height}, expected ${size.width} × ${size.height}.`);
         if (frame.colours < 64) throw new Error(`${query || "default"}: canvas looks blank at ${size.width} × ${size.height} (${frame.colours} colours).`);

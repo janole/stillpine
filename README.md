@@ -15,14 +15,17 @@ break in the cloud.
 
 Click the view to look around with the mouse; Escape releases it. WASD or the
 arrow keys walk, Shift runs, R returns to the start. Leave the road wherever
-you like; the lake's edge stops you.
+you like; you slide around tree trunks, and the lake's edge stops you.
 
 The address reproduces a frame: `?view=bend` (or `verge`, `grove`, `lake`)
-stands at a named view, `?route` plays the scripted walk down the road and back,
+stands at a named view, `?route` plays the scripted walk down the road and back
+(`?route=back` walks it from the lake to the start),
 `?t=12` sets the scene time in seconds, `?pause` freezes it, `?seed=2` builds
 another forest, `?off=trees,lake` leaves layers out and `?on=probes` adds a
 stone, bark and soil calibration set in sun and shade ahead of the bend.
 `?shadows=single` or `off` and `?shadowmap=1024` change the sun's shadows.
+`?dpr=1.5` fixes the drawing buffer's pixels per CSS pixel, for timing at one
+resolution.
 
 ## Run it
 

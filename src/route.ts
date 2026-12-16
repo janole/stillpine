@@ -6,13 +6,18 @@ import { wrapAngle } from "./walker.ts";
 // the terrain layout, so the same seed and time give the same frame on every build and backend.
 //
 // The scripted walk goes down the road from the start to the lake view at a steady walking pace,
-// pauses, then pans slowly right across the lake and back up the road it came along.
+// pauses, then pans slowly right across the lake and back up the road it came along. Walked
+// `back`, it leaves the lake view facing up the road and returns to the start at the same pace,
+// then holds there for the rest of the same duration.
 
 /** The named inspection views. */
 export const viewNames = ["bend", "verge", "grove", "lake"] as const;
 
 /** One of the named inspection views. */
 export type ViewName = typeof viewNames[number];
+
+/** Which way the scripted walk goes: from the start to the lake, or back. */
+export type RouteDirection = "down" | "back";
 
 const walkSeconds = 40;
 const easeSeconds = 2.5;
@@ -55,10 +60,17 @@ export function namedViews(terrain: Terrain): Record<ViewName, Pose>
 }
 
 /** The scripted walk's pose at a time in seconds, clamped to the route. */
-export function routePose(terrain: Terrain, seconds: number): Pose
+export function routePose(terrain: Terrain, seconds: number, direction: RouteDirection = "down"): Pose
 {
     const t = Math.min(Math.max(seconds, 0), routeDuration);
     const { start, end } = terrain.walk;
+    if (direction === "back")
+    {
+        // Walk on the same side of the road as on the way down, so the two legs pass the same verge.
+        const along = end - (end - start) * trapezoid(Math.min(t, walkSeconds));
+        const here = beside(terrain, along, routeSide);
+        return { ...here, yaw: towards(here, beside(terrain, along - lookAhead, routeSide)), pitch: routePitch };
+    }
     const along = start + (end - start) * trapezoid(Math.min(t, walkSeconds));
     const here = beside(terrain, along, routeSide);
     const walkYaw = towards(here, beside(terrain, along + lookAhead, routeSide));
