@@ -1,6 +1,7 @@
 import { attribute, color, mix, normalWorld, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3 } from "three/tsl";
 import { Color, DataTexture, DoubleSide, Float32BufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, Object3D, RedFormat, RepeatWrapping, Sphere, Vector3 } from "three/webgpu";
 
+import { breeze } from "./breeze.ts";
 import type { Patch } from "./floor-placement.ts";
 import { moistureField, placeFloor } from "./floor-placement.ts";
 import { floorShape } from "./floor-shape.ts";
@@ -22,8 +23,8 @@ export const floorLayer: Layer = {
         const foliage = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.94, side: DoubleSide });
         const staticMaterial = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.98, side: DoubleSide });
         foliage.normalNode = transformNormalToView(normalWorld.add(vec3(0, 0.8, 0)).normalize());
-        const phase = positionLocal.x.mul(1.7).add(positionLocal.z.mul(0.82));
-        const wave = sin(phase.sub(clock.mul(2.2))).add(sin(phase.mul(4.6).sub(clock.mul(4.3))).mul(0.27));
+        const phase = positionLocal.x.mul(breeze.x).add(positionLocal.z.mul(breeze.z));
+        const wave = sin(phase.sub(clock.mul(breeze.rate))).add(sin(phase.mul(4.6).sub(clock.mul(4.3))).mul(0.27));
         const bend = positionGeometry.y.max(0).pow(2).mul(wave);
         foliage.positionNode = positionLocal.add(vec3(0.18, 0, 0.07).mul(bend));
 

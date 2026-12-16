@@ -19,6 +19,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance.
 - `src/ground.ts` - the shared ground mesh and base material for surface layers.
 - `src/ground-grid.ts` - refines the road corridor and samples the triangles for stones and plant roots.
+- `src/breeze.ts` - shared direction and timing for gusts over grass and water.
 - `src/floor-placement.ts` - seeded clumps and litter shaped by the stand, road, slope and moisture.
 - `src/floor-shape.ts` - curved grass blades, leafy shoots, forked twigs and stones in metres.
 - `src/floor.ts` - moss, needles, contact shading and instanced cover in a shared breeze. Toggle with `?off=floor`.
@@ -28,7 +29,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail.
 - `src/tree-shape.ts` - seeded tapered stems, flared roots, branches and fixed foliage sprays.
 - `src/tree-textures.ts` - procedural bark relief, pine needles and birch leaves.
-- `src/lake.ts` - the flat stand-in water surface.
+- `src/lake.ts` - filtered wind ripples and overcast reflection fading into the banks. `?off=lake` leaves the basin and ridge intact.
 
 ## Daylight
 
