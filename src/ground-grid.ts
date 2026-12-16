@@ -80,6 +80,8 @@ export function groundGrid(terrain: Terrain)
     }
     starts[size * size] = indices.length;
 
+    const coordinate = (index: number) => positions[index] ?? 0;
+
     // Locate the actual triangle, including the fans between the two grid resolutions.
     const meshHeight = (x: number, z: number): number =>
     {
@@ -99,18 +101,18 @@ export function groundGrid(terrain: Terrain)
             const a = 3 * (indices[k] ?? 0);
             const b = 3 * (indices[k + 1] ?? 0);
             const c = 3 * (indices[k + 2] ?? 0);
-            const ax = positions[a] ?? 0;
-            const az = positions[a + 2] ?? 0;
-            const bx = (positions[b] ?? 0) - ax;
-            const bz = (positions[b + 2] ?? 0) - az;
-            const cx = (positions[c] ?? 0) - ax;
-            const cz = (positions[c + 2] ?? 0) - az;
+            const ax = coordinate(a);
+            const az = coordinate(a + 2);
+            const bx = coordinate(b) - ax;
+            const bz = coordinate(b + 2) - az;
+            const cx = coordinate(c) - ax;
+            const cz = coordinate(c + 2) - az;
             const det = bx * cz - bz * cx;
             const u = ((x - ax) * cz - (z - az) * cx) / det;
             const v = ((z - az) * bx - (x - ax) * bz) / det;
             if (u >= -1e-8 && v >= -1e-8 && u + v <= 1 + 1e-8)
             {
-                return (positions[a + 1] ?? 0) * (1 - u - v) + (positions[b + 1] ?? 0) * u + (positions[c + 1] ?? 0) * v;
+                return coordinate(a + 1) * (1 - u - v) + coordinate(b + 1) * u + coordinate(c + 1) * v;
             }
         }
         throw new Error("Outside the ground mesh.");

@@ -58,15 +58,8 @@ export function placeFloor(terrain: Terrain, trees: readonly TreeSpot[], height:
                 const density = road.growth * smoothstep(29, 17, reach) * smoothstep(0.6, 2, shore);
                 if (roll >= density) {continue;}
 
-                let light = 1;
-                let clear = true;
-                for (const tree of nearby)
-                {
-                    const d = (tree.x - x) ** 2 + (tree.z - z) ** 2;
-                    if (d < (tree.radius * 1.6 + 0.12) ** 2) {clear = false; break;}
-                    light *= 1 - smoothstep(30, 0, d) * (tree.young ? 0.32 : 0.84);
-                }
-                if (!clear) {continue;}
+                const light = canopyLight(nearby, x, z);
+                if (light === undefined) {continue;}
 
                 const y = height(x, z);
                 const dx = (height(x + 0.1, z) - y) * 10;
@@ -74,24 +67,42 @@ export function placeFloor(terrain: Terrain, trees: readonly TreeSpot[], height:
                 const gentle = smoothstep(0.85, 0.16, Math.hypot(dx, dz));
                 const wet = moisture(x, z, shore);
                 const colony = smoothstep(-0.3, 0.38, cover(x * 0.65, z * 0.65) + 0.35 * wet);
-                const bush = gentle * colony * (0.44 - 0.24 * light) * smoothstep(0, 0.7, road.edge);
-                const grass = (0.12 + light * 0.55) * (1 - 0.8 * colony) * (0.35 + gentle * 0.65);
-                const rock = 0.025 + 0.08 * (1 - gentle) + 0.04 * (1 - wet);
-                const litter = 0.024 + 0.08 * (1 - light);
-                let kind: Patch["kind"];
-                if (pick < bush) {kind = "bilberry";}
-                else if (pick < bush + grass) {kind = "grass";}
-                else if (pick < bush + grass + rock) {kind = "stone";}
-                else if (pick < bush + grass + rock + litter) {kind = "twig";}
-                else {continue;}
+                const kind = chooseCover(pick, gentle, colony, wet, light, road.edge);
+                if (!kind) {continue;}
 
                 const plant = kind === "grass" || kind === "bilberry";
                 const scale = (0.55 + size * 0.78) * (plant ? 0.48 + 0.52 * road.growth : 1);
-                const limit = plant ? 8 + rank ** 2 * 21 : 5 + rank * 7;
+                const limit = plant ? 6 + rank ** 3 * 16 : 5 + rank * 7;
                 const tilt = kind === "twig" ? Math.atan(dx * Math.cos(turn) - dz * Math.sin(turn)) : 0;
                 patches.push({ kind, x, y, z, turn, scale, limit, tilt });
             }
         }
     }
     return patches;
+}
+
+// Approximate sky exposure with overlapping crowns. Nothing takes root inside a flare.
+function canopyLight(nearby: TreeSpot[], x: number, z: number)
+{
+    let light = 1;
+    for (const tree of nearby)
+    {
+        const d = (tree.x - x) ** 2 + (tree.z - z) ** 2;
+        if (d < (tree.radius * 1.6 + 0.12) ** 2) {return undefined;}
+        light *= 1 - smoothstep(30, 0, d) * (tree.young ? 0.32 : 0.84);
+    }
+    return light;
+}
+
+function chooseCover(pick: number, gentle: number, colony: number, wet: number, light: number, edge: number): Patch["kind"] | undefined
+{
+    const bush = gentle * colony * (0.44 - 0.24 * light) * smoothstep(0, 0.7, edge);
+    const grass = (0.12 + light * 0.55) * (1 - 0.8 * colony) * (0.35 + gentle * 0.65);
+    const rock = 0.025 + 0.08 * (1 - gentle) + 0.04 * (1 - wet);
+    const litter = 0.024 + 0.08 * (1 - light);
+    if (pick < bush) {return "bilberry";}
+    if (pick < bush + grass) {return "grass";}
+    if (pick < bush + grass + rock) {return "stone";}
+    if (pick < bush + grass + rock + litter) {return "twig";}
+    return undefined;
 }

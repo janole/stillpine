@@ -1,5 +1,5 @@
 import { attribute, color, mix, normalWorld, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3 } from "three/tsl";
-import { Color, DataTexture, DoubleSide, Float32BufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, Object3D, RedFormat, RepeatWrapping } from "three/webgpu";
+import { Color, DataTexture, DoubleSide, Float32BufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, Object3D, RedFormat, RepeatWrapping, Sphere, Vector3 } from "three/webgpu";
 
 import type { Patch } from "./floor-placement.ts";
 import { moistureField, placeFloor } from "./floor-placement.ts";
@@ -27,16 +27,32 @@ export const floorLayer: Layer = {
         const bend = positionGeometry.y.max(0).pow(2).mul(wave);
         foliage.positionNode = positionLocal.add(vec3(0.18, 0, 0.07).mul(bend));
 
-        const batches = (["grass", "bilberry", "twig", "stone"] as const).map(kind =>
+        // A whole meadow in one draw would send even the clumps behind us to every pass.
+        const batches: { mesh: InstancedMesh; spots: Patch[] }[] = [];
+        const span = 8;
+        for (const kind of ["grass", "bilberry", "twig", "stone"] as const)
         {
             const material = kind === "grass" || kind === "bilberry" ? foliage : staticMaterial;
-            const spots = patches.filter(p => p.kind === kind);
-            const mesh = new InstancedMesh(floorShape(kind, terrain.seed + 426), material, spots.length);
-            mesh.castShadow = mesh.receiveShadow = true;
-            mesh.frustumCulled = false;
-            scene.add(mesh);
-            return { mesh, spots };
-        });
+            const shape = floorShape(kind, terrain.seed + 426);
+            const tiles = new Map<string, Patch[]>();
+            for (const patch of patches)
+            {
+                if (patch.kind !== kind) {continue;}
+                const key = Math.floor(patch.x / span) + "," + Math.floor(patch.z / span);
+                const spots = tiles.get(key) ?? [];
+                spots.push(patch);
+                tiles.set(key, spots);
+            }
+            for (const spots of tiles.values())
+            {
+                const mesh = new InstancedMesh(shape, material, spots.length);
+                mesh.castShadow = mesh.receiveShadow = true;
+                mesh.boundingSphere = new Sphere().setFromPoints(spots.map(p => new Vector3(p.x, p.y, p.z)));
+                mesh.boundingSphere.radius += 0.7;
+                scene.add(mesh);
+                batches.push({ mesh, spots });
+            }
+        }
         let lastX = Infinity;
         let lastZ = Infinity;
         return ({ time, eye: [x, , z] }) =>
@@ -56,6 +72,12 @@ export const floorLayer: Layer = {
 // Stagger each clump's retreat and shrink around its buried root before dropping it.
 function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number)
 {
+    const bounds = mesh.boundingSphere;
+    if (bounds && (bounds.center.x - x) ** 2 + (bounds.center.z - z) ** 2 > (bounds.radius + 22) ** 2)
+    {
+        mesh.visible = false;
+        return;
+    }
     const transform = new Object3D();
     const tint = new Color();
     let count = 0;
@@ -71,6 +93,7 @@ function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number)
         mesh.setColorAt(count, tint.setScalar(0.76 + 0.48 * ((p.turn * 3) % 1)));
         count++;
     }
+    mesh.visible = count > 0;
     mesh.count = count;
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) {mesh.instanceColor.needsUpdate = true;}
