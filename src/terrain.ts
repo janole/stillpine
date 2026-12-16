@@ -31,6 +31,15 @@ export interface RoadSample
     side: number;
     /** Distance along the centreline of the nearest point. */
     along: number;
+    /** Signed distance from the broken gravel edge, positive outside. */
+    edge: number;
+    /** Wheel compaction and local pooling, each from zero to one. */
+    track: number;
+    damp: number;
+    /** Plant density multiplier, zero in the wheel paths and one beyond the verge. */
+    growth: number;
+    /** Vertical displacement relative to the centreline grade, in metres. */
+    offset: number;
 }
 
 /** A circle on the ground plane. */
@@ -65,6 +74,8 @@ export interface Terrain
     roadAt: (x: number, z: number) => RoadSample;
     /** Signed horizontal distance to the shoreline: positive on land, negative in the water. */
     shore: (x: number, z: number) => number;
+    /** All ground attributes in a single nearest-road search. */
+    surface: (x: number, z: number) => { road: RoadSample; height: number; shore: number };
     /** Ground height; under water this is the lake bed. */
     height: (x: number, z: number) => number;
     /** Unit ground normal as [x, y, z]. */
@@ -97,6 +108,7 @@ export function createTerrain(seed: number): Terrain
     const relief = createNoise2(seed);
     const detail = createNoise2(seed + 101);
     const outline = createNoise2(seed + 202);
+    const wear = createNoise2(seed + 303);
 
     const points = traceCentreline();
     const first = points[0];
@@ -138,7 +150,28 @@ export function createTerrain(seed: number): Terrain
             }
         }
         const distance = Math.sqrt(best);
-        return { distance, side: Math.sign(bestSide) * distance, along: bestAlong };
+        const side = Math.sign(bestSide) * distance;
+        const along = bestAlong;
+        const margin = distance - roadHalfWidth;
+        if (margin >= 2)
+        {
+            return { distance, side, along, edge: margin, track: 0, damp: 0, growth: 1, offset: 0 };
+        }
+
+        const edge = margin - (1 - smoothstep(1, 2, margin)) *
+            (0.53 * wear(side, along / 4) + 0.26 * wear(x * 1.8, z * 1.8) + 0.1 * wear(x * 5, z * 5));
+        // Both wheels wander together. Softer pockets deepen the ruts and hold more moisture.
+        const axle = 0.14 * wear(7.5, along / 6);
+        const wheel = Math.abs(side - axle) - 0.82;
+        const width = 0.38 + 0.1 * wear(side, along / 2);
+        const track = (1 - smoothstep(0.055, width, Math.abs(wheel))) * (1 - smoothstep(1.5, 2, distance));
+        const pocket = smoothstep(-0.15, 0.55, wear(x * 1.3, z * 0.8) + 0.35 * wear(x * 4, z * 4));
+        const damp = track * pocket;
+        const crown = 0.052 * smoothstep(0, roadHalfWidth, distance);
+        const shoulder = smoothstep(0.9, 2.4, distance) * (0.036 * wear(x * 2, z * 2) - 0.028 * pocket);
+        const offset = (shoulder - crown - 0.033 * track - 0.024 * damp) * (1 - smoothstep(0.15, 1.35, edge));
+        const growth = (1 - track) * (0.045 + 0.955 * smoothstep(-0.75, 0.45, edge));
+        return { distance, side, along, edge, track, damp, growth, offset };
     };
 
     // The lake sits ahead and to the right of the end of the walk, below the road.
@@ -159,11 +192,10 @@ export function createTerrain(seed: number): Terrain
     const bend = roadPoint(26);
     const clearing: Circle = { x: bend.x - Math.cos(bend.yaw) * 14, z: bend.z + Math.sin(bend.yaw) * 14, radius: 8 };
 
-    const landHeight = (x: number, z: number): number =>
+    const landHeight = (x: number, z: number, road: RoadSample): number =>
     {
-        const road = roadAt(x, z);
         const base = roadHeight(road.along);
-        // Relief grows away from the road, so the road sits on a level bed with soft shoulders.
+        // Relief grows away from the road, so the road sits on a crowned bed with soft shoulders.
         const away = smoothstep(roadHalfWidth + 0.2, roadHalfWidth + 5, road.distance);
         const reach = smoothstep(3, 28, road.distance);
         const toClearing = Math.hypot(x - clearing.x, z - clearing.z);
@@ -175,21 +207,28 @@ export function createTerrain(seed: number): Terrain
             * smoothstep(-15, -3, road.along) * (1 - smoothstep(18, 30, road.along));
         // The outside of the bend climbs slowly, as if the road were cut into a slope.
         const uphill = 1.6 * smoothstep(4, 30, -road.side);
-        return base + away * (rolling + bumps + bank + uphill);
+        return base + road.offset + away * (rolling + bumps + bank + uphill);
     };
 
-    const height = (x: number, z: number): number =>
+    const groundHeight = (x: number, z: number, road: RoadSample, toShore: number): number =>
     {
-        const toShore = shore(x, z);
         if (toShore < 0) {return waterLevel - Math.min(3, -toShore * 0.4);}
-        const above = Math.max(landHeight(x, z) - waterLevel, 0.6);
+        const above = Math.max(landHeight(x, z, road) - waterLevel, 0.6);
         const t = 1 - Math.min(toShore / 20, 1);
         return waterLevel + above * (1 - t * t);
     };
 
+    const surface = (x: number, z: number) =>
+    {
+        const road = roadAt(x, z);
+        const toShore = shore(x, z);
+        return { road, shore: toShore, height: groundHeight(x, z, road, toShore) };
+    };
+    const height = (x: number, z: number): number => surface(x, z).height;
+
     const normal = (x: number, z: number): [number, number, number] =>
     {
-        const e = 0.25;
+        const e = 0.06;
         const dx = (height(x + e, z) - height(x - e, z)) / (2 * e);
         const dz = (height(x, z + e) - height(x, z - e)) / (2 * e);
         const length = Math.hypot(dx, 1, dz);
@@ -208,6 +247,7 @@ export function createTerrain(seed: number): Terrain
         roadPoint,
         roadAt,
         shore,
+        surface,
         height,
         normal,
     };

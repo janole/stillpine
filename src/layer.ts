@@ -1,4 +1,4 @@
-import type { PerspectiveCamera, Scene } from "three/webgpu";
+import type { MeshStandardNodeMaterial, Node, PerspectiveCamera, Scene } from "three/webgpu";
 
 import type { Look } from "./renderer.ts";
 import type { ViewName } from "./route.ts";
@@ -19,6 +19,11 @@ export interface LayerContext
     /** Sets the image's tone mapping and exposure; only the light layer is expected to call it. */
     setLook: (look: Look) => void;
     terrain: Terrain;
+    /** Base material supplied by the ground layer for subsequent surface treatments. */
+    ground?: {
+        material: MeshStandardNodeMaterial & { colorNode: Node<"vec3"> };
+        roadHeight: (x: number, z: number) => number;
+    };
     views: Record<ViewName, Pose>;
     /** Tree footprints shared by everything that must agree with the stand. */
     trees: readonly TreeSpot[];
