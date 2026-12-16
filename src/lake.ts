@@ -1,29 +1,112 @@
-import type { Scene } from "three/webgpu";
-import { CircleGeometry, Mesh, MeshBasicNodeMaterial } from "three/webgpu";
+import { attribute, cameraPosition, color, cos, dot, float, fwidth, mix, mx_noise_float, positionWorld, reflect, smoothstep, uniform, vec2, vec3 } from "three/tsl";
+import type { Node } from "three/webgpu";
+import { Color, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Object3D, PlaneGeometry } from "three/webgpu";
 
+import { breeze } from "./breeze.ts";
+import { daylight, sunDirection } from "./daylight.ts";
 import type { Layer } from "./layer.ts";
+import { createRandom } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
 
-// A flat stand-in for the lake: one disc at the water level, a pale sky tone, so the bend's
-// sightline and the bank that hides it can be judged. The lake layer replaces it with ripples,
-// reflection and a far shore.
+// Inspired by Lake Lab's cat's paws study. At this distance only the slopes matter.
+// Keep the surface level at the bank and shade it in one pass under the scene haze.
 
-/** The stand-in lake. */
+/** Wind-ruffled sky reflection over dark water. */
 export const lakeLayer: Layer = {
     name: "lake",
     add: ({ scene, terrain }) =>
     {
-        addLake(scene, terrain);
-        return undefined;
+        const clock = uniform(0);
+        const material = new MeshBasicNodeMaterial();
+        material.colorNode = waterColour(clock);
+        const water = new Mesh(surface(terrain), material);
+        water.position.set(terrain.lake.x, terrain.waterLevel, terrain.lake.z);
+        scene.add(water, shoreStones(terrain));
+        return ({ time }) => { clock.value = time; };
     },
 };
 
-/** Adds the water surface. */
-function addLake(scene: Scene, terrain: Terrain): void
+// Overlap dry ground so the terrain itself cuts the outline. Interpolate the bank
+// distance on the same metre spacing as the lake bed.
+function surface({ lake, shore }: Terrain)
 {
-    const { lake } = terrain;
-    const water = new Mesh(new CircleGeometry(lake.radius + 25, 96), new MeshBasicNodeMaterial({ color: 0x9fadb3 }));
-    water.rotation.x = -Math.PI / 2;
-    water.position.set(lake.x, terrain.waterLevel, lake.z);
-    scene.add(water);
+    const size = 2 * (lake.radius + 20);
+    const geometry = new PlaneGeometry(size, size, size, size).rotateX(-Math.PI / 2);
+    const positions = geometry.getAttribute("position");
+    const depth = new Float32Array(positions.count);
+    for (let i = 0; i < depth.length; i++)
+    {
+        depth[i] = -shore(lake.x + positions.getX(i), lake.z + positions.getZ(i));
+    }
+    geometry.setAttribute("bankDistance", new Float32BufferAttribute(depth, 1));
+    return geometry;
+}
+
+function waterColour(clock: Node<"float">)
+{
+    const p = positionWorld.xz;
+    const wind = vec2(breeze.x, breeze.z);
+    const drift = wind.mul(clock.mul(breeze.rate / (breeze.x ** 2 + breeze.z ** 2)));
+    const moving = p.sub(drift);
+    const patches = mx_noise_float(moving.mul(0.14));
+    const lanes = moving.mul(vec2(0.38, 1.1));
+    const streaks = mx_noise_float(lanes).mul(smoothstep(0.45, 1.4, fwidth(lanes).length()).oneMinus());
+    const gust = smoothstep(-0.55, 0.55, patches.add(streaks.mul(0.62)));
+    const bank = attribute("bankDistance", "float");
+    const open = smoothstep(0, 6, bank);
+
+    // Deep-water dispersion. Fade each slope before its phase spans half a cycle
+    // per pixel, leaving broad gust lanes even when no crests can be resolved.
+    const wave = (length: number, turn: number, amplitude: number) =>
+    {
+        const angle = Math.atan2(breeze.z, breeze.x) + turn;
+        const direction = vec2(Math.cos(angle), Math.sin(angle));
+        const k = 2 * Math.PI / length;
+        const phase = dot(p, direction).mul(k).sub(clock.mul(Math.sqrt(9.81 * k)));
+        const resolved = smoothstep(0.7, 2.8, fwidth(phase)).oneMinus();
+        return direction.mul(cos(phase).mul(amplitude).mul(resolved));
+    };
+    const slope = wave(2.6, 0, 0.039).add(wave(1.4, -0.64, 0.027)).add(wave(0.82, 0.81, 0.023))
+        .mul(gust.mul(0.8).add(0.3)).mul(open);
+    const normal = vec3(slope.x, 1, slope.y).normalize();
+    const ray = reflect(positionWorld.sub(cameraPosition).normalize(), normal);
+    const { sky } = daylight;
+    const overcast = mix(color(...sky.horizon), color(...sky.zenith), ray.y.clamp());
+    const glow = dot(ray, vec3(...sunDirection)).max(0).pow(6).mul(0.55);
+    const cloud = overcast.add(color(...sky.glow).mul(glow));
+
+    // The low reflected rays meet the wooded bank. Blend that silhouette into a
+    // broad sky band, with less reflection on rough patches and at steep angles.
+    const skyWeight = smoothstep(0.025, 0.115, ray.y).mul(0.78).add(0.12);
+    const fresnel = float(1).sub(ray.y.clamp()).pow(5);
+    const reflection = skyWeight.mul(fresnel).mul(gust.mul(-0.36).add(1)).mul(open);
+    return mix(color(0x1d3435), cloud, reflection);
+}
+
+// Small groups of erratics break up the contact between the water and the wooded slope.
+function shoreStones({ seed, lake, shore, height }: Terrain)
+{
+    const random = createRandom(seed + 642);
+    const stones = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshStandardNodeMaterial({ roughness: 1 }), 320);
+    const stone = new Object3D();
+    const tint = new Color();
+    for (let i = 0; i < stones.count; i++)
+    {
+        const angle = Math.floor(i / 10) * 2.4 + (random() - 0.5) * 0.19;
+        const dx = Math.cos(angle);
+        const dz = Math.sin(angle);
+        // The sampler measures radial distance, so one query finds the bank on this bearing.
+        const radius = lake.radius - shore(lake.x + dx * lake.radius, lake.z + dz * lake.radius) + 4 * random() - 1.5;
+        const x = lake.x + dx * radius;
+        const z = lake.z + dz * radius;
+        const size = 0.23 + random() ** 3 * 1.55;
+        stone.position.set(x, height(x, z), z);
+        stone.rotation.set(random() * 0.4, random() * Math.PI, random() * 0.45);
+        stone.scale.set(size, size * (0.35 + random() * 0.38), size * 0.72);
+        stone.updateMatrix();
+        stones.setMatrixAt(i, stone.matrix);
+        stones.setColorAt(i, tint.setHex(0x47473c).multiplyScalar(0.5 + random()));
+    }
+    stones.receiveShadow = true;
+    return stones;
 }

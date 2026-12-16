@@ -186,7 +186,8 @@ export function createTerrain(seed: number): Terrain
         const angle = Math.atan2(z - lake.z, x - lake.x);
         // Noise around a circle in the angle's sine and cosine, so the outline closes on itself.
         const wobble = fbm(outline, 3 + Math.cos(angle) * 1.6, 3 + Math.sin(angle) * 1.6, 3) * 9;
-        return Math.hypot(x - lake.x, z - lake.z) - lake.radius - wobble;
+        const inlets = fbm(outline, Math.cos(angle) * 7, Math.sin(angle) * 7, 3) * 5;
+        return Math.hypot(x - lake.x, z - lake.z) - lake.radius - wobble - inlets;
     };
 
     const bend = roadPoint(26);
@@ -214,8 +215,12 @@ export function createTerrain(seed: number): Terrain
     {
         if (toShore < 0) {return waterLevel - Math.min(3, -toShore * 0.4);}
         const above = Math.max(landHeight(x, z, road) - waterLevel, 0.6);
-        const t = 1 - Math.min(toShore / 20, 1);
-        return waterLevel + above * (1 - t * t);
+        // Let the near slope fall away beyond the shoulder. Across the water the same
+        // ground carries the stand up a ridge, closing the gaps below the crowns.
+        const near = smoothstep(4, 12, road.distance) * smoothstep(lake.x, lake.x - 30, x);
+        const t = 1 - Math.min(toShore / (20 + 16 * near), 1);
+        const ridge = smoothstep(lake.x, lake.x + 42, x) * smoothstep(0, 38, toShore);
+        return waterLevel + above * (1 - t * t) + ridge * (15 + 8 * relief(x / 39, z / 53));
     };
 
     const surface = (x: number, z: number) =>

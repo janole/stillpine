@@ -95,3 +95,23 @@ test("the address selects seed, view, route, time and layers", () =>
         { seed: 7, view: "grove", route: true, time: 12.5, paused: true, off: ["trees", "lake"], on: ["probes"], shadows: "single", shadowMapSize: 1024, gpuTiming: true });
     assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon&shadows=soft&shadowmap=3000"), { seed: 1, view: undefined, route: false, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false });
 });
+
+test("the bank hides the lake centre at the start and reveals it through the bend", () =>
+{
+    const seesWater = (pose, offset) =>
+    {
+        const [x, y, z] = eyePosition(terrain, pose);
+        const dx = terrain.lake.x - x;
+        const dz = terrain.lake.z - z;
+        const range = Math.hypot(dx, dz);
+        for (let d = 0.5; d < range + offset; d += 0.5)
+        {
+            const ray = y + (terrain.waterLevel - y) * d / (range + offset);
+            if (terrain.height(x + dx * d / range, z + dz * d / range) >= ray) {return false;}
+        }
+        return true;
+    };
+    assert.ok(!seesWater(startPose(terrain), 30));
+    assert.ok(seesWater(routePose(terrain, 28), 0));
+    assert.ok(seesWater(namedViews(terrain).lake, -20));
+});
