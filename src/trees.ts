@@ -1,6 +1,7 @@
 import type { Scene } from "three/webgpu";
 import { Color, CylinderGeometry, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Quaternion, Vector3 } from "three/webgpu";
 
+import type { Layer } from "./layer.ts";
 import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 
@@ -8,8 +9,18 @@ import type { TreeSpot } from "./tree-placement.ts";
 // pines and a narrower, lighter one for birches, drawn as four instanced meshes. The trees layer
 // replaces the shapes; the placement in tree-placement.ts stays.
 
+/** The stand-in trees at the shared footprints. */
+export const treesLayer: Layer = {
+    name: "trees",
+    add: ({ scene, terrain, trees }) =>
+    {
+        addTrees(scene, terrain, trees);
+        return undefined;
+    },
+};
+
 /** Adds instanced trunk and crown proxies for the given spots. */
-export function addTrees(scene: Scene, terrain: Terrain, spots: TreeSpot[]): void
+function addTrees(scene: Scene, terrain: Terrain, spots: readonly TreeSpot[]): void
 {
     const pines = spots.filter(spot => spot.kind === "pine");
     const birches = spots.filter(spot => spot.kind === "birch");

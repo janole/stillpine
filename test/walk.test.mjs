@@ -90,8 +90,8 @@ test("the scripted walk goes from the start to the end of the walk and turns bac
 
 test("the address selects seed, view, route, time and layers", () =>
 {
-    assert.deepEqual(readSettings(""), { seed: 1, view: undefined, route: false, time: 0, paused: false, off: [] });
-    assert.deepEqual(readSettings("?seed=7&view=grove&route&t=12.5&pause&off=trees,lake&renderer=webgl"),
-        { seed: 7, view: "grove", route: true, time: 12.5, paused: true, off: ["trees", "lake"] });
-    assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon"), { seed: 1, view: undefined, route: false, time: 0, paused: false, off: [] });
+    assert.deepEqual(readSettings(""), { seed: 1, view: undefined, route: false, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false });
+    assert.deepEqual(readSettings("?seed=7&view=grove&route&t=12.5&pause&off=trees,lake&on=probes&shadows=single&shadowmap=1024&gputime&renderer=webgl"),
+        { seed: 7, view: "grove", route: true, time: 12.5, paused: true, off: ["trees", "lake"], on: ["probes"], shadows: "single", shadowMapSize: 1024, gpuTiming: true });
+    assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon&shadows=soft&shadowmap=3000"), { seed: 1, view: undefined, route: false, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false });
 });

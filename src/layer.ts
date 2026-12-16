@@ -1,0 +1,55 @@
+import type { PerspectiveCamera, Scene } from "three/webgpu";
+
+import type { Look } from "./renderer.ts";
+import type { ViewName } from "./route.ts";
+import type { Settings } from "./settings.ts";
+import type { Terrain } from "./terrain.ts";
+import type { TreeSpot } from "./tree-placement.ts";
+import type { Pose } from "./walker.ts";
+
+// The one seam every feature enters the scene through. A feature module exports a `Layer`; main.ts
+// lists them in one place, so replacing a feature means pointing its entry at another module that
+// honours the same contract, and `?off=` / `?on=` switch layers by name for comparisons.
+
+/** What a layer is built from: the scene, the shared world data and the address settings. */
+export interface LayerContext
+{
+    scene: Scene;
+    camera: PerspectiveCamera;
+    /** Sets the image's tone mapping and exposure; only the light layer is expected to call it. */
+    setLook: (look: Look) => void;
+    terrain: Terrain;
+    views: Record<ViewName, Pose>;
+    /** Tree footprints shared by everything that must agree with the stand. */
+    trees: readonly TreeSpot[];
+    settings: Settings;
+}
+
+/** What a running layer sees each frame. */
+export interface LayerFrame
+{
+    /** The camera's eye position in metres. */
+    eye: readonly [number, number, number];
+    /** The scene clock in seconds. */
+    time: number;
+}
+
+/** Called before every frame is drawn. */
+export type LayerUpdate = (frame: LayerFrame) => void;
+
+/** One replaceable feature of the scene. */
+export interface Layer
+{
+    /** The name `?off=` and `?on=` use. */
+    name: string;
+    /** Left out unless `?on=` names it, for calibration and debug layers. */
+    optIn?: boolean;
+    /** Builds the layer into the scene and returns what must run every frame, if anything. */
+    add: (context: LayerContext) => LayerUpdate | undefined;
+}
+
+/** The layers that the `on` and `off` lists leave in, in their listed order. */
+export function activeLayers(layers: readonly Layer[], settings: Pick<Settings, "on" | "off">): Layer[]
+{
+    return layers.filter(layer => !settings.off.includes(layer.name) && (!layer.optIn || settings.on.includes(layer.name)));
+}

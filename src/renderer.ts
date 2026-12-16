@@ -1,3 +1,4 @@
+import type { ToneMapping } from "three/webgpu";
 import { PerspectiveCamera, Scene, WebGPURenderer } from "three/webgpu";
 
 import type { Backend, BackendRequest } from "./backend.ts";
@@ -9,6 +10,13 @@ import type { Backend, BackendRequest } from "./backend.ts";
 // Above two device pixels per CSS pixel the extra fill cost buys nothing visible.
 const maxPixelRatio = 2;
 
+/** How the linear image becomes the displayed one. */
+export interface Look
+{
+    toneMapping: ToneMapping;
+    exposure: number;
+}
+
 /** A started renderer with its scene and camera. */
 export interface View
 {
@@ -16,16 +24,20 @@ export interface View
     backend: Backend;
     scene: Scene;
     camera: PerspectiveCamera;
+    /** Sets the tone mapping and exposure every frame is drawn with. */
+    setLook: (look: Look) => void;
     /** Draws the scene once from the camera. */
     draw: () => void;
+    /** GPU milliseconds spent in the passes drawn since the last call; undefined without `timing`. */
+    gpuTime: () => Promise<number | undefined>;
     /** Calls `frame` before every display refresh with the time in seconds since the page loaded. */
     loop: (frame: (seconds: number) => void) => void;
 }
 
 /** Starts a GPU backend on the canvas; rejects when neither WebGPU nor WebGL 2 is available. */
-export async function startView(canvas: HTMLCanvasElement, request: BackendRequest): Promise<View>
+export async function startView(canvas: HTMLCanvasElement, request: BackendRequest, timing: boolean): Promise<View>
 {
-    const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL: request === "webgl", powerPreference: "high-performance" });
+    const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL: request === "webgl", powerPreference: "high-performance", trackTimestamp: timing });
     renderer.shadowMap.enabled = true;
     await renderer.init();
     const backend: Backend = "isWebGPUBackend" in renderer.backend ? "webgpu" : "webgl";
@@ -49,7 +61,13 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
         backend,
         scene,
         camera,
+        setLook: look =>
+        {
+            renderer.toneMapping = look.toneMapping;
+            renderer.toneMappingExposure = look.exposure;
+        },
         draw: () => { renderer.render(scene, camera); },
+        gpuTime: async () => timing ? await renderer.resolveTimestampsAsync() : undefined,
         loop: frame => { void renderer.setAnimationLoop(time => { frame(time / 1000); }); },
     };
 }

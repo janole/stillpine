@@ -1,22 +1,26 @@
 import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
 import { attachControls } from "./controls.ts";
-import { addGround } from "./ground.ts";
-import { addLake } from "./lake.ts";
-import { addLight } from "./light.ts";
+import { groundLayer } from "./ground.ts";
+import { lakeLayer } from "./lake.ts";
+import type { Layer, LayerUpdate } from "./layer.ts";
+import { activeLayers } from "./layer.ts";
+import { lightLayer } from "./light.ts";
+import { probesLayer } from "./probes.ts";
 import { startView } from "./renderer.ts";
 import type { ViewName } from "./route.ts";
 import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "./route.ts";
 import { readSettings } from "./settings.ts";
 import { createTerrain } from "./terrain.ts";
 import { lakeSightlines, placeTrees } from "./tree-placement.ts";
-import { addTrees } from "./trees.ts";
+import { treesLayer } from "./trees.ts";
 import type { Pose } from "./walker.ts";
 import { eyePosition, stepPose, turnPose } from "./walker.ts";
 
 // Starts the renderer, builds the scene from one seeded terrain, and runs the frame loop that
-// moves the camera either from the keys and mouse or along the scripted walk. Each layer enters
-// the scene here and can be left out with `?off=`. `window.stillpine` exposes the backend, the
+// moves the camera either from the keys and mouse or along the scripted walk. Every feature is a
+// layer listed in `layers` below, the one place to swap an implementation; `?off=` leaves layers
+// out and `?on=` adds opt-in ones. `window.stillpine` exposes the backend, the
 // camera pose, the views, the route, the scene clock and frame timing for the checks in tools/;
 // nothing else reads it.
 
@@ -31,6 +35,17 @@ interface FrameStats
     medianMs: number;
     p95Ms: number;
     worstMs: number;
+}
+
+/** GPU time per frame, from timestamp queries around every render pass. */
+interface GpuStats
+{
+    backend: Backend;
+    width: number;
+    height: number;
+    frames: number;
+    medianMs: number;
+    p95Ms: number;
 }
 
 /** What the checks in tools/ may touch. */
@@ -61,9 +76,14 @@ interface CheckHandle
     setTime: (seconds: number) => void;
     pause: () => void;
     play: () => void;
+    /** With `?gputime`: draws the current pose `frames` times and reports GPU time per frame. */
+    gpuTime: (frames: number) => Promise<GpuStats | undefined>;
     /** Plays the route from the start for `seconds` and reports the frame times. */
     measure: (seconds: number) => Promise<FrameStats>;
 }
+
+/** The scene's features, in the order they are built. */
+const layers: readonly Layer[] = [lightLayer, groundLayer, treesLayer, lakeLayer, probesLayer];
 
 declare global
 {
@@ -83,19 +103,14 @@ const settings = readSettings(location.search);
 
 try
 {
-    const view = await startView(canvas, request);
+    const view = await startView(canvas, request, settings.gpuTiming);
     const terrain = createTerrain(settings.seed);
     const views = namedViews(terrain);
-    const layers = ["ground", "trees", "lake"].filter(layer => !settings.off.includes(layer));
-
-    const light = addLight(view.scene);
-    if (layers.includes("ground")) {addGround(view.scene, terrain);}
-    if (layers.includes("trees"))
-    {
-        const keepClear = Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 }));
-        addTrees(view.scene, terrain, placeTrees(terrain, keepClear, lakeSightlines(terrain)));
-    }
-    if (layers.includes("lake")) {addLake(view.scene, terrain);}
+    const keepClear = Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 }));
+    const trees = placeTrees(terrain, keepClear, lakeSightlines(terrain));
+    const active = activeLayers(layers, settings);
+    const context = { scene: view.scene, camera: view.camera, setLook: view.setLook, terrain, views, trees, settings };
+    const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
 
     let mode: "free" | "route" = settings.route ? "route" : "free";
     let pose: Pose = settings.view ? views[settings.view] : startPose(terrain);
@@ -103,6 +118,8 @@ try
     let paused = settings.paused;
     let last: number | undefined;
     let frameTimes: number[] | undefined;
+    // While the GPU is timed, only the timed frames are drawn.
+    let timing = false;
 
     const controls = attachControls(canvas, () => { mode = "free"; pose = startPose(terrain); });
     document.addEventListener("pointerlockchange", () => { help.classList.toggle("hidden", document.pointerLockElement === canvas); });
@@ -112,14 +129,14 @@ try
         const [x, y, z] = eyePosition(terrain, pose);
         view.camera.position.set(x, y, z);
         view.camera.rotation.set(pose.pitch, pose.yaw, 0, "YXZ");
-        light.follow(x, y, z);
+        for (const update of updates) {update({ eye: [x, y, z], time: clock });}
     };
 
     const handle: CheckHandle = {
         canvas,
         backend: view.backend,
         seed: terrain.seed,
-        layers,
+        layers: active.map(layer => layer.name),
         frames: 0,
         loadMs: 0,
         draw: () => { placeCamera(); view.draw(); },
@@ -138,6 +155,22 @@ try
         setTime: seconds => { clock = seconds; },
         pause: () => { paused = true; },
         play: () => { paused = false; },
+        gpuTime: async frames =>
+        {
+            timing = true;
+            await view.gpuTime();
+            const times: number[] = [];
+            for (let i = 0; i < frames; i++)
+            {
+                handle.draw();
+                times.push(await view.gpuTime() ?? Number.NaN);
+            }
+            timing = false;
+            if (times.some(Number.isNaN)) {return undefined;}
+            times.sort((a, b) => a - b);
+            const at = (q: number): number => times[Math.min(times.length - 1, Math.floor(q * times.length))] ?? Number.NaN;
+            return { backend: view.backend, width: canvas.width, height: canvas.height, frames, medianMs: at(0.5), p95Ms: at(0.95) };
+        },
         measure: seconds => new Promise(resolve =>
         {
             mode = "route";
@@ -158,6 +191,7 @@ try
 
     view.loop(seconds =>
     {
+        if (timing) {return;}
         const delta = last === undefined ? 0 : seconds - last;
         last = seconds;
         if (delta > 0) {frameTimes?.push(delta * 1000);}

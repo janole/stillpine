@@ -42,6 +42,13 @@ For visual comparisons, open `?view=<name>&pause` for each of `bend`, `verge`,
 `height`. `await stillpine.measure(30)` plays the scripted walk from its start
 for 30 seconds and returns the backend, drawing-buffer size and median, p95
 and worst frame times; `stillpine.loadMs` is the time to the first frame.
+Frame times are capped by the display's refresh rate. For GPU cost below
+that cap, add `?gputime` and run `await stillpine.gpuTime(200)` at a paused
+pose: it draws that many frames and returns the median and p95 GPU time from
+timestamp queries. It is reliable on WebGPU; on WebGL 2 in Chrome on macOS the
+timer reads the same with and without the work, so don't trust it there. For
+lighting, `?on=probes` adds a light stone, bark and dark soil in sun and in
+shade ahead of the `bend` view.
 
 For documentation-only changes, do not run the full gate by default.
 
@@ -98,6 +105,15 @@ Stillpine is one browser scene in a single root package, not a workspace:
 - **Features are modules.** The road, trees, ground cover, water and light
   each live in their own modules, enter the scene at one seam wired in one
   place, and can be switched off for comparisons.
+- **Features are replaceable.** Each feature exports a `Layer`
+  (`src/layer.ts`) and is listed once in `main.ts`; nothing else imports its
+  internals. A new implementation of a feature is a new module that honours
+  the same contract and takes over that one entry, so the old and new can be
+  swapped and compared. Shared data every layer must agree on (the terrain
+  sampler, tree footprints, the lighting numbers in `daylight.ts`) comes
+  through the layer context or a pure module, never from another layer.
+  Alternatives within a feature (such as `?shadows=`) sit behind one function
+  chosen by a setting.
 - Keep modules small and explicit. Abstract where a second implementation, a
   test or a switch will use the seam, not before.
 

@@ -8,7 +8,8 @@ patches, then turn back to see how the trees and light hold up in motion.
 
 It is drawn with Three.js on WebGPU, falling back to WebGL 2. For now the
 scene is a blockout in simple shapes: the road, the bank, a clearing, stand-in
-trees and a flat lake, all in metres.
+trees and a flat lake, all in metres, under a bright overcast sky with a soft
+break in the cloud.
 
 ## Walk
 
@@ -19,7 +20,9 @@ you like; the lake's edge stops you.
 The address reproduces a frame: `?view=bend` (or `verge`, `grove`, `lake`)
 stands at a named view, `?route` plays the scripted walk down the road and back,
 `?t=12` sets the scene time in seconds, `?pause` freezes it, `?seed=2` builds
-another forest and `?off=trees,lake` leaves layers out.
+another forest, `?off=trees,lake` leaves layers out and `?on=probes` adds a
+stone, bark and soil calibration set in sun and shade ahead of the bend.
+`?shadows=single` or `off` and `?shadowmap=1024` change the sun's shadows.
 
 ## Run it
 
