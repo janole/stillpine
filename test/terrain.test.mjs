@@ -40,7 +40,7 @@ test("on the centreline the road sample points back at the road", () =>
     }
 });
 
-test("at the bend the side is signed and the road bed is level across", () =>
+test("at the bend the side is signed and the crown falls towards both shoulders", () =>
 {
     const bend = terrain.roadPoint(33);
     const right = { x: Math.cos(bend.yaw), z: -Math.sin(bend.yaw) };
@@ -49,8 +49,11 @@ test("at the bend the side is signed and the road bed is level across", () =>
     close(inside.side, 1.5, 0.02, "right of the road");
     close(outside.side, -1.5, 0.02, "left of the road");
     close(inside.along, 33, 0.1, "along beside the bend");
-    // Within the road's half-width the ground follows the road's grade and is level across.
-    close(terrain.height(bend.x + right.x * 2, bend.z + right.z * 2), bend.y, 0.01, "edge height");
+    for (const side of [-2, 2])
+    {
+        const drop = bend.y - terrain.height(bend.x + right.x * side, bend.z + right.z * side);
+        assert.ok(drop > 0.02 && drop < 0.12, "shallow crown");
+    }
     const [nx, ny, nz] = terrain.normal(bend.x, bend.z);
     close(Math.hypot(nx, ny, nz), 1, 1e-9, "normal length");
     assert.ok(ny > 0.99, `road at the bend tilts (${ny})`);

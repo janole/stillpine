@@ -16,8 +16,11 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 ## World
 
 - `src/noise.ts` - seeded PRNG and 2D gradient noise.
-- `src/terrain.ts` - the shared sampler: road centreline, height, normal, road and shore distance.
-- `src/ground.ts` - the height-field mesh and its blockout colours.
+- `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance.
+- `src/ground.ts` - the shared ground mesh and base material for surface layers.
+- `src/ground-grid.ts` - refines the road corridor and samples the triangles for stone placement.
+- `src/gravel.ts` - seeded gravel pixels and loose stone placement.
+- `src/road.ts` - gravel shading, damp wheel tracks and instanced stones. `?off=road` leaves the terrain profile intact.
 - `src/tree-placement.ts` - seeded tree footprints, kept off the road, clearing and sightlines.
 - `src/trees.ts` - instanced stand-in trunks and crowns.
 - `src/lake.ts` - the flat stand-in water surface.

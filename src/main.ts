@@ -8,6 +8,7 @@ import { activeLayers } from "./layer.ts";
 import { lightLayer } from "./light.ts";
 import { probesLayer } from "./probes.ts";
 import { startView } from "./renderer.ts";
+import { roadLayer } from "./road.ts";
 import type { ViewName } from "./route.ts";
 import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "./route.ts";
 import { readSettings } from "./settings.ts";
@@ -83,7 +84,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, treesLayer, lakeLayer, probesLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, roadLayer, treesLayer, lakeLayer, probesLayer];
 
 declare global
 {
