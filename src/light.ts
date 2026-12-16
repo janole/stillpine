@@ -1,48 +1,30 @@
-import type { Scene } from "three/webgpu";
-import { Color, DirectionalLight, Fog, HemisphereLight, Object3D } from "three/webgpu";
+import { Color, DirectionalLight, HemisphereLight, NeutralToneMapping } from "three/webgpu";
 
-// Plain overcast daylight for the blockout: a pale sky, hemisphere fill, one soft sun casting
-// shadows in a box that follows the walker, and distance fog that hides the world's edge. The
-// daylight layer replaces it.
+import { daylight } from "./daylight.ts";
+import type { Layer } from "./layer.ts";
+import { castShadows } from "./shadows.ts";
+import { addSky } from "./sky.ts";
 
-const sky = 0xc3cbce;
-const shadowReach = 40;
-// From the left and behind at the start, about 40° high.
-const sunDirection = [-0.45, 0.66, 0.6] as const;
+// The daylight layer: the overcast sky and its haze, sky fill with a dark bounce from the forest
+// floor, one soft sun through the break casting the shadows chosen in the address, and one fixed
+// exposure. Every number comes from daylight.ts. Khronos PBR Neutral tone mapping rolls the bright
+// cloud off without clipping it and, unlike AgX, keeps the greens and bark browns from washing
+// out; nothing adapts as the walker turns from the sky to the forest floor.
 
-/** Light that follows the viewer. */
-export interface Light
-{
-    /** Centres the shadow box on a ground position. */
-    follow: (x: number, y: number, z: number) => void;
-}
+/** Sky, haze, fill, sun, shadows and exposure. */
+export const lightLayer: Layer = {
+    name: "light",
+    add: ({ scene, camera, setLook, settings }) =>
+    {
+        setLook({ toneMapping: NeutralToneMapping, exposure: daylight.exposure });
+        addSky(scene);
 
-/** Adds the sky colour, fog, fill and sun. */
-export function addLight(scene: Scene): Light
-{
-    scene.background = new Color(sky);
-    scene.fog = new Fog(sky, 30, 240);
-    scene.add(new HemisphereLight(0xd3dbe0, 0x3b3a2a, 1.5));
+        const { fill, sun } = daylight;
+        scene.add(new HemisphereLight(new Color(...fill.sky), new Color(...fill.ground), fill.intensity));
 
-    const sun = new DirectionalLight(0xfff0dc, 2.2);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
-    const box = sun.shadow.camera;
-    box.left = box.bottom = -shadowReach;
-    box.right = box.top = shadowReach;
-    box.near = 1;
-    box.far = 200;
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.05;
-    const target = new Object3D();
-    sun.target = target;
-    scene.add(sun, target);
-
-    return {
-        follow: (x, y, z) =>
-        {
-            target.position.set(x, y, z);
-            sun.position.set(x + sunDirection[0] * 100, y + sunDirection[1] * 100, z + sunDirection[2] * 100);
-        },
-    };
-}
+        const light = new DirectionalLight(new Color(...sun.colour), sun.intensity);
+        scene.add(light, light.target);
+        const follow = castShadows(light, camera, settings.shadows, settings.shadowMapSize);
+        return ({ eye }) => { follow(eye); };
+    },
+};

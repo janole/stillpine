@@ -2,6 +2,7 @@ import { attribute, color, float, mix, mx_noise_float, positionWorld, smoothstep
 import type { Scene } from "three/webgpu";
 import { BufferAttribute, BufferGeometry, Mesh, MeshStandardNodeMaterial } from "three/webgpu";
 
+import type { Layer } from "./layer.ts";
 import type { Terrain } from "./terrain.ts";
 
 // The ground as one height-field mesh sampled from the shared terrain, coloured as gravel, verge,
@@ -10,8 +11,18 @@ import type { Terrain } from "./terrain.ts";
 
 const spacing = 1;
 
+/** The blockout ground. */
+export const groundLayer: Layer = {
+    name: "ground",
+    add: ({ scene, terrain }) =>
+    {
+        addGround(scene, terrain);
+        return undefined;
+    },
+};
+
 /** Adds the ground mesh covering the terrain's bounds. */
-export function addGround(scene: Scene, terrain: Terrain): void
+function addGround(scene: Scene, terrain: Terrain): void
 {
     const { bounds } = terrain;
     const count = Math.round(2 * bounds.radius / spacing) + 1;

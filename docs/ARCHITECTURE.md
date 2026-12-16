@@ -1,14 +1,17 @@
 # Architecture
 
 One page, one scene. `main.ts` builds every layer from one seeded terrain and
-runs the frame loop; each layer can be left out with `?off=`.
+runs the frame loop. Each feature is a `Layer` (`src/layer.ts`) listed once in
+`main.ts`: replacing a feature means pointing its entry at another module with
+the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 
 ## Start-up
 
-- `src/main.ts` - wires the layers, the camera modes and the check handle.
+- `src/main.ts` - lists the layers, runs the camera modes and the check handle.
+- `src/layer.ts` - the layer contract and the `?on=` / `?off=` switches.
 - `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera and resize.
 - `src/backend.ts` - which backend to ask for and the start failure message.
-- `src/settings.ts` - seed, view, route, time and layers from the address.
+- `src/settings.ts` - seed, view, route, time, layers and shadow setup from the address.
 
 ## World
 
@@ -18,7 +21,14 @@ runs the frame loop; each layer can be left out with `?off=`.
 - `src/tree-placement.ts` - seeded tree footprints, kept off the road, clearing and sightlines.
 - `src/trees.ts` - instanced stand-in trunks and crowns.
 - `src/lake.ts` - the flat stand-in water surface.
-- `src/light.ts` - sky colour, fog, fill and a sun whose shadows follow the walker.
+
+## Daylight
+
+- `src/daylight.ts` - the lighting condition as numbers, and texel snapping for shadow boxes.
+- `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure.
+- `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it.
+- `src/shadows.ts` - cascaded, single or no sun shadows, chosen with `?shadows=`.
+- `src/probes.ts` - opt-in stone, bark and soil calibration set in sun and shade.
 
 ## Walking
 
