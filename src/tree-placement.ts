@@ -1,7 +1,7 @@
 import { createNoise2, createRandom } from "./noise.ts";
 import type { Circle, Terrain } from "./terrain.ts";
 
-// Where the stand-in trees grow: a jittered grid thinned by a density field, kept off the road,
+// Where the trees grow: a jittered grid thinned by a density field, kept off the road,
 // the clearing, the waterline, the named viewpoints and the sightline that opens onto the lake at
 // the bend. Pure and seeded; the footprints double as trunk positions for later collision and
 // plant placement.
@@ -11,9 +11,10 @@ export interface TreeSpot
 {
     x: number;
     z: number;
-    /** Trunk radius at the base. */
+    /** Trunk radius above the root flare. */
     radius: number;
     height: number;
+    young: boolean;
     kind: "pine" | "birch";
     /** Rotation about the vertical axis, in radians. */
     turn: number;
@@ -64,16 +65,28 @@ export function placeTrees(terrain: Terrain, keepClear: Circle[], sightlines: Si
             const size = random();
             const turn = random() * 2 * Math.PI;
 
-            if (keep > 0.5 + 0.4 * density(x / 30, z / 30)) {continue;}
-            if (terrain.roadAt(x, z).distance < terrain.roadHalfWidth + 1.2 + margin * 2.5) {continue;}
-            if (terrain.shore(x, z) < 1.5 + margin * 3) {continue;}
-            if (inside(terrain.clearing, x, z) || keepClear.some(circle => inside(circle, x, z))) {continue;}
-            if (sightlines.some(line => inCorridor(line, x, z))) {continue;}
+            if (keep > 0.5 + 0.4 * density(x / 30, z / 30)) { continue; }
+            const distance = terrain.roadAt(x, z).distance;
+            if (distance < terrain.roadHalfWidth + 1.2 + margin * 2.5) { continue; }
+            const shore = terrain.shore(x, z);
+            if (shore < 1.5 + margin * 3) { continue; }
+            if (inside(terrain.clearing, x, z) || keepClear.some(circle => inside(circle, x, z))) { continue; }
+            if (sightlines.some(line => inCorridor(line, x, z))) { continue; }
 
-            const birch = species(x / 25, z / 25) > 0.3 || pick < 0.12;
+            // Birch favours damp low ground. Young trees fill some gaps along the
+            // better-lit edges, with occasional recruits under the mature canopy.
+            const damp = Math.max(0, 1 - shore / 26);
+            const birch = species(x / 25, z / 25) + damp * 0.36 > 0.3 || pick < 0.12;
+            const edge = distance < 10 || damp > 0;
+            if (size < (edge ? 0.29 : 0.13))
+            {
+                const height = 1.6 + margin * 4;
+                spots.push({ x, z, radius: height * 0.01375, height, kind: birch ? "birch" : "pine", turn, young: true });
+                continue;
+            }
             spots.push(birch
-                ? { x, z, radius: 0.1 + size * 0.08, height: 10 + size * 6, kind: "birch", turn }
-                : { x, z, radius: 0.16 + size * 0.14, height: 15 + size * 8, kind: "pine", turn });
+                ? { x, z, radius: 0.1 + size * 0.08, height: 10 + size * 6, kind: "birch", turn, young: false }
+                : { x, z, radius: 0.16 + size * 0.14, height: 15 + size * 8, kind: "pine", turn, young: false });
         }
     }
     return spots;
@@ -92,7 +105,7 @@ function inCorridor(line: Sightline, x: number, z: number): boolean
     const ez = line.to.z - line.from.z;
     const length = Math.hypot(ex, ez);
     const along = ((x - line.from.x) * ex + (z - line.from.z) * ez) / length;
-    if (along < 0 || along > length) {return false;}
+    if (along < 0 || along > length) { return false; }
     const across = Math.abs((x - line.from.x) * ez - (z - line.from.z) * ex) / length;
     return across < line.width + along * line.spread;
 }
