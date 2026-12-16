@@ -34,8 +34,15 @@ export interface View
     loop: (frame: (seconds: number) => void) => void;
 }
 
+/** How the view is started: GPU timestamp queries, and a fixed pixel ratio instead of the screen's. */
+export interface ViewOptions
+{
+    timing: boolean;
+    pixelRatio: number | undefined;
+}
+
 /** Starts a GPU backend on the canvas; rejects when neither WebGPU nor WebGL 2 is available. */
-export async function startView(canvas: HTMLCanvasElement, request: BackendRequest, timing: boolean): Promise<View>
+export async function startView(canvas: HTMLCanvasElement, request: BackendRequest, { timing, pixelRatio }: ViewOptions): Promise<View>
 {
     const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL: request === "webgl", powerPreference: "high-performance", trackTimestamp: timing });
     renderer.shadowMap.enabled = true;
@@ -48,7 +55,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
 
     const resize = (): void =>
     {
-        renderer.setPixelRatio(Math.min(devicePixelRatio, maxPixelRatio));
+        renderer.setPixelRatio(Math.min(pixelRatio ?? devicePixelRatio, maxPixelRatio));
         renderer.setSize(innerWidth, innerHeight, false);
         camera.aspect = innerWidth / innerHeight;
         camera.updateProjectionMatrix();

@@ -72,7 +72,7 @@ export function placeFloor(terrain: Terrain, trees: readonly TreeSpot[], height:
 
                 const plant = kind === "grass" || kind === "bilberry";
                 const scale = (0.55 + size * 0.78) * (plant ? 0.48 + 0.52 * road.growth : 1);
-                const limit = plant ? 6 + rank ** 3 * 16 : 5 + rank * 7;
+                const limit = plant ? 8 + rank ** 2 * 14 : 5 + rank * 7;
                 const tilt = kind === "twig" ? Math.atan(dx * Math.cos(turn) - dz * Math.sin(turn)) : 0;
                 patches.push({ kind, x, y, z, turn, scale, limit, tilt });
             }
@@ -96,7 +96,7 @@ function canopyLight(nearby: TreeSpot[], x: number, z: number)
 
 function chooseCover(pick: number, gentle: number, colony: number, wet: number, light: number, edge: number): Patch["kind"] | undefined
 {
-    const bush = gentle * colony * (0.44 - 0.24 * light) * smoothstep(0, 0.7, edge);
+    const bush = gentle * colony * (0.62 - 0.3 * light) * smoothstep(0, 0.7, edge);
     const grass = (0.12 + light * 0.55) * (1 - 0.8 * colony) * (0.35 + gentle * 0.65);
     const rock = 0.025 + 0.08 * (1 - gentle) + 0.04 * (1 - wet);
     const litter = 0.024 + 0.08 * (1 - light);

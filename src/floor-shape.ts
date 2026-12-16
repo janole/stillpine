@@ -4,7 +4,8 @@ import type { Patch } from "./floor-placement.ts";
 import { createRandom } from "./noise.ts";
 
 // Build in metres around one buried pivot. Leaves have a raised midrib and grass bends
-// outwards in progressively narrower sections, so both keep a silhouette from above.
+// outwards in progressively narrower sections, so both keep a silhouette from above. Both spread
+// wider than they stand tall, so neighbouring clumps overlap into low cover instead of tufts.
 
 /** One reusable piece of ground cover, with shaded bases and lighter new growth. */
 export function floorShape(kind: Patch["kind"], seed: number)
@@ -42,8 +43,9 @@ export function floorShape(kind: Patch["kind"], seed: number)
         for (let i = 0; i < 19; i++)
         {
             const angle = random() * Math.PI * 2;
-            const reach = 0.03 + random() * 0.14;
-            const height = 0.095 + random() * 0.22;
+            const reach = 0.06 + random() * 0.17;
+            // The outer blades lie flatter, so the clump arches out from a taller centre.
+            const height = (0.09 + random() * 0.18) * (1.15 - reach * 2.2);
             const blade = new Color(random() < 0.14 ? 0xb69b58 : 0xa2ad54);
             const width = 0.0025 + random() * 0.002;
             const root = radial(angle, random() * 0.026, -0.024);
@@ -61,11 +63,11 @@ export function floorShape(kind: Patch["kind"], seed: number)
     }
     else if (kind === "bilberry")
     {
-        for (let i = 0; i < 7; i++)
+        for (let i = 0; i < 11; i++)
         {
             const angle = i * 2.4 + random() * 0.6;
-            const root = radial(angle, 0.028, -0.025);
-            const tip = radial(angle, 0.05 + random() * 0.13, 0.16 + random() * 0.19);
+            const root = radial(angle, 0.04 + random() * 0.06, -0.025);
+            const tip = radial(angle, 0.12 + random() * 0.14, 0.12 + random() * 0.17);
             stick(root, tip, 0.0038, new Color(0x786339));
             for (let j = 0; j < 10; j++)
             {
@@ -76,7 +78,7 @@ export function floorShape(kind: Patch["kind"], seed: number)
                 const axis = radial(yaw, length, length * (random() - 0.24));
                 const side = radial(yaw + Math.PI / 2, length * 0.34, 0.004 * random());
                 const mid = base.clone().addScaledVector(axis, 0.52);
-                const leaf = new Color(0x396530).lerp(new Color(0x90ae42), random() * t);
+                const leaf = new Color(0x396530).lerp(new Color(0x789642), random() * t);
                 const a = point(base, leaf, t * 0.54);
                 const b = point(mid.clone().sub(side).addScaledVector(axis, -0.15), leaf, t);
                 const f = point(mid.clone().addScaledVector(side, -0.78).addScaledVector(axis, 0.2), leaf, t + 0.09);
