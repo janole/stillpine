@@ -38,12 +38,13 @@ export const roadLayer: Layer = {
         ground.material.roughnessNode = mix(0.95, chips.r.mul(0.19).add(0.77).sub(track.mul(0.15)).sub(wet.mul(0.47)), cover);
         const slope = chips.gb.sub(0.5).mul(loose).add(grit.bg.sub(0.5).mul(0.58)).mul(shoulder).mul(1.7);
         const normal = normalWorld.add(vec3(slope.x, 0, slope.y)).normalize();
-        ground.material.normalNode = transformNormalToView(normal);
+        const roadNormal = transformNormalToView(normal);
+        ground.material.normalNode = ground.material.normalNode ? mix(ground.material.normalNode, roadNormal, shoulder).normalize() : roadNormal;
         // The procedural sky is a backdrop, so supply its grazing reflection in wet pockets.
         const view = cameraPosition.sub(positionWorld).normalize();
         const grazing = dot(view, normal).clamp(0, 1).oneMinus().pow(4);
         ground.material.emissiveNode = vec3(...daylight.sky.horizon).mul(grazing).mul(wet.pow(2)).mul(0.13);
-        scene.add(stoneMesh(placeStones(terrain, ground.roadHeight), map));
+        scene.add(stoneMesh(placeStones(terrain, ground.meshHeight), map));
         return undefined;
     },
 };

@@ -30,6 +30,7 @@ export function groundGrid(terrain: Terrain)
     };
 
     const fine = new Set<number>();
+    const starts = new Uint32Array(size * size + 1);
     for (let j = 0; j < size; j++)
     {
         for (let i = 0; i < size; i++)
@@ -46,6 +47,7 @@ export function groundGrid(terrain: Terrain)
             const x = i * divisions;
             const z = j * divisions;
             const key = j * size + i;
+            starts[key] = indices.length;
             const step = fine.has(key) ? 1 : divisions;
             const neighbours = [key - 1, key + size, key + 1, key - size];
             if (step === divisions && neighbours.some(k => fine.has(k)))
@@ -76,24 +78,42 @@ export function groundGrid(terrain: Terrain)
             }
         }
     }
-    // Match the triangle diagonal above so even millimetre-high fragments intersect the mesh.
-    const roadHeight = (x: number, z: number): number =>
+    starts[size * size] = indices.length;
+
+    // Locate the actual triangle, including the fans between the two grid resolutions.
+    const meshHeight = (x: number, z: number): number =>
     {
-        const col = (x - bounds.x + bounds.radius) * divisions;
-        const row = (z - bounds.z + bounds.radius) * divisions;
-        const i = Math.floor(col);
-        const j = Math.floor(row);
-        const u = col - i;
-        const v = row - j;
-        const height = (a: number, b: number): number =>
+        const col = x - bounds.x + bounds.radius;
+        const row = z - bounds.z + bounds.radius;
+        const key = Math.floor(col) + Math.floor(row) * size;
+        let start = starts[key] ?? 0;
+        const end = starts[key + 1] ?? 0;
+        if (fine.has(key))
         {
-            const index = vertices.get(i + a + (j + b) * stride);
-            if (index === undefined) {throw new Error("Outside the refined road grid.");}
-            return positions[3 * index + 1] ?? 0;
-        };
-        return u + v < 1
-            ? height(0, 0) * (1 - u - v) + height(1, 0) * u + height(0, 1) * v
-            : height(1, 1) * (u + v - 1) + height(1, 0) * (1 - v) + height(0, 1) * (1 - u);
+            const i = Math.floor((col % 1) * divisions);
+            const j = Math.floor((row % 1) * divisions);
+            start += 6 * (j * divisions + i);
+        }
+        for (let k = start; k < end; k += 3)
+        {
+            const a = 3 * (indices[k] ?? 0);
+            const b = 3 * (indices[k + 1] ?? 0);
+            const c = 3 * (indices[k + 2] ?? 0);
+            const ax = positions[a] ?? 0;
+            const az = positions[a + 2] ?? 0;
+            const bx = (positions[b] ?? 0) - ax;
+            const bz = (positions[b + 2] ?? 0) - az;
+            const cx = (positions[c] ?? 0) - ax;
+            const cz = (positions[c + 2] ?? 0) - az;
+            const det = bx * cz - bz * cx;
+            const u = ((x - ax) * cz - (z - az) * cx) / det;
+            const v = ((z - az) * bx - (x - ax) * bz) / det;
+            if (u >= -1e-8 && v >= -1e-8 && u + v <= 1 + 1e-8)
+            {
+                return (positions[a + 1] ?? 0) * (1 - u - v) + (positions[b + 1] ?? 0) * u + (positions[c + 1] ?? 0) * v;
+            }
+        }
+        throw new Error("Outside the ground mesh.");
     };
-    return { positions, surface, indices, roadHeight };
+    return { positions, surface, indices, meshHeight };
 }

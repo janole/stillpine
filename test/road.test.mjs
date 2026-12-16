@@ -27,7 +27,7 @@ test("the walker crosses two compressed tracks with intermittent damp pockets", 
             const road = terrain.roadAt(pose.x, pose.z);
             assert.ok(road.track > 0.65 && road.growth < 0.02);
             assert.ok(y < point.y + eyeHeight - 0.035);
-            assert.ok(Math.abs(y - eyeHeight - grid.roadHeight(pose.x, pose.z)) < 0.01);
+            assert.ok(Math.abs(y - eyeHeight - grid.meshHeight(pose.x, pose.z)) < 0.01);
             const edge = at(terrain.roadHalfWidth);
             const verge = terrain.roadAt(edge.x, edge.z);
             assert.ok(verge.growth > road.growth && verge.damp === 0);
@@ -41,15 +41,15 @@ test("the walker crosses two compressed tracks with intermittent damp pockets", 
 
 test("seeded gravel repeats and stones intersect the rendered triangles", () =>
 {
-    const stones = placeStones(terrain, grid.roadHeight);
-    assert.deepEqual(stones, placeStones(createTerrain(1), grid.roadHeight));
-    assert.notDeepEqual(stones[0], placeStones(createTerrain(2), grid.roadHeight)[0]);
+    const stones = placeStones(terrain, grid.meshHeight);
+    assert.deepEqual(stones, placeStones(createTerrain(1), grid.meshHeight));
+    assert.notDeepEqual(stones[0], placeStones(createTerrain(2), grid.meshHeight)[0]);
     assert.deepEqual(gravelPixels(1, 64), gravelPixels(1, 64));
     assert.notDeepEqual(gravelPixels(1, 64), gravelPixels(2, 64));
     assert.ok(stones.length > 1000);
     for (const stone of stones)
     {
-        const soil = grid.roadHeight(stone.x, stone.z);
+        const soil = grid.meshHeight(stone.x, stone.z);
         assert.ok(stone.y < soil && stone.y + 0.75 * stone.rise > soil);
     }
 });
