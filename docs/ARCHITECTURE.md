@@ -22,7 +22,9 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/gravel.ts` - seeded gravel pixels and loose stone placement.
 - `src/road.ts` - gravel shading, damp wheel tracks and instanced stones. `?off=road` leaves the terrain profile intact.
 - `src/tree-placement.ts` - seeded tree footprints, kept off the road, clearing and sightlines.
-- `src/trees.ts` - instanced stand-in trunks and crowns.
+- `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail.
+- `src/tree-shape.ts` - seeded tapered stems, flared roots, branches and fixed foliage sprays.
+- `src/tree-textures.ts` - procedural bark relief, pine needles and birch leaves.
 - `src/lake.ts` - the flat stand-in water surface.
 
 ## Daylight

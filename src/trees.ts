@@ -1,70 +1,95 @@
-import type { Scene } from "three/webgpu";
-import { Color, CylinderGeometry, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Quaternion, Vector3 } from "three/webgpu";
+import type { BufferGeometry } from "three/webgpu";
+import { Color, DoubleSide, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
-import type { Layer } from "./layer.ts";
-import type { Terrain } from "./terrain.ts";
+import type { Layer, LayerContext } from "./layer.ts";
 import type { TreeSpot } from "./tree-placement.ts";
+import { dimensions, treeShape } from "./tree-shape.ts";
+import { barkTexture, sprayTexture } from "./tree-textures.ts";
 
-// Stand-in trees for scale and sightlines: tapered trunks with a high, rounded crown for Scots
-// pines and a narrower, lighter one for birches, drawn as four instanced meshes. The trees layer
-// replaces the shapes; the placement in tree-placement.ts stays.
+// The foliage stays fixed above two batches of wood. Only repack them when a tree crosses its own detail
+// threshold. Keep the decision independent of the direction the walker is looking.
 
-/** The stand-in trees at the shared footprints. */
+/** The mixed stand at the shared trunk footprints. */
 export const treesLayer: Layer = {
     name: "trees",
-    add: ({ scene, terrain, trees }) =>
+    add: context =>
     {
-        addTrees(scene, terrain, trees);
-        return undefined;
+        const updates: Array<(x: number, z: number) => void> = [];
+        for (const birch of [false, true])
+        {
+            const map = barkTexture(birch);
+            const wood = new MeshStandardNodeMaterial({ map, bumpMap: map, bumpScale: birch ? 0.002 : 0.012, vertexColors: true, roughness: 0.94 });
+            const leaves = new MeshStandardNodeMaterial({ map: sprayTexture(birch), vertexColors: true, side: DoubleSide, alphaTest: 0.32, roughness: 0.95 });
+            for (const young of [false, true])
+            {
+                const spots = context.trees.filter(tree => (tree.kind === "birch") === birch && tree.young === young);
+                const variants = young ? 2 : 4;
+                for (let i = 0; i < variants; i++)
+                {
+                    const group = spots.filter((_, index) => index % variants === i);
+                    updates.push(stand(context, group, birch, young, context.terrain.seed + 31 * i, wood, leaves));
+                }
+            }
+        }
+        return ({ eye }) => { for (const update of updates) { update(eye[0], eye[2]); } };
     },
 };
 
-/** Adds instanced trunk and crown proxies for the given spots. */
-function addTrees(scene: Scene, terrain: Terrain, spots: readonly TreeSpot[]): void
+function stand({ scene, terrain }: LayerContext, spots: TreeSpot[], birch: boolean, young: boolean, seed: number, wood: MeshStandardNodeMaterial, leaves: MeshStandardNodeMaterial)
 {
-    const pines = spots.filter(spot => spot.kind === "pine");
-    const birches = spots.filter(spot => spot.kind === "birch");
-
-    // Unit trunk from y = 0 to 1, tapering to a third of its base.
-    const trunk = new CylinderGeometry(0.35, 1, 1, 8, 1);
-    trunk.translate(0, 0.5, 0);
-    const crown = new IcosahedronGeometry(1, 1);
-
-    const pineBark = new MeshStandardNodeMaterial({ color: 0x5b4535, roughness: 0.95 });
-    const birchBark = new MeshStandardNodeMaterial({ color: 0xcfcbc0, roughness: 0.9 });
-    const pineNeedles = new MeshStandardNodeMaterial({ color: 0x2e3b26, roughness: 0.9 });
-    const birchLeaves = new MeshStandardNodeMaterial({ color: 0x5d6d3a, roughness: 0.85 });
-
-    // Trunks sink a little so they stand in the ground on a slope.
-    const base = (spot: TreeSpot): number => terrain.height(spot.x, spot.z) - 0.3;
-    // Trunks stop inside the crown rather than poking out of its top.
-    scene.add(instances(trunk, pineBark, pines, spot => [spot.x, base(spot), spot.z, spot.radius, spot.height * 0.85, spot.radius]));
-    scene.add(instances(trunk, birchBark, birches, spot => [spot.x, base(spot), spot.z, spot.radius, spot.height * 0.8, spot.radius]));
-    scene.add(instances(crown, pineNeedles, pines, spot => [spot.x, base(spot) + spot.height * 0.8, spot.z, spot.height * 0.13, spot.height * 0.14, spot.height * 0.12]));
-    scene.add(instances(crown, birchLeaves, birches, spot => [spot.x, base(spot) + spot.height * 0.68, spot.z, spot.height * 0.16, spot.height * 0.3, spot.height * 0.15]));
-}
-
-/** One instanced mesh with a position and scale per spot, turned by the spot's rotation. */
-function instances(geometry: CylinderGeometry | IcosahedronGeometry, material: MeshStandardNodeMaterial, spots: TreeSpot[], place: (spot: TreeSpot) => [number, number, number, number, number, number]): InstancedMesh
-{
-    const mesh = new InstancedMesh(geometry, material, spots.length);
-    const matrix = new Matrix4();
-    const position = new Vector3();
-    const rotation = new Quaternion();
-    const scale = new Vector3();
-    const up = new Vector3(0, 1, 0);
-    const tint = new Color();
-    spots.forEach((spot, i) =>
+    const { height, radius } = dimensions(birch, young);
+    const trees = spots.map(spot =>
     {
-        const [x, y, z, sx, sy, sz] = place(spot);
-        rotation.setFromAxisAngle(up, spot.turn);
-        mesh.setMatrixAt(i, matrix.compose(position.set(x, y, z), rotation, scale.set(sx, sy, sz)));
-        // A small brightness spread per tree, so the stand doesn't read as one colour.
-        const shade = 0.85 + 0.3 * ((spot.turn / (2 * Math.PI) * 7) % 1);
-        mesh.setColorAt(i, tint.setScalar(shade));
+        const { x, z, turn } = spot;
+        const width = spot.radius / radius;
+        const matrix = new Matrix4().makeRotationY(turn);
+        matrix.scale(new Vector3(width, spot.height / height, width));
+        matrix.setPosition(x, terrain.height(x, z), z);
+        const tint = new Color().setScalar(0.82 + 0.36 * ((turn * 7) % 1));
+        return { x, z, matrix, tint, limit: (48 + 8 * Math.sin(turn)) ** 2, near: undefined as boolean | undefined };
     });
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.computeBoundingSphere();
-    return mesh;
+
+    function batch(geometry: BufferGeometry, material: MeshStandardNodeMaterial)
+    {
+        const mesh = new InstancedMesh(geometry, material, spots.length);
+        mesh.castShadow = mesh.receiveShadow = true;
+        scene.add(mesh);
+        return (detailed?: boolean) =>
+        {
+            let count = 0;
+            for (const tree of trees)
+            {
+                if (detailed !== undefined && tree.near !== detailed) {continue;}
+                mesh.setMatrixAt(count, tree.matrix);
+                mesh.setColorAt(count, tree.tint);
+                count++;
+            }
+            mesh.count = count;
+            mesh.visible = count > 0;
+            mesh.instanceMatrix.needsUpdate = true;
+            if (mesh.instanceColor) {mesh.instanceColor.needsUpdate = true;}
+            mesh.computeBoundingSphere();
+        };
+    }
+
+    const full = treeShape(birch, young, seed, true);
+    const simple = treeShape(birch, young, seed, false);
+    const canopy = batch(full.foliage, leaves);
+    canopy();
+    const near = batch(full.wood, wood);
+    const far = batch(simple.wood, wood);
+    return (x: number, z: number) =>
+    {
+        let changed = false;
+        for (const tree of trees)
+        {
+            const detailed = (tree.x - x) ** 2 + (tree.z - z) ** 2 < tree.limit;
+            if (tree.near !== detailed)
+            {
+                tree.near = detailed;
+                changed = true;
+            }
+        }
+        if (changed) { near(true); far(false); }
+    };
 }
