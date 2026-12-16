@@ -1,4 +1,4 @@
-import type { MeshStandardNodeMaterial, Node, PerspectiveCamera, Scene } from "three/webgpu";
+import type { BufferGeometry, MeshStandardNodeMaterial, Node, PerspectiveCamera, Scene } from "three/webgpu";
 
 import type { Look } from "./renderer.ts";
 import type { ViewName } from "./route.ts";
@@ -21,8 +21,9 @@ export interface LayerContext
     terrain: Terrain;
     /** Base material supplied by the ground layer for subsequent surface treatments. */
     ground?: {
-        material: MeshStandardNodeMaterial & { colorNode: Node<"vec3"> };
-        roadHeight: (x: number, z: number) => number;
+        material: MeshStandardNodeMaterial & { colorNode: Node<"vec3">; normalNode: Node<"vec3"> | null };
+        geometry: BufferGeometry;
+        meshHeight: (x: number, z: number) => number;
     };
     views: Record<ViewName, Pose>;
     /** Tree footprints shared by everything that must agree with the stand. */

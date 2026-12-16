@@ -1,6 +1,7 @@
 import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
 import { attachControls } from "./controls.ts";
+import { floorLayer } from "./floor.ts";
 import { groundLayer } from "./ground.ts";
 import { lakeLayer } from "./lake.ts";
 import type { Layer, LayerUpdate } from "./layer.ts";
@@ -84,7 +85,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, roadLayer, treesLayer, lakeLayer, probesLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, treesLayer, lakeLayer, probesLayer];
 
 declare global
 {

@@ -18,7 +18,10 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/noise.ts` - seeded PRNG and 2D gradient noise.
 - `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance.
 - `src/ground.ts` - the shared ground mesh and base material for surface layers.
-- `src/ground-grid.ts` - refines the road corridor and samples the triangles for stone placement.
+- `src/ground-grid.ts` - refines the road corridor and samples the triangles for stones and plant roots.
+- `src/floor-placement.ts` - seeded clumps and litter shaped by the stand, road, slope and moisture.
+- `src/floor-shape.ts` - curved grass blades, leafy shoots, forked twigs and stones in metres.
+- `src/floor.ts` - moss, needles, contact shading and instanced cover in a shared breeze. Toggle with `?off=floor`.
 - `src/gravel.ts` - seeded gravel pixels and loose stone placement.
 - `src/road.ts` - gravel shading, damp wheel tracks and instanced stones. `?off=road` leaves the terrain profile intact.
 - `src/tree-placement.ts` - seeded tree footprints, kept off the road, clearing and sightlines.

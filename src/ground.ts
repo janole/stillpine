@@ -11,7 +11,7 @@ export const groundLayer: Layer = {
     name: "ground",
     add: context =>
     {
-        const { positions, surface, indices, roadHeight } = groundGrid(context.terrain);
+        const { positions, surface, indices, meshHeight } = groundGrid(context.terrain);
         const geometry = new BufferGeometry();
         geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
         geometry.setAttribute("surface", new Float32BufferAttribute(surface, 4));
@@ -19,7 +19,7 @@ export const groundLayer: Layer = {
         geometry.computeVertexNormals();
 
         const material = groundMaterial();
-        context.ground = { material, roadHeight };
+        context.ground = { material, geometry, meshHeight };
         const mesh = new Mesh(geometry, material);
         mesh.receiveShadow = true;
         context.scene.add(mesh);
@@ -41,5 +41,5 @@ function groundMaterial()
     const onVerge = smoothstep(0.8, 3.5, surface.x.add(ragged)).oneMinus();
     const atWater = smoothstep(0.5, 4, surface.w.add(ragged)).oneMinus();
     const colorNode = mix(mix(floor, verge, onVerge), color(0x3f392d), atWater);
-    return Object.assign(material, { colorNode });
+    return Object.assign(material, { colorNode, normalNode: null });
 }

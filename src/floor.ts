@@ -1,0 +1,199 @@
+import { attribute, color, mix, normalWorld, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3 } from "three/tsl";
+import { Color, DataTexture, DoubleSide, Float32BufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, Object3D, RedFormat, RepeatWrapping, Sphere, Vector3 } from "three/webgpu";
+
+import type { Patch } from "./floor-placement.ts";
+import { moistureField, placeFloor } from "./floor-placement.ts";
+import { floorShape } from "./floor-shape.ts";
+import type { Layer, LayerContext } from "./layer.ts";
+import { createRandom, smoothstep as fade } from "./noise.ts";
+
+// The road dresses the same surface last, breaking the moss up with its own gravel mask.
+// All detail is procedural. The scene clock drives a wave across otherwise fixed clumps.
+
+/** Moss and duff on the terrain, with instanced undergrowth and fallen litter. */
+export const floorLayer: Layer = {
+    name: "floor",
+    add: ({ scene, terrain, trees, ground }) =>
+    {
+        if (!ground) {return undefined;}
+        const patches = placeFloor(terrain, trees, ground.meshHeight);
+        moss(ground, terrain, patches);
+        const clock = uniform(0);
+        const foliage = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.94, side: DoubleSide });
+        const staticMaterial = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.98, side: DoubleSide });
+        foliage.normalNode = transformNormalToView(normalWorld.add(vec3(0, 0.8, 0)).normalize());
+        const phase = positionLocal.x.mul(1.7).add(positionLocal.z.mul(0.82));
+        const wave = sin(phase.sub(clock.mul(2.2))).add(sin(phase.mul(4.6).sub(clock.mul(4.3))).mul(0.27));
+        const bend = positionGeometry.y.max(0).pow(2).mul(wave);
+        foliage.positionNode = positionLocal.add(vec3(0.18, 0, 0.07).mul(bend));
+
+        // A whole meadow in one draw would send even the clumps behind us to every pass.
+        const batches: { mesh: InstancedMesh; spots: Patch[] }[] = [];
+        const span = 8;
+        for (const kind of ["grass", "bilberry", "twig", "stone"] as const)
+        {
+            const material = kind === "grass" || kind === "bilberry" ? foliage : staticMaterial;
+            const shape = floorShape(kind, terrain.seed + 426);
+            const tiles = new Map<string, Patch[]>();
+            for (const patch of patches)
+            {
+                if (patch.kind !== kind) {continue;}
+                const key = Math.floor(patch.x / span) + "," + Math.floor(patch.z / span);
+                const spots = tiles.get(key) ?? [];
+                spots.push(patch);
+                tiles.set(key, spots);
+            }
+            for (const spots of tiles.values())
+            {
+                const mesh = new InstancedMesh(shape, material, spots.length);
+                mesh.castShadow = mesh.receiveShadow = true;
+                mesh.boundingSphere = new Sphere().setFromPoints(spots.map(p => new Vector3(p.x, p.y, p.z)));
+                mesh.boundingSphere.radius += 0.7;
+                scene.add(mesh);
+                batches.push({ mesh, spots });
+            }
+        }
+        let lastX = Infinity;
+        let lastZ = Infinity;
+        return ({ time, eye: [x, , z] }) =>
+        {
+            clock.value = time;
+            // Snap the distance calculation so returning to a pose reproduces the same scales.
+            x = Math.round(x * 25) / 25;
+            z = Math.round(z * 25) / 25;
+            if (x === lastX && z === lastZ) {return;}
+            lastX = x;
+            lastZ = z;
+            for (const { mesh, spots } of batches) {populate(mesh, spots, x, z);}
+        };
+    },
+};
+
+// Stagger each clump's retreat and shrink around its buried root before dropping it.
+function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number)
+{
+    const bounds = mesh.boundingSphere;
+    if (bounds && (bounds.center.x - x) ** 2 + (bounds.center.z - z) ** 2 > (bounds.radius + 22) ** 2)
+    {
+        mesh.visible = false;
+        return;
+    }
+    const transform = new Object3D();
+    const tint = new Color();
+    let count = 0;
+    for (const p of spots)
+    {
+        const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
+        if (d2 >= p.limit ** 2) {continue;}
+        transform.position.set(p.x, p.y, p.z);
+        transform.rotation.set(0, p.turn, p.tilt, "YXZ");
+        transform.scale.setScalar(p.scale * fade(p.limit, p.limit * 0.68, Math.sqrt(d2)));
+        transform.updateMatrix();
+        mesh.setMatrixAt(count, transform.matrix);
+        mesh.setColorAt(count, tint.setScalar(0.76 + 0.48 * ((p.turn * 3) % 1)));
+        count++;
+    }
+    mesh.visible = count > 0;
+    mesh.count = count;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) {mesh.instanceColor.needsUpdate = true;}
+}
+
+function moss({ material, geometry }: NonNullable<LayerContext["ground"]>, terrain: LayerContext["terrain"], patches: Patch[])
+{
+    const moisture = moistureField(terrain);
+    const positions = geometry.getAttribute("position");
+    const surface = geometry.getAttribute("surface");
+    const damp = new Float32Array(positions.count);
+    for (let i = 0; i < damp.length; i++)
+    {
+        damp[i] = moisture(positions.getX(i), positions.getZ(i), surface.getW(i));
+    }
+    geometry.setAttribute("moisture", new Float32BufferAttribute(damp, 1));
+    const map = duff(terrain.seed);
+    const xz = positionWorld.xz;
+    const fine = texture(map, xz.mul(0.56));
+    const coarse = texture(map, xz.yx.mul(0.113));
+    const cushion = texture(map, xz.mul(0.031));
+    const tuft = coarse.r.sub(0.5).add(cushion.r.sub(0.5)).add(fine.r.sub(0.5));
+    const wet = attribute("moisture", "float");
+    const cover = smoothstep(0.09, 0.8, wet.add(tuft.mul(0.86)));
+    const humus = mix(color(0x453526), color(0x665136), coarse.g);
+    const green = mix(color(0x43532b), color(0x74783b), cushion.b);
+    const floor = mix(humus, green, cover).mul(tuft.mul(0.76).add(0.94).max(0.28));
+    const needles = fine.a.mul(coarse.g.add(0.35)).mul(cover.mul(-0.55).add(1));
+    const land = smoothstep(0.6, 3, attribute("surface", "vec4").w);
+    const shade = texture(contactMap(patches), xz.sub(vec2(contactX, contactZ)).div(contactSpan).add(0.5)).r;
+    material.colorNode = mix(material.colorNode, mix(floor, color(0xaa7441), needles).mul(shade), land);
+    const slope = fine.gb.add(coarse.bg).sub(1).mul(land).mul(0.39);
+    material.normalNode = transformNormalToView(normalWorld.add(vec3(slope.x, 0, slope.y)).normalize());
+}
+
+// Mip-filter the grain and slender needles together. Wrap strokes crossing a tile edge.
+function duff(seed: number)
+{
+    const random = createRandom(seed + 317);
+    const size = 512;
+    const pixels = new Uint8Array(size * size * 4);
+    for (let i = 0; i < pixels.length; i += 4)
+    {
+        pixels[i] = random() * 255;
+        pixels[i + 1] = random() * 255;
+        pixels[i + 2] = random() * 255;
+    }
+    for (let i = 0; i < 1450; i++)
+    {
+        const x = random() * size;
+        const y = random() * size;
+        const angle = random() * Math.PI * 2;
+        const length = 7 + random() * 15;
+        const tone = 105 + random() * 145;
+        for (let j = 0; j < length; j += 0.5)
+        {
+            const u = Math.floor(x + j * Math.cos(angle) + size) % size;
+            const v = Math.floor(y + j * Math.sin(angle) + size) % size;
+            pixels[4 * (u + v * size) + 3] = tone;
+        }
+    }
+    const map = new DataTexture(pixels, size, size);
+    map.wrapS = map.wrapT = RepeatWrapping;
+    return filtered(map);
+}
+
+// Cover the walk and the full planting margin in metres.
+const contactX = 12;
+const contactZ = -20;
+const contactSpan = 112;
+
+// Soft contact beneath clumps fills the gap below the resolution of the sun shadows.
+function contactMap(patches: Patch[])
+{
+    const size = 2048;
+    const pixels = new Uint8Array(size * size).fill(255);
+    for (const { x, z, kind, scale } of patches)
+    {
+        const u = ((x - contactX) / contactSpan + 0.5) * size - 0.5;
+        const v = ((z - contactZ) / contactSpan + 0.5) * size - 0.5;
+        const radius = (kind === "bilberry" ? 0.24 : 0.115) * scale * size / contactSpan;
+        for (let j = Math.ceil(v - radius); j <= v + radius; j++)
+        {
+            for (let i = Math.ceil(u - radius); i <= u + radius; i++)
+            {
+                const d = ((i - u) ** 2 + (j - v) ** 2) / radius ** 2;
+                if (d >= 1) {continue;}
+                const index = i + j * size;
+                pixels[index] = (pixels[index] ?? 255) * (0.42 + d * 0.58);
+            }
+        }
+    }
+    return filtered(new DataTexture(pixels, size, size, RedFormat));
+}
+
+function filtered(map: DataTexture)
+{
+    map.magFilter = LinearFilter;
+    map.minFilter = LinearMipmapLinearFilter;
+    map.generateMipmaps = true;
+    map.needsUpdate = true;
+    return map;
+}
