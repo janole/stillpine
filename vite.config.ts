@@ -7,4 +7,6 @@ export default defineConfig({
     optimizeDeps: { entries: ["index.html"] },
     // size:check reports the size of the whole of dist/, so the per-chunk warning is only noise.
     build: { target: "es2022", modulePreload: { polyfill: false }, chunkSizeWarningLimit: 1024 },
+    // The ground worker is a module, like the page.
+    worker: { format: "es" },
 });

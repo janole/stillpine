@@ -2,6 +2,7 @@ import type { BufferGeometry } from "three/webgpu";
 import { Color, DoubleSide, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
 import type { Layer, LayerContext } from "./layer.ts";
+import { trunkSolids } from "./solids.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import { dimensions, treeShape } from "./tree-shape.ts";
 import { barkTexture, sprayTexture } from "./tree-textures.ts";
@@ -14,6 +15,7 @@ export const treesLayer: Layer = {
     name: "trees",
     add: context =>
     {
+        context.solids.push(...trunkSolids(context.trees, context.terrain.height));
         const updates: Array<(x: number, z: number) => void> = [];
         for (const birch of [false, true])
         {

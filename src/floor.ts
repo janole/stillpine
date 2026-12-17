@@ -7,6 +7,7 @@ import { moistureField, placeFloor } from "./floor-placement.ts";
 import { floorShape } from "./floor-shape.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom, smoothstep as fade } from "./noise.ts";
+import { floorStoneSolids } from "./solids.ts";
 
 // The road dresses the same surface last, breaking the moss up with its own gravel mask.
 // All detail is procedural. The scene clock drives a wave across otherwise fixed clumps.
@@ -14,11 +15,12 @@ import { createRandom, smoothstep as fade } from "./noise.ts";
 /** Moss and duff on the terrain, with instanced undergrowth and fallen litter. */
 export const floorLayer: Layer = {
     name: "floor",
-    add: ({ scene, terrain, trees, ground }) =>
+    add: ({ scene, terrain, trees, ground, solids }) =>
     {
         if (!ground) {return undefined;}
         const patches = placeFloor(terrain, trees, ground.meshHeight);
         moss(ground, terrain, patches);
+        solids.push(...floorStoneSolids(patches));
         const clock = uniform(0);
         const foliage = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.94, side: DoubleSide });
         const staticMaterial = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.98, side: DoubleSide });

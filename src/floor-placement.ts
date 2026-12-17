@@ -13,6 +13,9 @@ export function moistureField(terrain: Terrain)
         smoothstep(-0.55, 0.48, noise(x * 0.28, z * 0.28) + 0.45 * noise(x, z) + 0.6 * smoothstep(12, 1, shore));
 }
 
+/** Half-extents of a floor stone at scale one, in metres. */
+export const floorStoneSize = [0.074, 0.042, 0.053] as const;
+
 /** A clump or fragment rooted at the rendered surface. */
 export interface Patch
 {

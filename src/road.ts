@@ -2,15 +2,16 @@ import { attribute, cameraPosition, color, dot, mix, mx_noise_float, normalWorld
 import { Color, DataTexture, IcosahedronGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, Object3D, RepeatWrapping } from "three/webgpu";
 
 import { daylight } from "./daylight.ts";
-import { gravelPixels, placeStones } from "./gravel.ts";
+import { gravelPixels, placeStones, stoneRotation } from "./gravel.ts";
 import type { Layer } from "./layer.ts";
+import { roadStoneSolids } from "./solids.ts";
 
 // Dress the terrain itself so tyre wear and wetness follow the depressions under the walker.
 
 /** Gravel, wheel tracks and loose stones on the shared ground. */
 export const roadLayer: Layer = {
     name: "road",
-    add: ({ scene, terrain, ground }) =>
+    add: ({ scene, terrain, ground, solids }) =>
     {
         if (!ground) {return undefined;}
         const surface = attribute("surface", "vec4");
@@ -44,7 +45,9 @@ export const roadLayer: Layer = {
         const view = cameraPosition.sub(positionWorld).normalize();
         const grazing = dot(view, normal).clamp(0, 1).oneMinus().pow(4);
         ground.material.emissiveNode = vec3(...daylight.sky.horizon).mul(grazing).mul(wet.pow(2)).mul(0.13);
-        scene.add(stoneMesh(placeStones(terrain, ground.meshHeight), map));
+        const stones = placeStones(terrain, ground.meshHeight);
+        scene.add(stoneMesh(stones, map));
+        solids.push(...roadStoneSolids(stones));
         return undefined;
     },
 };
@@ -73,7 +76,7 @@ function stoneMesh(stones: ReturnType<typeof placeStones>, map: DataTexture): In
     stones.forEach((stone, i) =>
     {
         transform.position.set(stone.x, stone.y, stone.z);
-        transform.rotation.set(Math.sin(stone.turn * 7) * 0.26, stone.turn, Math.cos(stone.turn * 3) * 0.22, "YXZ");
+        transform.rotation.set(...stoneRotation(stone.turn), "YXZ");
         transform.scale.set(stone.radius, stone.rise, stone.breadth);
         transform.updateMatrix();
         mesh.setMatrixAt(i, transform.matrix);

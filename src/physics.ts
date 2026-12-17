@@ -1,0 +1,263 @@
+import type initJolt from "jolt-physics/wasm";
+
+import type { GroundSamples } from "./ground-samples.ts";
+import { groundSamples } from "./ground-samples.ts";
+import type { Solid } from "./solids.ts";
+import { eulerQuaternion, stoneHull } from "./solids.ts";
+import type { Terrain } from "./terrain.ts";
+
+// The one physics world, in Jolt Physics (https://github.com/jrouwe/JoltPhysics.js, MIT).
+// The ground is a height field of the shared terrain sampler (`ground-samples.ts`); trunks and
+// stones are grouped into one static compound per 16 m tile, so thousands of colliders cost a few
+// hundred bodies in the broad phase. The world steps at a fixed
+// 60 Hz whatever the frame rate, and bodies report positions interpolated between the last two
+// steps. It takes the loaded Jolt module rather than loading it, so Node tests build the same world
+// as the page; `jolt.ts` loads it in the browser.
+
+/** The loaded Jolt module. */
+export type Jolt = Awaited<ReturnType<typeof initJolt>>;
+
+/** A dynamic body the world tracks, with its position blended to the frame. */
+export interface Probe
+{
+    /** Position in metres, interpolated between the last two steps. */
+    position: () => [number, number, number];
+    /** Whether Jolt has put the body to sleep, having come to rest. */
+    resting: () => boolean;
+}
+
+/** The physics world and its fixed-step clock. */
+export interface Physics
+{
+    /** Length of one step in seconds. */
+    stepSeconds: number;
+    /** Ground height samples, row-major along x then z, `sampleCount` per side from `origin` every `spacing` metres. */
+    samples: Float32Array;
+    sampleCount: number;
+    spacing: number;
+    origin: { x: number; z: number };
+    /** Static bodies and the colliders inside them, besides the ground. */
+    bodies: number;
+    solids: number;
+    /** Milliseconds spent sampling the ground and building the world. */
+    buildMs: number;
+    /** Steps taken so far. */
+    steps: () => number;
+    /** How far the frame lies between the last step and the next, from zero to one. */
+    blend: () => number;
+    /** Takes as many whole steps as fit into the elapsed time plus what was left over last time. */
+    advance: (seconds: number) => void;
+    /** Takes exactly one step. */
+    step: () => void;
+    /** Milliseconds of CPU time for each of the most recent steps, oldest first. */
+    stepTimes: () => number[];
+    /** Drops a 20 cm box `lift` metres above the ground at a ground position. */
+    drop: (x: number, z: number, lift?: number) => Probe;
+    /** Frees the world and everything in it. */
+    dispose: () => void;
+}
+
+const stepSeconds = 1 / 60;
+// A long stall must not turn into a burst of catch-up steps.
+const maxStepsPerAdvance = 6;
+// Frame times summed in floating point fall a hair short of a whole step.
+const tolerance = 1e-9;
+const tileSize = 16;
+const recentSteps = 600;
+// Stones are centimetres across; Jolt's default rounding of 5 cm would swallow them.
+const stoneConvexRadius = 0.004;
+const layerStatic = 0;
+const layerMoving = 1;
+
+/** Builds the world over the terrain with the given solids, sampling the ground unless the samples are given. */
+export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Solid[], samples?: GroundSamples): Physics
+{
+    const started = performance.now();
+    const settings = new jolt.JoltSettings();
+    const pairs = new jolt.ObjectLayerPairFilterTable(2);
+    pairs.EnableCollision(layerStatic, layerMoving);
+    pairs.EnableCollision(layerMoving, layerMoving);
+    const broadPhase = new jolt.BroadPhaseLayerInterfaceTable(2, 2);
+    broadPhase.MapObjectToBroadPhaseLayer(layerStatic, new jolt.BroadPhaseLayer(layerStatic));
+    broadPhase.MapObjectToBroadPhaseLayer(layerMoving, new jolt.BroadPhaseLayer(layerMoving));
+    settings.mObjectLayerPairFilter = pairs;
+    settings.mBroadPhaseLayerInterface = broadPhase;
+    settings.mObjectVsBroadPhaseLayerFilter = new jolt.ObjectVsBroadPhaseLayerFilterTable(broadPhase, 2, pairs, 2);
+    const world = new jolt.JoltInterface(settings);
+    jolt.destroy(settings);
+    const system = world.GetPhysicsSystem();
+    const bodies = system.GetBodyInterface();
+
+    const addStatic = (shape: InstanceType<Jolt["Shape"]>, x: number, y: number, z: number): void =>
+    {
+        const position = new jolt.RVec3(x, y, z);
+        const rotation = new jolt.Quat(0, 0, 0, 1);
+        const creation = new jolt.BodyCreationSettings(shape, position, rotation, jolt.EMotionType_Static, layerStatic);
+        bodies.CreateAndAddBody(creation, jolt.EActivation_DontActivate);
+        for (const object of [creation, position, rotation]) {jolt.destroy(object);}
+        shape.Release();
+    };
+
+    const ground = samples ?? groundSamples(terrain);
+    addStatic(heightField(jolt, ground), 0, 0, 0);
+
+    const tiles = new Map<string, Solid[]>();
+    for (const solid of solids)
+    {
+        const key = `${String(Math.floor(solid.x / tileSize))},${String(Math.floor(solid.z / tileSize))}`;
+        const tile = tiles.get(key) ?? [];
+        tile.push(solid);
+        tiles.set(key, tile);
+    }
+    for (const tile of tiles.values())
+    {
+        const first = tile[0];
+        if (!first) {continue;}
+        const cx = (Math.floor(first.x / tileSize) + 0.5) * tileSize;
+        const cz = (Math.floor(first.z / tileSize) + 0.5) * tileSize;
+        addStatic(compound(jolt, tile, cx, cz), cx, 0, cz);
+    }
+    system.OptimizeBroadPhase();
+
+    let taken = 0;
+    let carry = 0;
+    const times: number[] = [];
+    const tracked: { id: InstanceType<Jolt["BodyID"]>; previous: [number, number, number]; current: [number, number, number] }[] = [];
+    const read = (id: InstanceType<Jolt["BodyID"]>): [number, number, number] =>
+    {
+        const p = bodies.GetPosition(id);
+        return [p.GetX(), p.GetY(), p.GetZ()];
+    };
+
+    const step = (): void =>
+    {
+        const before = performance.now();
+        world.Step(stepSeconds, 1);
+        times.push(performance.now() - before);
+        if (times.length > recentSteps) {times.shift();}
+        taken += 1;
+        for (const body of tracked)
+        {
+            body.previous = body.current;
+            body.current = read(body.id);
+        }
+    };
+
+    return {
+        stepSeconds,
+        samples: ground.heights,
+        sampleCount: ground.count,
+        spacing: ground.spacing,
+        origin: ground.origin,
+        bodies: tiles.size,
+        solids: solids.length,
+        buildMs: performance.now() - started,
+        steps: () => taken,
+        blend: () => carry / stepSeconds,
+        advance: seconds =>
+        {
+            carry += Math.max(0, seconds);
+            let count = 0;
+            while (carry >= stepSeconds - tolerance && count < maxStepsPerAdvance)
+            {
+                step();
+                carry -= stepSeconds;
+                count += 1;
+            }
+            carry = Math.min(Math.max(carry, 0), stepSeconds);
+        },
+        step,
+        stepTimes: () => [...times],
+        dispose: () =>
+        {
+            for (const body of tracked)
+            {
+                bodies.RemoveBody(body.id);
+                bodies.DestroyBody(body.id);
+                jolt.destroy(body.id);
+            }
+            tracked.length = 0;
+            jolt.destroy(world);
+        },
+        drop: (x, z, lift = 1) =>
+        {
+            const half = new jolt.Vec3(0.1, 0.1, 0.1);
+            const box = created(jolt, new jolt.BoxShapeSettings(half, 0.02));
+            const position = new jolt.RVec3(x, terrain.height(x, z) + 0.1 + lift, z);
+            const rotation = new jolt.Quat(0, 0, 0, 1);
+            const creation = new jolt.BodyCreationSettings(box, position, rotation, jolt.EMotionType_Dynamic, layerMoving);
+            // The binding returns one shared BodyID object from every call; keep a copy.
+            const id = new jolt.BodyID(bodies.CreateAndAddBody(creation, jolt.EActivation_Activate).GetIndexAndSequenceNumber());
+            for (const object of [creation, position, rotation, half]) {jolt.destroy(object);}
+            box.Release();
+            const body = { id, previous: read(id), current: read(id) };
+            tracked.push(body);
+            return {
+                position: () =>
+                {
+                    const t = carry / stepSeconds;
+                    return [0, 1, 2].map(i => (body.previous[i] ?? 0) + ((body.current[i] ?? 0) - (body.previous[i] ?? 0)) * t) as [number, number, number];
+                },
+                resting: () => !bodies.IsActive(id),
+            };
+        },
+    };
+}
+
+function heightField(jolt: Jolt, { heights, count, origin, spacing }: GroundSamples)
+{
+    const settings = new jolt.HeightFieldShapeSettings();
+    settings.mOffset.Set(origin.x, 0, origin.z);
+    settings.mScale.Set(spacing, 1, spacing);
+    settings.mSampleCount = count;
+    settings.mHeightSamples.resize(heights.length);
+    new Float32Array(jolt.HEAPF32.buffer, jolt.getPointer(settings.mHeightSamples.data()), heights.length).set(heights);
+    return created(jolt, settings);
+}
+
+function compound(jolt: Jolt, solids: readonly Solid[], cx: number, cz: number)
+{
+    const settings = new jolt.StaticCompoundShapeSettings();
+    for (const solid of solids)
+    {
+        let part: InstanceType<Jolt["ConvexShapeSettings"]>;
+        let y = solid.y;
+        let turn: [number, number, number, number] = [0, 0, 0, 1];
+        if (solid.kind === "trunk")
+        {
+            part = new jolt.TaperedCapsuleShapeSettings(solid.length / 2, solid.topRadius, solid.bottomRadius);
+            y += solid.length / 2;
+        }
+        else
+        {
+            const hull = new jolt.ConvexHullShapeSettings();
+            for (const [px, py, pz] of stoneHull(solid))
+            {
+                const point = new jolt.Vec3(px, py, pz);
+                hull.mPoints.push_back(point);
+                jolt.destroy(point);
+            }
+            hull.mMaxConvexRadius = stoneConvexRadius;
+            part = hull;
+            turn = eulerQuaternion(solid.rotation);
+        }
+        const position = new jolt.Vec3(solid.x - cx, y, solid.z - cz);
+        const rotation = new jolt.Quat(...turn);
+        settings.AddShape(position, rotation, part, 0);
+        jolt.destroy(position);
+        jolt.destroy(rotation);
+    }
+    return created(jolt, settings);
+}
+
+/** Builds a shape and keeps one reference to it, for the caller to release once a body holds it. */
+function created(jolt: Jolt, settings: InstanceType<Jolt["ShapeSettings"]>)
+{
+    const result = settings.Create();
+    if (result.HasError()) {throw new Error(`Jolt could not build a shape: ${result.GetError().c_str()}`);}
+    const shape = result.Get();
+    shape.AddRef();
+    jolt.destroy(result);
+    jolt.destroy(settings);
+    return shape;
+}
