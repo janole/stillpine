@@ -34,14 +34,14 @@ export const gaitTable = {
     runCadence: 2.7,
     /**
      * The eye's rise and fall per step at a walk and a run, in metres. A walker's eyes steady the
-     * view against the head's few centimetres of travel, so at a walk only a trace is left; a run
-     * jars through. Between the two it grows smoothly with speed.
+     * view against the head's few centimetres of travel, so at a walk a gentle part is left (12 mm
+     * read as hectic, 3.5 mm as gliding); a run jars through. Between the two it grows smoothly with speed.
      */
-    walkBob: 0.0035,
-    runBob: 0.015,
+    walkBob: 0.007,
+    runBob: 0.016,
     /** Side-to-side sway, once per pair of steps, at a walk and a run, in metres. */
-    walkSway: 0.0025,
-    runSway: 0.005,
+    walkSway: 0.004,
+    runSway: 0.006,
     /** How fast the bob fades in and out as walking starts, stops or is blocked. */
     bobFade: 0.15,
 } as const;

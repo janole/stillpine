@@ -10,7 +10,8 @@ import { isViewName } from "./route.ts";
 // the drawing buffer's pixels per CSS pixel so frame times compare at one resolution on any screen.
 // `?walker=simple` walks the way the first walk did, over the sampler, instead of as a physics body.
 // `?walk=momentum:off,bob:0.5,ease:off` switches the gait's feel: instant speeds and turns, the
-// step bob scaled (`off` is zero), and the eye jumping with the feet over steps.
+// step bob scaled (`off` is zero; `?bob=2` is short for `?walk=bob:2`), and the eye jumping with
+// the feet over steps.
 // Pure, for the Node tests.
 
 /** How free walking moves: a Jolt character, or gliding over the sampler. */
@@ -65,12 +66,12 @@ export function readSettings(search: string): Settings
         gpuTiming: query.has("gputime"),
         pixelRatio: readPixelRatio(query.get("dpr")),
         walker: query.get("walker") === "simple" ? "simple" : "physics",
-        walk: readFeel(query.get("walk")),
+        walk: readFeel(query.get("walk"), query.get("bob")),
     };
 }
 
-/** `name:off`, `name:on` or `bob:<scale>` pairs; everything is on by default. */
-function readFeel(value: string | null): GaitFeel
+/** `name:off`, `name:on` or `bob:<scale>` pairs, then a `?bob=` scale; everything is on by default. */
+function readFeel(value: string | null, bob: string | null): GaitFeel
 {
     const feel: GaitFeel = { momentum: true, bob: 1, ease: true };
     for (const pair of (value ?? "").split(","))
@@ -85,6 +86,9 @@ function readFeel(value: string | null): GaitFeel
             feel.bob = on ? (Number.isFinite(scale) && scale >= 0 ? scale : 1) : 0;
         }
     }
+    const scale = Number.parseFloat(bob ?? "");
+    if (bob === "off") {feel.bob = 0;}
+    else if (Number.isFinite(scale) && scale >= 0) {feel.bob = scale;}
     return feel;
 }
 

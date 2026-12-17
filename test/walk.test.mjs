@@ -138,6 +138,8 @@ test("the address selects seed, view, route, time and layers", () =>
         { seed: 7, view: "grove", route: "down", time: 12.5, paused: true, off: ["trees", "lake"], on: ["probes"], shadows: "single", shadowMapSize: 1024, gpuTiming: true, pixelRatio: 1.5, walker: "physics", walk: { momentum: true, bob: 1, ease: true } });
     assert.deepEqual(readSettings("?walk=momentum:off,bob:0.5,ease:off").walk, { momentum: false, bob: 0.5, ease: false });
     assert.equal(readSettings("?walk=bob:off").walk.bob, 0);
+    assert.equal(readSettings("?bob=2").walk.bob, 2);
+    assert.equal(readSettings("?walk=momentum:off&bob=off").walk.bob, 0);
     assert.equal(readSettings("?walker=simple").walker, "simple");
     assert.equal(readSettings("?route=back").route, "back");
     assert.equal(readSettings("?dpr=3").pixelRatio, undefined);

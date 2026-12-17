@@ -58,8 +58,8 @@ shade ahead of the `bend` view. `stillpine.physics` reports Jolt's `loadMs`, the
 it came to rest against the sampler's height. `stillpine.walker` says which
 walker free walking uses: `physics` (a Jolt character, the default) or
 `simple` (`?walker=simple`, or when physics failed to start). The gait's feel
-switches with `?walk=momentum:off,bob:off,ease:off` (`bob:0.5` scales the
-step bob); the scripted walk never bobs, so its frames stay comparable.
+switches with `?walk=momentum:off,bob:off,ease:off` (`bob:0.5` or `?bob=0.5`
+scales the step bob); the scripted walk never bobs, so its frames stay comparable.
 
 For documentation-only changes, do not run the full gate by default.
 
