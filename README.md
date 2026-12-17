@@ -15,7 +15,7 @@ break in the cloud.
 
 Click the view to look around with the mouse; Escape releases it. W and S or
 the up and down arrows walk, A and D step sideways, the left and right arrows
-turn (Shift with them sidesteps), Shift runs, R returns to the start. A body
+turn, Shift runs, R returns to the start. A body
 takes a moment to get going, stop and turn, and the eye rises and falls a
 little with each step; `?walk=momentum:off,bob:off,ease:off` switches those
 off one by one, and `bob:0.5` scales the step motion. Leave the road wherever
