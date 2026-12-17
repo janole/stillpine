@@ -1,15 +1,18 @@
+import type { GaitFeel } from "./gait.ts";
+import { standing, stepGait } from "./gait.ts";
 import type { Physics } from "./physics.ts";
 import { layerMoving } from "./physics.ts";
 import type { Terrain } from "./terrain.ts";
 import type { Pose, Walker } from "./walker.ts";
-import { canStand, eyeHeight, turnPose, walkVelocity } from "./walker.ts";
+import { canStand, eyeHeight, turnPose } from "./walker.ts";
 
 // The `physics` walker: a Jolt virtual character (CharacterVirtual, from Jolt Physics, MIT) in the
 // physics world. A capsule the height and width of a walker meets the height field, trunks and
 // stones as they are: it climbs ground up to the steepness limit and slides back down anything
 // steeper, steps up onto stones and roots, and slides along trunks and rocks too tall to step on.
 // It moves at the world's fixed 60 Hz on its own clock, so it walks while the scene is paused, and
-// the eye is blended between its last two steps. The world's edge and the waterline still come
+// the eye is blended between its last two steps. Its speed and turns come from the gait; over a
+// sudden step up or down, the eye glides after the feet rather than jumping. The world's edge and the waterline still come
 // from the sampler, as for the `simple` walker. Standing still on walkable ground it does not
 // update at all, so a pose it was placed at holds exactly.
 
@@ -34,6 +37,11 @@ export const characterShape = {
      */
     slideAngle: 25 * Math.PI / 180,
     slideShare: 0.6,
+    /**
+     * The capsule's round foot already rides up a stone over a few frames; what rises faster than
+     * the steepest walkable slope the eye takes up over this time constant instead, about a fifth of a stride.
+     */
+    easeTime: 0.1,
 } as const;
 
 const stepSeconds = 1 / 60;
@@ -46,12 +54,14 @@ const placeLift = 0.1;
 const settleDepth = 0.5;
 // A contact whose normal rises less than this is a wall, such as a trunk's side.
 const wallRise = 0.3;
+// Below this the eye has caught up with the feet.
+const easeDone = 1e-4;
 
 /** The `physics` walker in a world, standing at `start`. */
-export function physicsWalker(physics: Physics, terrain: Terrain, start: Pose): Walker & { supported: () => boolean; dispose: () => void }
+export function physicsWalker(physics: Physics, terrain: Terrain, start: Pose, feel: GaitFeel): Walker & { dispose: () => void }
 {
     const { jolt, world } = physics;
-    const { height, radius, maxSlope, stepUp, stickDown, padding, slideAngle, slideShare } = characterShape;
+    const { height, radius, maxSlope, stepUp, stickDown, padding, slideAngle, slideShare, easeTime } = characterShape;
 
     const settings = new jolt.CharacterVirtualSettings();
     const offset = new jolt.Vec3(0, height / 2, 0);
@@ -92,6 +102,10 @@ export function physicsWalker(physics: Physics, terrain: Terrain, start: Pose): 
     let previous: [number, number, number] = [start.x, 0, start.z];
     let current: [number, number, number] = previous;
     let carry = 0;
+    let gait = standing;
+    // The eye's lag behind the feet over a step, in metres, and the feet's height under it.
+    let lag = 0;
+    let base = 0;
 
     const feet = (): [number, number, number] =>
     {
@@ -166,8 +180,11 @@ export function physicsWalker(physics: Physics, terrain: Terrain, start: Pose): 
         character.StickToFloor(settle, broadPhase, objects, bodyFilter, shapeFilter, allocator);
         character.RefreshContacts(broadPhase, objects, bodyFilter, shapeFilter, allocator);
         look = { yaw: pose.yaw, pitch: pose.pitch };
+        gait = standing;
+        lag = 0;
+        base = feet()[1];
         // Jolt keeps positions in single precision; until the character moves, report the pose as given.
-        current = [pose.x, feet()[1], pose.z];
+        current = [pose.x, base, pose.z];
         previous = current;
         carry = 0;
     };
@@ -193,21 +210,34 @@ export function physicsWalker(physics: Physics, terrain: Terrain, start: Pose): 
         place,
         move: (delta, input, seconds) =>
         {
-            const turned = turnPose({ x: 0, z: 0, ...look }, delta.yaw, delta.pitch);
+            const stepped = stepGait(gait, look.yaw + delta.yaw, input, seconds, feel);
+            gait = stepped.gait;
+            const turned = turnPose({ x: 0, z: 0, ...look }, delta.yaw + stepped.yaw, delta.pitch);
             look = { yaw: turned.yaw, pitch: turned.pitch };
-            const [vx, vz] = walkVelocity(look.yaw, input);
             carry += Math.max(0, seconds);
             let count = 0;
             while (carry >= stepSeconds - tolerance && count < maxStepsPerMove)
             {
                 previous = current;
-                if (step(vx, vz)) {current = feet();}
+                const wasGrounded = onGround();
+                if (step(gait.vx, gait.vz))
+                {
+                    const [x, y, z] = feet();
+                    // Rising or falling faster than the steepest walkable slope allows is a step, not a slope.
+                    const allowed = Math.hypot(x - previous[0], z - previous[2]) * Math.tan(maxSlope);
+                    const rise = y - base;
+                    if (feel.ease && wasGrounded && onGround() && Math.abs(rise) > allowed) {lag -= rise - Math.sign(rise) * allowed;}
+                    base = y;
+                    current = [x, y, z];
+                }
+                lag = Math.abs(lag) < easeDone ? 0 : lag * Math.exp(-stepSeconds / easeTime);
+                current = [current[0], base + lag, current[2]];
                 carry -= stepSeconds;
                 count += 1;
             }
             carry = Math.min(Math.max(carry, 0), stepSeconds);
         },
-        supported: onGround,
+        grounded: onGround,
         dispose: () =>
         {
             for (const object of [character, update, broadPhase, objects, bodyFilter, shapeFilter, fall, velocity, position, settle]) {jolt.destroy(object);}

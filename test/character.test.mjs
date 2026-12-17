@@ -25,8 +25,10 @@ const trees = placeTrees(terrain, Object.values(views).map(pose => ({ x: pose.x,
 const trunks = trunkSolids(trees, height);
 const solids = [...roadStoneSolids(placeStones(terrain, height)), ...floorStoneSolids(placeFloor(terrain, trees, height)), ...trunks];
 const physics = createPhysics(jolt, terrain, solids);
-const forward = { forward: 1, strafe: 0, run: false };
-const still = { forward: 0, strafe: 0, run: false };
+const forward = { forward: 1, strafe: 0, turn: 0, run: false };
+const still = { forward: 0, strafe: 0, turn: 0, run: false };
+// Collision is tested at full speed at once and with the eye on the feet; the gait has its own tests.
+const instant = { momentum: false, bob: 0, ease: false };
 const noLook = { yaw: 0, pitch: 0 };
 // The height field is sampled every 0.5 m, so it lies within a few centimetres of the sampler.
 const groundTolerance = 0.06;
@@ -35,7 +37,7 @@ const groundTolerance = 0.06;
 function walk(walker, seconds, input = forward)
 {
     const path = [];
-    for (let i = 0; i < seconds * 60; i++)
+    for (let i = 0; i < Math.round(seconds * 60); i++)
     {
         walker.move(noLook, input, 1 / 60);
         path.push(walker.eye());
@@ -46,7 +48,7 @@ function walk(walker, seconds, input = forward)
 test("the character walks the road at walking pace with the eye at eye height", () =>
 {
     const start = startPose(terrain);
-    const walker = physicsWalker(physics, terrain, start);
+    const walker = physicsWalker(physics, terrain, start, instant);
     assert.deepEqual(walker.pose(), start);
     const path = walk(walker, 5);
     const end = walker.pose();
@@ -59,7 +61,7 @@ test("the character walks the road at walking pace with the eye at eye height", 
 
 test("placed poses hold while standing, and the same walk ends at the same spot", () =>
 {
-    const walker = physicsWalker(physics, terrain, startPose(terrain));
+    const walker = physicsWalker(physics, terrain, startPose(terrain), instant);
     const placed = [];
     for (const name of viewNames)
     {
@@ -93,7 +95,7 @@ function ledge(rise)
 test("the character steps onto a 20 cm stone and walks on", () =>
 {
     const { stone, world } = ledge(0.2);
-    const walker = physicsWalker(world, terrain, startPose(terrain));
+    const walker = physicsWalker(world, terrain, startPose(terrain), instant);
     const path = walk(walker, 5);
     const lift = Math.max(...path.map(([x, y, z]) => y - eyeHeight - terrain.height(x, z)));
     assert.ok(lift > 0.15, `never rose onto the stone (${lift} m)`);
@@ -105,7 +107,7 @@ test("the character steps onto a 20 cm stone and walks on", () =>
 test("a 45 cm stone is too tall to step onto, so the character goes round it", () =>
 {
     const { stone, world } = ledge(0.45);
-    const walker = physicsWalker(world, terrain, startPose(terrain));
+    const walker = physicsWalker(world, terrain, startPose(terrain), instant);
     const path = walk(walker, 5);
     const lift = Math.max(...path.map(([x, y, z]) => y - eyeHeight - terrain.height(x, z)));
     assert.ok(lift < characterShape.stepUp, `climbed ${lift} m`);
@@ -123,7 +125,7 @@ test("walking almost straight into a trunk slides around it and never passes thr
         const road = terrain.roadAt(solid.x, solid.z);
         return solid.bottomRadius > 0.2 && road.distance > 4 && road.distance < 20 && road.along > 0 && road.along < 50;
     });
-    const walker = physicsWalker(physics, terrain, { x: trunk.x + 2, z: trunk.z + 0.05, yaw: Math.PI / 2, pitch: 0 });
+    const walker = physicsWalker(physics, terrain, { x: trunk.x + 2, z: trunk.z + 0.05, yaw: Math.PI / 2, pitch: 0 }, instant);
     const path = walk(walker, 4);
     const closest = Math.min(...path.map(([x, , z]) => Math.hypot(x - trunk.x, z - trunk.z)));
     assert.ok(closest >= trunk.bottomRadius + characterShape.radius - 0.02, `came within ${closest} m of the trunk`);
@@ -134,7 +136,7 @@ test("walking almost straight into a trunk slides around it and never passes thr
 test("the bank's steep face is too steep to climb and the character slides back", () =>
 {
     // Below the face that hides the lake, facing up it (+z).
-    const walker = physicsWalker(physics, terrain, { x: 14, z: -25, yaw: Math.PI, pitch: 0 });
+    const walker = physicsWalker(physics, terrain, { x: 14, z: -25, yaw: Math.PI, pitch: 0 }, instant);
     const path = walk(walker, 8);
     const heights = path.map(([, y]) => y - eyeHeight);
     const top = Math.max(...heights);
@@ -146,9 +148,29 @@ test("the bank's steep face is too steep to climb and the character slides back"
 test("the character stops at the waterline", () =>
 {
     const { lake } = terrain;
-    const walker = physicsWalker(physics, terrain, { x: lake.x - lake.radius - 25, z: lake.z, yaw: -Math.PI / 2, pitch: 0 });
+    const walker = physicsWalker(physics, terrain, { x: lake.x - lake.radius - 25, z: lake.z, yaw: -Math.PI / 2, pitch: 0 }, instant);
     walk(walker, 60, { ...forward, run: true });
     const shore = terrain.shore(walker.pose().x, walker.pose().z);
     assert.ok(shore >= 0.3 && shore < 1, `stopped ${shore} m from the water`);
     walker.dispose();
+});
+
+test("over a step the eye glides after the feet instead of jumping with them", () =>
+{
+    // A thin slab with a sharp top edge, the quickest rise a stone gives the round foot.
+    const stone = { kind: "stone", x: 0, y: terrain.height(0, -3), z: -3, scale: [1.5, 0.2 / 0.851, 0.03], rotation: [0, 0, 0] };
+    const world = createPhysics(jolt, terrain, [stone]);
+    const rises = {};
+    for (const ease of [false, true])
+    {
+        const walker = physicsWalker(world, terrain, startPose(terrain), { ...instant, ease });
+        const path = walk(walker, 4);
+        rises[ease] = Math.max(...path.slice(1).map(([, y], i) => y - path[i][1]));
+        const [x, y, z] = path.at(-1);
+        assert.ok(Math.abs(y - eyeHeight - terrain.height(x, z)) < groundTolerance, "the eye did not settle back onto the feet");
+        walker.dispose();
+    }
+    assert.ok(rises.false > 0.03, `the feet rose only ${rises.false} m in one frame`);
+    assert.ok(rises.true < rises.false * 0.75, `eased, the eye still rose ${rises.true} m in one frame against ${rises.false} m`);
+    world.dispose();
 });

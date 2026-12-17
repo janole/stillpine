@@ -1,7 +1,8 @@
 import type { WalkInput } from "./walker.ts";
 
-// Keyboard and mouse for the walk: WASD or the arrow keys move, Shift runs, the mouse looks while
-// the pointer is locked to the canvas (a click locks it, Escape releases it), R resets. Losing
+// Keyboard and mouse for the walk: W and S or the up and down arrows walk, A and D step sideways,
+// the left and right arrows turn (with Shift they step sideways too), Shift runs, the mouse looks
+// while the pointer is locked to the canvas (a click locks it, Escape releases it), R resets. Losing
 // focus drops every held key, so the walker never keeps going on its own.
 
 const lookSensitivity = 0.0022;
@@ -19,8 +20,10 @@ export interface Controls
 
 const forwardKeys = new Set(["KeyW", "ArrowUp"]);
 const backKeys = new Set(["KeyS", "ArrowDown"]);
-const leftKeys = new Set(["KeyA", "ArrowLeft"]);
-const rightKeys = new Set(["KeyD", "ArrowRight"]);
+const leftKeys = new Set(["KeyA"]);
+const rightKeys = new Set(["KeyD"]);
+const turnLeftKeys = new Set(["ArrowLeft"]);
+const turnRightKeys = new Set(["ArrowRight"]);
 const runKeys = new Set(["ShiftLeft", "ShiftRight"]);
 
 /** Listens on the window and the canvas; `onReset` runs when R is pressed. */
@@ -62,11 +65,18 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: () => void): 
     });
 
     return {
-        walk: () => ({
-            forward: (anyHeld(forwardKeys) ? 1 : 0) - (anyHeld(backKeys) ? 1 : 0),
-            strafe: (anyHeld(rightKeys) ? 1 : 0) - (anyHeld(leftKeys) ? 1 : 0),
-            run: anyHeld(runKeys),
-        }),
+        walk: () =>
+        {
+            const run = anyHeld(runKeys);
+            const arrows = (anyHeld(turnLeftKeys) ? 1 : 0) - (anyHeld(turnRightKeys) ? 1 : 0);
+            const keys = (anyHeld(rightKeys) ? 1 : 0) - (anyHeld(leftKeys) ? 1 : 0);
+            return {
+                forward: (anyHeld(forwardKeys) ? 1 : 0) - (anyHeld(backKeys) ? 1 : 0),
+                strafe: Math.min(Math.max(keys - (run ? arrows : 0), -1), 1),
+                turn: run ? 0 : arrows,
+                run,
+            };
+        },
         takeLook: () =>
         {
             const look = { yaw, pitch };

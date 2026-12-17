@@ -50,6 +50,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 ## Walking
 
 - `src/walker.ts` - poses, the walker contract, and the `simple` walker gliding over the terrain and sliding around trunks.
+- `src/gait.ts` - the walking body: speeds per direction, start, stop and turn ramps, and the eye's step bob, in one table.
 - `src/character.ts` - the `physics` walker: a Jolt virtual character with slope limit, step-up and trunk sliding.
 - `src/controls.ts` - keyboard, pointer-locked mouse look and reset.
 - `src/route.ts` - start pose, named views and the scripted walk in both directions.

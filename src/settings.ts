@@ -1,3 +1,4 @@
+import type { GaitFeel } from "./gait.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName } from "./route.ts";
 
@@ -8,6 +9,8 @@ import { isViewName } from "./route.ts";
 // can be compared; `?gputime` turns on GPU timestamp queries for the checks, and `?dpr=1.5` fixes
 // the drawing buffer's pixels per CSS pixel so frame times compare at one resolution on any screen.
 // `?walker=simple` walks the way the first walk did, over the sampler, instead of as a physics body.
+// `?walk=momentum:off,bob:0.5,ease:off` switches the gait's feel: instant speeds and turns, the
+// step bob scaled (`off` is zero), and the eye jumping with the feet over steps.
 // Pure, for the Node tests.
 
 /** How free walking moves: a Jolt character, or gliding over the sampler. */
@@ -37,6 +40,7 @@ export interface Settings
     /** Device pixels per CSS pixel, overriding the screen's; at most two. */
     pixelRatio: number | undefined;
     walker: WalkerMode;
+    walk: GaitFeel;
 }
 
 /** Reads the settings, falling back to seed 1 at the start pose, with cascaded 2048² shadows and the physics walker, for anything missing or invalid. */
@@ -61,7 +65,27 @@ export function readSettings(search: string): Settings
         gpuTiming: query.has("gputime"),
         pixelRatio: readPixelRatio(query.get("dpr")),
         walker: query.get("walker") === "simple" ? "simple" : "physics",
+        walk: readFeel(query.get("walk")),
     };
+}
+
+/** `name:off`, `name:on` or `bob:<scale>` pairs; everything is on by default. */
+function readFeel(value: string | null): GaitFeel
+{
+    const feel: GaitFeel = { momentum: true, bob: 1, ease: true };
+    for (const pair of (value ?? "").split(","))
+    {
+        const [name, setting = "on"] = pair.split(":");
+        const on = setting !== "off";
+        if (name === "momentum") {feel.momentum = on;}
+        if (name === "ease") {feel.ease = on;}
+        if (name === "bob")
+        {
+            const scale = Number.parseFloat(setting);
+            feel.bob = on ? (Number.isFinite(scale) && scale >= 0 ? scale : 1) : 0;
+        }
+    }
+    return feel;
 }
 
 /** `?route` walks down to the lake, `?route=back` from it; absent, no scripted walk. */
