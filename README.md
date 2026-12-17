@@ -1,6 +1,15 @@
 # Stillpine
 
+<p align="center">
+  <a href="https://github.com/janole/stillpine/actions/workflows/pages.yml"><img src="https://github.com/janole/stillpine/actions/workflows/pages.yml/badge.svg" alt="Pages"></a>
+  <a href="https://github.com/janole/stillpine/actions/workflows/ci.yml"><img src="https://github.com/janole/stillpine/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
+
 A first-person walk through a Finnish pine forest in a desktop browser.
+
+<h3 align="center"><a href="https://janole.github.io/stillpine/">▶ Walk it in your browser</a></h3>
+
+<p align="center">A desktop browser with WebGPU, or WebGL 2 with <code>?renderer=webgl</code>; a keyboard and mouse.</p>
 
 The first experiment follows 50 metres of wet gravel road. A bend hides the
 lake until the last few steps. Look down at the stones, step into the bilberry
@@ -53,6 +62,9 @@ Edge, Safari 26). Add `?renderer=webgl` to force the WebGL 2 fallback. The
 backend in use shows in the top right corner and in the console.
 
 `dist/` is a static site with relative paths; it can be served from any folder.
+
+[`pages.yml`](.github/workflows/pages.yml) builds and publishes every push to
+`main` to [janole.github.io/stillpine](https://janole.github.io/stillpine/).
 
 ## Checks
 
