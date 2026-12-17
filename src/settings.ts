@@ -1,4 +1,5 @@
 import type { GaitFeel } from "./gait.ts";
+import { defaultFeel, feelScales } from "./gait.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName } from "./route.ts";
 import { eyeHeight } from "./walker.ts";
@@ -12,9 +13,10 @@ import { eyeHeight } from "./walker.ts";
 // `?walker=simple` walks the way the first walk did, over the sampler, instead of as a physics body.
 // `?walk=momentum:off,bob:0.5,ease:off` switches the gait's feel: instant speeds and turns, the
 // step bob scaled (`off` is zero; `?bob=2` is short for `?walk=bob:2`), and the eye jumping with
-// the feet over steps. `?fov=50` sets the camera's vertical field of view in degrees and `?eye=1.7`
-// the eye's height above the feet in metres; the settings panel changes these five live and writes
-// them back with `viewSearch`, leaving defaults out.
+// the feet over steps; `anchor`, `nod`, `roll`, `spring` and `surge` scale the head's motion the
+// same way (`?walk=roll:off,spring:0.5`). `?fov=50` sets the camera's vertical field of view in
+// degrees and `?eye=1.7` the eye's height above the feet in metres; the settings panel changes
+// these live and writes them back with `viewSearch`, leaving defaults out.
 // Pure, for the Node tests.
 
 /** How free walking moves: a Jolt character, or gliding over the sampler. */
@@ -103,12 +105,17 @@ export function viewSearch(search: string, { fov, eye, walk }: ViewSettings): st
     for (const name of ["fov", "eye", "walk", "bob"]) {query.delete(name);}
     if (fov !== defaultFov) {query.set("fov", String(fov));}
     if (eye !== eyeHeight) {query.set("eye", String(eye));}
-    const off = [walk.momentum ? "" : "momentum:off", walk.ease ? "" : "ease:off"].filter(Boolean);
-    if (off.length > 0) {query.set("walk", off.join(","));}
+    const pairs = [walk.momentum ? "" : "momentum:off", walk.ease ? "" : "ease:off"];
+    for (const name of feelScales)
+    {
+        if (name !== "bob" && walk[name] !== 1) {pairs.push(`${name}:${walk[name] === 0 ? "off" : String(walk[name])}`);}
+    }
+    const written = pairs.filter(Boolean);
+    if (written.length > 0) {query.set("walk", written.join(","));}
     if (walk.bob !== 1) {query.set("bob", walk.bob === 0 ? "off" : String(walk.bob));}
     // Keep bare flags such as `?pause` and `?route` bare, and the commas readable.
-    const written = query.toString().replaceAll("=&", "&").replace(/=$/, "").replaceAll("%2C", ",").replaceAll("%3A", ":");
-    return written ? `?${written}` : "";
+    const text = query.toString().replaceAll("=&", "&").replace(/=$/, "").replaceAll("%2C", ",").replaceAll("%3A", ":");
+    return text ? `?${text}` : "";
 }
 
 /** A number within the range, or none. */
@@ -118,26 +125,29 @@ function readInRange(value: string | null, { min, max }: { min: number; max: num
     return number >= min && number <= max ? number : undefined;
 }
 
-/** `name:off`, `name:on` or `bob:<scale>` pairs, then a `?bob=` scale; everything is on by default. */
+/** `name:off`, `name:on` or `<scale>:<number>` pairs, then a `?bob=` scale; everything is on by default. */
 function readFeel(value: string | null, bob: string | null): GaitFeel
 {
-    const feel: GaitFeel = { momentum: true, bob: 1, ease: true };
+    const feel = defaultFeel();
     for (const pair of (value ?? "").split(","))
     {
-        const [name, setting = "on"] = pair.split(":");
+        const [name = "", setting = "on"] = pair.split(":");
         const on = setting !== "off";
         if (name === "momentum") {feel.momentum = on;}
         if (name === "ease") {feel.ease = on;}
-        if (name === "bob")
-        {
-            const scale = Number.parseFloat(setting);
-            feel.bob = on ? (Number.isFinite(scale) && scale >= 0 ? scale : 1) : 0;
-        }
+        const scale = feelScales.find(known => known === name);
+        if (scale) {feel[scale] = on ? readScale(setting) ?? 1 : 0;}
     }
-    const scale = Number.parseFloat(bob ?? "");
     if (bob === "off") {feel.bob = 0;}
-    else if (Number.isFinite(scale) && scale >= 0) {feel.bob = scale;}
+    else {feel.bob = readScale(bob ?? "") ?? feel.bob;}
     return feel;
+}
+
+/** A scale of zero or more, or none. */
+function readScale(value: string): number | undefined
+{
+    const scale = Number.parseFloat(value);
+    return Number.isFinite(scale) && scale >= 0 ? scale : undefined;
 }
 
 /** `?route` walks down to the lake, `?route=back` from it; absent, no scripted walk. */

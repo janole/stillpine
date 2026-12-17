@@ -38,14 +38,15 @@ export const gaitTable = {
     runCadence: 2.2,
     /**
      * The eye's rise and fall per step at a walk and a run, in metres, half of each step's travel.
-     * Chosen on a walk test (twice an earlier 7 mm); a run's legs soak up its strides, so it bobs
-     * only a little more. Between a walk and a run it grows smoothly with speed.
+     * Measured heads travel about 4 cm peak to peak at an unhurried walk and more with speed
+     * (Hirasaki et al. 1999); with the gaze held on a point ahead (`head.ts`) that reads as calm.
+     * A run's legs soak up part of its strides. Between a walk and a run it grows smoothly with speed.
      */
-    walkBob: 0.014,
-    runBob: 0.017,
-    /** Side-to-side sway, once per pair of steps, at a walk and a run, in metres. */
-    walkSway: 0.008,
-    runSway: 0.007,
+    walkBob: 0.02,
+    runBob: 0.022,
+    /** Side-to-side sway, once per pair of steps, at a walk and a run, in metres: about 3.6 cm peak to peak walking, a little under the measured 5 cm. */
+    walkSway: 0.018,
+    runSway: 0.014,
     /**
      * How softly each footfall rounds the bottom of a walking step's arc: zero is a sharp landing.
      * Towards a run the step's shape blends into a plain sine, as the legs spring rather than vault.
@@ -55,13 +56,35 @@ export const gaitTable = {
     bobFade: 0.15,
 } as const;
 
-/** Which parts of the gait are on: momentum ramps speeds and turns, `bob` scales the eye's step motion (zero is off). */
+/**
+ * Which parts of the gait are on: momentum ramps speeds and turns, and each number scales one part
+ * of the head's motion, zero being off: `bob` the step's travel, and the rest the head's (`head.ts`).
+ */
 export interface GaitFeel
 {
     momentum: boolean;
     bob: number;
     /** Whether the eye glides over a sudden step up or down instead of jumping with the feet. */
     ease: boolean;
+    /** Holding the gaze on a point ahead against the travel. */
+    anchor: number;
+    /** The nod at each heel strike. */
+    nod: number;
+    /** The roll towards the standing foot and the lean into turns. */
+    roll: number;
+    /** The head's spring over footfalls and landings. */
+    spring: number;
+    /** The change of speed within each step. */
+    surge: number;
+}
+
+/** The feel names that are scales, in the order the address and the panel list them. */
+export const feelScales = ["bob", "anchor", "nod", "roll", "spring", "surge"] as const;
+
+/** Everything on at its tuned strength. */
+export function defaultFeel(): GaitFeel
+{
+    return { momentum: true, bob: 1, ease: true, anchor: 1, nod: 1, roll: 1, spring: 1, surge: 1 };
 }
 
 /** A walker's moving state: its ground velocity in world x and z and how fast it turns. */
@@ -143,7 +166,7 @@ export const stillBob: Bob = { phase: 0, strength: 0, speed: 0 };
 export function stepBob(bob: Bob, moved: number, grounded: boolean, seconds: number): Bob
 {
     if (seconds <= 0) {return bob;}
-    const { walkSpeed, runSpeed, walkCadence, runCadence, bobFade } = gaitTable;
+    const { walkSpeed, bobFade } = gaitTable;
     const speed = grounded ? moved / seconds : 0;
     const fade = Math.min(1, seconds / bobFade);
     // Below a walk a step is shorter rather than slower, until a shuffle.
@@ -152,7 +175,7 @@ export function stepBob(bob: Bob, moved: number, grounded: boolean, seconds: num
     // A fade never quite ends; below a hundredth of a millimetre, call it still.
     const strength = faded < stillStrength ? 0 : faded;
     const smoothed = bob.speed + (speed - bob.speed) * fade;
-    const cadence = walkCadence + (runCadence - walkCadence) * clamp01((smoothed - walkSpeed) / (runSpeed - walkSpeed));
+    const cadence = cadenceAt(smoothed);
     const steps = speed > 0 ? cadence * seconds * Math.sqrt(pace) : 0;
     return { phase: bob.phase + steps, strength, speed: smoothed };
 }
@@ -160,10 +183,9 @@ export function stepBob(bob: Bob, moved: number, grounded: boolean, seconds: num
 /** The eye's offset for a bob: metres up, and metres to the walker's right. */
 export function bobOffset(bob: Bob, scale: number): { up: number; right: number }
 {
-    const { walkSpeed, runSpeed, walkBob, runBob, walkSway, runSway } = gaitTable;
+    const { walkBob, runBob, walkSway, runSway } = gaitTable;
     if (scale === 0 || bob.strength === 0) {return { up: 0, right: 0 };}
-    const u = clamp01((bob.speed - walkSpeed) / (runSpeed - walkSpeed));
-    const running = u * u * (3 - 2 * u);
+    const running = runShare(bob);
     const height = walkBob + (runBob - walkBob) * running;
     const sway = walkSway + (runSway - walkSway) * running;
     // Walking, the head vaults over the standing leg in an arc and dips as each foot lands; running,
@@ -173,6 +195,21 @@ export function bobOffset(bob: Bob, scale: number): { up: number; right: number 
     const up = (walking + (springing - walking) * running) * height * bob.strength * scale;
     const right = Math.sin(Math.PI * bob.phase) * sway * bob.strength * scale;
     return { up, right };
+}
+
+/** Steps per second at a ground speed, from a walk's cadence up to a run's. */
+export function cadenceAt(speed: number): number
+{
+    const { walkSpeed, runSpeed, walkCadence, runCadence } = gaitTable;
+    return walkCadence + (runCadence - walkCadence) * clamp01((speed - walkSpeed) / (runSpeed - walkSpeed));
+}
+
+/** How far a bob is from a walk (zero) to a run (one), eased at both ends. */
+export function runShare(bob: Bob): number
+{
+    const { walkSpeed, runSpeed } = gaitTable;
+    const u = clamp01((bob.speed - walkSpeed) / (runSpeed - walkSpeed));
+    return u * u * (3 - 2 * u);
 }
 
 /** The head's height through a step from zero (a foot landing) to one (over the standing leg), softened at the landing. */
