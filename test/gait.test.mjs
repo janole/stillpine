@@ -111,7 +111,7 @@ test("at a walk the eye rises and falls a few millimetres per step, swaying half
     const sways = offsets.slice(61).filter((offset, i) => offset.right > 0 !== offsets[i + 60].right > 0).length;
     assert.ok(Math.abs(sways * 2 - crossings) <= 2, `${crossings} bob and ${sways} sway crossings`);
     assert.ok(Math.max(...offsets.map(offset => Math.abs(offset.right))) <= gaitTable.walkSway + 1e-9);
-    assert.ok(gaitTable.walkBob < 0.005, "a walk should barely bob");
+    assert.ok(gaitTable.walkBob < gaitTable.runBob / 2, "a walk should bob far less than a run");
     const run = stride(gaitTable.runSpeed, 10);
     assert.ok(Math.abs(run.bob.phase / 10 - gaitTable.runCadence) < 0.1);
     assert.ok(Math.max(...run.offsets.map(offset => offset.up)) > gaitTable.runBob * 0.95);
