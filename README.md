@@ -36,7 +36,7 @@ you like: you walk as a body over the ground, step onto stones, slide around
 tree trunks and back down slopes too steep to climb, and the lake's edge stops
 you. `?walker=simple` glides over the ground instead.
 
-The address reproduces a frame: `?view=bend` (or `verge`, `grove`, `lake`)
+The address reproduces a frame: `?view=bend` (or `verge`, `grove`, `lake`, `shore`)
 stands at a named view, `?route` plays the scripted walk down the road and back
 (`?route=back` walks it from the lake to the start),
 `?t=12` sets the scene time in seconds, `?pause` freezes it, `?seed=2` builds

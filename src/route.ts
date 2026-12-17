@@ -2,7 +2,7 @@ import type { Terrain } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
 import { wrapAngle } from "./walker.ts";
 
-// The reproducible camera: the start pose, four named views and a scripted walk. All follow from
+// The reproducible camera: the start pose, five named views and a scripted walk. All follow from
 // the terrain layout, so the same seed and time give the same frame on every build and backend.
 //
 // The scripted walk goes down the road from the start to the lake view at a steady walking pace,
@@ -11,7 +11,7 @@ import { wrapAngle } from "./walker.ts";
 // then holds there for the rest of the same duration.
 
 /** The named inspection views. */
-export const viewNames = ["bend", "verge", "grove", "lake"] as const;
+export const viewNames = ["bend", "verge", "grove", "lake", "shore"] as const;
 
 /** One of the named inspection views. */
 export type ViewName = typeof viewNames[number];
@@ -30,6 +30,9 @@ export const routeDuration = walkSeconds + pauseSeconds + panSeconds + holdSecon
 const routeSide = 0.6;
 const lookAhead = 7;
 const routePitch = -0.06;
+// The shore view stands this far up the bank from the waterline, looking down about 25°.
+const shoreStand = 1;
+const shorePitch = -0.44;
 
 /** Whether a string names one of the views. */
 export function isViewName(name: string): name is ViewName
@@ -44,18 +47,20 @@ export function startPose(terrain: Terrain): Pose
     return { x: start.x, z: start.z, yaw: start.yaw, pitch: routePitch };
 }
 
-/** The four named views: into the bend, down at the verge, among the trees and out at the lake. */
+/** The five named views: into the bend, down at the verge, among the trees, out at the lake and down into the water. */
 export function namedViews(terrain: Terrain): Record<ViewName, Pose>
 {
     const bend = beside(terrain, 20, 0.4);
     const verge = beside(terrain, 12, 1.7);
     const grove = beside(terrain, 8, -10);
     const lake = beside(terrain, terrain.walk.end, 0.6);
+    const shore = bank(terrain);
     return {
         bend: { ...bend, yaw: towards(bend, beside(terrain, 34, 0)), pitch: -0.05 },
         verge: { ...verge, yaw: wrapAngle(terrain.roadPoint(12).yaw - 1.25), pitch: -0.85 },
         grove: { ...grove, yaw: wrapAngle(terrain.roadPoint(8).yaw + 1.2), pitch: 0.02 },
         lake: { ...lake, yaw: towards(lake, terrain.lake), pitch: -0.08 },
+        shore: { ...shore, yaw: towards(shore, terrain.lake), pitch: shorePitch },
     };
 }
 
@@ -97,6 +102,27 @@ function trapezoid(t: number): number
         return 1 - speed * left * left / (2 * easeSeconds);
     }
     return speed * (t - easeSeconds / 2);
+}
+
+/**
+ * The point `shoreStand` metres from the waterline on the line from the end of the walk to the
+ * lake's centre: down the open slope the lake view looks across, inside its cleared sightline.
+ */
+function bank(terrain: Terrain): { x: number; z: number }
+{
+    const from = terrain.roadPoint(terrain.walk.end);
+    const at = (u: number) => ({ x: from.x + (terrain.lake.x - from.x) * u, z: from.z + (terrain.lake.z - from.z) * u });
+    // The road end is on land and the centre under water, so bisect for the stand-off distance.
+    let dry = 0;
+    let wet = 1;
+    for (let i = 0; i < 40; i++)
+    {
+        const mid = (dry + wet) / 2;
+        const { x, z } = at(mid);
+        if (terrain.shore(x, z) > shoreStand) {dry = mid;}
+        else {wet = mid;}
+    }
+    return at(dry);
 }
 
 /** A point `side` metres right of the centreline at a distance along the road. */

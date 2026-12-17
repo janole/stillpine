@@ -57,7 +57,7 @@ soon as the check is done. Confirm native WebGPU by hand:
    Compare both views for the same picture, and check the console for warnings.
 
 For visual comparisons, open `?view=<name>&pause` for each of `bend`, `verge`,
-`grove` and `lake` at one window size, and note `stillpine.canvas.width` and
+`grove`, `lake` and `shore` at one window size, and note `stillpine.canvas.width` and
 `height`. `await stillpine.measure(30)` plays the scripted walk from its start
 for 30 seconds and returns the backend, drawing-buffer size and median, p95
 and worst frame times (`measure(30, "back")` walks it from the lake);
