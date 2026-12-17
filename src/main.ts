@@ -336,7 +336,7 @@ try
             view.loop(null);
             return;
         }
-        if (!frameDue(drawing, last, seconds)) {return;}
+        if (!frameDue(drawing, last, seconds, settings.fps)) {return;}
         const delta = last === undefined ? 0 : seconds - last;
         last = seconds;
         if (delta > 0) {frameTimes?.push(delta * 1000);}
