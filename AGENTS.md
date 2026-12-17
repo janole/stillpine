@@ -33,8 +33,10 @@ and on `main`. Headless Chromium has no WebGPU, so it covers the WebGL 2
 fallback. Locally it needs Chromium once: `pnpm exec playwright install
 chromium`.
 
-Keep checks in a real browser light too: the page draws every frame for as
-long as a tab is open. Use `?dpr=1` and a paused view (`?view=<name>&pause`)
+Keep checks in a real browser light too: the page draws every frame while its
+window has focus. Unfocused or hidden, it drops to 30 fps and stops drawing after
+5 s (`stillpine.drawing()` says which); focus, a click or a key wakes it. Add
+`?idle=off` to keep it drawing at full rate for timings. Use `?dpr=1` and a paused view (`?view=<name>&pause`)
 unless the motion is what is being checked; run `measure()` and `gpuTime()`
 only for a performance change; close the tab and stop the preview server as
 soon as the check is done. Confirm native WebGPU by hand:

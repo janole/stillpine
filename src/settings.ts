@@ -16,7 +16,8 @@ import { eyeHeight } from "./walker.ts";
 // the feet over steps; `anchor`, `nod`, `roll`, `spring` and `surge` scale the head's motion the
 // same way (`?walk=roll:off,spring:0.5`). `?fov=50` sets the camera's vertical field of view in
 // degrees and `?eye=1.7` the eye's height above the feet in metres; the settings panel changes
-// these live and writes them back with `viewSearch`, leaving defaults out.
+// these live and writes them back with `viewSearch`, leaving defaults out. `?idle=off` keeps
+// drawing at full rate while the window is unfocused, instead of slowing down and stopping.
 // Pure, for the Node tests.
 
 /** How free walking moves: a Jolt character, or gliding over the sampler. */
@@ -57,6 +58,8 @@ export interface Settings
     fov: number;
     /** Eye height above the feet in metres. */
     eye: number;
+    /** Whether the page draws less, then stops, while the window is unfocused or hidden. */
+    idle: boolean;
 }
 
 /** The settings the panel changes while walking. */
@@ -86,6 +89,7 @@ export function readSettings(search: string): Settings
         walker: query.get("walker") === "simple" ? "simple" : "physics",
         walk: readFeel(query.get("walk"), query.get("bob")),
         ...readLens(query),
+        idle: query.get("idle") !== "off",
     };
 }
 
