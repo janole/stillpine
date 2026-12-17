@@ -1,6 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, IcosahedronGeometry, Vector3 } from "three/webgpu";
 
 import type { Patch } from "./floor-placement.ts";
+import { floorStoneSize } from "./floor-placement.ts";
 import { createRandom } from "./noise.ts";
 
 // Build in metres around one buried pivot. Leaves have a raised midrib and grass bends
@@ -106,7 +107,7 @@ export function floorShape(kind: Patch["kind"], seed: number)
         {
             const p = new Vector3().fromBufferAttribute(vertices, i);
             const light = 0.38 + Math.max(0, p.y) * 0.72;
-            p.multiply(new Vector3(0.074, 0.042, 0.053));
+            p.multiply(new Vector3(...floorStoneSize));
             indices.push(point(p, new Color(0x827668), light));
         }
     }

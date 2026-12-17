@@ -51,7 +51,11 @@ pose: it draws that many frames and returns the median and p95 GPU time from
 timestamp queries. It is reliable on WebGPU; on WebGL 2 in Chrome on macOS the
 timer reads the same with and without the work, so don't trust it there. For
 lighting, `?on=probes` adds a light stone, bark and dark soil in sun and in
-shade ahead of the `bend` view.
+shade ahead of the `bend` view. `stillpine.physics` reports Jolt's `loadMs`, the
+`waitMs` the page spent waiting for it, the world's `buildMs`, and
+`stepTime()` (CPU time per 60 Hz step over the last 600 steps);
+`physics.drop(x, z)` drops a 20 cm box and `physics.probe(i)` reports where
+it came to rest against the sampler's height.
 
 For documentation-only changes, do not run the full gate by default.
 

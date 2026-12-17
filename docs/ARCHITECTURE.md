@@ -39,6 +39,14 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/shadows.ts` - cascaded, single or no sun shadows, chosen with `?shadows=`.
 - `src/probes.ts` - opt-in stone, bark and soil calibration set in sun and shade.
 
+## Physics
+
+- `src/physics.ts` - the Jolt world: height-field ground, tiled static trunks and stones, a fixed 60 Hz step with interpolation.
+- `src/solids.ts` - trunk and stone colliders in the same transforms as their meshes, added by the layers that draw them.
+- `src/ground-samples.ts` - the terrain sampler's heights on the half-metre grid the height field uses.
+- `src/ground-worker.ts` - samples that grid off the main thread while the scene builds.
+- `src/jolt.ts` - loads Jolt's WASM build from the site's own files and starts the ground worker.
+
 ## Walking
 
 - `src/walker.ts` - poses, walking over the terrain, eye height and sliding around trunks.

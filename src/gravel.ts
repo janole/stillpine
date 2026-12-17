@@ -49,6 +49,12 @@ export function gravelPixels(seed: number, size: number): Uint8Array
     return new Uint8Array(data.buffer);
 }
 
+/** A loose stone's YXZ Euler rotation from its seeded turn: tipped a little, as it settled. */
+export function stoneRotation(turn: number): [number, number, number]
+{
+    return [Math.sin(turn * 7) * 0.26, turn, Math.cos(turn * 3) * 0.22];
+}
+
 /** Seeded stones in metres, with each centre buried just below the sampled soil. */
 export function placeStones(terrain: Terrain, roadHeight: (x: number, z: number) => number)
 {
