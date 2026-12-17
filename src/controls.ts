@@ -1,7 +1,7 @@
 import type { WalkInput } from "./walker.ts";
 
 // Keyboard and mouse for the walk: W and S or the up and down arrows walk, A and D step sideways,
-// the left and right arrows turn (with Shift they step sideways too), Shift runs, the mouse looks
+// the left and right arrows turn, Shift runs (so Shift with up and left runs round a left curve), the mouse looks
 // while the pointer is locked to the canvas (a click locks it, Escape releases it), R resets. Losing
 // focus drops every held key, so the walker never keeps going on its own.
 
@@ -72,8 +72,8 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: () => void): 
             const keys = (anyHeld(rightKeys) ? 1 : 0) - (anyHeld(leftKeys) ? 1 : 0);
             return {
                 forward: (anyHeld(forwardKeys) ? 1 : 0) - (anyHeld(backKeys) ? 1 : 0),
-                strafe: Math.min(Math.max(keys - (run ? arrows : 0), -1), 1),
-                turn: run ? 0 : arrows,
+                strafe: keys,
+                turn: arrows,
                 run,
             };
         },

@@ -32,11 +32,16 @@ export const gaitTable = {
     /** Steps per second at a walk and a run; slower walking takes slower steps. */
     walkCadence: 1.8,
     runCadence: 2.7,
-    /** The eye's rise and fall per step at a walk and a run, in metres: barely felt, never seen as a wobble. */
-    walkBob: 0.012,
-    runBob: 0.018,
-    /** Side-to-side sway, once per pair of steps, in metres. */
-    sway: 0.006,
+    /**
+     * The eye's rise and fall per step at a walk and a run, in metres. A walker's eyes steady the
+     * view against the head's few centimetres of travel, so at a walk only a trace is left; a run
+     * jars through. Between the two it grows smoothly with speed.
+     */
+    walkBob: 0.0035,
+    runBob: 0.015,
+    /** Side-to-side sway, once per pair of steps, at a walk and a run, in metres. */
+    walkSway: 0.0025,
+    runSway: 0.005,
     /** How fast the bob fades in and out as walking starts, stops or is blocked. */
     bobFade: 0.15,
 } as const;
@@ -146,9 +151,12 @@ export function stepBob(bob: Bob, moved: number, grounded: boolean, seconds: num
 /** The eye's offset for a bob: metres up, and metres to the walker's right. */
 export function bobOffset(bob: Bob, scale: number): { up: number; right: number }
 {
-    const { walkSpeed, runSpeed, walkBob, runBob, sway } = gaitTable;
+    const { walkSpeed, runSpeed, walkBob, runBob, walkSway, runSway } = gaitTable;
     if (scale === 0 || bob.strength === 0) {return { up: 0, right: 0 };}
-    const height = walkBob + (runBob - walkBob) * clamp01((bob.speed - walkSpeed) / (runSpeed - walkSpeed));
+    const u = clamp01((bob.speed - walkSpeed) / (runSpeed - walkSpeed));
+    const running = u * u * (3 - 2 * u);
+    const height = walkBob + (runBob - walkBob) * running;
+    const sway = walkSway + (runSway - walkSway) * running;
     // Lowest as each foot lands, highest over the standing leg; the sway follows the standing foot.
     const up = -Math.cos(2 * Math.PI * bob.phase) * height * bob.strength * scale;
     const right = Math.sin(Math.PI * bob.phase) * sway * bob.strength * scale;
