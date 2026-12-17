@@ -3,7 +3,7 @@
 // loses focus or is hidden it draws at 30 fps, which keeps the grass and the lake moving smoothly
 // (their slowest waves take seconds), and after a few seconds away it stops drawing altogether.
 // Focus, a click or a key brings it back at once. `?idle=off` keeps drawing at full rate, for
-// timings. Pure, apart from `watchAttention`, for the Node tests.
+// timings. The same pacing serves the panel's frame-rate limit (`?fps=60`). Pure, apart from `watchAttention`, for the Node tests.
 
 /** The idle numbers, in seconds and frames per second. */
 export const idleTable = {
@@ -23,13 +23,16 @@ export function drawMode(awaySince: number | undefined, now: number): DrawMode
     return now - awaySince >= idleTable.haltAfter ? "halt" : "away";
 }
 
-/** Whether a frame at `now` is due, the last drawn at `last`. Allows a little early, as display refreshes jitter. */
-export function frameDue(mode: DrawMode, last: number | undefined, now: number): boolean
+/**
+ * Whether a frame at `now` is due, the last drawn at `last`, under an optional frame-rate limit.
+ * Allows a little early, as display refreshes jitter: a limit of 60 draws every other refresh at 120 Hz.
+ */
+export function frameDue(mode: DrawMode, last: number | undefined, now: number, limit?: number): boolean
 {
     if (mode === "halt") {return false;}
-    if (mode === "full" || last === undefined) {return true;}
-    const interval = 1 / idleTable.awayRate;
-    return now - last >= interval * 0.9;
+    const rate = mode === "away" ? Math.min(idleTable.awayRate, limit ?? Infinity) : limit;
+    if (rate === undefined || last === undefined) {return true;}
+    return now - last >= 0.9 / rate;
 }
 
 /** Calls `change(away)` as the page loses or regains attention: focus, visibility, a click or a key. */

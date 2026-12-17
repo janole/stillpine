@@ -30,3 +30,26 @@ test("away, a 120 Hz display draws one refresh in four; a halted loop draws none
     assert.ok(frameDue("full", 0, 1 / 240));
     assert.equal(frameDue("halt", undefined, 1), false);
 });
+
+test("a 60 fps limit draws every other refresh at 120 Hz and every one at 60 Hz, and caps the away rate", () =>
+{
+    const count = (mode, refresh, limit) =>
+    {
+        let last;
+        let drawn = 0;
+        for (let i = 0; i < refresh; i++)
+        {
+            if (frameDue(mode, last, i / refresh, limit))
+            {
+                drawn += 1;
+                last = i / refresh;
+            }
+        }
+        return drawn;
+    };
+    assert.equal(count("full", 120, 60), 60);
+    assert.equal(count("full", 60, 60), 60);
+    assert.equal(count("full", 120, undefined), 120);
+    assert.equal(count("away", 120, 60), idleTable.awayRate);
+    assert.equal(count("away", 120, 20), 20);
+});

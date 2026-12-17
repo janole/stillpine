@@ -1,10 +1,10 @@
 import { defaultFeel, feelScales } from "./gait.ts";
 import type { ViewSettings } from "./settings.ts";
-import { defaultFov } from "./settings.ts";
+import { defaultFov, limitedFps } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
 
 // The settings panel in the page's `#settings` <details>, collapsed until opened: field of view,
-// eye height, a slider for each part of the head's motion and two feel switches, applied while
+// eye height, a slider for each part of the head's motion, two feel switches and a frame-rate limit, applied while
 // walking. It changes the settings object in place, so the walkers holding its `walk` see the
 // change on their next step, and calls `onChange` for what lives elsewhere (the projection, the
 // address).
@@ -23,6 +23,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     const scales = feelScales.map(name => ({ name, slider: input(name) }));
     const momentum = input("momentum");
     const ease = input("ease");
+    const fps = input("fps");
 
     const show = (): void =>
     {
@@ -35,6 +36,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         }
         momentum.checked = settings.walk.momentum;
         ease.checked = settings.walk.ease;
+        fps.checked = settings.fps !== undefined;
         label(fov, `${settings.fov.toFixed(0)}°`);
         label(eye, `${settings.eye.toFixed(2)} m`);
     };
@@ -45,6 +47,8 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         for (const { name, slider } of scales) {settings.walk[name] = slider.valueAsNumber;}
         settings.walk.momentum = momentum.checked;
         settings.walk.ease = ease.checked;
+        // Switching the limit on picks 60; a rate from the address stays while the switch is on.
+        settings.fps = fps.checked ? settings.fps ?? limitedFps : undefined;
         show();
         onChange();
     };
@@ -55,6 +59,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         settings.fov = defaultFov;
         settings.eye = eyeHeight;
         Object.assign(settings.walk, defaultFeel());
+        settings.fps = undefined;
         show();
         onChange();
     });

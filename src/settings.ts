@@ -17,7 +17,8 @@ import { eyeHeight } from "./walker.ts";
 // same way (`?walk=roll:off,spring:0.5`). `?fov=50` sets the camera's vertical field of view in
 // degrees and `?eye=1.7` the eye's height above the feet in metres; the settings panel changes
 // these live and writes them back with `viewSearch`, leaving defaults out. `?idle=off` keeps
-// drawing at full rate while the window is unfocused, instead of slowing down and stopping.
+// drawing at full rate while the window is unfocused, instead of slowing down and stopping, and
+// `?fps=60` limits the frame rate, which otherwise follows the display (the panel switches it).
 // Pure, for the Node tests.
 
 /** How free walking moves: a Jolt character, or gliding over the sampler. */
@@ -34,6 +35,9 @@ export const defaultFov = 75;
 /** The fields of view and eye heights the address and the panel accept. */
 export const fovRange = { min: 30, max: 90 } as const;
 export const eyeRange = { min: 1, max: 2 } as const;
+/** The frame-rate limits the address accepts; the panel's switch sets `limitedFps`. */
+export const fpsRange = { min: 10, max: 240 } as const;
+export const limitedFps = 60;
 
 /** The scene settings read from a query string. */
 export interface Settings
@@ -60,10 +64,12 @@ export interface Settings
     eye: number;
     /** Whether the page draws less, then stops, while the window is unfocused or hidden. */
     idle: boolean;
+    /** Frames a second at most; undefined draws every display refresh. */
+    fps: number | undefined;
 }
 
 /** The settings the panel changes while walking. */
-export type ViewSettings = Pick<Settings, "fov" | "eye" | "walk">;
+export type ViewSettings = Pick<Settings, "fov" | "eye" | "walk" | "fps">;
 
 /** Reads the settings, falling back to seed 1 at the start pose, with cascaded 2048² shadows and the physics walker, for anything missing or invalid. */
 export function readSettings(search: string): Settings
@@ -90,6 +96,7 @@ export function readSettings(search: string): Settings
         walk: readFeel(query.get("walk"), query.get("bob")),
         ...readLens(query),
         idle: query.get("idle") !== "off",
+        fps: readInRange(query.get("fps"), fpsRange),
     };
 }
 
@@ -103,10 +110,11 @@ function readLens(query: URLSearchParams): Pick<Settings, "fov" | "eye">
 }
 
 /** The query string with the view settings written in place of any given, defaults left out and everything else kept. */
-export function viewSearch(search: string, { fov, eye, walk }: ViewSettings): string
+export function viewSearch(search: string, { fov, eye, walk, fps }: ViewSettings): string
 {
     const query = new URLSearchParams(search);
-    for (const name of ["fov", "eye", "walk", "bob"]) {query.delete(name);}
+    for (const name of ["fov", "eye", "walk", "bob", "fps"]) {query.delete(name);}
+    if (fps !== undefined) {query.set("fps", String(fps));}
     if (fov !== defaultFov) {query.set("fov", String(fov));}
     if (eye !== eyeHeight) {query.set("eye", String(eye));}
     const pairs = [walk.momentum ? "" : "momentum:off", walk.ease ? "" : "ease:off"];
