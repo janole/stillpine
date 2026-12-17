@@ -4,6 +4,7 @@ on:
   push:
     branches: ["main"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,9 +33,11 @@ jobs:
       - name: Build, size, typecheck, lint and the Node tests
         run: pnpm run qa
 
-  # The smoke check renders the forest in software WebGL, which takes many minutes; it runs here
-  # rather than on a laptop. Headless Chromium has no WebGPU, so it covers the WebGL 2 fallback.
+  # The smoke check renders the forest in software WebGL, which takes about 24 minutes. It is
+  # paused: it runs only when started by hand (Actions → CI → Run workflow). Headless Chromium has
+  # no WebGPU, so it covers the WebGL 2 fallback.
   browser:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

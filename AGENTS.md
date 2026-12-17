@@ -13,12 +13,15 @@ pnpm run ok  # => build + size:check + typecheck + lint:fix + test
 `pnpm run test` runs the Node tests in `test/` without a browser: only
 `?renderer=webgl` forces the fallback, and a failed start names what was tried.
 
-The check against the built site in a headless browser **runs in CI, not
-locally**: it renders the whole forest in software WebGL, which takes minutes
-and heats the machine. Don't run it on your machine; read the PR's CI result
-instead. The one exception: a change aimed at the check itself (fixing or
-extending it) may run it locally, once, near the end, and never in parallel
-with another session's checks.
+The check against the built site in a headless browser **is paused**: it
+renders the whole forest in software WebGL, which takes about 24 minutes in CI
+and heats a laptop, so nothing runs it automatically. Don't run it on your
+machine as a routine check. It is still worth running for a change that could
+break the WebGL 2 fallback or the start failure: start the CI workflow's
+`browser` job by hand (Actions → CI → Run workflow, or `gh workflow run ci.yml
+--ref <branch>`). A change aimed at the check itself (fixing or extending it)
+may also run it locally, once, near the end, and never in parallel with
+another session's checks.
 
 - `smoke:check` serves `dist/` locally with every other request blocked and
   opens it on the default backend and with `?renderer=webgl`. It fails on page
@@ -28,9 +31,10 @@ with another session's checks.
   start pose, or views and a route that differ between the backends. Then, in
   a browser with WebGL turned off, the page must show its start failure.
 
-CI runs it in a `browser` job beside the fast `qa` job, on every pull request
-and on `main`. Headless Chromium has no WebGPU, so it covers the WebGL 2
-fallback. Locally it needs Chromium once: `pnpm exec playwright install
+The CI workflow keeps it as a `browser` job beside the fast `qa` job, but the
+job runs only when the workflow is started by hand; pull requests and pushes
+to `main` run `qa` alone. Headless Chromium has no WebGPU, so it covers the
+WebGL 2 fallback. Locally it needs Chromium once: `pnpm exec playwright install
 chromium`.
 
 Keep checks in a real browser light too: the page draws every frame while its
@@ -124,8 +128,9 @@ Stillpine is one browser scene in a single root package, not a workspace:
 - Write the PR body from `.github/PULL_REQUEST_TEMPLATE.md`; `gh pr create
   --body-file` skips the template, so load it deliberately. Open PRs as ready.
 - Agents merge with `gh pr merge <n> --squash` once `pnpm run ok` has passed
-  locally; don't wait for CI. Read the PR's `browser` job afterwards, and fix a
-  red one in a follow-up PR straight away. The squash commit takes the PR title and body,
+  locally; don't wait for CI. The `browser` job is paused, so there is no
+  smoke result to read; if you started it by hand, fix a red one in a
+  follow-up PR straight away. The squash commit takes the PR title and body,
   so keep both accurate up to the merge.
 - If the branch falls behind `main`, merge `main` into it. Never rebase a
   pushed branch, never force-push, never push to `main` directly.
