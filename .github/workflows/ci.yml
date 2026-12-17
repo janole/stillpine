@@ -9,9 +9,34 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  qa:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Install dependencies (no lifecycle scripts)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build, size, typecheck, lint and the Node tests
+        run: pnpm run qa
+
+  # The smoke check renders the forest in software WebGL, which takes many minutes; it runs here
+  # rather than on a laptop. Headless Chromium has no WebGPU, so it covers the WebGL 2 fallback.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -32,6 +57,5 @@ jobs:
       - name: Install Chromium for the smoke check
         run: pnpm exec playwright install --with-deps chromium
 
-      # Headless Chromium has no WebGPU here, so the smoke check covers the WebGL 2 fallback.
-      - name: Run QA and the smoke check
-        run: pnpm run qa:ci
+      - name: Smoke check
+        run: pnpm run smoke:check
