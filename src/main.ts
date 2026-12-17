@@ -3,6 +3,7 @@ import { requestedBackend, startFailureMessage } from "./backend.ts";
 import { physicsWalker } from "./character.ts";
 import { attachControls } from "./controls.ts";
 import { floorLayer } from "./floor.ts";
+import { bobOffset, stepBob, stillBob } from "./gait.ts";
 import { groundLayer } from "./ground.ts";
 import { loadJolt, sampleGround } from "./jolt.ts";
 import { lakeLayer } from "./lake.ts";
@@ -181,7 +182,9 @@ try
     let direction: RouteDirection = settings.route ?? "down";
     // The route's pose; free walking keeps its own in the walker.
     let pose: Pose = settings.view ? views[settings.view] : startPose(terrain);
-    const walker: Walker = physics && settings.walker === "physics" ? physicsWalker(physics, terrain, pose) : simpleWalker(terrain, pose, trunks);
+    const walker: Walker = physics && settings.walker === "physics" ? physicsWalker(physics, terrain, pose, settings.walk) : simpleWalker(terrain, pose, trunks, settings.walk);
+    // The eye's step motion, only while walking freely, so the scripted walk compares across builds.
+    let bob = stillBob;
     const walkerName = physics && settings.walker === "physics" ? "physics" : "simple";
     let clock = settings.time;
     let paused = settings.paused;
@@ -194,8 +197,17 @@ try
     {
         mode = "free";
         walker.place(at);
+        bob = stillBob;
     };
-    const current = (): { pose: Pose; eye: [number, number, number] } => mode === "route" ? { pose, eye: eyePosition(terrain, pose) } : { pose: walker.pose(), eye: walker.eye() };
+    const current = (): { pose: Pose; eye: [number, number, number] } =>
+    {
+        if (mode === "route") {return { pose, eye: eyePosition(terrain, pose) };}
+        const here = walker.pose();
+        const [x, y, z] = walker.eye();
+        const { up, right } = bobOffset(bob, settings.walk.bob);
+        // Right is (cos, -sin) in x and z.
+        return { pose: here, eye: [x + Math.cos(here.yaw) * right, y + up, z - Math.sin(here.yaw) * right] };
+    };
     const controls = attachControls(canvas, () => { free(startPose(terrain)); });
     document.addEventListener("pointerlockchange", () => { help.classList.toggle("hidden", document.pointerLockElement === canvas); });
 
@@ -286,7 +298,13 @@ try
         if (controls.takeActivity() && mode === "route") {free(pose);}
         const look = controls.takeLook();
         if (mode === "route") {pose = routePose(terrain, clock, direction);}
-        else {walker.move(look, controls.walk(), step);}
+        else
+        {
+            const before = walker.pose();
+            walker.move(look, controls.walk(), step);
+            const after = walker.pose();
+            bob = stepBob(bob, Math.hypot(after.x - before.x, after.z - before.z), walker.grounded(), step);
+        }
 
         placeCamera();
         view.draw();
