@@ -50,9 +50,9 @@ test("looking up and down stops short of vertical", () =>
     assert.ok(turnPose(down, 0, 20).pitch < Math.PI / 2);
 });
 
-test("the four named views stand on dry ground and are reproducible", () =>
+test("the five named views stand on dry ground and are reproducible", () =>
 {
-    assert.deepEqual([...viewNames], ["bend", "verge", "grove", "lake"]);
+    assert.deepEqual([...viewNames], ["bend", "verge", "grove", "lake", "shore"]);
     const views = namedViews(terrain);
     assert.deepEqual(namedViews(createTerrain(1)), views);
     for (const name of viewNames)
@@ -62,6 +62,11 @@ test("the four named views stand on dry ground and are reproducible", () =>
     }
     assert.ok(terrain.roadAt(views.grove.x, views.grove.z).distance > 6, "the grove is not among the trees");
     assert.ok(views.verge.pitch < -0.5, "the verge view does not look down");
+    const { shore } = views;
+    assert.ok(Math.abs(terrain.shore(shore.x, shore.z) - 1) < 0.01, "the shore view is not at the water's edge");
+    const ahead = 3;
+    assert.ok(terrain.shore(shore.x - Math.sin(shore.yaw) * ahead, shore.z - Math.cos(shore.yaw) * ahead) < 0, "the shore view does not face the water");
+    assert.ok(shore.pitch < -0.35 && shore.pitch > -0.5, "the shore view does not look down about 25°");
     assert.ok(isViewName("lake"));
     assert.ok(!isViewName("start"));
 });
