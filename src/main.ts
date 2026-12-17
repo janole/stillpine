@@ -172,6 +172,7 @@ const physicsLoading = Promise.all([joltLoading, sampleGround(settings.seed)]).t
 try
 {
     const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
+    view.setPixelLimit(settings.pixels);
     const terrain = createTerrain(settings.seed);
     const views = namedViews(terrain);
     const keepClear = Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 }));
@@ -205,6 +206,8 @@ try
     let timing = false;
     // Away from the window, draw less and then stop; looking again restarts the loop.
     let awaySince: number | undefined;
+    // When the walker last started standing still, for the panel's 30 fps at rest.
+    let stillSince: number | undefined;
     let halted = false;
 
     const free = (at: Pose): void =>
@@ -245,6 +248,7 @@ try
     attachPanel(panel, settings, () =>
     {
         view.setFieldOfView(settings.fov);
+        view.setPixelLimit(settings.pixels);
         history.replaceState(history.state, "", `${location.pathname}${viewSearch(location.search, settings)}${location.hash}`);
     });
 
@@ -275,7 +279,7 @@ try
             return { position: [position.x, position.y, position.z], pitch: rotation.x, yaw: rotation.y, roll: rotation.z };
         },
         walker: walkerName,
-        drawing: () => (halted ? "halt" : drawMode(awaySince, performance.now() / 1000)),
+        drawing: () => (halted ? "halt" : drawMode(awaySince, performance.now() / 1000, settings.rest ? stillSince : undefined)),
         views: viewNames,
         view: name =>
         {
@@ -325,18 +329,30 @@ try
     window.stillpine = handle;
     console.info(`Stillpine: drawing with ${view.backend}${request === "webgl" ? " (forced)" : ""}, seed ${String(terrain.seed)}.`);
 
+    // Whether to draw a frame at `seconds`, given how the page draws now; stops the loop once halted.
+    const frameWanted = (seconds: number): boolean =>
+    {
+        const drawing = drawMode(awaySince, seconds, settings.rest ? stillSince : undefined);
+        if (drawing !== "halt") {return frameDue(drawing, last, seconds, settings.fps);}
+        halted = true;
+        last = undefined;
+        view.loop(null);
+        return false;
+    };
+    // Walks by the keys and mouse for `step` seconds; true if neither the body nor the view moved.
+    const walkFreely = (step: number): boolean =>
+    {
+        const look = controls.takeLook();
+        const before = walker.pose();
+        walker.move(look, controls.walk(), step);
+        const after = walker.pose();
+        bob = stepBob(bob, Math.hypot(after.x - before.x, after.z - before.z), walker.grounded(), step);
+        head = stepHead(head, bob, { eyeY: walker.eye()[1], yaw: after.yaw, dx: after.x - before.x, dz: after.z - before.z }, settings.walk, step);
+        return look.yaw === 0 && look.pitch === 0 && samePose(before, after);
+    };
     const tick = (seconds: number): void =>
     {
-        if (timing) {return;}
-        const drawing = drawMode(awaySince, seconds);
-        if (drawing === "halt")
-        {
-            halted = true;
-            last = undefined;
-            view.loop(null);
-            return;
-        }
-        if (!frameDue(drawing, last, seconds, settings.fps)) {return;}
+        if (timing || !frameWanted(seconds)) {return;}
         const delta = last === undefined ? 0 : seconds - last;
         last = seconds;
         if (delta > 0) {frameTimes?.push(delta * 1000);}
@@ -348,16 +364,8 @@ try
         }
 
         if (controls.takeActivity() && mode === "route") {free(pose);}
-        const look = controls.takeLook();
         if (mode === "route") {pose = routePose(terrain, clock, direction);}
-        else
-        {
-            const before = walker.pose();
-            walker.move(look, controls.walk(), step);
-            const after = walker.pose();
-            bob = stepBob(bob, Math.hypot(after.x - before.x, after.z - before.z), walker.grounded(), step);
-            head = stepHead(head, bob, { eyeY: walker.eye()[1], yaw: after.yaw, dx: after.x - before.x, dz: after.z - before.z }, settings.walk, step);
-        }
+        stillSince = mode === "free" && walkFreely(step) ? stillSince ?? seconds : undefined;
 
         placeCamera();
         view.draw();
@@ -390,6 +398,11 @@ catch (error)
     console.error(error);
     status.textContent = startFailureMessage(request, error);
     status.classList.add("failure");
+}
+
+function samePose(a: Pose, b: Pose): boolean
+{
+    return a.x === b.x && a.z === b.z && a.yaw === b.yaw && a.pitch === b.pitch;
 }
 
 function physicsCheck(physics: Physics, terrain: Terrain, loadMs: number, waitMs: number): PhysicsCheck

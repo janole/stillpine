@@ -26,6 +26,8 @@ export interface View
     camera: PerspectiveCamera;
     /** Sets the camera's vertical field of view in degrees. */
     setFieldOfView: (degrees: number) => void;
+    /** Draws at most this many device pixels per CSS pixel, or up to the usual two; a fixed `pixelRatio` wins. */
+    setPixelLimit: (limit: number | undefined) => void;
     /** Sets the tone mapping and exposure every frame is drawn with. */
     setLook: (look: Look) => void;
     /** Draws the scene once from the camera. */
@@ -56,9 +58,10 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
     // Metres throughout; the near plane sits close enough to look at the ground at one's feet.
     const camera = new PerspectiveCamera(fov, 1, 0.05, 2000);
 
+    let pixelLimit: number | undefined;
     const resize = (): void =>
     {
-        renderer.setPixelRatio(Math.min(pixelRatio ?? devicePixelRatio, maxPixelRatio));
+        renderer.setPixelRatio(pixelRatio ?? Math.min(devicePixelRatio, pixelLimit ?? maxPixelRatio, maxPixelRatio));
         renderer.setSize(innerWidth, innerHeight, false);
         camera.aspect = innerWidth / innerHeight;
         camera.updateProjectionMatrix();
@@ -75,6 +78,11 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
         {
             camera.fov = degrees;
             camera.updateProjectionMatrix();
+        },
+        setPixelLimit: limit =>
+        {
+            pixelLimit = limit;
+            resize();
         },
         setLook: look =>
         {

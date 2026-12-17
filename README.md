@@ -20,8 +20,8 @@ takes a moment to get going, stop and turn, and the head moves like a walker's:
 it rises and falls on a spring with each step, holds its gaze on a point ahead,
 nods, rolls, leans into turns and surges a little within each stride. The
 **Settings** panel at the top left, collapsed until opened, changes the field
-of view, eye height, each part of the head's motion, the feel switches and a
-60 fps limit while you walk, and keeps the address in step, so a copied link opens the same view
+of view, eye height, each part of the head's motion, the feel switches and
+ways to draw less (60 fps, 30 fps standing still, 1.5 pixels per point) while you walk, and keeps the address in step, so a copied link opens the same view
 (`?fov=50&eye=1.7&bob=0.5&walk=momentum:off,roll:off,spring:0.5`). Leave the road wherever
 you like: you walk as a body over the ground, step onto stones, slide around
 tree trunks and back down slopes too steep to climb, and the lake's edge stops
