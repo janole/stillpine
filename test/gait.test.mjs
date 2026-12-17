@@ -120,6 +120,9 @@ test("the eye vaults over each step at walking cadence, swaying half as often; a
     assert.ok(Math.abs(run.bob.phase / 10 - gaitTable.runCadence) < 0.1);
     const runUps = run.offsets.slice(60).map(offset => offset.up);
     assert.ok(Math.max(...runUps) - Math.min(...runUps) > 2 * gaitTable.runBob * 0.95);
+    // A run's bob is an even sine: as long high as low.
+    const high = runUps.filter(up => up > 0).length / runUps.length;
+    assert.ok(Math.abs(high - 0.5) < 0.03, `a run spends ${high} of its steps high`);
 });
 
 test("the bob fades out when the body stops moving or leaves the ground, and can be scaled or switched off", () =>
