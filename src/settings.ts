@@ -106,9 +106,10 @@ export function viewSearch(search: string, { fov, eye, walk }: ViewSettings): st
     if (fov !== defaultFov) {query.set("fov", String(fov));}
     if (eye !== eyeHeight) {query.set("eye", String(eye));}
     const pairs = [walk.momentum ? "" : "momentum:off", walk.ease ? "" : "ease:off"];
+    const defaults = defaultFeel();
     for (const name of feelScales)
     {
-        if (name !== "bob" && walk[name] !== 1) {pairs.push(`${name}:${walk[name] === 0 ? "off" : String(walk[name])}`);}
+        if (name !== "bob" && walk[name] !== defaults[name]) {pairs.push(`${name}:${walk[name] === 0 ? "off" : String(walk[name])}`);}
     }
     const written = pairs.filter(Boolean);
     if (written.length > 0) {query.set("walk", written.join(","));}
@@ -125,7 +126,7 @@ function readInRange(value: string | null, { min, max }: { min: number; max: num
     return number >= min && number <= max ? number : undefined;
 }
 
-/** `name:off`, `name:on` or `<scale>:<number>` pairs, then a `?bob=` scale; everything is on by default. */
+/** `name:off`, `name:on` or `<scale>:<number>` pairs, then a `?bob=` scale; anything not named keeps its default. */
 function readFeel(value: string | null, bob: string | null): GaitFeel
 {
     const feel = defaultFeel();
@@ -136,7 +137,7 @@ function readFeel(value: string | null, bob: string | null): GaitFeel
         if (name === "momentum") {feel.momentum = on;}
         if (name === "ease") {feel.ease = on;}
         const scale = feelScales.find(known => known === name);
-        if (scale) {feel[scale] = on ? readScale(setting) ?? 1 : 0;}
+        if (scale) {feel[scale] = on ? readScale(setting) ?? defaultFeel()[scale] : 0;}
     }
     if (bob === "off") {feel.bob = 0;}
     else {feel.bob = readScale(bob ?? "") ?? feel.bob;}

@@ -81,10 +81,13 @@ export interface GaitFeel
 /** The feel names that are scales, in the order the address and the panel list them. */
 export const feelScales = ["bob", "anchor", "nod", "roll", "spring", "surge"] as const;
 
-/** Everything on at its tuned strength. */
+/**
+ * Everything on. The nod, the roll and lean, and the spring are toned down from their full
+ * strength in `head.ts`, as picked on a walk test: the full values read as busy.
+ */
 export function defaultFeel(): GaitFeel
 {
-    return { momentum: true, bob: 1, ease: true, anchor: 1, nod: 1, roll: 1, spring: 1, surge: 1 };
+    return { momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 };
 }
 
 /** A walker's moving state: its ground velocity in world x and z and how fast it turns. */
