@@ -32,8 +32,8 @@ export interface View
     draw: () => void;
     /** GPU milliseconds spent in the passes drawn since the last call; undefined without `timing`. */
     gpuTime: () => Promise<number | undefined>;
-    /** Calls `frame` before every display refresh with the time in seconds since the page loaded. */
-    loop: (frame: (seconds: number) => void) => void;
+    /** Calls `frame` before every display refresh with the time in seconds since the page loaded; `null` stops the loop. */
+    loop: (frame: ((seconds: number) => void) | null) => void;
 }
 
 /** How the view is started: GPU timestamp queries, a fixed pixel ratio instead of the screen's, and the vertical field of view in degrees. */
@@ -83,6 +83,6 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
         },
         draw: () => { renderer.render(scene, camera); },
         gpuTime: async () => timing ? await renderer.resolveTimestampsAsync() : undefined,
-        loop: frame => { void renderer.setAnimationLoop(time => { frame(time / 1000); }); },
+        loop: frame => { void renderer.setAnimationLoop(frame ? time => { frame(time / 1000); } : null); },
     };
 }

@@ -6,6 +6,8 @@ import { floorLayer } from "./floor.ts";
 import { stepBob, stillBob } from "./gait.ts";
 import { groundLayer } from "./ground.ts";
 import { headPose, stepHead, stillHead } from "./head.ts";
+import type { DrawMode } from "./idle.ts";
+import { drawMode, frameDue, watchAttention } from "./idle.ts";
 import { loadJolt, sampleGround } from "./jolt.ts";
 import { lakeLayer } from "./lake.ts";
 import type { Layer, LayerUpdate } from "./layer.ts";
@@ -114,6 +116,8 @@ interface CheckHandle
     camera: () => { position: [number, number, number]; pitch: number; yaw: number; roll: number };
     /** How free walking moves: the walker asked for, or `simple` if physics failed. */
     walker: "simple" | "physics";
+    /** How the loop draws now: every refresh, slowed while the window is away, or stopped. */
+    drawing: () => DrawMode;
     views: readonly ViewName[];
     /** Stands at a named view, under free control. */
     view: (name: ViewName) => void;
@@ -199,6 +203,9 @@ try
     let frameTimes: number[] | undefined;
     // While the GPU is timed, only the timed frames are drawn.
     let timing = false;
+    // Away from the window, draw less and then stop; looking again restarts the loop.
+    let awaySince: number | undefined;
+    let halted = false;
 
     const free = (at: Pose): void =>
     {
@@ -268,6 +275,7 @@ try
             return { position: [position.x, position.y, position.z], pitch: rotation.x, yaw: rotation.y, roll: rotation.z };
         },
         walker: walkerName,
+        drawing: () => (halted ? "halt" : drawMode(awaySince, performance.now() / 1000)),
         views: viewNames,
         view: name =>
         {
@@ -317,9 +325,18 @@ try
     window.stillpine = handle;
     console.info(`Stillpine: drawing with ${view.backend}${request === "webgl" ? " (forced)" : ""}, seed ${String(terrain.seed)}.`);
 
-    view.loop(seconds =>
+    const tick = (seconds: number): void =>
     {
         if (timing) {return;}
+        const drawing = drawMode(awaySince, seconds);
+        if (drawing === "halt")
+        {
+            halted = true;
+            last = undefined;
+            view.loop(null);
+            return;
+        }
+        if (!frameDue(drawing, last, seconds)) {return;}
         const delta = last === undefined ? 0 : seconds - last;
         last = seconds;
         if (delta > 0) {frameTimes?.push(delta * 1000);}
@@ -346,7 +363,25 @@ try
         view.draw();
         if (handle.frames === 0) {handle.loadMs = Math.round(performance.now());}
         handle.frames += 1;
-    });
+    };
+    view.loop(tick);
+    if (settings.idle)
+    {
+        watchAttention(away =>
+        {
+            if (away)
+            {
+                awaySince ??= performance.now() / 1000;
+                return;
+            }
+            awaySince = undefined;
+            if (halted)
+            {
+                halted = false;
+                view.loop(tick);
+            }
+        });
+    }
     status.textContent = view.backend === "webgpu" ? "WebGPU" : "WebGL 2";
     status.classList.add("backend");
 }

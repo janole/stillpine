@@ -10,6 +10,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/main.ts` - lists the layers, runs the camera modes and the check handle.
 - `src/layer.ts` - the layer contract and the `?on=` / `?off=` switches.
 - `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize and pixel ratio.
+- `src/idle.ts` - draws at 30 fps while the window is unfocused or hidden, and stops after a few seconds away.
 - `src/backend.ts` - which backend to ask for and the start failure message.
 - `src/settings.ts` - seed, view, route, time, layers, shadow setup and pixel ratio from the address.
 

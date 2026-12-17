@@ -133,9 +133,9 @@ test("walking into a trunk slides around it and never passes through", () =>
 
 test("the address selects seed, view, route, time and layers", () =>
 {
-    assert.deepEqual(readSettings(""), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined, walker: "physics", walk: { momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 }, fov: 75, eye: 1.75 });
+    assert.deepEqual(readSettings(""), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined, walker: "physics", walk: { momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 }, fov: 75, eye: 1.75, idle: true });
     assert.deepEqual(readSettings("?seed=7&view=grove&route&t=12.5&pause&off=trees,lake&on=probes&shadows=single&shadowmap=1024&gputime&dpr=1.5&renderer=webgl"),
-        { seed: 7, view: "grove", route: "down", time: 12.5, paused: true, off: ["trees", "lake"], on: ["probes"], shadows: "single", shadowMapSize: 1024, gpuTiming: true, pixelRatio: 1.5, walker: "physics", walk: { momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 }, fov: 75, eye: 1.75 });
+        { seed: 7, view: "grove", route: "down", time: 12.5, paused: true, off: ["trees", "lake"], on: ["probes"], shadows: "single", shadowMapSize: 1024, gpuTiming: true, pixelRatio: 1.5, walker: "physics", walk: { momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 }, fov: 75, eye: 1.75, idle: true });
     assert.deepEqual(readSettings("?walk=momentum:off,bob:0.5,ease:off").walk, { momentum: false, bob: 0.5, ease: false, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 });
     assert.deepEqual(readSettings("?walk=anchor:0.5,nod:off,roll:2,spring:0,surge:x").walk, { momentum: true, bob: 1, ease: true, anchor: 0.5, nod: 0, roll: 2, spring: 0, surge: 1 });
     assert.equal(readSettings("?walk=bob:off").walk.bob, 0);
@@ -143,9 +143,10 @@ test("the address selects seed, view, route, time and layers", () =>
     assert.equal(readSettings("?bob=2").walk.bob, 2);
     assert.equal(readSettings("?walk=momentum:off&bob=off").walk.bob, 0);
     assert.equal(readSettings("?walker=simple").walker, "simple");
+    assert.equal(readSettings("?idle=off").idle, false);
     assert.equal(readSettings("?route=back").route, "back");
     assert.equal(readSettings("?dpr=3").pixelRatio, undefined);
-    assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon&shadows=soft&shadowmap=3000&dpr=0"), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined, walker: "physics", walk: { momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 }, fov: 75, eye: 1.75 });
+    assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon&shadows=soft&shadowmap=3000&dpr=0"), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined, walker: "physics", walk: { momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 }, fov: 75, eye: 1.75, idle: true });
 });
 
 test("the bank hides the lake centre at the start and reveals it through the bend", () =>
