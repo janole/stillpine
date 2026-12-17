@@ -29,19 +29,24 @@ export const gaitTable = {
     turnUpTime: 0.18,
     /** Ending a turn: the eye settles faster than it started. */
     turnDownTime: 0.08,
-    /** Steps per second at a walk and a run; slower walking takes slower steps. */
-    walkCadence: 1.8,
-    runCadence: 2.7,
     /**
-     * The eye's rise and fall per step at a walk and a run, in metres. A walker's eyes steady the
-     * view against the head's few centimetres of travel, so at a walk a gentle part is left (12 mm
-     * read as hectic, 3.5 mm as gliding); a run jars through. Between the two it grows smoothly with speed.
+     * Steps per second at a walk and a run; slower walking takes slower steps. An unhurried walker
+     * takes long, easy strides (0.93 m at a walk): at 1.8 steps a second the eye seemed to step
+     * busily without covering ground.
      */
-    walkBob: 0.007,
-    runBob: 0.016,
+    walkCadence: 1.5,
+    runCadence: 2.5,
+    /**
+     * The eye's rise and fall per step at a walk and a run, in metres, half of each step's travel.
+     * Chosen on a walk test (twice an earlier 7 mm); between a walk and a run it grows smoothly with speed.
+     */
+    walkBob: 0.014,
+    runBob: 0.022,
     /** Side-to-side sway, once per pair of steps, at a walk and a run, in metres. */
-    walkSway: 0.004,
-    runSway: 0.006,
+    walkSway: 0.008,
+    runSway: 0.009,
+    /** How softly each footfall rounds the bottom of the step's arc: zero is a sharp landing, larger a sine. */
+    landing: 0.25,
     /** How fast the bob fades in and out as walking starts, stops or is blocked. */
     bobFade: 0.15,
 } as const;
@@ -157,11 +162,22 @@ export function bobOffset(bob: Bob, scale: number): { up: number; right: number 
     const running = u * u * (3 - 2 * u);
     const height = walkBob + (runBob - walkBob) * running;
     const sway = walkSway + (runSway - walkSway) * running;
-    // Lowest as each foot lands, highest over the standing leg; the sway follows the standing foot.
-    const up = -Math.cos(2 * Math.PI * bob.phase) * height * bob.strength * scale;
+    // The head vaults over the standing leg in an arc and dips as each foot lands; the sway follows the standing foot.
+    const up = 2 * (stepArc(bob.phase) - arcMean) * height * bob.strength * scale;
     const right = Math.sin(Math.PI * bob.phase) * sway * bob.strength * scale;
     return { up, right };
 }
+
+/** The head's height through a step from zero (a foot landing) to one (over the standing leg), softened at the landing. */
+function stepArc(phase: number): number
+{
+    const { landing } = gaitTable;
+    const rise = Math.hypot(Math.sin(Math.PI * phase), landing);
+    return (rise - landing) / (Math.hypot(1, landing) - landing);
+}
+
+// The arc's average over a step, so walking neither raises nor lowers the eye on average.
+const arcMean = Array.from({ length: 256 }, (_, i) => stepArc((i + 0.5) / 256)).reduce((sum, value) => sum + value, 0) / 256;
 
 function approach(from: number, to: number, by: number): number
 {

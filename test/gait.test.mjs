@@ -101,20 +101,25 @@ function stride(speed, seconds, grounded = true, from = stillBob)
     return { bob, offsets };
 }
 
-test("at a walk the eye rises and falls a few millimetres per step, swaying half as often; a run bobs more", () =>
+test("the eye vaults over each step at walking cadence, swaying half as often; a run bobs more", () =>
 {
     const { bob, offsets } = stride(gaitTable.walkSpeed, 10);
     const ups = offsets.slice(60).map(offset => offset.up);
-    assert.ok(Math.max(...ups) <= gaitTable.walkBob + 1e-9 && Math.max(...ups) > gaitTable.walkBob * 0.95);
+    const travel = Math.max(...ups) - Math.min(...ups);
+    assert.ok(travel <= 2 * gaitTable.walkBob + 1e-9 && travel > 2 * gaitTable.walkBob * 0.95, `the eye travels ${travel} m per step`);
+    assert.ok(Math.abs(ups.reduce((sum, up) => sum + up, 0) / ups.length) < gaitTable.walkBob * 0.05, "walking shifts the eye on average");
+    // It spends longer high over the standing leg than low at the landing.
+    assert.ok(ups.filter(up => up > 0).length > ups.length * 0.52, "the step dips as long as it rises");
     assert.ok(Math.abs(bob.phase / 10 - gaitTable.walkCadence) < 0.05, `${bob.phase / 10} steps per second`);
     const crossings = ups.slice(1).filter((up, i) => up > 0 !== ups[i] > 0).length;
     const sways = offsets.slice(61).filter((offset, i) => offset.right > 0 !== offsets[i + 60].right > 0).length;
     assert.ok(Math.abs(sways * 2 - crossings) <= 2, `${crossings} bob and ${sways} sway crossings`);
     assert.ok(Math.max(...offsets.map(offset => Math.abs(offset.right))) <= gaitTable.walkSway + 1e-9);
-    assert.ok(gaitTable.walkBob < gaitTable.runBob / 2, "a walk should bob far less than a run");
+    assert.ok(gaitTable.walkBob < gaitTable.runBob, "a walk should bob less than a run");
     const run = stride(gaitTable.runSpeed, 10);
     assert.ok(Math.abs(run.bob.phase / 10 - gaitTable.runCadence) < 0.1);
-    assert.ok(Math.max(...run.offsets.map(offset => offset.up)) > gaitTable.runBob * 0.95);
+    const runUps = run.offsets.slice(60).map(offset => offset.up);
+    assert.ok(Math.max(...runUps) - Math.min(...runUps) > 2 * gaitTable.runBob * 0.95);
 });
 
 test("the bob fades out when the body stops moving or leaves the ground, and can be scaled or switched off", () =>
