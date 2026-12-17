@@ -18,7 +18,9 @@ import { eyeHeight } from "./walker.ts";
 // degrees and `?eye=1.7` the eye's height above the feet in metres; the settings panel changes
 // these live and writes them back with `viewSearch`, leaving defaults out. `?idle=off` keeps
 // drawing at full rate while the window is unfocused, instead of slowing down and stopping, and
-// `?fps=60` limits the frame rate, which otherwise follows the display (the panel switches it).
+// `?fps=60` limits the frame rate, which otherwise follows the display, `?rest` draws at 30 fps
+// while standing still, and `?pixels=1.5` caps the drawing resolution below two device pixels per
+// CSS pixel (the panel switches these three).
 // Pure, for the Node tests.
 
 /** How free walking moves: a Jolt character, or gliding over the sampler. */
@@ -38,6 +40,9 @@ export const eyeRange = { min: 1, max: 2 } as const;
 /** The frame-rate limits the address accepts; the panel's switch sets `limitedFps`. */
 export const fpsRange = { min: 10, max: 240 } as const;
 export const limitedFps = 60;
+/** The pixel limits the address accepts; the panel's switch sets `limitedPixels`. */
+export const pixelsRange = { min: 0.5, max: 2 } as const;
+export const limitedPixels = 1.5;
 
 /** The scene settings read from a query string. */
 export interface Settings
@@ -66,10 +71,14 @@ export interface Settings
     idle: boolean;
     /** Frames a second at most; undefined draws every display refresh. */
     fps: number | undefined;
+    /** Whether standing still draws at 30 fps. */
+    rest: boolean;
+    /** Device pixels per CSS pixel at most, below the usual two; `pixelRatio` fixes it instead. */
+    pixels: number | undefined;
 }
 
 /** The settings the panel changes while walking. */
-export type ViewSettings = Pick<Settings, "fov" | "eye" | "walk" | "fps">;
+export type ViewSettings = Pick<Settings, "fov" | "eye" | "walk" | "fps" | "rest" | "pixels">;
 
 /** Reads the settings, falling back to seed 1 at the start pose, with cascaded 2048² shadows and the physics walker, for anything missing or invalid. */
 export function readSettings(search: string): Settings
@@ -97,6 +106,8 @@ export function readSettings(search: string): Settings
         ...readLens(query),
         idle: query.get("idle") !== "off",
         fps: readInRange(query.get("fps"), fpsRange),
+        rest: query.has("rest"),
+        pixels: readInRange(query.get("pixels"), pixelsRange),
     };
 }
 
@@ -110,11 +121,11 @@ function readLens(query: URLSearchParams): Pick<Settings, "fov" | "eye">
 }
 
 /** The query string with the view settings written in place of any given, defaults left out and everything else kept. */
-export function viewSearch(search: string, { fov, eye, walk, fps }: ViewSettings): string
+export function viewSearch(search: string, { fov, eye, walk, fps, rest, pixels }: ViewSettings): string
 {
     const query = new URLSearchParams(search);
-    for (const name of ["fov", "eye", "walk", "bob", "fps"]) {query.delete(name);}
-    if (fps !== undefined) {query.set("fps", String(fps));}
+    for (const name of ["fov", "eye", "walk", "bob", "fps", "rest", "pixels"]) {query.delete(name);}
+    writeDrawing(query, { fps, rest, pixels });
     if (fov !== defaultFov) {query.set("fov", String(fov));}
     if (eye !== eyeHeight) {query.set("eye", String(eye));}
     const pairs = [walk.momentum ? "" : "momentum:off", walk.ease ? "" : "ease:off"];
@@ -129,6 +140,14 @@ export function viewSearch(search: string, { fov, eye, walk, fps }: ViewSettings
     // Keep bare flags such as `?pause` and `?route` bare, and the commas readable.
     const text = query.toString().replaceAll("=&", "&").replace(/=$/, "").replaceAll("%2C", ",").replaceAll("%3A", ":");
     return text ? `?${text}` : "";
+}
+
+/** The ways to draw less, each left out while off. */
+function writeDrawing(query: URLSearchParams, { fps, rest, pixels }: Pick<ViewSettings, "fps" | "rest" | "pixels">): void
+{
+    if (fps !== undefined) {query.set("fps", String(fps));}
+    if (rest) {query.set("rest", "");}
+    if (pixels !== undefined) {query.set("pixels", String(pixels));}
 }
 
 /** A number within the range, or none. */

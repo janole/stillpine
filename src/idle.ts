@@ -2,7 +2,8 @@
 // window left visible behind another app would otherwise keep the GPU at full tilt: once the page
 // loses focus or is hidden it draws at 30 fps, which keeps the grass and the lake moving smoothly
 // (their slowest waves take seconds), and after a few seconds away it stops drawing altogether.
-// Focus, a click or a key brings it back at once. `?idle=off` keeps drawing at full rate, for
+// Focus, a click or a key brings it back at once. With the panel's "30 fps while standing still",
+// standing still for a second draws at the same 30 fps, back to full on the next step or look. `?idle=off` keeps drawing at full rate, for
 // timings. The same pacing serves the panel's frame-rate limit (`?fps=60`). Pure, apart from `watchAttention`, for the Node tests.
 
 /** The idle numbers, in seconds and frames per second. */
@@ -11,16 +12,21 @@ export const idleTable = {
     awayRate: 30,
     /** Away this long, the page stops drawing until it is looked at again. */
     haltAfter: 5,
+    /** With the panel's switch on, standing still this long draws at the away rate: long enough for the head to settle. */
+    restAfter: 1,
 } as const;
 
-/** How the loop draws: every display refresh, at the away rate, or not at all. */
-export type DrawMode = "full" | "away" | "halt";
+/** How the loop draws: every display refresh, at the away rate (away, or standing still), or not at all. */
+export type DrawMode = "full" | "away" | "rest" | "halt";
 
-/** The draw mode for a page that went away at `awaySince` seconds (undefined while looked at), at `now`. */
-export function drawMode(awaySince: number | undefined, now: number): DrawMode
+/**
+ * The draw mode at `now` for a page that went away at `awaySince` seconds, and whose walker has
+ * stood still since `stillSince`; each is undefined while it isn't so.
+ */
+export function drawMode(awaySince: number | undefined, now: number, stillSince?: number): DrawMode
 {
-    if (awaySince === undefined) {return "full";}
-    return now - awaySince >= idleTable.haltAfter ? "halt" : "away";
+    if (awaySince !== undefined) {return now - awaySince >= idleTable.haltAfter ? "halt" : "away";}
+    return stillSince !== undefined && now - stillSince >= idleTable.restAfter ? "rest" : "full";
 }
 
 /**
@@ -30,7 +36,7 @@ export function drawMode(awaySince: number | undefined, now: number): DrawMode
 export function frameDue(mode: DrawMode, last: number | undefined, now: number, limit?: number): boolean
 {
     if (mode === "halt") {return false;}
-    const rate = mode === "away" ? Math.min(idleTable.awayRate, limit ?? Infinity) : limit;
+    const rate = mode === "away" || mode === "rest" ? Math.min(idleTable.awayRate, limit ?? Infinity) : limit;
     if (rate === undefined || last === undefined) {return true;}
     return now - last >= 0.9 / rate;
 }

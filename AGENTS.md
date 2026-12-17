@@ -38,7 +38,10 @@ window has focus. Unfocused or hidden, it drops to 30 fps and stops drawing afte
 5 s (`stillpine.drawing()` says which); focus, a click or a key wakes it. Add
 `?idle=off` to keep it drawing at full rate for timings. `?fps=60` (the
 panel's "Limit to 60 fps") caps the frame rate, which otherwise follows the
-display; leave it off for timings too. Use `?dpr=1` and a paused view (`?view=<name>&pause`)
+display; `?rest` ("30 fps while standing still") draws at 30 fps after a
+second without walking or looking; `?pixels=1.5` ("Draw at 1.5 pixels per
+point") caps the resolution below two device pixels per CSS pixel, where `?dpr=`
+fixes it. Leave all three off for timings. Use `?dpr=1` and a paused view (`?view=<name>&pause`)
 unless the motion is what is being checked; run `measure()` and `gpuTime()`
 only for a performance change; close the tab and stop the preview server as
 soon as the check is done. Confirm native WebGPU by hand:

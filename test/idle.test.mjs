@@ -53,3 +53,22 @@ test("a 60 fps limit draws every other refresh at 120 Hz and every one at 60 Hz,
     assert.equal(count("away", 120, 60), idleTable.awayRate);
     assert.equal(count("away", 120, 20), 20);
 });
+
+test("standing still draws at the away rate after a second, and being away still wins", () =>
+{
+    assert.equal(drawMode(undefined, 10, 9.5), "full");
+    assert.equal(drawMode(undefined, 10, 10 - idleTable.restAfter), "rest");
+    assert.equal(drawMode(undefined, 10, undefined), "full");
+    assert.equal(drawMode(8, 10, 0), "away");
+    let last;
+    let drawn = 0;
+    for (let i = 0; i < 120; i++)
+    {
+        if (frameDue("rest", last, i / 120))
+        {
+            drawn += 1;
+            last = i / 120;
+        }
+    }
+    assert.equal(drawn, idleTable.awayRate);
+});

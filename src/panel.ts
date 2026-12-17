@@ -1,10 +1,10 @@
 import { defaultFeel, feelScales } from "./gait.ts";
 import type { ViewSettings } from "./settings.ts";
-import { defaultFov, limitedFps } from "./settings.ts";
+import { defaultFov, limitedFps, limitedPixels } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
 
 // The settings panel in the page's `#settings` <details>, collapsed until opened: field of view,
-// eye height, a slider for each part of the head's motion, two feel switches and a frame-rate limit, applied while
+// eye height, a slider for each part of the head's motion, two feel switches and three ways to draw less, applied while
 // walking. It changes the settings object in place, so the walkers holding its `walk` see the
 // change on their next step, and calls `onChange` for what lives elsewhere (the projection, the
 // address).
@@ -24,6 +24,8 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     const momentum = input("momentum");
     const ease = input("ease");
     const fps = input("fps");
+    const rest = input("rest");
+    const pixels = input("pixels");
 
     const show = (): void =>
     {
@@ -37,6 +39,8 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         momentum.checked = settings.walk.momentum;
         ease.checked = settings.walk.ease;
         fps.checked = settings.fps !== undefined;
+        rest.checked = settings.rest;
+        pixels.checked = settings.pixels !== undefined;
         label(fov, `${settings.fov.toFixed(0)}°`);
         label(eye, `${settings.eye.toFixed(2)} m`);
     };
@@ -49,6 +53,8 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         settings.walk.ease = ease.checked;
         // Switching the limit on picks 60; a rate from the address stays while the switch is on.
         settings.fps = fps.checked ? settings.fps ?? limitedFps : undefined;
+        settings.rest = rest.checked;
+        settings.pixels = pixels.checked ? settings.pixels ?? limitedPixels : undefined;
         show();
         onChange();
     };
@@ -60,6 +66,8 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         settings.eye = eyeHeight;
         Object.assign(settings.walk, defaultFeel());
         settings.fps = undefined;
+        settings.rest = false;
+        settings.pixels = undefined;
         show();
         onChange();
     });
