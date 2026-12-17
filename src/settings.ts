@@ -27,7 +27,7 @@ const shadowModes: readonly ShadowMode[] = ["cascades", "single", "off"];
 const shadowMapSizes = [512, 1024, 2048, 4096];
 
 /** Vertical field of view in degrees, unless the address or the panel asks for another. */
-export const defaultFov = 60;
+export const defaultFov = 75;
 /** The fields of view and eye heights the address and the panel accept. */
 export const fovRange = { min: 30, max: 90 } as const;
 export const eyeRange = { min: 1, max: 2 } as const;
@@ -83,6 +83,14 @@ export function readSettings(search: string): Settings
         pixelRatio: readPixelRatio(query.get("dpr")),
         walker: query.get("walker") === "simple" ? "simple" : "physics",
         walk: readFeel(query.get("walk"), query.get("bob")),
+        ...readLens(query),
+    };
+}
+
+/** `?fov=` and `?eye=` within their ranges, or the defaults. */
+function readLens(query: URLSearchParams): Pick<Settings, "fov" | "eye">
+{
+    return {
         fov: readInRange(query.get("fov"), fovRange) ?? defaultFov,
         eye: readInRange(query.get("eye"), eyeRange) ?? eyeHeight,
     };

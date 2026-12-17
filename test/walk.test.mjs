@@ -133,9 +133,9 @@ test("walking into a trunk slides around it and never passes through", () =>
 
 test("the address selects seed, view, route, time and layers", () =>
 {
-    assert.deepEqual(readSettings(""), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined, walker: "physics", walk: { momentum: true, bob: 1, ease: true }, fov: 60, eye: 1.65 });
+    assert.deepEqual(readSettings(""), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined, walker: "physics", walk: { momentum: true, bob: 1, ease: true }, fov: 75, eye: 1.75 });
     assert.deepEqual(readSettings("?seed=7&view=grove&route&t=12.5&pause&off=trees,lake&on=probes&shadows=single&shadowmap=1024&gputime&dpr=1.5&renderer=webgl"),
-        { seed: 7, view: "grove", route: "down", time: 12.5, paused: true, off: ["trees", "lake"], on: ["probes"], shadows: "single", shadowMapSize: 1024, gpuTiming: true, pixelRatio: 1.5, walker: "physics", walk: { momentum: true, bob: 1, ease: true }, fov: 60, eye: 1.65 });
+        { seed: 7, view: "grove", route: "down", time: 12.5, paused: true, off: ["trees", "lake"], on: ["probes"], shadows: "single", shadowMapSize: 1024, gpuTiming: true, pixelRatio: 1.5, walker: "physics", walk: { momentum: true, bob: 1, ease: true }, fov: 75, eye: 1.75 });
     assert.deepEqual(readSettings("?walk=momentum:off,bob:0.5,ease:off").walk, { momentum: false, bob: 0.5, ease: false });
     assert.equal(readSettings("?walk=bob:off").walk.bob, 0);
     assert.equal(readSettings("?bob=2").walk.bob, 2);
@@ -143,7 +143,7 @@ test("the address selects seed, view, route, time and layers", () =>
     assert.equal(readSettings("?walker=simple").walker, "simple");
     assert.equal(readSettings("?route=back").route, "back");
     assert.equal(readSettings("?dpr=3").pixelRatio, undefined);
-    assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon&shadows=soft&shadowmap=3000&dpr=0"), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined, walker: "physics", walk: { momentum: true, bob: 1, ease: true }, fov: 60, eye: 1.65 });
+    assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon&shadows=soft&shadowmap=3000&dpr=0"), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined, walker: "physics", walk: { momentum: true, bob: 1, ease: true }, fov: 75, eye: 1.75 });
 });
 
 test("the bank hides the lake centre at the start and reveals it through the bend", () =>
@@ -170,16 +170,16 @@ test("the field of view and eye height read from the address within their ranges
 {
     assert.equal(readSettings("?fov=45").fov, 45);
     assert.equal(readSettings("?eye=1.72").eye, 1.72);
-    assert.equal(readSettings("?fov=10").fov, 60);
-    assert.equal(readSettings("?eye=3").eye, 1.65);
+    assert.equal(readSettings("?fov=10").fov, 75);
+    assert.equal(readSettings("?eye=3").eye, 1.75);
 });
 
 test("the panel's settings write back to the address, defaults left out and the rest kept", () =>
 {
     const walk = { momentum: true, bob: 1, ease: true };
-    assert.equal(viewSearch("?view=bend&fov=50&bob=2", { fov: 60, eye: 1.65, walk }), "?view=bend");
+    assert.equal(viewSearch("?view=bend&fov=50&bob=2", { fov: 75, eye: 1.75, walk }), "?view=bend");
     assert.equal(viewSearch("?pause", { fov: 45, eye: 1.7, walk: { momentum: false, bob: 0, ease: true } }), "?pause&fov=45&eye=1.7&walk=momentum:off&bob=off");
-    assert.equal(viewSearch("", { fov: 60, eye: 1.65, walk }), "");
+    assert.equal(viewSearch("", { fov: 75, eye: 1.75, walk }), "");
     const written = viewSearch("?seed=3", { fov: 48, eye: 1.6, walk: { momentum: true, bob: 1.5, ease: false } });
     const read = readSettings(written);
     assert.deepEqual({ seed: read.seed, fov: read.fov, eye: read.eye, walk: read.walk }, { seed: 3, fov: 48, eye: 1.6, walk: { momentum: true, bob: 1.5, ease: false } });

@@ -9,7 +9,7 @@ import type { Terrain } from "./terrain.ts";
 // the road, into a tree and back.
 
 /** Standing eye height above the ground. */
-export const eyeHeight = 1.65;
+export const eyeHeight = 1.75;
 const maxPitch = 1.45;
 // Keep clear of the world's edge and stop at the waterline.
 const edgeMargin = 12;
