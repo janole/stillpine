@@ -60,3 +60,17 @@ backend in use shows in the top right corner and in the console.
 `pnpm run smoke:check` opens the built site in headless Chromium; it is slow
 and heavy, so it is paused for now: CI runs it only when started by hand. See
 [AGENTS.md](AGENTS.md) for what each check covers and how to repeat them.
+
+## License
+
+Stillpine is licensed under the [Functional Source License, Version 1.1, ALv2
+Future License](LICENSE) (FSL-1.1-ALv2). Each release becomes available under
+Apache 2.0 two years after it is published.
+
+Third-party software: [three.js](https://github.com/mrdoob/three.js)
+([MIT](https://github.com/mrdoob/three.js/blob/dev/LICENSE)) and
+[JoltPhysics.js](https://github.com/jrouwe/JoltPhysics.js) /
+[Jolt Physics](https://github.com/jrouwe/JoltPhysics)
+([MIT](https://github.com/jrouwe/JoltPhysics.js/blob/main/LICENSE)) are bundled
+into the built page; their copyright and licence notices ship at the top of
+`dist/index.html`.

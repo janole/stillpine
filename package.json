@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "A first-person walk along a Finnish forest road in a desktop browser.",
-  "license": "UNLICENSED",
+  "license": "FSL-1.1-ALv2",
   "author": "Jan Ole Suhr",
   "type": "module",
   "packageManager": "pnpm@10.33.4",
