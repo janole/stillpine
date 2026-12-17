@@ -7,7 +7,11 @@ import { isViewName } from "./route.ts";
 // ones. `?shadows=cascades|single|off` and `?shadowmap=` pick the sun's shadow setup, so its cost
 // can be compared; `?gputime` turns on GPU timestamp queries for the checks, and `?dpr=1.5` fixes
 // the drawing buffer's pixels per CSS pixel so frame times compare at one resolution on any screen.
+// `?walker=simple` walks the way the first walk did, over the sampler, instead of as a physics body.
 // Pure, for the Node tests.
+
+/** How free walking moves: a Jolt character, or gliding over the sampler. */
+export type WalkerMode = "physics" | "simple";
 
 /** How the sun casts shadows. */
 export type ShadowMode = "cascades" | "single" | "off";
@@ -32,9 +36,10 @@ export interface Settings
     gpuTiming: boolean;
     /** Device pixels per CSS pixel, overriding the screen's; at most two. */
     pixelRatio: number | undefined;
+    walker: WalkerMode;
 }
 
-/** Reads the settings, falling back to seed 1 at the start pose, with cascaded 2048² shadows, for anything missing or invalid. */
+/** Reads the settings, falling back to seed 1 at the start pose, with cascaded 2048² shadows and the physics walker, for anything missing or invalid. */
 export function readSettings(search: string): Settings
 {
     const query = new URLSearchParams(search);
@@ -55,6 +60,7 @@ export function readSettings(search: string): Settings
         shadowMapSize: shadowMapSizes.includes(mapSize) ? mapSize : 2048,
         gpuTiming: query.has("gputime"),
         pixelRatio: readPixelRatio(query.get("dpr")),
+        walker: query.get("walker") === "simple" ? "simple" : "physics",
     };
 }
 

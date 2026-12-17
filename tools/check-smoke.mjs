@@ -55,7 +55,8 @@ async function checkWalk(page, query)
     await page.waitForFunction(z => window.stillpine.pose().z < z - 0.5, start.z, { timeout: frameWait });
     await page.keyboard.up("KeyW");
     const moved = await page.evaluate(() => window.stillpine.pose());
-    if (moved.mode !== "free" || Math.abs(moved.x - start.x) > 1e-6) throw new Error(`${label}: W did not walk straight ahead (${JSON.stringify(moved)}).`);
+    // The physics walker rides the road's camber, so it may drift a few millimetres sideways.
+    if (moved.mode !== "free" || Math.abs(moved.x - start.x) > 0.01) throw new Error(`${label}: W did not walk straight ahead (${JSON.stringify(moved)}).`);
     await page.keyboard.press("KeyR");
     const reset = await page.evaluate(() => window.stillpine.pose());
     if (JSON.stringify(reset) !== JSON.stringify(start)) throw new Error(`${label}: R reset to ${JSON.stringify(reset)}, not ${JSON.stringify(start)}.`);

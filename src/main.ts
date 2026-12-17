@@ -1,5 +1,6 @@
 import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
+import { physicsWalker } from "./character.ts";
 import { attachControls } from "./controls.ts";
 import { floorLayer } from "./floor.ts";
 import { groundLayer } from "./ground.ts";
@@ -21,15 +22,18 @@ import type { Terrain } from "./terrain.ts";
 import { createTerrain } from "./terrain.ts";
 import { lakeSightlines, placeTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
-import type { Pose, Trunk } from "./walker.ts";
-import { eyePosition, stepPose, turnPose } from "./walker.ts";
+import type { Pose, Trunk, Walker } from "./walker.ts";
+import { eyePosition, simpleWalker } from "./walker.ts";
 
 // Starts the renderer, builds the scene from one seeded terrain, and runs the frame loop that
 // moves the camera either from the keys and mouse or along the scripted walk. Every feature is a
 // layer listed in `layers` below, the one place to swap an implementation; `?off=` leaves layers
 // out and `?on=` adds opt-in ones. `window.stillpine` exposes the backend, the
 // camera pose, the views, the route, the scene clock and frame timing for the checks in tools/;
-// nothing else reads it. The walker collides with the trunks only while the trees are drawn.
+// nothing else reads it. `?walker=` picks how free walking moves: `physics`, the default, is a Jolt
+// character in the physics world, `simple` glides over the sampler and collides with the trunks
+// only while the trees are drawn; a page whose physics failed walks the simple way. The scripted
+// walk sets the pose directly in both, so its frames compare across walkers.
 // Jolt loads and a worker samples its ground alongside the renderer and the layers; the world is
 // built from the colliders the layers added and steps at its fixed rate on the scene clock. A page
 // whose physics fails still draws.
@@ -102,6 +106,8 @@ interface CheckHandle
     draw: () => void;
     /** The camera's pose and eye position, and whether it follows the route. */
     pose: () => Pose & { y: number; mode: "free" | "route" };
+    /** How free walking moves: the walker asked for, or `simple` if physics failed. */
+    walker: "simple" | "physics";
     views: readonly ViewName[];
     /** Stands at a named view, under free control. */
     view: (name: ViewName) => void;
@@ -173,7 +179,10 @@ try
 
     let mode: "free" | "route" = settings.route ? "route" : "free";
     let direction: RouteDirection = settings.route ?? "down";
+    // The route's pose; free walking keeps its own in the walker.
     let pose: Pose = settings.view ? views[settings.view] : startPose(terrain);
+    const walker: Walker = physics && settings.walker === "physics" ? physicsWalker(physics, terrain, pose) : simpleWalker(terrain, pose, trunks);
+    const walkerName = physics && settings.walker === "physics" ? "physics" : "simple";
     let clock = settings.time;
     let paused = settings.paused;
     let last: number | undefined;
@@ -181,14 +190,20 @@ try
     // While the GPU is timed, only the timed frames are drawn.
     let timing = false;
 
-    const controls = attachControls(canvas, () => { mode = "free"; pose = startPose(terrain); });
+    const free = (at: Pose): void =>
+    {
+        mode = "free";
+        walker.place(at);
+    };
+    const current = (): { pose: Pose; eye: [number, number, number] } => mode === "route" ? { pose, eye: eyePosition(terrain, pose) } : { pose: walker.pose(), eye: walker.eye() };
+    const controls = attachControls(canvas, () => { free(startPose(terrain)); });
     document.addEventListener("pointerlockchange", () => { help.classList.toggle("hidden", document.pointerLockElement === canvas); });
 
     const placeCamera = (): void =>
     {
-        const [x, y, z] = eyePosition(terrain, pose);
+        const { pose: here, eye: [x, y, z] } = current();
         view.camera.position.set(x, y, z);
-        view.camera.rotation.set(pose.pitch, pose.yaw, 0, "YXZ");
+        view.camera.rotation.set(here.pitch, here.yaw, 0, "YXZ");
         for (const update of updates) {update({ eye: [x, y, z], time: clock });}
     };
 
@@ -200,15 +215,19 @@ try
         frames: 0,
         loadMs: 0,
         draw: () => { placeCamera(); view.draw(); },
-        pose: () => ({ ...pose, y: eyePosition(terrain, pose)[1], mode }),
+        pose: () =>
+        {
+            const { pose: here, eye } = current();
+            return { ...here, y: eye[1], mode };
+        },
+        walker: walkerName,
         views: viewNames,
         view: name =>
         {
             if (!isViewName(name)) {throw new Error(`No view called "${String(name)}".`);}
-            mode = "free";
-            pose = views[name];
+            free(views[name]);
         },
-        reset: () => { mode = "free"; pose = startPose(terrain); },
+        reset: () => { free(startPose(terrain)); },
         route: (seconds = 0, way = "down") => { mode = "route"; direction = way; clock = seconds; },
         routeDuration,
         time: () => clock,
@@ -264,10 +283,10 @@ try
             physics?.advance(step);
         }
 
-        if (controls.takeActivity()) {mode = "free";}
+        if (controls.takeActivity() && mode === "route") {free(pose);}
         const look = controls.takeLook();
         if (mode === "route") {pose = routePose(terrain, clock, direction);}
-        else {pose = stepPose(terrain, turnPose(pose, look.yaw, look.pitch), controls.walk(), step, trunks);}
+        else {walker.move(look, controls.walk(), step);}
 
         placeCamera();
         view.draw();

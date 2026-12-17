@@ -133,12 +133,13 @@ test("walking into a trunk slides around it and never passes through", () =>
 
 test("the address selects seed, view, route, time and layers", () =>
 {
-    assert.deepEqual(readSettings(""), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined });
+    assert.deepEqual(readSettings(""), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined, walker: "physics" });
     assert.deepEqual(readSettings("?seed=7&view=grove&route&t=12.5&pause&off=trees,lake&on=probes&shadows=single&shadowmap=1024&gputime&dpr=1.5&renderer=webgl"),
-        { seed: 7, view: "grove", route: "down", time: 12.5, paused: true, off: ["trees", "lake"], on: ["probes"], shadows: "single", shadowMapSize: 1024, gpuTiming: true, pixelRatio: 1.5 });
+        { seed: 7, view: "grove", route: "down", time: 12.5, paused: true, off: ["trees", "lake"], on: ["probes"], shadows: "single", shadowMapSize: 1024, gpuTiming: true, pixelRatio: 1.5, walker: "physics" });
+    assert.equal(readSettings("?walker=simple").walker, "simple");
     assert.equal(readSettings("?route=back").route, "back");
     assert.equal(readSettings("?dpr=3").pixelRatio, undefined);
-    assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon&shadows=soft&shadowmap=3000&dpr=0"), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined });
+    assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon&shadows=soft&shadowmap=3000&dpr=0"), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadows: "cascades", shadowMapSize: 2048, gpuTiming: false, pixelRatio: undefined, walker: "physics" });
 });
 
 test("the bank hides the lake centre at the start and reveals it through the bend", () =>

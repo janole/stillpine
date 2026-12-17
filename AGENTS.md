@@ -55,7 +55,9 @@ shade ahead of the `bend` view. `stillpine.physics` reports Jolt's `loadMs`, the
 `waitMs` the page spent waiting for it, the world's `buildMs`, and
 `stepTime()` (CPU time per 60 Hz step over the last 600 steps);
 `physics.drop(x, z)` drops a 20 cm box and `physics.probe(i)` reports where
-it came to rest against the sampler's height.
+it came to rest against the sampler's height. `stillpine.walker` says which
+walker free walking uses: `physics` (a Jolt character, the default) or
+`simple` (`?walker=simple`, or when physics failed to start).
 
 For documentation-only changes, do not run the full gate by default.
 
