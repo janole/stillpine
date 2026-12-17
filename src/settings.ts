@@ -1,6 +1,7 @@
 import type { GaitFeel } from "./gait.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName } from "./route.ts";
+import { eyeHeight } from "./walker.ts";
 
 // What the address asks for, so any frame can be reproduced from a link: `?seed=` picks the
 // world, `?view=` one of the named views, `?route` the scripted walk (`?route=back` walks it from
@@ -11,7 +12,9 @@ import { isViewName } from "./route.ts";
 // `?walker=simple` walks the way the first walk did, over the sampler, instead of as a physics body.
 // `?walk=momentum:off,bob:0.5,ease:off` switches the gait's feel: instant speeds and turns, the
 // step bob scaled (`off` is zero; `?bob=2` is short for `?walk=bob:2`), and the eye jumping with
-// the feet over steps.
+// the feet over steps. `?fov=50` sets the camera's vertical field of view in degrees and `?eye=1.7`
+// the eye's height above the feet in metres; the settings panel changes these five live and writes
+// them back with `viewSearch`, leaving defaults out.
 // Pure, for the Node tests.
 
 /** How free walking moves: a Jolt character, or gliding over the sampler. */
@@ -22,6 +25,12 @@ export type ShadowMode = "cascades" | "single" | "off";
 
 const shadowModes: readonly ShadowMode[] = ["cascades", "single", "off"];
 const shadowMapSizes = [512, 1024, 2048, 4096];
+
+/** Vertical field of view in degrees, unless the address or the panel asks for another. */
+export const defaultFov = 60;
+/** The fields of view and eye heights the address and the panel accept. */
+export const fovRange = { min: 30, max: 90 } as const;
+export const eyeRange = { min: 1, max: 2 } as const;
 
 /** The scene settings read from a query string. */
 export interface Settings
@@ -42,7 +51,14 @@ export interface Settings
     pixelRatio: number | undefined;
     walker: WalkerMode;
     walk: GaitFeel;
+    /** Vertical field of view in degrees. */
+    fov: number;
+    /** Eye height above the feet in metres. */
+    eye: number;
 }
+
+/** The settings the panel changes while walking. */
+export type ViewSettings = Pick<Settings, "fov" | "eye" | "walk">;
 
 /** Reads the settings, falling back to seed 1 at the start pose, with cascaded 2048² shadows and the physics walker, for anything missing or invalid. */
 export function readSettings(search: string): Settings
@@ -67,7 +83,31 @@ export function readSettings(search: string): Settings
         pixelRatio: readPixelRatio(query.get("dpr")),
         walker: query.get("walker") === "simple" ? "simple" : "physics",
         walk: readFeel(query.get("walk"), query.get("bob")),
+        fov: readInRange(query.get("fov"), fovRange) ?? defaultFov,
+        eye: readInRange(query.get("eye"), eyeRange) ?? eyeHeight,
     };
+}
+
+/** The query string with the view settings written in place of any given, defaults left out and everything else kept. */
+export function viewSearch(search: string, { fov, eye, walk }: ViewSettings): string
+{
+    const query = new URLSearchParams(search);
+    for (const name of ["fov", "eye", "walk", "bob"]) {query.delete(name);}
+    if (fov !== defaultFov) {query.set("fov", String(fov));}
+    if (eye !== eyeHeight) {query.set("eye", String(eye));}
+    const off = [walk.momentum ? "" : "momentum:off", walk.ease ? "" : "ease:off"].filter(Boolean);
+    if (off.length > 0) {query.set("walk", off.join(","));}
+    if (walk.bob !== 1) {query.set("bob", walk.bob === 0 ? "off" : String(walk.bob));}
+    // Keep bare flags such as `?pause` and `?route` bare, and the commas readable.
+    const written = query.toString().replaceAll("=&", "&").replace(/=$/, "").replaceAll("%2C", ",").replaceAll("%3A", ":");
+    return written ? `?${written}` : "";
+}
+
+/** A number within the range, or none. */
+function readInRange(value: string | null, { min, max }: { min: number; max: number }): number | undefined
+{
+    const number = Number.parseFloat(value ?? "");
+    return number >= min && number <= max ? number : undefined;
 }
 
 /** `name:off`, `name:on` or `bob:<scale>` pairs, then a `?bob=` scale; everything is on by default. */

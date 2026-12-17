@@ -66,6 +66,17 @@
 <body>
     <main>
         <canvas aria-describedby="status" aria-label="Stillpine forest view">Stillpine requires WebGPU or WebGL 2.</canvas>
+        <details id="settings" class="settings">
+            <summary>Settings</summary>
+            <form>
+                <label>Field of view <output></output><input type="range" name="fov" min="30" max="90" step="1"></label>
+                <label>Eye height <output></output><input type="range" name="eye" min="1" max="2" step="0.01"></label>
+                <label>Head bob <output></output><input type="range" name="bob" min="0" max="2" step="0.1"></label>
+                <label class="switch"><input type="checkbox" name="momentum"> Momentum</label>
+                <label class="switch"><input type="checkbox" name="ease"> Ease the eye over steps</label>
+                <button type="button" name="defaults">Defaults</button>
+            </form>
+        </details>
         <div class="instructions">
             <span id="help">Click to look around · WASD or ↑ ↓ to walk · ← → to turn · A D to sidestep · Shift to run · R to reset · Esc to release the mouse</span>
             <span id="status" role="status">Starting…</span>

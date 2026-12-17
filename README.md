@@ -17,8 +17,10 @@ Click the view to look around with the mouse; Escape releases it. W and S or
 the up and down arrows walk, A and D step sideways, the left and right arrows
 turn, Shift runs, R returns to the start. A body
 takes a moment to get going, stop and turn, and the eye rises and falls a
-little with each step; `?walk=momentum:off,bob:off,ease:off` switches those
-off one by one, and `bob:0.5` (or `?bob=0.5`) scales the step motion. Leave the road wherever
+little with each step. The **Settings** panel at the top left, collapsed until
+opened, changes the field of view, eye height, step bob and those feel switches
+while you walk, and keeps the address in step, so a copied link opens the same
+view (`?fov=50&eye=1.7&bob=0.5&walk=momentum:off,ease:off`). Leave the road wherever
 you like: you walk as a body over the ground, step onto stones, slide around
 tree trunks and back down slopes too steep to climb, and the lake's edge stops
 you. `?walker=simple` glides over the ground instead.
