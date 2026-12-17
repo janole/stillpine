@@ -10,6 +10,7 @@ import { lakeLayer } from "./lake.ts";
 import type { Layer, LayerUpdate } from "./layer.ts";
 import { activeLayers } from "./layer.ts";
 import { lightLayer } from "./light.ts";
+import { attachPanel } from "./panel.ts";
 import type { Physics, Probe } from "./physics.ts";
 import { createPhysics } from "./physics.ts";
 import { probesLayer } from "./probes.ts";
@@ -17,14 +18,14 @@ import { startView } from "./renderer.ts";
 import { roadLayer } from "./road.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "./route.ts";
-import { readSettings } from "./settings.ts";
+import { readSettings, viewSearch } from "./settings.ts";
 import type { Solid } from "./solids.ts";
 import type { Terrain } from "./terrain.ts";
 import { createTerrain } from "./terrain.ts";
 import { lakeSightlines, placeTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
 import type { Pose, Trunk, Walker } from "./walker.ts";
-import { eyePosition, simpleWalker } from "./walker.ts";
+import { eyeHeight, eyePosition, simpleWalker } from "./walker.ts";
 
 // Starts the renderer, builds the scene from one seeded terrain, and runs the frame loop that
 // moves the camera either from the keys and mouse or along the scripted walk. Every feature is a
@@ -37,7 +38,8 @@ import { eyePosition, simpleWalker } from "./walker.ts";
 // walk sets the pose directly in both, so its frames compare across walkers.
 // Jolt loads and a worker samples its ground alongside the renderer and the layers; the world is
 // built from the colliders the layers added and steps at its fixed rate on the scene clock. A page
-// whose physics fails still draws.
+// whose physics fails still draws. The settings panel changes the field of view, eye height and
+// walk feel live and keeps the address in step, so a copied link reproduces them.
 
 /** Frame-time statistics over a scripted walk. */
 interface FrameStats
@@ -144,7 +146,8 @@ declare global
 const canvas = document.querySelector("canvas");
 const status = document.querySelector("#status");
 const help = document.querySelector("#help");
-if (!canvas || !status || !help) {throw new Error("Stillpine needs its <canvas>, #status and #help in the page.");}
+const panel = document.querySelector<HTMLElement>("#settings");
+if (!canvas || !status || !help || !panel) {throw new Error("Stillpine needs its <canvas>, #status, #help and #settings in the page.");}
 
 const request = requestedBackend(location.search);
 const settings = readSettings(location.search);
@@ -161,7 +164,7 @@ const physicsLoading = Promise.all([joltLoading, sampleGround(settings.seed)]).t
 
 try
 {
-    const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio });
+    const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
     const terrain = createTerrain(settings.seed);
     const views = namedViews(terrain);
     const keepClear = Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 }));
@@ -201,15 +204,31 @@ try
     };
     const current = (): { pose: Pose; eye: [number, number, number] } =>
     {
-        if (mode === "route") {return { pose, eye: eyePosition(terrain, pose) };}
+        // The walkers put the eye at the standard height; the panel may raise or lower it.
+        const lift = settings.eye - eyeHeight;
+        if (mode === "route")
+        {
+            const [x, y, z] = eyePosition(terrain, pose);
+            return { pose, eye: [x, y + lift, z] };
+        }
         const here = walker.pose();
         const [x, y, z] = walker.eye();
         const { up, right } = bobOffset(bob, settings.walk.bob);
         // Right is (cos, -sin) in x and z.
-        return { pose: here, eye: [x + Math.cos(here.yaw) * right, y + up, z - Math.sin(here.yaw) * right] };
+        return { pose: here, eye: [x + Math.cos(here.yaw) * right, y + lift + up, z - Math.sin(here.yaw) * right] };
     };
     const controls = attachControls(canvas, () => { free(startPose(terrain)); });
-    document.addEventListener("pointerlockchange", () => { help.classList.toggle("hidden", document.pointerLockElement === canvas); });
+    document.addEventListener("pointerlockchange", () =>
+    {
+        const locked = document.pointerLockElement === canvas;
+        help.classList.toggle("hidden", locked);
+        panel.classList.toggle("hidden", locked);
+    });
+    attachPanel(panel, settings, () =>
+    {
+        view.setFieldOfView(settings.fov);
+        history.replaceState(history.state, "", `${location.pathname}${viewSearch(location.search, settings)}${location.hash}`);
+    });
 
     const placeCamera = (): void =>
     {

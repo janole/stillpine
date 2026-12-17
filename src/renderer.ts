@@ -24,6 +24,8 @@ export interface View
     backend: Backend;
     scene: Scene;
     camera: PerspectiveCamera;
+    /** Sets the camera's vertical field of view in degrees. */
+    setFieldOfView: (degrees: number) => void;
     /** Sets the tone mapping and exposure every frame is drawn with. */
     setLook: (look: Look) => void;
     /** Draws the scene once from the camera. */
@@ -34,15 +36,16 @@ export interface View
     loop: (frame: (seconds: number) => void) => void;
 }
 
-/** How the view is started: GPU timestamp queries, and a fixed pixel ratio instead of the screen's. */
+/** How the view is started: GPU timestamp queries, a fixed pixel ratio instead of the screen's, and the vertical field of view in degrees. */
 export interface ViewOptions
 {
     timing: boolean;
     pixelRatio: number | undefined;
+    fov: number;
 }
 
 /** Starts a GPU backend on the canvas; rejects when neither WebGPU nor WebGL 2 is available. */
-export async function startView(canvas: HTMLCanvasElement, request: BackendRequest, { timing, pixelRatio }: ViewOptions): Promise<View>
+export async function startView(canvas: HTMLCanvasElement, request: BackendRequest, { timing, pixelRatio, fov }: ViewOptions): Promise<View>
 {
     const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL: request === "webgl", powerPreference: "high-performance", trackTimestamp: timing });
     renderer.shadowMap.enabled = true;
@@ -51,7 +54,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
 
     const scene = new Scene();
     // Metres throughout; the near plane sits close enough to look at the ground at one's feet.
-    const camera = new PerspectiveCamera(60, 1, 0.05, 2000);
+    const camera = new PerspectiveCamera(fov, 1, 0.05, 2000);
 
     const resize = (): void =>
     {
@@ -68,6 +71,11 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
         backend,
         scene,
         camera,
+        setFieldOfView: degrees =>
+        {
+            camera.fov = degrees;
+            camera.updateProjectionMatrix();
+        },
         setLook: look =>
         {
             renderer.toneMapping = look.toneMapping;

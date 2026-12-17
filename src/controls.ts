@@ -3,7 +3,8 @@ import type { WalkInput } from "./walker.ts";
 // Keyboard and mouse for the walk: W and S or the up and down arrows walk, A and D step sideways,
 // the left and right arrows turn, Shift runs (so Shift with up and left runs round a left curve), the mouse looks
 // while the pointer is locked to the canvas (a click locks it, Escape releases it), R resets. Losing
-// focus drops every held key, so the walker never keeps going on its own.
+// focus drops every held key, so the walker never keeps going on its own. Keys typed into a form
+// control (the settings panel) are its own, and a click on the canvas takes the focus back.
 
 const lookSensitivity = 0.0022;
 
@@ -39,7 +40,7 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: () => void): 
 
     window.addEventListener("keydown", event =>
     {
-        if (event.metaKey || event.ctrlKey || event.altKey) {return;}
+        if (event.metaKey || event.ctrlKey || event.altKey || inFormControl(event.target)) {return;}
         if (event.code === "KeyR")
         {
             if (!event.repeat) {onReset();}
@@ -54,6 +55,7 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: () => void): 
 
     canvas.addEventListener("click", () =>
     {
+        if (document.activeElement instanceof HTMLElement) {document.activeElement.blur();}
         if (document.pointerLockElement !== canvas) {void canvas.requestPointerLock();}
     });
     document.addEventListener("mousemove", event =>
@@ -91,4 +93,10 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: () => void): 
             return was;
         },
     };
+}
+
+/** Whether a key event belongs to an input, button or disclosure in the page. */
+function inFormControl(target: EventTarget | null): boolean
+{
+    return target instanceof HTMLElement && target.closest("input, select, textarea, button, summary") !== null;
 }

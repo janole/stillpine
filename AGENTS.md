@@ -60,6 +60,10 @@ walker free walking uses: `physics` (a Jolt character, the default) or
 `simple` (`?walker=simple`, or when physics failed to start). The gait's feel
 switches with `?walk=momentum:off,bob:off,ease:off` (`bob:0.5` or `?bob=0.5`
 scales the step bob); the scripted walk never bobs, so its frames stay comparable.
+`?fov=` sets the vertical field of view in degrees (30–90, default 60) and
+`?eye=` the eye height in metres (1–2, default 1.65). The settings panel
+(`#settings`, `src/panel.ts`) changes these five live and writes them back to
+the address; collapse it, or use the address, for comparison frames.
 
 For documentation-only changes, do not run the full gate by default.
 
