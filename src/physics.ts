@@ -29,6 +29,9 @@ export interface Probe
 /** The physics world and its fixed-step clock. */
 export interface Physics
 {
+    /** The Jolt module and world, for modules that add their own kind of body, such as the walker's character. */
+    jolt: Jolt;
+    world: InstanceType<Jolt["JoltInterface"]>;
     /** Length of one step in seconds. */
     stepSeconds: number;
     /** Ground height samples, row-major along x then z, `sampleCount` per side from `origin` every `spacing` metres. */
@@ -67,7 +70,8 @@ const recentSteps = 600;
 // Stones are centimetres across; Jolt's default rounding of 5 cm would swallow them.
 const stoneConvexRadius = 0.004;
 const layerStatic = 0;
-const layerMoving = 1;
+/** The object layer of everything that moves: it meets the static world and itself. */
+export const layerMoving = 1;
 
 /** Builds the world over the terrain with the given solids, sampling the ground unless the samples are given. */
 export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Solid[], samples?: GroundSamples): Physics
@@ -144,6 +148,8 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
     };
 
     return {
+        jolt,
+        world,
         stepSeconds,
         samples: ground.heights,
         sampleCount: ground.count,
