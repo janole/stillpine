@@ -3,8 +3,9 @@ import { requestedBackend, startFailureMessage } from "./backend.ts";
 import { physicsWalker } from "./character.ts";
 import { attachControls } from "./controls.ts";
 import { floorLayer } from "./floor.ts";
-import { bobOffset, stepBob, stillBob } from "./gait.ts";
+import { stepBob, stillBob } from "./gait.ts";
 import { groundLayer } from "./ground.ts";
+import { headPose, stepHead, stillHead } from "./head.ts";
 import { loadJolt, sampleGround } from "./jolt.ts";
 import { lakeLayer } from "./lake.ts";
 import type { Layer, LayerUpdate } from "./layer.ts";
@@ -109,6 +110,8 @@ interface CheckHandle
     draw: () => void;
     /** The camera's pose and eye position, and whether it follows the route. */
     pose: () => Pose & { y: number; mode: "free" | "route" };
+    /** Where the camera is and how it is turned, the head's motion included; angles in radians. */
+    camera: () => { position: [number, number, number]; pitch: number; yaw: number; roll: number };
     /** How free walking moves: the walker asked for, or `simple` if physics failed. */
     walker: "simple" | "physics";
     views: readonly ViewName[];
@@ -186,8 +189,9 @@ try
     // The route's pose; free walking keeps its own in the walker.
     let pose: Pose = settings.view ? views[settings.view] : startPose(terrain);
     const walker: Walker = physics && settings.walker === "physics" ? physicsWalker(physics, terrain, pose, settings.walk) : simpleWalker(terrain, pose, trunks, settings.walk);
-    // The eye's step motion, only while walking freely, so the scripted walk compares across builds.
+    // The eye's step and head motion, only while walking freely, so the scripted walk compares across builds.
     let bob = stillBob;
+    let head = stillHead;
     const walkerName = physics && settings.walker === "physics" ? "physics" : "simple";
     let clock = settings.time;
     let paused = settings.paused;
@@ -201,21 +205,28 @@ try
         mode = "free";
         walker.place(at);
         bob = stillBob;
+        head = stillHead;
     };
-    const current = (): { pose: Pose; eye: [number, number, number] } =>
+    const current = (): { pose: Pose; eye: [number, number, number]; roll: number; look: { pitch: number; yaw: number } } =>
     {
         // The walkers put the eye at the standard height; the panel may raise or lower it.
         const lift = settings.eye - eyeHeight;
         if (mode === "route")
         {
             const [x, y, z] = eyePosition(terrain, pose);
-            return { pose, eye: [x, y + lift, z] };
+            return { pose, eye: [x, y + lift, z], roll: 0, look: pose };
         }
         const here = walker.pose();
         const [x, y, z] = walker.eye();
-        const { up, right } = bobOffset(bob, settings.walk.bob);
+        const moved = headPose(head, bob, settings.walk, here.pitch);
+        const { up, right } = moved;
         // Right is (cos, -sin) in x and z.
-        return { pose: here, eye: [x + Math.cos(here.yaw) * right, y + lift + up, z - Math.sin(here.yaw) * right] };
+        return {
+            pose: here,
+            eye: [x + Math.cos(here.yaw) * right + moved.forwardX, y + lift + up, z - Math.sin(here.yaw) * right + moved.forwardZ],
+            roll: moved.roll,
+            look: { pitch: here.pitch + moved.pitch, yaw: here.yaw + moved.yaw },
+        };
     };
     const controls = attachControls(canvas, () => { free(startPose(terrain)); });
     document.addEventListener("pointerlockchange", () =>
@@ -232,9 +243,9 @@ try
 
     const placeCamera = (): void =>
     {
-        const { pose: here, eye: [x, y, z] } = current();
+        const { eye: [x, y, z], roll, look } = current();
         view.camera.position.set(x, y, z);
-        view.camera.rotation.set(here.pitch, here.yaw, 0, "YXZ");
+        view.camera.rotation.set(look.pitch, look.yaw, roll, "YXZ");
         for (const update of updates) {update({ eye: [x, y, z], time: clock });}
     };
 
@@ -250,6 +261,11 @@ try
         {
             const { pose: here, eye } = current();
             return { ...here, y: eye[1], mode };
+        },
+        camera: () =>
+        {
+            const { position, rotation } = view.camera;
+            return { position: [position.x, position.y, position.z], pitch: rotation.x, yaw: rotation.y, roll: rotation.z };
         },
         walker: walkerName,
         views: viewNames,
@@ -323,6 +339,7 @@ try
             walker.move(look, controls.walk(), step);
             const after = walker.pose();
             bob = stepBob(bob, Math.hypot(after.x - before.x, after.z - before.z), walker.grounded(), step);
+            head = stepHead(head, bob, { eyeY: walker.eye()[1], yaw: after.yaw, dx: after.x - before.x, dz: after.z - before.z }, settings.walk, step);
         }
 
         placeCamera();

@@ -71,7 +71,12 @@
             <form>
                 <label>Field of view <output></output><input type="range" name="fov" min="30" max="90" step="1"></label>
                 <label>Eye height <output></output><input type="range" name="eye" min="1" max="2" step="0.01"></label>
-                <label>Head bob <output></output><input type="range" name="bob" min="0" max="2" step="0.1"></label>
+                <label>Step travel <output></output><input type="range" name="bob" min="0" max="2" step="0.1"></label>
+                <label>Gaze held ahead <output></output><input type="range" name="anchor" min="0" max="2" step="0.1"></label>
+                <label>Nod <output></output><input type="range" name="nod" min="0" max="2" step="0.1"></label>
+                <label>Roll and lean <output></output><input type="range" name="roll" min="0" max="2" step="0.1"></label>
+                <label>Head spring <output></output><input type="range" name="spring" min="0" max="2" step="0.1"></label>
+                <label>Speed change in a step <output></output><input type="range" name="surge" min="0" max="2" step="0.1"></label>
                 <label class="switch"><input type="checkbox" name="momentum"> Momentum</label>
                 <label class="switch"><input type="checkbox" name="ease"> Ease the eye over steps</label>
                 <button type="button" name="defaults">Defaults</button>

@@ -1,11 +1,13 @@
+import { defaultFeel, feelScales } from "./gait.ts";
 import type { ViewSettings } from "./settings.ts";
 import { defaultFov } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
 
 // The settings panel in the page's `#settings` <details>, collapsed until opened: field of view,
-// eye height, head bob and two feel switches, applied while walking. It changes the settings
-// object in place, so the walkers holding its `walk` see the change on their next step, and calls
-// `onChange` for what lives elsewhere (the projection, the address).
+// eye height, a slider for each part of the head's motion and two feel switches, applied while
+// walking. It changes the settings object in place, so the walkers holding its `walk` see the
+// change on their next step, and calls `onChange` for what lives elsewhere (the projection, the
+// address).
 
 /** Wires the panel's inputs to `settings`, starting from their current values. */
 export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange: () => void): void
@@ -18,7 +20,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     };
     const fov = input("fov");
     const eye = input("eye");
-    const bob = input("bob");
+    const scales = feelScales.map(name => ({ name, slider: input(name) }));
     const momentum = input("momentum");
     const ease = input("ease");
 
@@ -26,18 +28,21 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     {
         fov.value = String(settings.fov);
         eye.value = String(settings.eye);
-        bob.value = String(settings.walk.bob);
+        for (const { name, slider } of scales)
+        {
+            slider.value = String(settings.walk[name]);
+            label(slider, settings.walk[name] === 0 ? "off" : `${settings.walk[name].toFixed(1)}×`);
+        }
         momentum.checked = settings.walk.momentum;
         ease.checked = settings.walk.ease;
         label(fov, `${settings.fov.toFixed(0)}°`);
         label(eye, `${settings.eye.toFixed(2)} m`);
-        label(bob, settings.walk.bob === 0 ? "off" : `${settings.walk.bob.toFixed(1)}×`);
     };
     const read = (): void =>
     {
         settings.fov = fov.valueAsNumber;
         settings.eye = eye.valueAsNumber;
-        settings.walk.bob = bob.valueAsNumber;
+        for (const { name, slider } of scales) {settings.walk[name] = slider.valueAsNumber;}
         settings.walk.momentum = momentum.checked;
         settings.walk.ease = ease.checked;
         show();
@@ -49,9 +54,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     {
         settings.fov = defaultFov;
         settings.eye = eyeHeight;
-        settings.walk.bob = 1;
-        settings.walk.momentum = true;
-        settings.walk.ease = true;
+        Object.assign(settings.walk, defaultFeel());
         show();
         onChange();
     });

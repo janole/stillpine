@@ -66,10 +66,13 @@ it came to rest against the sampler's height. `stillpine.walker` says which
 walker free walking uses: `physics` (a Jolt character, the default) or
 `simple` (`?walker=simple`, or when physics failed to start). The gait's feel
 switches with `?walk=momentum:off,bob:off,ease:off` (`bob:0.5` or `?bob=0.5`
-scales the step bob); the scripted walk never bobs, so its frames stay comparable.
+scales the step bob), and `anchor`, `nod`, `roll`, `spring` and `surge` scale
+the head's motion the same way; the scripted walk never bobs, so its frames stay
+comparable. `stillpine.camera()` reports the camera's position and its pitch,
+yaw and roll with the head's motion included.
 `?fov=` sets the vertical field of view in degrees (30–90, default 75) and
 `?eye=` the eye height in metres (1–2, default 1.75). The settings panel
-(`#settings`, `src/panel.ts`) changes these five live and writes them back to
+(`#settings`, `src/panel.ts`) changes these live and writes them back to
 the address; collapse it, or use the address, for comparison frames.
 
 For documentation-only changes, do not run the full gate by default.
