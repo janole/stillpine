@@ -30,6 +30,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail.
 - `src/tree-shape.ts` - seeded tapered stems, flared roots, branches and fixed foliage sprays.
 - `src/tree-textures.ts` - procedural bark relief, pine needles and birch leaves.
+- `src/lakebed-placement.ts` - seeded stones and sunken wood from bank trees on the shelf.
+- `src/lakebed.ts` - exposure and depth colour the sediment under the instanced rocks and logs with `?water=bed:shelf`.
 - `src/water.ts` - overcast water conditions and the wind and clarity controls in `?water=`.
 - `src/water-sampler.ts` - mean level, bed, depth, bank distance, fetch and flow from the terrain, plus contact height and normal at scene time.
 - `src/shoaling.ts` - `shore:fade` keeps the distance fade, `shore:fetch` adds upwind shelter and `shore:shoal` also bends long waves and damps them by depth on the shared grid.

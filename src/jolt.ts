@@ -1,5 +1,6 @@
 import type { GroundSamples } from "./ground-samples.ts";
 import type { Jolt } from "./physics.ts";
+import type { BedProfile } from "./terrain.ts";
 
 // Loads Jolt Physics (https://github.com/jrouwe/JoltPhysics.js, MIT) in the browser: the
 // single-threaded WASM build, whose `.wasm` file Vite copies into the site next to the script, so
@@ -14,7 +15,7 @@ export async function loadJolt(): Promise<Jolt>
 }
 
 /** Samples the physics ground for a seed in a worker. */
-export function sampleGround(seed: number): Promise<GroundSamples>
+export function sampleGround(seed: number, bed: BedProfile): Promise<GroundSamples>
 {
     return new Promise((resolve, reject) =>
     {
@@ -29,6 +30,6 @@ export function sampleGround(seed: number): Promise<GroundSamples>
             worker.terminate();
             reject(new Error(`The ground worker failed: ${event.message}`));
         });
-        worker.postMessage(seed);
+        worker.postMessage({ seed, bed });
     });
 }

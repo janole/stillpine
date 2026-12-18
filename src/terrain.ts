@@ -50,9 +50,14 @@ export interface Circle
     radius: number;
 }
 
+/** The original ramp or the seeded littoral shelf. */
+export type BedProfile = "001" | "shelf";
+
 /** The terrain sampler shared by every layer. */
 export interface Terrain
 {
+    /** Radial width of the littoral shelf, in metres. */
+    shelfWidth: (x: number, z: number) => number;
     seed: number;
     /** Half the drivable width of the road. */
     roadHalfWidth: number;
@@ -103,7 +108,7 @@ const step = 0.5;
 const roadHalfWidth = 2.2;
 
 /** Builds the sampler for a seed. */
-export function createTerrain(seed: number): Terrain
+export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
 {
     const relief = createNoise2(seed);
     const detail = createNoise2(seed + 101);
@@ -190,6 +195,24 @@ export function createTerrain(seed: number): Terrain
         return Math.hypot(x - lake.x, z - lake.z) - lake.radius - wobble - inlets;
     };
 
+    // Sample along a circle so each radial profile has one shelf width, even deep in the basin.
+    const shelfWidth = (x: number, z: number) =>
+    {
+        const angle = Math.atan2(z - lake.z, x - lake.x);
+        return 4 + 6 * smoothstep(-0.55, 0.55, outline(17 + 4 * Math.cos(angle), 4 * Math.sin(angle)));
+    };
+
+    const bedDepth = (x: number, z: number, distance: number) =>
+    {
+        // Keep the original waterline and first submerged steps. Ease out onto the shelf.
+        if (bed === "001" || distance <= 0.75) {return Math.min(3, distance * 0.4);}
+        const width = shelfWidth(x, z);
+        const t = Math.min(1, (distance - 0.75) / (width - 0.75));
+        const shallow = 0.3 + 0.8 * t * (2 - t);
+        const deep = 8 + 2 * relief(x / 23, z / 23);
+        return shallow + (deep - shallow) * smoothstep(width, width + 11, distance);
+    };
+
     const bend = roadPoint(26);
     const clearing: Circle = { x: bend.x - Math.cos(bend.yaw) * 14, z: bend.z + Math.sin(bend.yaw) * 14, radius: 8 };
 
@@ -213,7 +236,7 @@ export function createTerrain(seed: number): Terrain
 
     const groundHeight = (x: number, z: number, road: RoadSample, toShore: number): number =>
     {
-        if (toShore < 0) {return waterLevel - Math.min(3, -toShore * 0.4);}
+        if (toShore < 0) {return waterLevel - bedDepth(x, z, -toShore);}
         const above = Math.max(landHeight(x, z, road) - waterLevel, 0.6);
         // Let the near slope fall away beyond the shoulder. Across the water the same
         // ground carries the stand up a ridge, closing the gaps below the crowns.
@@ -242,6 +265,7 @@ export function createTerrain(seed: number): Terrain
 
     return {
         seed,
+        shelfWidth,
         roadHalfWidth,
         walk: { start: 0, end: 50 },
         road: { start: roadStart, end: roadEnd },

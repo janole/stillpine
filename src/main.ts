@@ -10,6 +10,7 @@ import type { DrawMode } from "./idle.ts";
 import { drawMode, frameDue, watchAttention } from "./idle.ts";
 import { loadJolt, sampleGround } from "./jolt.ts";
 import { lakeLayer } from "./lake.ts";
+import { lakebedLayer } from "./lakebed.ts";
 import type { Layer, LayerUpdate } from "./layer.ts";
 import { activeLayers } from "./layer.ts";
 import { lightLayer } from "./light.ts";
@@ -142,7 +143,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, treesLayer, lakeLayer, probesLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, lakeLayer, probesLayer];
 
 declare global
 {
@@ -162,7 +163,8 @@ const request = requestedBackend(location.search);
 const settings = readSettings(location.search);
 const physicsStart = performance.now();
 const joltLoading = loadJolt();
-const physicsLoading = Promise.all([joltLoading, sampleGround(settings.seed)]).then(
+const bed = settings.off.includes("lakebed") ? "001" : settings.water.bed ?? "001";
+const physicsLoading = Promise.all([joltLoading, sampleGround(settings.seed, bed)]).then(
     ([jolt, ground]) => ({ jolt, ground, loadMs: performance.now() - physicsStart }),
     (error: unknown) =>
     {
@@ -175,7 +177,7 @@ try
 {
     const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
     view.setPixelLimit(settings.pixels);
-    const terrain = createTerrain(settings.seed);
+    const terrain = createTerrain(settings.seed, bed);
     const water = createWaterSampler(terrain, settings.off.includes("lake") ? undefined : settings.water);
     const views = namedViews(terrain);
     const keepClear = Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 }));
