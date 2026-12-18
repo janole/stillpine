@@ -30,6 +30,7 @@ import { lakeSightlines, placeTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
 import type { Pose, Trunk, Walker } from "./walker.ts";
 import { eyeHeight, eyePosition, simpleWalker } from "./walker.ts";
+import { createWaterSampler } from "./water-sampler.ts";
 
 // Starts the renderer, builds the scene from one seeded terrain, and runs the frame loop that
 // moves the camera either from the keys and mouse or along the scripted walk. Every feature is a
@@ -175,6 +176,7 @@ try
     const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
     view.setPixelLimit(settings.pixels);
     const terrain = createTerrain(settings.seed);
+    const water = createWaterSampler(terrain);
     const views = namedViews(terrain);
     const keepClear = Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 }));
     const trees = placeTrees(terrain, keepClear, lakeSightlines(terrain));
@@ -182,7 +184,7 @@ try
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
     const solids: Solid[] = [];
-    const context = { scene: view.scene, camera: view.camera, setLook: view.setLook, terrain, views, trees, settings, solids };
+    const context = { scene: view.scene, camera: view.camera, setLook: view.setLook, terrain, water, views, trees, settings, solids };
     const trunks: Trunk[] = active.includes(treesLayer) ? trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 })) : [];
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
     const waiting = performance.now();
