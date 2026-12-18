@@ -7,6 +7,7 @@ import type { Solid } from "./solids.ts";
 import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import type { Pose } from "./walker.ts";
+import type { WaterSampler } from "./water-sampler.ts";
 
 // The one seam every feature enters the scene through. A feature module exports a `Layer`; main.ts
 // lists them in one place, so replacing a feature means pointing its entry at another module that
@@ -20,6 +21,7 @@ export interface LayerContext
     /** Sets the image's tone mapping and exposure; only the light layer is expected to call it. */
     setLook: (look: Look) => void;
     terrain: Terrain;
+    water: WaterSampler;
     /** Base material supplied by the ground layer for subsequent surface treatments. */
     ground?: {
         material: MeshStandardNodeMaterial & { colorNode: Node<"vec3">; normalNode: Node<"vec3"> | null };

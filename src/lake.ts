@@ -9,6 +9,7 @@ import { createRandom } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
 import { overcast } from "./water.ts";
+import type { WaterSampler } from "./water-sampler.ts";
 
 // Inspired by Lake Lab's cat's paws study. At this distance only the slopes matter.
 // Keep the surface level at the bank and shade it in one pass under the scene haze.
@@ -16,31 +17,32 @@ import { overcast } from "./water.ts";
 /** Wind-ruffled sky reflection over dark water. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, terrain, settings }) =>
+    add: ({ scene, terrain, water, settings }) =>
     {
         const clock = uniform(0);
         const material = new MeshBasicNodeMaterial();
         material.colorNode = waterColour(clock, settings.water);
-        const water = new Mesh(surface(terrain), material);
-        water.position.set(terrain.lake.x, terrain.waterLevel, terrain.lake.z);
-        scene.add(water, shoreStones(terrain));
+        const mesh = new Mesh(surface(terrain, water), material);
+        mesh.position.set(terrain.lake.x, water.meanLevel, terrain.lake.z);
+        scene.add(mesh, shoreStones(terrain, water));
         return ({ time }) => { clock.value = time; };
     },
 };
 
 // Overlap dry ground so the terrain itself cuts the outline. Interpolate the bank
 // distance on the same metre spacing as the lake bed.
-function surface({ lake, shore }: Terrain)
+function surface({ lake }: Terrain, water: WaterSampler)
 {
     const size = 2 * (lake.radius + 20);
     const geometry = new PlaneGeometry(size, size, size, size).rotateX(-Math.PI / 2);
     const positions = geometry.getAttribute("position");
-    const depth = new Float32Array(positions.count);
-    for (let i = 0; i < depth.length; i++)
+    const distance = new Float32Array(positions.count);
+    for (let i = 0; i < distance.length; i++)
     {
-        depth[i] = -shore(lake.x + positions.getX(i), lake.z + positions.getZ(i));
+        // The shader fades in towards open water, where it expects positive distances.
+        distance[i] = -water.bankDistance(lake.x + positions.getX(i), lake.z + positions.getZ(i));
     }
-    geometry.setAttribute("bankDistance", new Float32BufferAttribute(depth, 1));
+    geometry.setAttribute("bankDistance", new Float32BufferAttribute(distance, 1));
     return geometry;
 }
 
@@ -96,7 +98,7 @@ function waterColour(clock: Node<"float">, water: WaterConditions)
 }
 
 // Small groups of erratics break up the contact between the water and the wooded slope.
-function shoreStones({ seed, lake, shore, height }: Terrain)
+function shoreStones({ seed, lake }: Terrain, water: WaterSampler)
 {
     const random = createRandom(seed + 642);
     const stones = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshStandardNodeMaterial({ roughness: 1 }), 320);
@@ -108,11 +110,11 @@ function shoreStones({ seed, lake, shore, height }: Terrain)
         const dx = Math.cos(angle);
         const dz = Math.sin(angle);
         // The sampler measures radial distance, so one query finds the bank on this bearing.
-        const radius = lake.radius - shore(lake.x + dx * lake.radius, lake.z + dz * lake.radius) + 4 * random() - 1.5;
+        const radius = lake.radius - water.bankDistance(lake.x + dx * lake.radius, lake.z + dz * lake.radius) + 4 * random() - 1.5;
         const x = lake.x + dx * radius;
         const z = lake.z + dz * radius;
         const size = 0.23 + random() ** 3 * 1.55;
-        stone.position.set(x, height(x, z), z);
+        stone.position.set(x, water.sample(x, z).bed, z);
         stone.rotation.set(random() * 0.4, random() * Math.PI, random() * 0.45);
         stone.scale.set(size, size * (0.35 + random() * 0.38), size * 0.72);
         stone.updateMatrix();
