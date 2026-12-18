@@ -41,11 +41,16 @@ function triangles(geometry, probes)
     return heights;
 }
 
-for (const [waves, shore] of [["spectrum", "fade"], ["001", "fade"], ["spectrum", "shoal"], ["001", "shoal"]])
+const comparisons = [
+    ["spectrum", "fade", "001"], ["001", "fade", "001"],
+    ["spectrum", "shoal", "001"], ["001", "shoal", "001"],
+    ["spectrum", "shoal", "shelf"], ["001", "shoal", "shelf"],
+];
+for (const [waves, shore, bed] of comparisons)
 {
-    test(`${waves} ${shore} contacts follow moving triangles across the bank and spacing changes`, t =>
+    test(`${waves} ${shore} ${bed} contacts follow moving triangles across the bank and spacing changes`, t =>
     {
-        const terrain = createTerrain(1);
+        const terrain = createTerrain(1, bed);
         const { x, z, yaw } = namedViews(terrain).shore;
         const conditions = readWater(`waves:${waves},displacement:mesh,wind:1.5,shore:${shore}`);
         const water = createWaterSampler(terrain, conditions);

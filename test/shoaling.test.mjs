@@ -58,7 +58,7 @@ function probe(grid)
 
 test("a wind turn refreshes exposure at frozen time without moving the phase field", () =>
 {
-    const water = createWaterSampler(terrain, readWater("waves:spectrum,shore:shoal,displacement:mesh"));
+    const water = createWaterSampler(createTerrain(1, "shelf"), readWater("waves:spectrum,shore:shoal,displacement:mesh"));
     const { grid } = water;
     const heading = windHeading();
     assert.ok(water.fetch(px, pz) < 3);
@@ -93,4 +93,5 @@ test("the bed profile controls travel independently of distance and fetch", () =
     const [, advance, gx, gz] = probe(grid(terrain, "shoal"));
     assert.ok(advance > 0 && Math.hypot(gx, gz) > 0);
     assert.ok(probe(grid(shallow, "shoal"))[1] > advance);
+    assert.ok(probe(grid(createTerrain(1, "shelf"), "shoal"))[1] > advance);
 });
