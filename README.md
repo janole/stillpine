@@ -22,7 +22,11 @@ break in the cloud.
 
 ## Walk
 
-Click the view to look around with the mouse; Escape releases it. W and S or
+Click the view to look around with the mouse. Escape releases it. The first
+click starts sound. Press **M** to mute or unmute. Switch footsteps and forest
+ambience independently in Settings or with `?walk=footsteps:off,ambience:off`.
+
+W and S or
 the up and down arrows walk, A and D step sideways, the left and right arrows
 turn, Shift runs, R returns to the start. A body
 takes a moment to get going, stop and turn, and the head moves like a walker's:

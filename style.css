@@ -49,6 +49,8 @@ canvas {
     top: 8px;
     left: 8px;
     max-width: 260px;
+    max-height: calc(100% - 16px);
+    overflow-y: auto;
     color: #e8eee6;
     font:
         500 clamp(11px, 1.6vmin, 14px)/1.4 system-ui,

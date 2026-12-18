@@ -62,6 +62,8 @@ export const gaitTable = {
  */
 export interface GaitFeel
 {
+    footsteps: boolean;
+    ambience: boolean;
     momentum: boolean;
     bob: number;
     /** Whether the eye glides over a sudden step up or down instead of jumping with the feet. */
@@ -78,6 +80,9 @@ export interface GaitFeel
     surge: number;
 }
 
+/** Independent switches in the panel and the address. */
+export const feelSwitches = ["momentum", "ease", "footsteps", "ambience"] as const;
+
 /** The feel names that are scales, in the order the address and the panel list them. */
 export const feelScales = ["bob", "anchor", "nod", "roll", "spring", "surge"] as const;
 
@@ -87,7 +92,7 @@ export const feelScales = ["bob", "anchor", "nod", "roll", "spring", "surge"] as
  */
 export function defaultFeel(): GaitFeel
 {
-    return { momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 };
+    return { footsteps: true, ambience: true, momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 };
 }
 
 /** A walker's moving state: its ground velocity in world x and z and how fast it turns. */

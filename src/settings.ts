@@ -1,5 +1,5 @@
 import type { GaitFeel } from "./gait.ts";
-import { defaultFeel, feelScales } from "./gait.ts";
+import { defaultFeel, feelScales, feelSwitches } from "./gait.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName } from "./route.ts";
 import { eyeHeight } from "./walker.ts";
@@ -128,14 +128,13 @@ export function viewSearch(search: string, { fov, eye, walk, fps, rest, pixels }
     writeDrawing(query, { fps, rest, pixels });
     if (fov !== defaultFov) {query.set("fov", String(fov));}
     if (eye !== eyeHeight) {query.set("eye", String(eye));}
-    const pairs = [walk.momentum ? "" : "momentum:off", walk.ease ? "" : "ease:off"];
+    const pairs = feelSwitches.filter(name => !walk[name]).map(name => `${name}:off`);
     const defaults = defaultFeel();
     for (const name of feelScales)
     {
         if (name !== "bob" && walk[name] !== defaults[name]) {pairs.push(`${name}:${walk[name] === 0 ? "off" : String(walk[name])}`);}
     }
-    const written = pairs.filter(Boolean);
-    if (written.length > 0) {query.set("walk", written.join(","));}
+    if (pairs.length > 0) {query.set("walk", pairs.join(","));}
     if (walk.bob !== 1) {query.set("bob", walk.bob === 0 ? "off" : String(walk.bob));}
     // Keep bare flags such as `?pause` and `?route` bare, and the commas readable.
     const text = query.toString().replaceAll("=&", "&").replace(/=$/, "").replaceAll("%2C", ",").replaceAll("%3A", ":");
@@ -165,8 +164,8 @@ function readFeel(value: string | null, bob: string | null): GaitFeel
     {
         const [name = "", setting = "on"] = pair.split(":");
         const on = setting !== "off";
-        if (name === "momentum") {feel.momentum = on;}
-        if (name === "ease") {feel.ease = on;}
+        const toggle = feelSwitches.find(known => known === name);
+        if (toggle) {feel[toggle] = on;}
         const scale = feelScales.find(known => known === name);
         if (scale) {feel[scale] = on ? readScale(setting) ?? defaultFeel()[scale] : 0;}
     }
