@@ -41,6 +41,8 @@ Compare twelve seeded wind waves with the original three using `?view=shore&wate
 or `waves:001` (default). Append `,displacement:mesh` to move resolved waves near the shore view
 (`,displacement:off` by default). Add `&on=float` to check a floating marker.
 Try `,ripples:wind` for uniform fine ripples or `,ripples:gusts` for drifting patches (default off).
+Compare the default sky and wooded bank (`reflection:sky`) with a clipped, half-resolution
+mirror of the scene using `?view=shore&water=reflection:planar`.
 Defaults resets the sliders within the selected comparison.
 `?water=water:001` restores the original overcast lake.
 Leave the road wherever

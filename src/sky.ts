@@ -35,7 +35,13 @@ export const skyColour = Fn(([direction]: [Node<"vec3">]) =>
 export function addSky(scene: Scene): void
 {
     scene.backgroundNode = skyColour(positionWorldDirection);
+    const { colour, amount } = surfaceHaze();
+    scene.fogNode = fog(colour, amount);
+}
 
+/** Haze for materials that mix a surface with already fogged scene colour. */
+export function surfaceHaze()
+{
     const toSurface = positionWorld.sub(cameraPosition);
     const distance = toSurface.length();
     // Haze takes the sky's colour just above the horizon in the same heading, so the far edge of
@@ -44,5 +50,5 @@ export function addSky(scene: Scene): void
     // Squared, so the near forest keeps its contrast and the haze closes in towards the world's edge.
     const depth = distance.div(daylight.haze.distance);
     const amount = float(1).sub(exp(depth.mul(depth).negate())).min(daylight.haze.max);
-    scene.fogNode = fog(skyColour(heading), amount);
+    return { colour: skyColour(heading), amount };
 }

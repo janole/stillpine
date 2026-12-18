@@ -1,6 +1,6 @@
 import type { BufferGeometry, MeshStandardNodeMaterial, Node, PerspectiveCamera, Scene } from "three/webgpu";
 
-import type { Look } from "./renderer.ts";
+import type { Look, View } from "./renderer.ts";
 import type { ViewName } from "./route.ts";
 import type { Settings } from "./settings.ts";
 import type { Solid } from "./solids.ts";
@@ -20,6 +20,7 @@ export interface LayerContext
     camera: PerspectiveCamera;
     /** Sets the image's tone mapping and exposure; only the light layer is expected to call it. */
     setLook: (look: Look) => void;
+    addMirror: View["addMirror"];
     terrain: Terrain;
     water: WaterSampler;
     /** Base material supplied by the ground layer for subsequent surface treatments. */

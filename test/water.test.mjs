@@ -79,3 +79,19 @@ test("fine ripples survive live edits independently of waves and displacement", 
     assert.deepEqual(readWater("ripples:gusts,water:001,ripples:wind"), overcast);
     assert.deepEqual(readWater("ripples:other,ripples:wind:0"), overcast);
 });
+
+test("reflection comparisons survive slider edits and reset with the original lake", () =>
+{
+    for (const reflection of ["sky", "planar"])
+    {
+        const query = `?water=waves:spectrum,displacement:mesh,ripples:gusts,reflection:${reflection}`;
+        const settings = readSettings(query);
+        assert.equal(settings.water.reflection, reflection);
+        settings.water.clarity = 0.6;
+        assert.equal(viewSearch("", settings), query + ",clarity:0.6");
+        settings.water.clarity = 1;
+        assert.equal(viewSearch("", settings), query);
+    }
+    assert.deepEqual(readWater("reflection:planar,water:001,reflection:sky"), overcast);
+    assert.deepEqual(readWater("reflection:other,reflection:planar:0"), overcast);
+});
