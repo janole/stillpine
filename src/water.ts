@@ -5,6 +5,7 @@ import { daylight } from "./daylight.ts";
 export interface WaterConditions
 {
     displacement?: "off" | "mesh";
+    ripples?: "off" | "wind" | "gusts";
     waves?: "001" | "spectrum";
     wind: number;
     /** Extinction multiplier. Larger values absorb more light. */
@@ -41,6 +42,10 @@ export function readWater(value: string | null): WaterConditions
         {
             water.displacement = raw;
         }
+        if (name === "ripples" && (raw === "off" || raw === "wind" || raw === "gusts"))
+        {
+            water.ripples = raw;
+        }
         if (name === "waves" && (raw === "001" || raw === "spectrum"))
         {
             water.waves = raw;
@@ -60,6 +65,7 @@ function readScale(water: WaterConditions, name: keyof typeof limits, raw?: stri
 export function waterSearch(water: WaterConditions): string
 {
     const pairs = waterControls.filter(name => water[name] !== overcast[name]).map(name => `${name}:${String(water[name])}`);
+    if (water.ripples) {pairs.unshift(`ripples:${water.ripples}`);}
     if (water.displacement) {pairs.unshift(`displacement:${water.displacement}`);}
     if (water.waves) {pairs.unshift(`waves:${water.waves}`);}
     return pairs.join(",");
