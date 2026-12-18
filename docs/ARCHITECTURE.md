@@ -33,6 +33,9 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/lakebed-placement.ts` - shared shoreline rocks, seeded shelf stones and sunken wood from bank trees.
 - `src/reed-placement.ts` - sheltered stands of reed, sedge, horsetail and clubrush with gaps at rocks and the shore approach.
 - `src/reed-textures.ts` - seeded stem, leaf and flower silhouettes on a shared atlas.
+- `src/aquatic-placement.ts` - seeded rosette lawns on sand, tall stems beyond the shelf and lily pads where fetch is short.
+- `src/aquatic.ts` - `?water=aquatic:sparse` or `aquatic:full` adds submerged plants and floating lilies. Both select the shelf and alpha water unless explicitly overridden. Defaults to `aquatic:off`.
+- `src/lilies.ts` - a local pad texture on the water mesh masks fine ripples and takes the lake reflection. Flowers track sampled surface height.
 - `src/reeds.ts` - `?water=reeds:cards` keeps crossed cards within 20 m, `reeds:dense` within 48 m. Distant clumps use one silhouette. Both darken the sky reflection around beds. Defaults to `reeds:off`.
 - `src/lakebed.ts` - exposure and depth colour the sediment under the instanced rocks and logs with `?water=bed:shelf`.
 - `src/water.ts` - overcast water conditions and the wind and clarity controls in `?water=`.

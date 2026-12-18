@@ -34,6 +34,8 @@ export interface LayerContext
     bedStones?: readonly { x: number; z: number; radius: number }[];
     /** Fraction of sky blocked by nearby emergent plants along the reflected ray. */
     reedCover?: (ray: Node<"vec3">) => Node<"float">;
+    /** Floating foliage evaluated on the water mesh, including a soft ripple mask. */
+    pads?: { colour: Node<"vec3">; coverage: Node<"float">; shelter: Node<"float"> };
     views: Record<ViewName, Pose>;
     /** Tree footprints shared by everything that must agree with the stand. */
     trees: readonly TreeSpot[];
