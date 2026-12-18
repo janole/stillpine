@@ -23,6 +23,7 @@ import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "./route.ts";
 import { readSettings, viewSearch } from "./settings.ts";
 import type { Solid } from "./solids.ts";
+import { attachSound } from "./sound.ts";
 import type { Terrain } from "./terrain.ts";
 import { createTerrain } from "./terrain.ts";
 import { lakeSightlines, placeTrees } from "./tree-placement.ts";
@@ -238,7 +239,12 @@ try
             look: { pitch: here.pitch + moved.pitch, yaw: here.yaw + moved.yaw },
         };
     };
-    const controls = attachControls(canvas, () => { free(startPose(terrain)); });
+    const sound = attachSound(terrain, settings.walk);
+    const backendLabel = view.backend === "webgpu" ? "WebGPU" : "WebGL 2";
+    const controls = attachControls(canvas, () => { free(startPose(terrain)); }, () =>
+    {
+        status.textContent = sound.mute() ? `${backendLabel} · Muted` : backendLabel;
+    });
     document.addEventListener("pointerlockchange", () =>
     {
         const locked = document.pointerLockElement === canvas;
@@ -247,6 +253,7 @@ try
     });
     attachPanel(panel, settings, () =>
     {
+        sound.update();
         view.setFieldOfView(settings.fov);
         view.setPixelLimit(settings.pixels);
         history.replaceState(history.state, "", `${location.pathname}${viewSearch(location.search, settings)}${location.hash}`);
@@ -346,7 +353,9 @@ try
         const before = walker.pose();
         walker.move(look, controls.walk(), step);
         const after = walker.pose();
+        const previousPhase = bob.phase;
         bob = stepBob(bob, Math.hypot(after.x - before.x, after.z - before.z), walker.grounded(), step);
+        if (Math.floor(bob.phase) > Math.floor(previousPhase)) {sound.land(after, bob);}
         head = stepHead(head, bob, { eyeY: walker.eye()[1], yaw: after.yaw, dx: after.x - before.x, dz: after.z - before.z }, settings.walk, step);
         return look.yaw === 0 && look.pitch === 0 && samePose(before, after);
     };
@@ -390,7 +399,7 @@ try
             }
         });
     }
-    status.textContent = view.backend === "webgpu" ? "WebGPU" : "WebGL 2";
+    status.textContent = backendLabel;
     status.classList.add("backend");
 }
 catch (error)

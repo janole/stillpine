@@ -1,10 +1,10 @@
-import { defaultFeel, feelScales } from "./gait.ts";
+import { defaultFeel, feelScales, feelSwitches } from "./gait.ts";
 import type { ViewSettings } from "./settings.ts";
 import { defaultFov, limitedFps, limitedPixels } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
 
 // The settings panel in the page's `#settings` <details>, collapsed until opened: field of view,
-// eye height, a slider for each part of the head's motion, two feel switches and three ways to draw less, applied while
+// eye height, a slider for each part of the head's motion, feel and sound switches and three ways to draw less, applied while
 // walking. It changes the settings object in place, so the walkers holding its `walk` see the
 // change on their next step, and calls `onChange` for what lives elsewhere (the projection, the
 // address).
@@ -21,8 +21,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     const fov = input("fov");
     const eye = input("eye");
     const scales = feelScales.map(name => ({ name, slider: input(name) }));
-    const momentum = input("momentum");
-    const ease = input("ease");
+    const switches = feelSwitches.map(name => ({ name, box: input(name) }));
     const fps = input("fps");
     const rest = input("rest");
     const pixels = input("pixels");
@@ -36,8 +35,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
             slider.value = String(settings.walk[name]);
             label(slider, settings.walk[name] === 0 ? "off" : `${settings.walk[name].toFixed(1)}×`);
         }
-        momentum.checked = settings.walk.momentum;
-        ease.checked = settings.walk.ease;
+        for (const { name, box } of switches) {box.checked = settings.walk[name];}
         fps.checked = settings.fps !== undefined;
         rest.checked = settings.rest;
         pixels.checked = settings.pixels !== undefined;
@@ -49,8 +47,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         settings.fov = fov.valueAsNumber;
         settings.eye = eye.valueAsNumber;
         for (const { name, slider } of scales) {settings.walk[name] = slider.valueAsNumber;}
-        settings.walk.momentum = momentum.checked;
-        settings.walk.ease = ease.checked;
+        for (const { name, box } of switches) {settings.walk[name] = box.checked;}
         // Switching the limit on picks 60; a rate from the address stays while the switch is on.
         settings.fps = fps.checked ? settings.fps ?? limitedFps : undefined;
         settings.rest = rest.checked;
