@@ -33,6 +33,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/lakebed-placement.ts` - seeded stones and sunken wood from bank trees on the shelf.
 - `src/lakebed.ts` - exposure and depth colour the sediment under the instanced rocks and logs with `?water=bed:shelf`.
 - `src/water.ts` - overcast water conditions and the wind and clarity controls in `?water=`.
+- `src/water-optics.ts` - `?water=shallows:alpha` samples the bed under the moving surface, filters skylight and blends Fresnel reflection over wet terrain. Add `,tint:clear` for clear water. Defaults are humic for alpha and opaque for the original lake.
 - `src/water-sampler.ts` - mean level, bed, depth, bank distance, fetch and flow from the terrain, plus contact height and normal at scene time.
 - `src/shoaling.ts` - `shore:fade` keeps the distance fade, `shore:fetch` adds upwind shelter and `shore:shoal` also bends long waves and damps them by depth on the shared grid.
 - `src/spectrum.ts` - seeded Gerstner modes weighted by a JONSWAP spectrum with the lake radius as fetch. Wind 0–1.5 maps to 0–6 m/s towards the shared breeze (+x towards +z).

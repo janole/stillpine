@@ -111,3 +111,21 @@ test("shore comparisons survive slider edits and reset with the original lake", 
     assert.deepEqual(readWater("shore:shoal,water:001,shore:fetch"), overcast);
     assert.deepEqual(readWater("shore:other,shore:shoal:0"), overcast);
 });
+
+test("alpha defaults to humic water and the clear comparison survives slider edits", () =>
+{
+    const humic = readWater("shallows:alpha");
+    const [red, green, blue] = humic.tint;
+    assert.ok(blue > green && green > red);
+    assert.deepEqual(readWater("tint:humic,shallows:alpha").tint, humic.tint);
+    const query = "?water=bed:shelf,shallows:alpha,tint:clear";
+    const settings = readSettings(query);
+    assert.deepEqual(settings.water.tint, [0.298, 0.058, 0.044]);
+    settings.water.clarity = 0;
+    assert.equal(viewSearch("", settings), query + ",clarity:0");
+    settings.water.clarity = 1;
+    assert.equal(viewSearch("", settings), query);
+    assert.deepEqual(readWater("tint:clear,shallows:opaque").tint, overcast.tint);
+    assert.deepEqual(readWater("shallows:alpha,water:001,tint:clear,bed:shelf"), overcast);
+    assert.deepEqual(readWater("shallows:invalid,tint:green"), overcast);
+});

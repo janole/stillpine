@@ -14,15 +14,16 @@ import { originalWaves, waveAmplitudes, waveModes, windHeading } from "./spectru
 import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
 import { overcast } from "./water.ts";
+import { opticalDepth, throughWater, wetBed, wetStones } from "./water-optics.ts";
 import type { WaterSampler } from "./water-sampler.ts";
 
-// Inspired by Lake Lab's cat's paws study. Short ripples only affect reflection.
+// Inspired by Lake Lab's cat's paws study. Short ripples only affect shading.
 // Keep the surface level at the bank and apply haze once along each light path.
 
 /** Wind-ruffled sky reflection over dark water. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, terrain, water, settings, views, addMirror }) =>
+    add: ({ scene, terrain, water, settings, ground, views, addMirror }) =>
     {
         const clock = uniform(0);
         const material = new MeshBasicNodeMaterial();
@@ -31,8 +32,16 @@ export const lakeLayer: Layer = {
         mesh.position.set(terrain.lake.x, water.meanLevel, terrain.lake.z);
         const mirror = settings.water.reflection === "planar" ? addMirror(mesh, wetRegions(mesh.geometry, mesh.position)) : undefined;
         material.fog = !mirror;
-        material.colorNode = waterColour(clock, settings.water, terrain, mirror, !settings.off.includes("light"));
-        scene.add(mesh, shoreStones(terrain, water));
+        const stones = shoreStones(terrain, water);
+        const depth = settings.water.shallows === "alpha" ? opticalDepth(terrain, ground?.meshHeight ?? terrain.height) : undefined;
+        if (depth)
+        {
+            material.transparent = true;
+            if (ground) {ground.material.colorNode = wetBed(ground.material.colorNode, water.meanLevel, settings.water);}
+            wetStones(stones, water.meanLevel, settings.water);
+        }
+        material.colorNode = waterColour(clock, settings.water, terrain, mirror, !settings.off.includes("light"), depth);
+        scene.add(mesh, stones);
         const marker = settings.on.includes("float") ? new Mesh(new IcosahedronGeometry(0.06, 2),
             new MeshBasicNodeMaterial({ color: 0xff7518 })) : undefined;
         if (marker)
@@ -93,11 +102,9 @@ function wetRegions(geometry: BufferGeometry, origin: Vector3)
     return [...regions.values()].map(box => box.expandByVector(new Vector3(1, 0.1, 1)));
 }
 
-function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terrain, mirror: Mirror | undefined, light: boolean)
+function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terrain, mirror: Mirror | undefined, light: boolean, depth?: Node<"float">)
 {
     const strength = uniform(water.wind).onFrameUpdate(() => water.wind);
-    const clarity = uniform(water.clarity).onFrameUpdate(() => water.clarity);
-    const tint = uniform(new Color()).onFrameUpdate((_, node) => node.value.setRGB(...water.tint));
     const sun = uniform(water.sunVisibility).onFrameUpdate(() => water.sunVisibility);
     const sky = (band: keyof WaterConditions["sky"]) =>
         uniform(new Color()).onFrameUpdate((_, node) => node.value.setRGB(...water.sky[band]));
@@ -130,14 +137,17 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
     const glow = dot(ray, vec3(...sunDirection)).max(0).pow(6).mul(sun.add(0.55));
     const cloud = gradient.add(sky("glow").mul(glow));
 
-    // The low reflected rays meet the wooded bank. Blend that silhouette into a
-    // broad sky band, with less reflection on rough patches and at steep angles.
-    // A mirror doubles the slope angle. Approximate isotropic lost variance
-    // (half per axis) and add it to the smoothstep kernel's variance, width²/20.
-    const halfWidth = detail?.variance.mul(10).add(0.045 ** 2).sqrt();
-    const skyWeight = (halfWidth
-        ? smoothstep(halfWidth.negate(), halfWidth, ray.y.sub(0.07))
-        : smoothstep(0.025, 0.115, ray.y)).mul(0.78).add(0.12);
+    const skyWeight = reflectedSkyWeight(ray, detail?.variance);
+    const scene = mirror ? reflectedScene(mirror, incident, ray, cloud, detail?.variance ?? float(0)) : undefined;
+    if (depth)
+    {
+        const cosine = dot(incident.negate(), normal).clamp();
+        const scatter = water.preset === "clear" ? color(0x102e32).rgb : color(0x201408).rgb;
+        return throughWater(water, depth, cosine, scene ?? cloud.mul(skyWeight), hazedBody(scatter, mirror, light));
+    }
+
+    const clarity = uniform(water.clarity).onFrameUpdate(() => water.clarity);
+    const tint = uniform(new Color()).onFrameUpdate((_, node) => node.value.setRGB(...water.tint));
     const fresnel = float(1).sub(ray.y.clamp()).pow(5);
     const contrast = gust.mul(strength).mul(-0.36).add(1);
     const reflection = skyWeight.mul(fresnel).mul(contrast).mul(open);
@@ -146,13 +156,26 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
     // change in extinction over a representative 3 m path through the basin.
     const attenuation = vec3(...overcast.tint).sub(tint.mul(clarity)).mul(3).exp();
     const body = color(0x1d3435).rgb.mul(attenuation);
-    if (!mirror) {return mix(body, cloud, reflection);}
+    if (!scene) {return mix(body, cloud, reflection);}
+    return mix(hazedBody(body, mirror, light), scene, fresnel.mul(contrast).mul(open));
+}
 
-    // The mirror already sees haze over the entire reflected path.
+// The bank breaks up the reflected sky. A mirror doubles the slope angle.
+// Add lost variance (half per axis) to the smoothstep kernel variance, width²/20.
+function reflectedSkyWeight(ray: Node<"vec3">, variance?: Node<"float">)
+{
+    const halfWidth = variance?.mul(10).add(0.045 ** 2).sqrt();
+    return (halfWidth
+        ? smoothstep(halfWidth.negate(), halfWidth, ray.y.sub(0.07))
+        : smoothstep(0.025, 0.115, ray.y)).mul(0.78).add(0.12);
+}
+
+// The mirror already sees haze over the entire reflected path.
+function hazedBody(body: Node<"vec3">, mirror: Mirror | undefined, light: boolean)
+{
+    if (!mirror || !light) {return body;}
     const haze = surfaceHaze();
-    const waterBody = light ? mix(body, haze.colour, haze.amount) : body;
-    const scene = reflectedScene(mirror, incident, ray, cloud, detail?.variance ?? float(0));
-    return mix(waterBody, scene, fresnel.mul(contrast).mul(open));
+    return mix(body, haze.colour, haze.amount);
 }
 
 function reflectedScene(mirror: Mirror, incident: Node<"vec3">, ray: Node<"vec3">, sky: Node<"vec3">, variance: Node<"float">)

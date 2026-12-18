@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { DataUtils } from "three/webgpu";
+
+import { groundGrid } from "../src/ground-grid.ts";
+import { createTerrain } from "../src/terrain.ts";
+import { bedMap } from "../src/water-optics.ts";
+
+test("the optical grid follows the rendered shelf across the bank and into deep water", () =>
+{
+    const terrain = createTerrain(1, "shelf");
+    const { meshHeight } = groundGrid(terrain);
+    const { x, z } = terrain.lake;
+    const { data, width } = bedMap(terrain, meshHeight).image;
+    const centre = (width - 1) / 2;
+    for (const [dx, dz] of [[0, 0], [3, -45.25], [-42.5, 6], [55, 10]])
+    {
+        const sample = data[(centre + 4 * dz) * width + centre + 4 * dx];
+        const expected = terrain.waterLevel - meshHeight(x + dx, z + dz);
+        assert.ok(Math.abs(DataUtils.fromHalfFloat(sample) - expected) < 0.01);
+    }
+});
