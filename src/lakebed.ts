@@ -12,8 +12,9 @@ import { wetBed, wetStones } from "./water-optics.ts";
 /** Dress the continuous ground below mean level with sediment, erratics and fallen timber. */
 export const lakebedLayer: Layer = {
     name: "lakebed",
-    add: ({ settings, terrain, water, ground, trees, scene }) =>
+    add: context =>
     {
+        const { settings, terrain, water, ground, trees, scene } = context;
         if (!ground || settings.water.bed !== "shelf") {return undefined;}
         const { geometry, material, meshHeight } = ground;
         const positions = geometry.getAttribute("position");
@@ -39,6 +40,7 @@ export const lakebedLayer: Layer = {
         material.colorNode = mix(material.colorNode, bed.mul(light.max(0.2)), smoothstep(0, 0.28, depth));
 
         const { stones, logs } = placeLakebed(terrain, trees, meshHeight, water.fetch);
+        context.bedStones = stones;
         const rock = stoneMesh(stones);
         const wood = logMesh(logs);
         if (settings.water.shallows === "alpha" && !settings.off.includes("lake"))

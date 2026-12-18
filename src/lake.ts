@@ -4,8 +4,8 @@ import { Box3, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh
 
 import { breeze } from "./breeze.ts";
 import { sunDirection } from "./daylight.ts";
-import type { Layer } from "./layer.ts";
-import { createRandom } from "./noise.ts";
+import { shoreRocks } from "./lakebed-placement.ts";
+import type { Layer, LayerContext } from "./layer.ts";
 import { refractedWater } from "./refraction.ts";
 import type { Mirror, SceneCopy } from "./renderer.ts";
 import { fineRipples } from "./ripples.ts";
@@ -24,7 +24,7 @@ import type { WaterSampler } from "./water-sampler.ts";
 /** Wind-ruffled sky reflection over dark water. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, terrain, water, settings, ground, views, addMirror, sceneCopy }) =>
+    add: ({ scene, terrain, water, settings, ground, views, addMirror, sceneCopy, reedCover }) =>
     {
         const clock = uniform(0);
         const material = new MeshBasicNodeMaterial();
@@ -43,7 +43,7 @@ export const lakeLayer: Layer = {
             if (ground) {ground.material.colorNode = wetBed(ground.material.colorNode, water.meanLevel, settings.water);}
             wetStones(stones, water.meanLevel, settings.water);
         }
-        material.colorNode = waterColour(clock, settings.water, terrain, mirror, !settings.off.includes("light"), transmission);
+        material.colorNode = waterColour(clock, settings.water, terrain, mirror, !settings.off.includes("light"), reedCover, transmission);
         scene.add(mesh, stones);
         const marker = settings.on.includes("float") ? new Mesh(new IcosahedronGeometry(0.06, 2),
             new MeshBasicNodeMaterial({ color: 0xff7518 })) : undefined;
@@ -105,7 +105,7 @@ function wetRegions(geometry: BufferGeometry, origin: Vector3)
     return [...regions.values()].map(box => box.expandByVector(new Vector3(1, 0.1, 1)));
 }
 
-function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terrain, mirror: Mirror | undefined, light: boolean, transmission?: { depth: Node<"float"> } | { screen: SceneCopy })
+function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terrain, mirror: Mirror | undefined, light: boolean, reedCover: LayerContext["reedCover"], transmission?: { depth: Node<"float"> } | { screen: SceneCopy })
 {
     const strength = uniform(water.wind).onFrameUpdate(() => water.wind);
     const sun = uniform(water.sunVisibility).onFrameUpdate(() => water.sunVisibility);
@@ -140,7 +140,7 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
     const glow = dot(ray, vec3(...sunDirection)).max(0).pow(6).mul(sun.add(0.55));
     const cloud = gradient.add(sky("glow").mul(glow));
 
-    const skyWeight = reflectedSkyWeight(ray, detail?.variance);
+    const skyWeight = reflectedSkyWeight(ray, detail?.variance, reedCover);
     const scene = mirror ? reflectedScene(mirror, incident, ray, cloud, detail?.variance ?? float(0)) : undefined;
     if (transmission)
     {
@@ -169,12 +169,13 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
 
 // The bank breaks up the reflected sky. A mirror doubles the slope angle.
 // Add lost variance (half per axis) to the smoothstep kernel variance, width²/20.
-function reflectedSkyWeight(ray: Node<"vec3">, variance?: Node<"float">)
+function reflectedSkyWeight(ray: Node<"vec3">, variance?: Node<"float">, reedCover?: LayerContext["reedCover"])
 {
     const halfWidth = variance?.mul(10).add(0.045 ** 2).sqrt();
-    return (halfWidth
+    const weight = (halfWidth
         ? smoothstep(halfWidth.negate(), halfWidth, ray.y.sub(0.07))
         : smoothstep(0.025, 0.115, ray.y)).mul(0.78).add(0.12);
+    return reedCover ? weight.mul(reedCover(ray).oneMinus()) : weight;
 }
 
 // The mirror already sees haze over the entire reflected path.
@@ -289,29 +290,21 @@ function spectrumNormal(p: Node<"vec2">, clock: Node<"float">, { seed, lake }: T
 }
 
 // Small groups of erratics break up the contact between the water and the wooded slope.
-function shoreStones({ seed, lake }: Terrain, water: WaterSampler)
+function shoreStones(terrain: Terrain, water: WaterSampler)
 {
-    const random = createRandom(seed + 642);
-    const stones = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshStandardNodeMaterial({ roughness: 1 }), 320);
+    const rocks = shoreRocks(terrain, water);
+    const stones = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshStandardNodeMaterial({ roughness: 1 }), rocks.length);
     const stone = new Object3D();
     const tint = new Color();
-    for (let i = 0; i < stones.count; i++)
+    rocks.forEach(({ x, y, z, radius, rotation, scale, tone }, i) =>
     {
-        const angle = Math.floor(i / 10) * 2.4 + (random() - 0.5) * 0.19;
-        const dx = Math.cos(angle);
-        const dz = Math.sin(angle);
-        // The sampler measures radial distance, so one query finds the bank on this bearing.
-        const radius = lake.radius - water.bankDistance(lake.x + dx * lake.radius, lake.z + dz * lake.radius) + 4 * random() - 1.5;
-        const x = lake.x + dx * radius;
-        const z = lake.z + dz * radius;
-        const size = 0.23 + random() ** 3 * 1.55;
-        stone.position.set(x, water.sample(x, z).bed, z);
-        stone.rotation.set(random() * 0.4, random() * Math.PI, random() * 0.45);
-        stone.scale.set(size, size * (0.35 + random() * 0.38), size * 0.72);
+        stone.position.set(x, y, z);
+        stone.rotation.set(...rotation);
+        stone.scale.set(radius, radius * scale, radius * 0.72);
         stone.updateMatrix();
         stones.setMatrixAt(i, stone.matrix);
-        stones.setColorAt(i, tint.setHex(0x47473c).multiplyScalar(0.5 + random()));
-    }
+        stones.setColorAt(i, tint.setHex(0x47473c).multiplyScalar(tone));
+    });
     stones.receiveShadow = true;
     return stones;
 }
