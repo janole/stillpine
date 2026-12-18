@@ -31,7 +31,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/tree-shape.ts` - seeded tapered stems, flared roots, branches and fixed foliage sprays.
 - `src/tree-textures.ts` - procedural bark relief, pine needles and birch leaves.
 - `src/water.ts` - overcast water conditions and the wind and clarity controls in `?water=`.
-- `src/water-sampler.ts` - mean level, bed, depth, bank distance and flow from the terrain, plus contact height and normal at scene time.
+- `src/water-sampler.ts` - mean level, bed, depth, bank distance, fetch and flow from the terrain, plus contact height and normal at scene time.
+- `src/shoaling.ts` - `shore:fade` keeps the distance fade, `shore:fetch` adds upwind shelter and `shore:shoal` also bends long waves and damps them by depth on the shared grid.
 - `src/spectrum.ts` - seeded Gerstner modes weighted by a JONSWAP spectrum with the lake radius as fetch. Wind 0–1.5 maps to 0–6 m/s towards the shared breeze (+x towards +z).
 - `src/wave-noise.ts` - CPU equivalent of three.js MaterialX 2D noise (MIT) for crest bending and gusts.
 - `src/water-grid.ts` - shared moving triangles with 5 cm spacing near the shore view, graded to 1 m, and vertical contact rays.

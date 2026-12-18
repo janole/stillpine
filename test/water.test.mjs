@@ -95,3 +95,19 @@ test("reflection comparisons survive slider edits and reset with the original la
     assert.deepEqual(readWater("reflection:planar,water:001,reflection:sky"), overcast);
     assert.deepEqual(readWater("reflection:other,reflection:planar:0"), overcast);
 });
+
+test("shore comparisons survive slider edits and reset with the original lake", () =>
+{
+    for (const shore of ["fade", "fetch", "shoal"])
+    {
+        const query = `?water=waves:spectrum,displacement:mesh,ripples:gusts,reflection:planar,shore:${shore}`;
+        const settings = readSettings(query);
+        assert.equal(settings.water.shore, shore);
+        settings.water.wind = 0.6;
+        assert.equal(viewSearch("", settings), query + ",wind:0.6");
+        settings.water.wind = 1;
+        assert.equal(viewSearch("", settings), query);
+    }
+    assert.deepEqual(readWater("shore:shoal,water:001,shore:fetch"), overcast);
+    assert.deepEqual(readWater("shore:other,shore:shoal:0"), overcast);
+});

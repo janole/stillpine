@@ -8,6 +8,7 @@ import type { Layer } from "./layer.ts";
 import { createRandom } from "./noise.ts";
 import type { Mirror } from "./renderer.ts";
 import { fineRipples } from "./ripples.ts";
+import { bendWeight } from "./shoaling.ts";
 import { surfaceHaze } from "./sky.ts";
 import { originalWaves, waveAmplitudes, waveModes, windHeading } from "./spectrum.ts";
 import type { Terrain } from "./terrain.ts";
@@ -25,7 +26,8 @@ export const lakeLayer: Layer = {
     {
         const clock = uniform(0);
         const material = new MeshBasicNodeMaterial();
-        const mesh = new Mesh(surface(terrain, water), material);
+        const { geometry, coast } = surface(terrain, water);
+        const mesh = new Mesh(geometry, material);
         mesh.position.set(terrain.lake.x, water.meanLevel, terrain.lake.z);
         const mirror = settings.water.reflection === "planar" ? addMirror(mesh, wetRegions(mesh.geometry, mesh.position)) : undefined;
         material.fog = !mirror;
@@ -42,6 +44,7 @@ export const lakeLayer: Layer = {
         return ({ time }) =>
         {
             clock.value = time;
+            coast?.update();
             water.grid?.update(time);
             if (marker) {marker.position.y = water.surface(marker.position.x, marker.position.z, time).height;}
         };
@@ -55,7 +58,7 @@ function surface({ lake }: Terrain, water: WaterSampler)
     {
         const { geometry, bank } = water.grid;
         geometry.setAttribute("bankDistance", new Float32BufferAttribute(bank, 1));
-        return geometry;
+        return { geometry, coast: undefined };
     }
     const size = 2 * (lake.radius + 20);
     const geometry = new PlaneGeometry(size, size, size, size).rotateX(-Math.PI / 2);
@@ -67,7 +70,7 @@ function surface({ lake }: Terrain, water: WaterSampler)
         distance[i] = -water.bankDistance(lake.x + positions.getX(i), lake.z + positions.getZ(i));
     }
     geometry.setAttribute("bankDistance", new Float32BufferAttribute(distance, 1));
-    return geometry;
+    return { geometry, coast: water.field?.(geometry, distance) };
 }
 
 // Cull small wet patches independently. The grid also extends well under dry land.
@@ -113,11 +116,12 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
     // Use the undisplaced coordinates for both tangents so the crests travel
     // with the mesh. The continuous normal includes the shorter shading modes.
     const rest = water.displacement === "mesh" ? attribute("uv", "vec2") : p;
+    const { gain, travel } = shoreWaves(rest, terrain, water, open);
     const base = water.waves === "spectrum"
-        ? spectrumNormal(rest, clock, terrain, water, gust.mul(0.8).add(0.3).mul(open))
-        : originalNormal(rest, clock, gust, open, strength);
+        ? spectrumNormal(rest, clock, terrain, water, gust.mul(0.8).add(0.3).mul(gain), travel)
+        : originalNormal(rest, clock, gust, gain, strength, travel);
     const detail = water.ripples && water.ripples !== "off"
-        ? fineRipples(rest, clock, strength, open, water.ripples === "gusts" ? gust : undefined, terrain.seed)
+        ? fineRipples(rest, clock, strength, gain, water.ripples === "gusts" ? gust : undefined, terrain.seed)
         : undefined;
     const normal = detail ? base.add(vec3(detail.slope.x, 0, detail.slope.y).mul(base.y)).normalize() : base;
     const incident = positionWorld.sub(cameraPosition).normalize();
@@ -166,7 +170,34 @@ function reflectedScene(mirror: Mirror, incident: Node<"vec3">, ray: Node<"vec3"
     return mix(sky, sample.rgb, edge.mul(smoothstep(0, 0.1, clip.w)));
 }
 
-function originalNormal(p: Node<"vec2">, clock: Node<"float">, gust: Node<"float">, open: Node<"float">, strength: Node<"float">)
+function shoreWaves(rest: Node<"vec2">, terrain: Terrain, water: WaterConditions, open: Node<"float">)
+{
+    const field = water.shore === "fetch" || water.shore === "shoal" ? attribute("shoreField", "vec4") : undefined;
+    const gain = field?.x ?? open;
+    const travel = water.shore === "shoal" && field ? shelfTravel(rest, terrain, field) : undefined;
+    return { gain, travel };
+}
+
+// Project a radial coordinate stretch onto each fixed wave. Its gradient
+// adds a component normal to the depth contours without rotating the phase origin.
+function shelfTravel(p: Node<"vec2">, { lake }: Terrain, field: Node<"vec4">)
+{
+    const radial = p.sub(vec2(lake.x, lake.z)).div(lake.radius);
+    return (direction: Node<"vec2">, k: number) =>
+    {
+        const weight = bendWeight(k);
+        if (!weight) {return undefined;}
+        const projection = dot(radial, direction).mul(weight);
+        return {
+            advance: projection.mul(field.y),
+            gradient: direction.mul(field.y.mul(weight / lake.radius).add(1)).add(field.zw.mul(projection)),
+        };
+    };
+}
+
+type Travel = ReturnType<typeof shelfTravel>;
+
+function originalNormal(p: Node<"vec2">, clock: Node<"float">, gust: Node<"float">, open: Node<"float">, strength: Node<"float">, travel?: Travel)
 {
     // Deep-water dispersion. Fade each slope before its phase spans half a cycle
     // per pixel, leaving broad gust lanes even when no crests can be resolved.
@@ -175,16 +206,18 @@ function originalNormal(p: Node<"vec2">, clock: Node<"float">, gust: Node<"float
         const angle = Math.atan2(breeze.z, breeze.x) + turn;
         const direction = vec2(Math.cos(angle), Math.sin(angle));
         const k = 2 * Math.PI / length;
-        const phase = dot(p, direction).mul(k).sub(clock.mul(Math.sqrt(9.81 * k)));
+        const bend = travel?.(direction, k);
+        const along = dot(p, direction);
+        const phase = (bend ? along.add(bend.advance) : along).mul(k).sub(clock.mul(Math.sqrt(9.81 * k)));
         const resolved = smoothstep(0.7, 2.8, fwidth(phase)).oneMinus();
-        return direction.mul(cos(phase).mul(amplitude).mul(resolved));
+        return (bend?.gradient ?? direction).mul(cos(phase).mul(amplitude).mul(resolved));
     };
     const slope = originalWaves.map(wave).reduce((a, b) => a.add(b))
         .mul(gust.mul(0.8).add(0.3)).mul(open).mul(strength);
     return vec3(slope.x, 1, slope.y).normalize();
 }
 
-function spectrumNormal(p: Node<"vec2">, clock: Node<"float">, { seed, lake }: Terrain, water: WaterConditions, envelope: Node<"float">)
+function spectrumNormal(p: Node<"vec2">, clock: Node<"float">, { seed, lake }: Terrain, water: WaterConditions, envelope: Node<"float">, travel?: Travel)
 {
     const modes = waveModes(seed, lake.radius);
     let wind = water.wind;
@@ -196,7 +229,7 @@ function spectrumNormal(p: Node<"vec2">, clock: Node<"float">, { seed, lake }: T
     // the local phase derivative happens to vanish.
     const footprint = fwidth(p).length().mul(0.45);
     let slope: Node<"vec2"> = vec2(0);
-    let stretch: Node<"vec3"> = vec3(0);
+    let stretch: Node<"vec4"> = vec4(0);
     for (const [i, { k, angle, omega, phase }] of modes.entries())
     {
         const height = uniform(amplitudes[i] ?? 0).onFrameUpdate(() =>
@@ -211,14 +244,17 @@ function spectrumNormal(p: Node<"vec2">, clock: Node<"float">, { seed, lake }: T
             return amplitudes[i] ?? 0;
         });
         const d = vec2(Math.cos(angle), Math.sin(angle));
-        const theta = dot(sample, d).mul(k).mul(height.sign()).add(phase).sub(clock.mul(omega));
+        const bend = travel?.(d, k);
+        const along = dot(sample, d);
+        const theta = (bend ? along.add(bend.advance) : along).mul(k).mul(height.sign()).add(phase).sub(clock.mul(omega));
         const resolved = smoothstep(0.7, 2.8, fwidth(theta).max(footprint.mul(k))).oneMinus();
         const ak = height.mul(k).mul(resolved).mul(envelope);
-        slope = slope.add(d.mul(ak).mul(cos(theta)));
-        stretch = stretch.add(vec3(d.x.mul(d.x), d.x.mul(d.y), d.y.mul(d.y)).mul(ak.abs()).mul(sin(theta)));
+        const gradient = bend?.gradient ?? d;
+        slope = slope.add(gradient.mul(ak).mul(cos(theta)));
+        stretch = stretch.add(vec4(d.mul(gradient.x), d.mul(gradient.y)).mul(ak.abs()).mul(sin(theta)));
     }
     const tx = vec3(stretch.x.oneMinus(), slope.x, stretch.y.negate());
-    const tz = vec3(stretch.y.negate(), slope.y, stretch.z.oneMinus());
+    const tz = vec3(stretch.z.negate(), slope.y, stretch.w.oneMinus());
     return tz.cross(tx).normalize();
 }
 
