@@ -1,4 +1,4 @@
-import { attribute, cameraPosition, color, cos, dot, float, fwidth, mix, mx_noise_float, positionWorld, reflect, smoothstep, uniform, vec2, vec3 } from "three/tsl";
+import { attribute, cameraPosition, color, cos, dot, float, fwidth, mix, mx_noise_float, positionWorld, reflect, sin, smoothstep, uniform, vec2, vec3 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { Color, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Object3D, PlaneGeometry } from "three/webgpu";
 
@@ -6,6 +6,7 @@ import { breeze } from "./breeze.ts";
 import { sunDirection } from "./daylight.ts";
 import type { Layer } from "./layer.ts";
 import { createRandom } from "./noise.ts";
+import { waveAmplitudes, waveModes, windHeading } from "./spectrum.ts";
 import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
 import { overcast } from "./water.ts";
@@ -21,7 +22,7 @@ export const lakeLayer: Layer = {
     {
         const clock = uniform(0);
         const material = new MeshBasicNodeMaterial();
-        material.colorNode = waterColour(clock, settings.water);
+        material.colorNode = waterColour(clock, settings.water, terrain);
         const mesh = new Mesh(surface(terrain, water), material);
         mesh.position.set(terrain.lake.x, water.meanLevel, terrain.lake.z);
         scene.add(mesh, shoreStones(terrain, water));
@@ -46,7 +47,7 @@ function surface({ lake }: Terrain, water: WaterSampler)
     return geometry;
 }
 
-function waterColour(clock: Node<"float">, water: WaterConditions)
+function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terrain)
 {
     const strength = uniform(water.wind).onFrameUpdate(() => water.wind);
     const clarity = uniform(water.clarity).onFrameUpdate(() => water.clarity);
@@ -66,20 +67,9 @@ function waterColour(clock: Node<"float">, water: WaterConditions)
     const bank = attribute("bankDistance", "float");
     const open = smoothstep(0, 6, bank);
 
-    // Deep-water dispersion. Fade each slope before its phase spans half a cycle
-    // per pixel, leaving broad gust lanes even when no crests can be resolved.
-    const wave = (length: number, turn: number, amplitude: number) =>
-    {
-        const angle = Math.atan2(breeze.z, breeze.x) + turn;
-        const direction = vec2(Math.cos(angle), Math.sin(angle));
-        const k = 2 * Math.PI / length;
-        const phase = dot(p, direction).mul(k).sub(clock.mul(Math.sqrt(9.81 * k)));
-        const resolved = smoothstep(0.7, 2.8, fwidth(phase)).oneMinus();
-        return direction.mul(cos(phase).mul(amplitude).mul(resolved));
-    };
-    const slope = wave(2.6, 0, 0.039).add(wave(1.4, -0.64, 0.027)).add(wave(0.82, 0.81, 0.023))
-        .mul(gust.mul(0.8).add(0.3)).mul(open).mul(strength);
-    const normal = vec3(slope.x, 1, slope.y).normalize();
+    const normal = water.waves === "spectrum"
+        ? spectrumNormal(clock, terrain, water, gust.mul(0.8).add(0.3).mul(open))
+        : originalNormal(clock, gust, open, strength);
     const ray = reflect(positionWorld.sub(cameraPosition).normalize(), normal);
     const gradient = mix(sky("horizon"), sky("zenith"), ray.y.clamp());
     const glow = dot(ray, vec3(...sunDirection)).max(0).pow(6).mul(sun.add(0.55));
@@ -95,6 +85,65 @@ function waterColour(clock: Node<"float">, water: WaterConditions)
     // change in extinction over a representative 3 m path through the basin.
     const attenuation = vec3(...overcast.tint).sub(tint.mul(clarity)).mul(3).exp();
     return mix(color(0x1d3435).rgb.mul(attenuation), cloud, reflection);
+}
+
+function originalNormal(clock: Node<"float">, gust: Node<"float">, open: Node<"float">, strength: Node<"float">)
+{
+    const p = positionWorld.xz;
+    // Deep-water dispersion. Fade each slope before its phase spans half a cycle
+    // per pixel, leaving broad gust lanes even when no crests can be resolved.
+    const wave = (length: number, turn: number, amplitude: number) =>
+    {
+        const angle = Math.atan2(breeze.z, breeze.x) + turn;
+        const direction = vec2(Math.cos(angle), Math.sin(angle));
+        const k = 2 * Math.PI / length;
+        const phase = dot(p, direction).mul(k).sub(clock.mul(Math.sqrt(9.81 * k)));
+        const resolved = smoothstep(0.7, 2.8, fwidth(phase)).oneMinus();
+        return direction.mul(cos(phase).mul(amplitude).mul(resolved));
+    };
+    const slope = wave(2.6, 0, 0.039).add(wave(1.4, -0.64, 0.027)).add(wave(0.82, 0.81, 0.023))
+        .mul(gust.mul(0.8).add(0.3)).mul(open).mul(strength);
+    return vec3(slope.x, 1, slope.y).normalize();
+}
+
+// Gerstner tangents for the reflection only. The mesh and contact plane stay level.
+function spectrumNormal(clock: Node<"float">, { seed, lake }: Terrain, water: WaterConditions, envelope: Node<"float">)
+{
+    const modes = waveModes(seed, lake.radius);
+    let wind = water.wind;
+    let bearing = windHeading();
+    let amplitudes = waveAmplitudes(modes, wind, lake.radius, bearing);
+    // Slightly bend crests in world space to break up regular interference diamonds.
+    const p = positionWorld.xz;
+    const sample = p.add(vec2(mx_noise_float(p), mx_noise_float(p.add(17.3))).mul(0.085));
+    // A pixel looking along a crest may span several bent crests even if
+    // the local phase derivative happens to vanish.
+    const footprint = fwidth(p).length().mul(0.45);
+    let slope: Node<"vec2"> = vec2(0);
+    let stretch: Node<"vec3"> = vec3(0);
+    for (const [i, { k, angle, omega, phase }] of modes.entries())
+    {
+        const height = uniform(amplitudes[i] ?? 0).onFrameUpdate(() =>
+        {
+            const nextBearing = windHeading();
+            if (wind !== water.wind || bearing !== nextBearing)
+            {
+                wind = water.wind;
+                bearing = nextBearing;
+                amplitudes = waveAmplitudes(modes, wind, lake.radius, bearing);
+            }
+            return amplitudes[i] ?? 0;
+        });
+        const d = vec2(Math.cos(angle), Math.sin(angle));
+        const theta = dot(sample, d).mul(k).mul(height.sign()).add(phase).sub(clock.mul(omega));
+        const resolved = smoothstep(0.7, 2.8, fwidth(theta).max(footprint.mul(k))).oneMinus();
+        const ak = height.mul(k).mul(resolved).mul(envelope);
+        slope = slope.add(d.mul(ak).mul(cos(theta)));
+        stretch = stretch.add(vec3(d.x.mul(d.x), d.x.mul(d.y), d.y.mul(d.y)).mul(ak.abs()).mul(sin(theta)));
+    }
+    const tx = vec3(stretch.x.oneMinus(), slope.x, stretch.y.negate());
+    const tz = vec3(stretch.y.negate(), slope.y, stretch.z.oneMinus());
+    return tz.cross(tx).normalize();
 }
 
 // Small groups of erratics break up the contact between the water and the wooded slope.

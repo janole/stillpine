@@ -4,6 +4,7 @@ import { daylight } from "./daylight.ts";
 /** Live surface and optical inputs. Tint is linear RGB absorption per metre. */
 export interface WaterConditions
 {
+    waves?: "001" | "spectrum";
     wind: number;
     /** Extinction multiplier. Larger values absorb more light. */
     clarity: number;
@@ -33,6 +34,10 @@ export function readWater(value: string | null): WaterConditions
     for (const pair of pairs)
     {
         const [name, raw, extra] = pair.split(":");
+        if (name === "waves" && (raw === "001" || raw === "spectrum") && extra === undefined)
+        {
+            water.waves = raw;
+        }
         if ((name !== "wind" && name !== "clarity") || !raw?.trim() || extra !== undefined) {continue;}
         const scale = Number(raw);
         if (scale >= 0 && scale <= limits[name]) {water[name] = scale;}
@@ -40,8 +45,10 @@ export function readWater(value: string | null): WaterConditions
     return water;
 }
 
-/** Write only the controls that differ from overcast. */
+/** Keep the comparison selected when the panel changes or resets its sliders. */
 export function waterSearch(water: WaterConditions): string
 {
-    return waterControls.filter(name => water[name] !== overcast[name]).map(name => `${name}:${String(water[name])}`).join(",");
+    const pairs = waterControls.filter(name => water[name] !== overcast[name]).map(name => `${name}:${String(water[name])}`);
+    if (water.waves) {pairs.unshift(`waves:${water.waves}`);}
+    return pairs.join(",");
 }

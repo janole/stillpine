@@ -37,6 +37,9 @@ of view, eye height, lake wind and clarity, each part of the head's motion, the 
 ways to draw less (60 fps, 30 fps standing still, 1.5 pixels per point) while you walk, and keeps the address in step, so a copied link opens the same view
 (`?fov=50&eye=1.7&bob=0.5&walk=momentum:off,roll:off,spring:0.5`).
 Try `?view=shore&water=wind:0.6,clarity:1.2` for lighter wind and stronger light absorption.
+Compare twelve seeded wind waves with the original three using `?view=shore&water=waves:spectrum`
+or `waves:001` (default). Defaults resets the sliders within the selected comparison.
+`?water=water:001` restores the original overcast lake.
 Leave the road wherever
 you like: you walk as a body over the ground, step onto stones, slide around
 tree trunks and back down slopes too steep to climb, and the lake's edge stops
