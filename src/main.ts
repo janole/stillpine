@@ -176,7 +176,7 @@ try
     const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
     view.setPixelLimit(settings.pixels);
     const terrain = createTerrain(settings.seed);
-    const water = createWaterSampler(terrain);
+    const water = createWaterSampler(terrain, settings.off.includes("lake") ? undefined : settings.water);
     const views = namedViews(terrain);
     const keepClear = Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 }));
     const trees = placeTrees(terrain, keepClear, lakeSightlines(terrain));
