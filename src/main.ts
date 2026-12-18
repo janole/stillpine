@@ -186,7 +186,7 @@ try
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
     const solids: Solid[] = [];
-    const context = { scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, terrain, water, views, trees, settings, solids };
+    const context = { scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, solids };
     const trunks: Trunk[] = active.includes(treesLayer) ? trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 })) : [];
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
     const waiting = performance.now();

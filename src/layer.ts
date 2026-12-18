@@ -21,6 +21,7 @@ export interface LayerContext
     /** Sets the image's tone mapping and exposure; only the light layer is expected to call it. */
     setLook: (look: Look) => void;
     addMirror: View["addMirror"];
+    sceneCopy: View["sceneCopy"];
     terrain: Terrain;
     water: WaterSampler;
     /** Base material supplied by the ground layer for subsequent surface treatments. */

@@ -37,16 +37,26 @@ export function opticalDepth(terrain: Terrain, height: Terrain["height"])
     return texture(map, uv).r.add(positionWorld.y.sub(waterLevel)).max(0);
 }
 
+export const waterIndex = 1.333;
+
+/** Fresnel reflectance and the losses on the path back towards the eye. */
+export function viewingOptics(water: WaterConditions, cosine: Node<"float">)
+{
+    const fresnel = cosine.oneMinus().pow(5).mul(0.98).add(0.02);
+    const clarity = uniform(water.clarity).onFrameUpdate(() => water.clarity);
+    // Scattering loss from Sierra Water by rehan (MIT, 263fa89), per metre.
+    const extinction = vec3(...water.tint).add(0.22);
+    return { fresnel, clarity, extinction };
+}
+
 /** Combine reflected and scattered light for straight-alpha blending over the real bed. */
 export function throughWater(water: WaterConditions, depth: Node<"float">, cosine: Node<"float">, reflection: Node<"vec3">, scatter: Node<"vec3">)
 {
-    const clarity = uniform(water.clarity).onFrameUpdate(() => water.clarity);
-    const transmittedCosine = cosine.mul(cosine).oneMinus().div(1.333 ** 2).oneMinus().sqrt();
+    const { fresnel, clarity, extinction } = viewingOptics(water, cosine);
+    const transmittedCosine = cosine.mul(cosine).oneMinus().div(waterIndex ** 2).oneMinus().sqrt();
     const path = depth.div(transmittedCosine).mul(clarity);
-    // Scattering loss from Sierra Water by rehan (MIT, 263fa89), per metre.
-    const transmission = vec3(...water.tint).add(0.22).mul(path.negate()).exp();
+    const transmission = extinction.mul(path.negate()).exp();
     const opacity = dot(transmission, vec3(1 / 3)).oneMinus().clamp();
-    const fresnel = cosine.oneMinus().pow(5).mul(0.98).add(0.02);
     // Only the non-reflected fraction enters the water. Keep the mirror even
     // at zero extinction, where the bed would otherwise replace it entirely.
     const body = opacity.mul(fresnel.oneMinus());

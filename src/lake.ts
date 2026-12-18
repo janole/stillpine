@@ -6,7 +6,8 @@ import { breeze } from "./breeze.ts";
 import { sunDirection } from "./daylight.ts";
 import type { Layer } from "./layer.ts";
 import { createRandom } from "./noise.ts";
-import type { Mirror } from "./renderer.ts";
+import { refractedWater } from "./refraction.ts";
+import type { Mirror, SceneCopy } from "./renderer.ts";
 import { fineRipples } from "./ripples.ts";
 import { bendWeight } from "./shoaling.ts";
 import { surfaceHaze } from "./sky.ts";
@@ -23,7 +24,7 @@ import type { WaterSampler } from "./water-sampler.ts";
 /** Wind-ruffled sky reflection over dark water. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, terrain, water, settings, ground, views, addMirror }) =>
+    add: ({ scene, terrain, water, settings, ground, views, addMirror, sceneCopy }) =>
     {
         const clock = uniform(0);
         const material = new MeshBasicNodeMaterial();
@@ -31,16 +32,18 @@ export const lakeLayer: Layer = {
         const mesh = new Mesh(geometry, material);
         mesh.position.set(terrain.lake.x, water.meanLevel, terrain.lake.z);
         const mirror = settings.water.reflection === "planar" ? addMirror(mesh, wetRegions(mesh.geometry, mesh.position)) : undefined;
-        material.fog = !mirror;
+        const screen = settings.water.shallows === "alpha" && settings.water.refraction === "screen" ? sceneCopy() : undefined;
+        material.fog = !mirror && !screen;
         const stones = shoreStones(terrain, water);
-        const depth = settings.water.shallows === "alpha" ? opticalDepth(terrain, ground?.meshHeight ?? terrain.height) : undefined;
-        if (depth)
+        const transmission = screen ? { screen } : settings.water.shallows === "alpha"
+            ? { depth: opticalDepth(terrain, ground?.meshHeight ?? terrain.height) } : undefined;
+        if (transmission)
         {
             material.transparent = true;
             if (ground) {ground.material.colorNode = wetBed(ground.material.colorNode, water.meanLevel, settings.water);}
             wetStones(stones, water.meanLevel, settings.water);
         }
-        material.colorNode = waterColour(clock, settings.water, terrain, mirror, !settings.off.includes("light"), depth);
+        material.colorNode = waterColour(clock, settings.water, terrain, mirror, !settings.off.includes("light"), transmission);
         scene.add(mesh, stones);
         const marker = settings.on.includes("float") ? new Mesh(new IcosahedronGeometry(0.06, 2),
             new MeshBasicNodeMaterial({ color: 0xff7518 })) : undefined;
@@ -102,7 +105,7 @@ function wetRegions(geometry: BufferGeometry, origin: Vector3)
     return [...regions.values()].map(box => box.expandByVector(new Vector3(1, 0.1, 1)));
 }
 
-function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terrain, mirror: Mirror | undefined, light: boolean, depth?: Node<"float">)
+function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terrain, mirror: Mirror | undefined, light: boolean, transmission?: { depth: Node<"float"> } | { screen: SceneCopy })
 {
     const strength = uniform(water.wind).onFrameUpdate(() => water.wind);
     const sun = uniform(water.sunVisibility).onFrameUpdate(() => water.sunVisibility);
@@ -139,11 +142,15 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
 
     const skyWeight = reflectedSkyWeight(ray, detail?.variance);
     const scene = mirror ? reflectedScene(mirror, incident, ray, cloud, detail?.variance ?? float(0)) : undefined;
-    if (depth)
+    if (transmission)
     {
         const cosine = dot(incident.negate(), normal).clamp();
         const scatter = water.preset === "clear" ? color(0x102e32).rgb : color(0x201408).rgb;
-        return throughWater(water, depth, cosine, scene ?? cloud.mul(skyWeight), hazedBody(scatter, mirror, light));
+        const reflection = scene ?? cloud.mul(skyWeight);
+        if ("depth" in transmission) {return throughWater(water, transmission.depth, cosine, reflection, hazedBody(scatter, mirror, light));}
+        const haze = light ? surfaceHaze() : undefined;
+        const fogged = (c: Node<"vec3">) => haze ? mix(c, haze.colour, haze.amount) : c;
+        return refractedWater(transmission.screen, water, incident, normal, cosine, scene ?? fogged(reflection), fogged(scatter));
     }
 
     const clarity = uniform(water.clarity).onFrameUpdate(() => water.clarity);
