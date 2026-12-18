@@ -6,6 +6,7 @@ import { breeze } from "./breeze.ts";
 import { sunDirection } from "./daylight.ts";
 import type { Layer } from "./layer.ts";
 import { createRandom } from "./noise.ts";
+import { fineRipples } from "./ripples.ts";
 import { originalWaves, waveAmplitudes, waveModes, windHeading } from "./spectrum.ts";
 import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
@@ -88,9 +89,13 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
     // Use the undisplaced coordinates for both tangents so the crests travel
     // with the mesh. The continuous normal includes the shorter shading modes.
     const rest = water.displacement === "mesh" ? attribute("uv", "vec2") : p;
-    const normal = water.waves === "spectrum"
+    const base = water.waves === "spectrum"
         ? spectrumNormal(rest, clock, terrain, water, gust.mul(0.8).add(0.3).mul(open))
         : originalNormal(rest, clock, gust, open, strength);
+    const detail = water.ripples && water.ripples !== "off"
+        ? fineRipples(rest, clock, strength, open, water.ripples === "gusts" ? gust : undefined, terrain.seed)
+        : undefined;
+    const normal = detail ? base.add(vec3(detail.slope.x, 0, detail.slope.y).mul(base.y)).normalize() : base;
     const ray = reflect(positionWorld.sub(cameraPosition).normalize(), normal);
     const gradient = mix(sky("horizon"), sky("zenith"), ray.y.clamp());
     const glow = dot(ray, vec3(...sunDirection)).max(0).pow(6).mul(sun.add(0.55));
@@ -98,7 +103,12 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
 
     // The low reflected rays meet the wooded bank. Blend that silhouette into a
     // broad sky band, with less reflection on rough patches and at steep angles.
-    const skyWeight = smoothstep(0.025, 0.115, ray.y).mul(0.78).add(0.12);
+    // A mirror doubles the slope angle. Approximate isotropic lost variance
+    // (half per axis) and add it to the smoothstep kernel's variance, width²/20.
+    const halfWidth = detail?.variance.mul(10).add(0.045 ** 2).sqrt();
+    const skyWeight = (halfWidth
+        ? smoothstep(halfWidth.negate(), halfWidth, ray.y.sub(0.07))
+        : smoothstep(0.025, 0.115, ray.y)).mul(0.78).add(0.12);
     const fresnel = float(1).sub(ray.y.clamp()).pow(5);
     const reflection = skyWeight.mul(fresnel).mul(gust.mul(strength).mul(-0.36).add(1)).mul(open);
 

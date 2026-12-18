@@ -40,6 +40,7 @@ Try `?view=shore&water=wind:0.6,clarity:1.2` for lighter wind and stronger light
 Compare twelve seeded wind waves with the original three using `?view=shore&water=waves:spectrum`
 or `waves:001` (default). Append `,displacement:mesh` to move resolved waves near the shore view
 (`,displacement:off` by default). Add `&on=float` to check a floating marker.
+Try `,ripples:wind` for uniform fine ripples or `,ripples:gusts` for drifting patches (default off).
 Defaults resets the sliders within the selected comparison.
 `?water=water:001` restores the original overcast lake.
 Leave the road wherever

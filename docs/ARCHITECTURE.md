@@ -35,6 +35,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/spectrum.ts` - seeded Gerstner modes weighted by a JONSWAP spectrum with the lake radius as fetch. Wind 0–1.5 maps to 0–6 m/s towards the shared breeze (+x towards +z).
 - `src/wave-noise.ts` - CPU equivalent of three.js MaterialX 2D noise (MIT) for crest bending and gusts.
 - `src/water-grid.ts` - shared moving triangles with 5 cm spacing near the shore view, graded to 1 m, and vertical contact rays.
+- `src/ripples.ts` - short gravity and capillary slopes, passing unresolved variance to the reflected bank edge.
 - `src/lake.ts` - filtered wind ripples and overcast reflection fading into the banks. `?off=lake` leaves the basin and ridge intact.
 
 ## Daylight

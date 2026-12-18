@@ -63,3 +63,19 @@ test("displacement is independent of the wave selection and resets with water:00
     assert.deepEqual(readWater("displacement:mesh,water:001"), overcast);
     assert.deepEqual(readWater("displacement:other,displacement:mesh:0"), overcast);
 });
+
+test("fine ripples survive live edits independently of waves and displacement", () =>
+{
+    for (const option of ["off", "wind", "gusts"])
+    {
+        const query = `?water=waves:spectrum,displacement:mesh,ripples:${option}`;
+        const settings = readSettings(query);
+        assert.equal(settings.water.ripples, option);
+        settings.water.wind = 0;
+        assert.equal(viewSearch("", settings), query + ",wind:0");
+        settings.water.wind = 1;
+        assert.equal(viewSearch("", settings), query);
+    }
+    assert.deepEqual(readWater("ripples:gusts,water:001,ripples:wind"), overcast);
+    assert.deepEqual(readWater("ripples:other,ripples:wind:0"), overcast);
+});
