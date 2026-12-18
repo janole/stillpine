@@ -7,6 +7,7 @@ export interface WaterConditions
     displacement?: "off" | "mesh";
     reflection?: "sky" | "planar";
     ripples?: "off" | "wind" | "gusts";
+    shore?: "fade" | "fetch" | "shoal";
     waves?: "001" | "spectrum";
     wind: number;
     /** Extinction multiplier. Larger values absorb more light. */
@@ -42,13 +43,14 @@ export function readWater(value: string | null): WaterConditions
         if (name === "displacement") {readOption(water, name, raw, ["off", "mesh"]);}
         if (name === "reflection") {readOption(water, name, raw, ["sky", "planar"]);}
         if (name === "ripples") {readOption(water, name, raw, ["off", "wind", "gusts"]);}
+        if (name === "shore") {readOption(water, name, raw, ["fade", "fetch", "shoal"]);}
         if (name === "waves") {readOption(water, name, raw, ["001", "spectrum"]);}
         if (name === "wind" || name === "clarity") {readScale(water, name, raw);}
     }
     return water;
 }
 
-function readOption<K extends "displacement" | "reflection" | "ripples" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
+function readOption<K extends "displacement" | "reflection" | "ripples" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
 {
     const option = options.find(value => value === raw);
     if (option) {water[name] = option;}
@@ -64,6 +66,7 @@ function readScale(water: WaterConditions, name: keyof typeof limits, raw?: stri
 export function waterSearch(water: WaterConditions): string
 {
     const pairs = waterControls.filter(name => water[name] !== overcast[name]).map(name => `${name}:${String(water[name])}`);
+    if (water.shore) {pairs.unshift(`shore:${water.shore}`);}
     if (water.reflection) {pairs.unshift(`reflection:${water.reflection}`);}
     if (water.ripples) {pairs.unshift(`ripples:${water.ripples}`);}
     if (water.displacement) {pairs.unshift(`displacement:${water.displacement}`);}

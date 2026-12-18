@@ -1,3 +1,4 @@
+import { shoreField, windFetch } from "./shoaling.ts";
 import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
 import { waterGrid } from "./water-grid.ts";
@@ -23,7 +24,10 @@ export interface WaterSample
 export function createWaterSampler(terrain: Terrain, conditions?: WaterConditions)
 {
     const { waterLevel: meanLevel, shore, surface: ground } = terrain;
-    const grid = conditions?.displacement === "mesh" ? waterGrid(terrain, conditions) : undefined;
+    const fetch = windFetch(terrain);
+    const field = conditions?.shore === "fetch" || conditions?.shore === "shoal"
+        ? shoreField(terrain, fetch, conditions.shore === "shoal") : undefined;
+    const grid = conditions?.displacement === "mesh" ? waterGrid(terrain, conditions, field) : undefined;
     function sample(x: number, z: number): WaterSample
     {
         const { height: bed, shore: bankDistance } = ground(x, z);
@@ -38,7 +42,7 @@ export function createWaterSampler(terrain: Terrain, conditions?: WaterCondition
         return grid?.contact(x, z, time) ?? { height: meanLevel, normal: [0, 1, 0] as const };
     }
 
-    return { meanLevel, bankDistance: shore, sample, surface, grid };
+    return { meanLevel, bankDistance: shore, fetch, field, sample, surface, grid };
 }
 
 /** Mean water columns and instantaneous contact surfaces shared by scene layers. */
