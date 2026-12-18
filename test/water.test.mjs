@@ -129,3 +129,21 @@ test("alpha defaults to humic water and the clear comparison survives slider edi
     assert.deepEqual(readWater("shallows:alpha,water:001,tint:clear,bed:shelf"), overcast);
     assert.deepEqual(readWater("shallows:invalid,tint:green"), overcast);
 });
+
+test("screen refraction enables wet materials and keeps the opaque and alpha comparisons", () =>
+{
+    const screen = readWater("refraction:screen");
+    assert.equal(screen.shallows, "alpha");
+    assert.deepEqual(screen.tint, readWater("shallows:alpha").tint);
+    assert.deepEqual(readWater("refraction:screen,shallows:opaque").tint, overcast.tint);
+    assert.deepEqual(readWater("refraction:screen,water:001"), overcast);
+    assert.deepEqual(readWater("refraction:bad"), overcast);
+    for (const mode of ["off", "screen"])
+    {
+        const query = `?water=bed:shelf,shallows:alpha,refraction:${mode},tint:clear`;
+        const settings = readSettings(query);
+        settings.water.wind = 0.6;
+        assert.equal(viewSearch("", settings), query + ",wind:0.6");
+        assert.deepEqual(readWater(waterSearch(settings.water)), settings.water);
+    }
+});

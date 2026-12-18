@@ -9,7 +9,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 
 - `src/main.ts` - lists the layers, runs the camera modes and the check handle.
 - `src/layer.ts` - the layer contract and the `?on=` / `?off=` switches.
-- `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize, pixel ratio and the optional horizontal mirror pass.
+- `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize, pixel ratio, optional horizontal mirror and scene colour and depth copies.
 - `src/idle.ts` - frame pacing: 30 fps while the window is unfocused or hidden (and, if asked, while standing still), stopping after a few seconds away, and the 60 fps limit.
 - `src/backend.ts` - which backend to ask for and the start failure message.
 - `src/settings.ts` - seed, view, route, time, layers, shadow setup and pixel ratio from the address.
@@ -34,6 +34,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/lakebed.ts` - exposure and depth colour the sediment under the instanced rocks and logs with `?water=bed:shelf`.
 - `src/water.ts` - overcast water conditions and the wind and clarity controls in `?water=`.
 - `src/water-optics.ts` - `?water=shallows:alpha` samples the bed under the moving surface, filters skylight and blends Fresnel reflection over wet terrain. Add `,tint:clear` for clear water. Defaults are humic for alpha and opaque for the original lake.
+- `src/refraction.ts` - `?water=refraction:screen` traces refracted rays against visible depth and filters the returning light per channel. Compare with `?water=shallows:alpha,refraction:off`. Explicit opaque water wins, and unsupported targets use alpha.
 - `src/water-sampler.ts` - mean level, bed, depth, bank distance, fetch and flow from the terrain, plus contact height and normal at scene time.
 - `src/shoaling.ts` - `shore:fade` keeps the distance fade, `shore:fetch` adds upwind shelter and `shore:shoal` also bends long waves and damps them by depth on the shared grid.
 - `src/spectrum.ts` - seeded Gerstner modes weighted by a JONSWAP spectrum with the lake radius as fetch. Wind 0–1.5 maps to 0–6 m/s towards the shared breeze (+x towards +z).

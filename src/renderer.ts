@@ -1,5 +1,6 @@
-import type { Box3,Mesh, Texture, ToneMapping } from "three/webgpu";
-import { Frustum, HalfFloatType, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
+import { cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, cameraWorldMatrix, getScreenPosition, getViewPosition, screenUV, texture, vec4, viewportDepthTexture, viewportSharedTexture } from "three/tsl";
+import type { Box3, Mesh, Node, Texture, ToneMapping } from "three/webgpu";
+import { Frustum, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
 
 import type { Backend, BackendRequest } from "./backend.ts";
 
@@ -32,6 +33,8 @@ export interface View
     setLook: (look: Look) => void;
     /** Registers a horizontal mirror, with visible regions in world metres. */
     addMirror: (surface: Mesh, regions: Box3[]) => Mirror | undefined;
+    /** Capture linear colour and depth before a transparent draw when supported. */
+    sceneCopy: () => SceneCopy | undefined;
     /** Draws the scene once from the camera. */
     draw: () => void;
     /** GPU milliseconds spent in the passes drawn since the last call; undefined without `timing`. */
@@ -56,6 +59,8 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
     await renderer.init();
     const backend: Backend = "isWebGPUBackend" in renderer.backend ? "webgpu" : "webgl";
 
+    const gl = backend === "webgl" ? renderer.getContext() as WebGL2RenderingContext : undefined;
+    const supportsFloat = !gl || gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float");
     const scene = new Scene();
     // Metres throughout; the near plane sits close enough to look at the ground at one's feet.
     const camera = new PerspectiveCamera(fov, 1, 0.05, 2000);
@@ -95,15 +100,12 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
         },
         addMirror: (surface, regions) =>
         {
-            if (backend === "webgl")
-            {
-                const gl = renderer.getContext() as WebGL2RenderingContext;
-                if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) {return undefined;}
-            }
+            if (!supportsFloat) {return undefined;}
             const pass = mirrorPass(renderer, scene, camera, surface, regions);
             reflect = pass.draw;
             return pass;
         },
+        sceneCopy: () => supportsFloat ? sceneCopy() : undefined,
         draw: () => { reflect?.(); renderer.render(scene, camera); },
         gpuTime: async () => timing ? await renderer.resolveTimestampsAsync() : undefined,
         loop: frame => { void renderer.setAnimationLoop(frame ? time => { frame(time / 1000); } : null); },
@@ -183,3 +185,27 @@ function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveC
     };
     return { texture: target.texture, projection, draw };
 }
+
+/** Project world rays into the opaque scene captured immediately before this draw. */
+function sceneCopy()
+{
+    const depth = viewportDepthTexture();
+    return {
+        project: (point: Node<"vec3">) => getScreenPosition(cameraViewMatrix.mul(vec4(point, 1)).xyz, cameraProjectionMatrix),
+        position: (uv: Node<"vec2">) =>
+        {
+            const view = getViewPosition(uv, depth.sample(uv).r, cameraProjectionMatrixInverse);
+            return cameraWorldMatrix.mul(vec4(view, 1)).xyz;
+        },
+        colour: (uv: Node<"vec2">) =>
+        {
+            const copy = viewportSharedTexture(uv);
+            const map = copy.getTextureForReference();
+            map.minFilter = map.magFilter = LinearFilter;
+            return { bent: copy.rgb, straight: texture(map, screenUV).rgb };
+        },
+    };
+}
+
+/** Screen-space sampling in world metres and linear RGB. */
+export type SceneCopy = ReturnType<typeof sceneCopy>;

@@ -7,6 +7,7 @@ export interface WaterConditions
 {
     bed?: BedProfile;
     displacement?: "off" | "mesh";
+    refraction?: "off" | "screen";
     reflection?: "sky" | "planar";
     ripples?: "off" | "wind" | "gusts";
     shallows?: "opaque" | "alpha";
@@ -54,6 +55,7 @@ export function readWater(value: string | null): WaterConditions
         if (name === "wind" || name === "clarity") {readScale(water, name, raw);}
         else {readTechnique(water, name, raw);}
     }
+    if (water.refraction === "screen") {water.shallows ??= "alpha";}
     if (water.shallows === "alpha") {water.tint = absorption[water.preset ?? "humic"];}
     return water;
 }
@@ -62,6 +64,7 @@ function readTechnique(water: WaterConditions, name?: string, raw?: string)
 {
     if (name === "bed") {readOption(water, name, raw, ["001", "shelf"]);}
     if (name === "displacement") {readOption(water, name, raw, ["off", "mesh"]);}
+    if (name === "refraction") {readOption(water, name, raw, ["off", "screen"]);}
     if (name === "reflection") {readOption(water, name, raw, ["sky", "planar"]);}
     if (name === "ripples") {readOption(water, name, raw, ["off", "wind", "gusts"]);}
     if (name === "shallows") {readOption(water, name, raw, ["opaque", "alpha"]);}
@@ -70,7 +73,7 @@ function readTechnique(water: WaterConditions, name?: string, raw?: string)
     if (name === "waves") {readOption(water, name, raw, ["001", "spectrum"]);}
 }
 
-function readOption<K extends "bed" | "displacement" | "reflection" | "ripples" | "shallows" | "preset" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
+function readOption<K extends "bed" | "displacement" | "reflection" | "refraction" | "ripples" | "shallows" | "preset" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
 {
     const option = options.find(value => value === raw);
     if (option) {water[name] = option;}
@@ -87,6 +90,7 @@ export function waterSearch(water: WaterConditions): string
 {
     const pairs = waterControls.filter(name => water[name] !== overcast[name]).map(name => `${name}:${String(water[name])}`);
     if (water.preset) {pairs.unshift(`tint:${water.preset}`);}
+    if (water.refraction) {pairs.unshift(`refraction:${water.refraction}`);}
     if (water.shallows) {pairs.unshift(`shallows:${water.shallows}`);}
     if (water.bed) {pairs.unshift(`bed:${water.bed}`);}
     if (water.shore) {pairs.unshift(`shore:${water.shore}`);}
