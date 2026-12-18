@@ -34,3 +34,18 @@ test("water settings survive a copied link and disappear on reset", () =>
     settings.water = overcast;
     assert.equal(viewSearch(query, settings), "?view=shore&pause&renderer=webgl");
 });
+
+test("wave comparisons survive slider edits and the original preset wins in any order", () =>
+{
+    for (const waves of ["001", "spectrum"])
+    {
+        const settings = readSettings(`?water=waves:${waves}`);
+        settings.water.wind = 0.6;
+        assert.equal(viewSearch("", settings), `?water=waves:${waves},wind:0.6`);
+        settings.water.wind = 1;
+        assert.equal(viewSearch("", settings), `?water=waves:${waves}`);
+    }
+    assert.deepEqual(readWater("waves:spectrum,water:001"), overcast);
+    assert.deepEqual(readWater("water:001,waves:spectrum"), overcast);
+    assert.deepEqual(readWater("waves:other,waves:spectrum:0"), overcast);
+});

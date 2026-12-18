@@ -32,6 +32,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/tree-textures.ts` - procedural bark relief, pine needles and birch leaves.
 - `src/water.ts` - overcast water conditions and the wind and clarity controls in `?water=`.
 - `src/water-sampler.ts` - mean level, bed, depth, bank distance and flow from the terrain, plus contact height and normal at scene time.
+- `src/spectrum.ts` - seeded Gerstner modes weighted by a JONSWAP spectrum with the lake radius as fetch. Wind 0–1.5 maps to 0–6 m/s towards the shared breeze (+x towards +z).
 - `src/lake.ts` - filtered wind ripples and overcast reflection fading into the banks. `?off=lake` leaves the basin and ridge intact.
 
 ## Daylight
