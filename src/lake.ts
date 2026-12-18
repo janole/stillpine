@@ -3,10 +3,12 @@ import type { Node } from "three/webgpu";
 import { Color, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Object3D, PlaneGeometry } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
-import { daylight, sunDirection } from "./daylight.ts";
+import { sunDirection } from "./daylight.ts";
 import type { Layer } from "./layer.ts";
 import { createRandom } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
+import type { WaterConditions } from "./water.ts";
+import { overcast } from "./water.ts";
 
 // Inspired by Lake Lab's cat's paws study. At this distance only the slopes matter.
 // Keep the surface level at the bank and shade it in one pass under the scene haze.
@@ -14,11 +16,11 @@ import type { Terrain } from "./terrain.ts";
 /** Wind-ruffled sky reflection over dark water. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, terrain }) =>
+    add: ({ scene, terrain, settings }) =>
     {
         const clock = uniform(0);
         const material = new MeshBasicNodeMaterial();
-        material.colorNode = waterColour(clock);
+        material.colorNode = waterColour(clock, settings.water);
         const water = new Mesh(surface(terrain), material);
         water.position.set(terrain.lake.x, terrain.waterLevel, terrain.lake.z);
         scene.add(water, shoreStones(terrain));
@@ -42,8 +44,15 @@ function surface({ lake, shore }: Terrain)
     return geometry;
 }
 
-function waterColour(clock: Node<"float">)
+function waterColour(clock: Node<"float">, water: WaterConditions)
 {
+    const strength = uniform(water.wind).onFrameUpdate(() => water.wind);
+    const clarity = uniform(water.clarity).onFrameUpdate(() => water.clarity);
+    const tint = uniform(new Color()).onFrameUpdate((_, node) => node.value.setRGB(...water.tint));
+    const sun = uniform(water.sunVisibility).onFrameUpdate(() => water.sunVisibility);
+    const sky = (band: keyof WaterConditions["sky"]) =>
+        uniform(new Color()).onFrameUpdate((_, node) => node.value.setRGB(...water.sky[band]));
+
     const p = positionWorld.xz;
     const wind = vec2(breeze.x, breeze.z);
     const drift = wind.mul(clock.mul(breeze.rate / (breeze.x ** 2 + breeze.z ** 2)));
@@ -67,20 +76,23 @@ function waterColour(clock: Node<"float">)
         return direction.mul(cos(phase).mul(amplitude).mul(resolved));
     };
     const slope = wave(2.6, 0, 0.039).add(wave(1.4, -0.64, 0.027)).add(wave(0.82, 0.81, 0.023))
-        .mul(gust.mul(0.8).add(0.3)).mul(open);
+        .mul(gust.mul(0.8).add(0.3)).mul(open).mul(strength);
     const normal = vec3(slope.x, 1, slope.y).normalize();
     const ray = reflect(positionWorld.sub(cameraPosition).normalize(), normal);
-    const { sky } = daylight;
-    const overcast = mix(color(...sky.horizon), color(...sky.zenith), ray.y.clamp());
-    const glow = dot(ray, vec3(...sunDirection)).max(0).pow(6).mul(0.55);
-    const cloud = overcast.add(color(...sky.glow).mul(glow));
+    const gradient = mix(sky("horizon"), sky("zenith"), ray.y.clamp());
+    const glow = dot(ray, vec3(...sunDirection)).max(0).pow(6).mul(sun.add(0.55));
+    const cloud = gradient.add(sky("glow").mul(glow));
 
     // The low reflected rays meet the wooded bank. Blend that silhouette into a
     // broad sky band, with less reflection on rough patches and at steep angles.
     const skyWeight = smoothstep(0.025, 0.115, ray.y).mul(0.78).add(0.12);
     const fresnel = float(1).sub(ray.y.clamp()).pow(5);
-    const reflection = skyWeight.mul(fresnel).mul(gust.mul(-0.36).add(1)).mul(open);
-    return mix(color(0x1d3435), cloud, reflection);
+    const reflection = skyWeight.mul(fresnel).mul(gust.mul(strength).mul(-0.36).add(1)).mul(open);
+
+    // The opaque colour already includes overcast absorption. Apply only the
+    // change in extinction over a representative 3 m path through the basin.
+    const attenuation = vec3(...overcast.tint).sub(tint.mul(clarity)).mul(3).exp();
+    return mix(color(0x1d3435).rgb.mul(attenuation), cloud, reflection);
 }
 
 // Small groups of erratics break up the contact between the water and the wooded slope.
