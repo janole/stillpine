@@ -9,6 +9,8 @@ export interface WaterConditions
     displacement?: "off" | "mesh";
     reflection?: "sky" | "planar";
     ripples?: "off" | "wind" | "gusts";
+    shallows?: "opaque" | "alpha";
+    preset?: "clear" | "humic";
     shore?: "fade" | "fetch" | "shoal";
     waves?: "001" | "spectrum";
     wind: number;
@@ -28,6 +30,13 @@ export const overcast: Readonly<WaterConditions> = {
     sunVisibility: 0,
 };
 
+// Clear absorption from rehan's Sierra Water (MIT, 263fa89). The forest
+// preset adds tannin absorption, strongest at the blue end of the spectrum.
+const absorption = {
+    clear: [0.298, 0.058, 0.044],
+    humic: [0.36, 0.78, 1.65],
+} as const;
+
 export const waterControls = ["wind", "clarity"] as const;
 const limits = { wind: 1.5, clarity: 2 };
 
@@ -42,18 +51,26 @@ export function readWater(value: string | null): WaterConditions
         const parts = pair.split(":");
         if (parts.length !== 2) {continue;}
         const [name, raw] = parts;
-        if (name === "bed") {readOption(water, name, raw, ["001", "shelf"]);}
-        if (name === "displacement") {readOption(water, name, raw, ["off", "mesh"]);}
-        if (name === "reflection") {readOption(water, name, raw, ["sky", "planar"]);}
-        if (name === "ripples") {readOption(water, name, raw, ["off", "wind", "gusts"]);}
-        if (name === "shore") {readOption(water, name, raw, ["fade", "fetch", "shoal"]);}
-        if (name === "waves") {readOption(water, name, raw, ["001", "spectrum"]);}
         if (name === "wind" || name === "clarity") {readScale(water, name, raw);}
+        else {readTechnique(water, name, raw);}
     }
+    if (water.shallows === "alpha") {water.tint = absorption[water.preset ?? "humic"];}
     return water;
 }
 
-function readOption<K extends "bed" | "displacement" | "reflection" | "ripples" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
+function readTechnique(water: WaterConditions, name?: string, raw?: string)
+{
+    if (name === "bed") {readOption(water, name, raw, ["001", "shelf"]);}
+    if (name === "displacement") {readOption(water, name, raw, ["off", "mesh"]);}
+    if (name === "reflection") {readOption(water, name, raw, ["sky", "planar"]);}
+    if (name === "ripples") {readOption(water, name, raw, ["off", "wind", "gusts"]);}
+    if (name === "shallows") {readOption(water, name, raw, ["opaque", "alpha"]);}
+    if (name === "tint") {readOption(water, "preset", raw, ["clear", "humic"]);}
+    if (name === "shore") {readOption(water, name, raw, ["fade", "fetch", "shoal"]);}
+    if (name === "waves") {readOption(water, name, raw, ["001", "spectrum"]);}
+}
+
+function readOption<K extends "bed" | "displacement" | "reflection" | "ripples" | "shallows" | "preset" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
 {
     const option = options.find(value => value === raw);
     if (option) {water[name] = option;}
@@ -69,6 +86,8 @@ function readScale(water: WaterConditions, name: keyof typeof limits, raw?: stri
 export function waterSearch(water: WaterConditions): string
 {
     const pairs = waterControls.filter(name => water[name] !== overcast[name]).map(name => `${name}:${String(water[name])}`);
+    if (water.preset) {pairs.unshift(`tint:${water.preset}`);}
+    if (water.shallows) {pairs.unshift(`shallows:${water.shallows}`);}
     if (water.bed) {pairs.unshift(`bed:${water.bed}`);}
     if (water.shore) {pairs.unshift(`shore:${water.shore}`);}
     if (water.reflection) {pairs.unshift(`reflection:${water.reflection}`);}

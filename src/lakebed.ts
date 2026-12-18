@@ -5,6 +5,7 @@ import { gravelPixels } from "./gravel.ts";
 import { placeLakebed } from "./lakebed-placement.ts";
 import type { Layer } from "./layer.ts";
 import { createNoise2 } from "./noise.ts";
+import { wetBed, wetStones } from "./water-optics.ts";
 
 // Sediment reflects prevailing exposure. Bake it once, independent of the live wave strength.
 
@@ -38,7 +39,14 @@ export const lakebedLayer: Layer = {
         material.colorNode = mix(material.colorNode, bed.mul(light.max(0.2)), smoothstep(0, 0.28, depth));
 
         const { stones, logs } = placeLakebed(terrain, trees, meshHeight, water.fetch);
-        scene.add(stoneMesh(stones), logMesh(logs));
+        const rock = stoneMesh(stones);
+        const wood = logMesh(logs);
+        if (settings.water.shallows === "alpha" && !settings.off.includes("lake"))
+        {
+            wetStones(rock, terrain.waterLevel, settings.water);
+            wood.material.colorNode = wetBed(color(wood.material.color).rgb, terrain.waterLevel, settings.water);
+        }
+        scene.add(rock, wood);
         return undefined;
     },
 };
