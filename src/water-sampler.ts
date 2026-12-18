@@ -1,4 +1,6 @@
 import type { Terrain } from "./terrain.ts";
+import type { WaterConditions } from "./water.ts";
+import { waterGrid } from "./water-grid.ts";
 
 // The basin belongs to the terrain. Walkers and plant roots use its mean shoreline
 // even when the surface used for floating contacts moves.
@@ -18,8 +20,10 @@ export interface WaterSample
 }
 
 /** Shared lake queries, with a cheap shoreline lookup for the water grid. */
-export function createWaterSampler({ waterLevel: meanLevel, shore, surface: ground }: Terrain)
+export function createWaterSampler(terrain: Terrain, conditions?: WaterConditions)
 {
+    const { waterLevel: meanLevel, shore, surface: ground } = terrain;
+    const grid = conditions?.displacement === "mesh" ? waterGrid(terrain, conditions) : undefined;
     function sample(x: number, z: number): WaterSample
     {
         const { height: bed, shore: bankDistance } = ground(x, z);
@@ -29,14 +33,12 @@ export function createWaterSampler({ waterLevel: meanLevel, shore, surface: grou
         return { wet: depth > 0, meanLevel, bed, depth, bankDistance, flow: [0, 0] };
     }
 
-    // Use the same scene seconds as the shader. Its ripples only affect reflection,
-    // so the contact normal stays aligned with the level mesh.
-    function surface(_x: number, _z: number, _time: number)
+    function surface(x: number, z: number, time: number)
     {
-        return { height: meanLevel, normal: [0, 1, 0] as const };
+        return grid?.contact(x, z, time) ?? { height: meanLevel, normal: [0, 1, 0] as const };
     }
 
-    return { meanLevel, bankDistance: shore, sample, surface };
+    return { meanLevel, bankDistance: shore, sample, surface, grid };
 }
 
 /** Mean water columns and instantaneous contact surfaces shared by scene layers. */

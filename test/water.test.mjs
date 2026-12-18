@@ -49,3 +49,17 @@ test("wave comparisons survive slider edits and the original preset wins in any 
     assert.deepEqual(readWater("water:001,waves:spectrum"), overcast);
     assert.deepEqual(readWater("waves:other,waves:spectrum:0"), overcast);
 });
+
+test("displacement is independent of the wave selection and resets with water:001", () =>
+{
+    for (const option of ["off", "mesh"])
+    {
+        const query = `?water=waves:spectrum,displacement:${option}`;
+        const settings = readSettings(query);
+        assert.equal(viewSearch("", settings), query);
+        settings.water.wind = 0;
+        assert.equal(viewSearch("", settings), query + ",wind:0");
+    }
+    assert.deepEqual(readWater("displacement:mesh,water:001"), overcast);
+    assert.deepEqual(readWater("displacement:other,displacement:mesh:0"), overcast);
+});

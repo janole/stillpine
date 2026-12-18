@@ -33,6 +33,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/water.ts` - overcast water conditions and the wind and clarity controls in `?water=`.
 - `src/water-sampler.ts` - mean level, bed, depth, bank distance and flow from the terrain, plus contact height and normal at scene time.
 - `src/spectrum.ts` - seeded Gerstner modes weighted by a JONSWAP spectrum with the lake radius as fetch. Wind 0–1.5 maps to 0–6 m/s towards the shared breeze (+x towards +z).
+- `src/wave-noise.ts` - CPU equivalent of three.js MaterialX 2D noise (MIT) for crest bending and gusts.
+- `src/water-grid.ts` - shared moving triangles with 5 cm spacing near the shore view, graded to 1 m, and vertical contact rays.
 - `src/lake.ts` - filtered wind ripples and overcast reflection fading into the banks. `?off=lake` leaves the basin and ridge intact.
 
 ## Daylight

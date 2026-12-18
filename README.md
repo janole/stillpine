@@ -38,7 +38,9 @@ ways to draw less (60 fps, 30 fps standing still, 1.5 pixels per point) while yo
 (`?fov=50&eye=1.7&bob=0.5&walk=momentum:off,roll:off,spring:0.5`).
 Try `?view=shore&water=wind:0.6,clarity:1.2` for lighter wind and stronger light absorption.
 Compare twelve seeded wind waves with the original three using `?view=shore&water=waves:spectrum`
-or `waves:001` (default). Defaults resets the sliders within the selected comparison.
+or `waves:001` (default). Append `,displacement:mesh` to move resolved waves near the shore view
+(`,displacement:off` by default). Add `&on=float` to check a floating marker.
+Defaults resets the sliders within the selected comparison.
 `?water=water:001` restores the original overcast lake.
 Leave the road wherever
 you like: you walk as a body over the ground, step onto stones, slide around

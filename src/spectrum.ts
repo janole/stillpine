@@ -67,3 +67,10 @@ export function waveAmplitudes(modes: Mode[], wind: number, fetch: number, beari
     const scale = energy > 0 ? Math.min(Math.sqrt(variance / energy), 0.8 / steepness) : 0;
     return weights.map(weight => weight * scale);
 }
+
+/** The reference reflection gives positive normal slopes, hence negative sine heights. */
+export const originalWaves = [
+    { length: 2.6, turn: 0, slope: 0.039 },
+    { length: 1.4, turn: -0.64, slope: 0.027 },
+    { length: 0.82, turn: 0.81, slope: 0.023 },
+];

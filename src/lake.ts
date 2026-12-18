@@ -6,19 +6,19 @@ import { breeze } from "./breeze.ts";
 import { sunDirection } from "./daylight.ts";
 import type { Layer } from "./layer.ts";
 import { createRandom } from "./noise.ts";
-import { waveAmplitudes, waveModes, windHeading } from "./spectrum.ts";
+import { originalWaves, waveAmplitudes, waveModes, windHeading } from "./spectrum.ts";
 import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
 import { overcast } from "./water.ts";
 import type { WaterSampler } from "./water-sampler.ts";
 
-// Inspired by Lake Lab's cat's paws study. At this distance only the slopes matter.
+// Inspired by Lake Lab's cat's paws study. Short ripples only affect reflection.
 // Keep the surface level at the bank and shade it in one pass under the scene haze.
 
 /** Wind-ruffled sky reflection over dark water. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, terrain, water, settings }) =>
+    add: ({ scene, terrain, water, settings, views }) =>
     {
         const clock = uniform(0);
         const material = new MeshBasicNodeMaterial();
@@ -26,14 +26,32 @@ export const lakeLayer: Layer = {
         const mesh = new Mesh(surface(terrain, water), material);
         mesh.position.set(terrain.lake.x, water.meanLevel, terrain.lake.z);
         scene.add(mesh, shoreStones(terrain, water));
-        return ({ time }) => { clock.value = time; };
+        const marker = settings.on.includes("float") ? new Mesh(new IcosahedronGeometry(0.06, 2),
+            new MeshBasicNodeMaterial({ color: 0xff7518 })) : undefined;
+        if (marker)
+        {
+            const { x, z, yaw } = views.shore;
+            marker.position.set(x - 5 * Math.sin(yaw), 0, z - 5 * Math.cos(yaw));
+            scene.add(marker);
+        }
+        return ({ time }) =>
+        {
+            clock.value = time;
+            water.grid?.update(time);
+            if (marker) {marker.position.y = water.surface(marker.position.x, marker.position.z, time).height;}
+        };
     },
 };
 
-// Overlap dry ground so the terrain itself cuts the outline. Interpolate the bank
-// distance on the same metre spacing as the lake bed.
+// Overlap dry ground so the terrain itself cuts the outline.
 function surface({ lake }: Terrain, water: WaterSampler)
 {
+    if (water.grid)
+    {
+        const { geometry, bank } = water.grid;
+        geometry.setAttribute("bankDistance", new Float32BufferAttribute(bank, 1));
+        return geometry;
+    }
     const size = 2 * (lake.radius + 20);
     const geometry = new PlaneGeometry(size, size, size, size).rotateX(-Math.PI / 2);
     const positions = geometry.getAttribute("position");
@@ -67,9 +85,12 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
     const bank = attribute("bankDistance", "float");
     const open = smoothstep(0, 6, bank);
 
+    // Use the undisplaced coordinates for both tangents so the crests travel
+    // with the mesh. The continuous normal includes the shorter shading modes.
+    const rest = water.displacement === "mesh" ? attribute("uv", "vec2") : p;
     const normal = water.waves === "spectrum"
-        ? spectrumNormal(clock, terrain, water, gust.mul(0.8).add(0.3).mul(open))
-        : originalNormal(clock, gust, open, strength);
+        ? spectrumNormal(rest, clock, terrain, water, gust.mul(0.8).add(0.3).mul(open))
+        : originalNormal(rest, clock, gust, open, strength);
     const ray = reflect(positionWorld.sub(cameraPosition).normalize(), normal);
     const gradient = mix(sky("horizon"), sky("zenith"), ray.y.clamp());
     const glow = dot(ray, vec3(...sunDirection)).max(0).pow(6).mul(sun.add(0.55));
@@ -87,12 +108,11 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
     return mix(color(0x1d3435).rgb.mul(attenuation), cloud, reflection);
 }
 
-function originalNormal(clock: Node<"float">, gust: Node<"float">, open: Node<"float">, strength: Node<"float">)
+function originalNormal(p: Node<"vec2">, clock: Node<"float">, gust: Node<"float">, open: Node<"float">, strength: Node<"float">)
 {
-    const p = positionWorld.xz;
     // Deep-water dispersion. Fade each slope before its phase spans half a cycle
     // per pixel, leaving broad gust lanes even when no crests can be resolved.
-    const wave = (length: number, turn: number, amplitude: number) =>
+    const wave = ({ length, turn, slope: amplitude }: typeof originalWaves[number]) =>
     {
         const angle = Math.atan2(breeze.z, breeze.x) + turn;
         const direction = vec2(Math.cos(angle), Math.sin(angle));
@@ -101,20 +121,18 @@ function originalNormal(clock: Node<"float">, gust: Node<"float">, open: Node<"f
         const resolved = smoothstep(0.7, 2.8, fwidth(phase)).oneMinus();
         return direction.mul(cos(phase).mul(amplitude).mul(resolved));
     };
-    const slope = wave(2.6, 0, 0.039).add(wave(1.4, -0.64, 0.027)).add(wave(0.82, 0.81, 0.023))
+    const slope = originalWaves.map(wave).reduce((a, b) => a.add(b))
         .mul(gust.mul(0.8).add(0.3)).mul(open).mul(strength);
     return vec3(slope.x, 1, slope.y).normalize();
 }
 
-// Gerstner tangents for the reflection only. The mesh and contact plane stay level.
-function spectrumNormal(clock: Node<"float">, { seed, lake }: Terrain, water: WaterConditions, envelope: Node<"float">)
+function spectrumNormal(p: Node<"vec2">, clock: Node<"float">, { seed, lake }: Terrain, water: WaterConditions, envelope: Node<"float">)
 {
     const modes = waveModes(seed, lake.radius);
     let wind = water.wind;
     let bearing = windHeading();
     let amplitudes = waveAmplitudes(modes, wind, lake.radius, bearing);
     // Slightly bend crests in world space to break up regular interference diamonds.
-    const p = positionWorld.xz;
     const sample = p.add(vec2(mx_noise_float(p), mx_noise_float(p.add(17.3))).mul(0.085));
     // A pixel looking along a crest may span several bent crests even if
     // the local phase derivative happens to vanish.
