@@ -1,3 +1,4 @@
+import { createDisturbances } from "./disturbances.ts";
 import { shoreField, windFetch } from "./shoaling.ts";
 import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
@@ -42,7 +43,8 @@ export function createWaterSampler(terrain: Terrain, conditions?: WaterCondition
         return grid?.contact(x, z, time) ?? { height: meanLevel, normal: [0, 1, 0] as const };
     }
 
-    return { meanLevel, bankDistance: shore, fetch, field, sample, surface, grid };
+    const disturbances = conditions?.disturbances && conditions.disturbances !== "off" ? createDisturbances(sample) : undefined;
+    return { disturbances, meanLevel, bankDistance: shore, fetch, field, sample, surface, grid };
 }
 
 /** Mean water columns and instantaneous contact surfaces shared by scene layers. */

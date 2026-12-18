@@ -4,6 +4,8 @@ import { Box3, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh
 
 import { breeze } from "./breeze.ts";
 import { sunDirection } from "./daylight.ts";
+import { disturbanceSlopes } from "./disturbance-slopes.ts";
+import { prescribeDisturbances } from "./disturbances.ts";
 import { shoreRocks } from "./lakebed-placement.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { refractedWater } from "./refraction.ts";
@@ -43,7 +45,8 @@ export const lakeLayer: Layer = {
             if (ground) {ground.material.colorNode = wetBed(ground.material.colorNode, water.meanLevel, settings.water);}
             wetStones(stones, water.meanLevel, settings.water);
         }
-        material.colorNode = waterColour(clock, settings.water, terrain, mirror, !settings.off.includes("light"), reedCover, pads, transmission);
+        const disturbances = lakeDisturbances(water, views.shore, settings.water);
+        material.colorNode = waterColour(clock, settings.water, terrain, mirror, !settings.off.includes("light"), reedCover, pads, disturbances?.slope, transmission);
         scene.add(mesh, stones);
         const marker = settings.on.includes("float") ? new Mesh(new IcosahedronGeometry(0.06, 2),
             new MeshBasicNodeMaterial({ color: 0xff7518 })) : undefined;
@@ -56,12 +59,20 @@ export const lakeLayer: Layer = {
         return ({ time }) =>
         {
             clock.value = time;
+            disturbances?.update(time);
             coast?.update();
             water.grid?.update(time);
             if (marker) {marker.position.y = water.surface(marker.position.x, marker.position.z, time).height;}
         };
     },
 };
+
+function lakeDisturbances(water: WaterSampler, shore: LayerContext["views"]["shore"], conditions: WaterConditions)
+{
+    if (!water.disturbances) {return undefined;}
+    prescribeDisturbances(water.disturbances, shore, conditions.disturbances === "wakes");
+    return disturbanceSlopes(water.disturbances);
+}
 
 // Overlap dry ground so the terrain itself cuts the outline.
 function surface({ lake }: Terrain, water: WaterSampler)
@@ -105,7 +116,7 @@ function wetRegions(geometry: BufferGeometry, origin: Vector3)
     return [...regions.values()].map(box => box.expandByVector(new Vector3(1, 0.1, 1)));
 }
 
-function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terrain, mirror: Mirror | undefined, light: boolean, reedCover: LayerContext["reedCover"], pads: LayerContext["pads"], transmission?: { depth: Node<"float"> } | { screen: SceneCopy })
+function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terrain, mirror: Mirror | undefined, light: boolean, reedCover: LayerContext["reedCover"], pads: LayerContext["pads"], disturbance: Node<"vec2"> | undefined, transmission?: { depth: Node<"float"> } | { screen: SceneCopy })
 {
     const strength = uniform(water.wind).onFrameUpdate(() => water.wind);
     const sun = uniform(water.sunVisibility).onFrameUpdate(() => water.sunVisibility);
@@ -123,7 +134,7 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
     const bank = attribute("bankDistance", "float");
     const open = smoothstep(0, 6, bank);
 
-    const { normal, detail } = surfaceNormal(terrain, water, clock, gust, strength, open, pads);
+    const { normal, detail } = surfaceNormal(terrain, water, clock, gust, strength, open, pads, disturbance);
     const incident = positionWorld.sub(cameraPosition).normalize();
     const ray = reflect(incident, normal);
     const gradient = mix(sky("horizon"), sky("zenith"), ray.y.clamp());
@@ -165,7 +176,7 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
     return cover(mix(hazedBody(body, mirror, light), scene, fresnel.mul(contrast).mul(open)));
 }
 
-function surfaceNormal(terrain: Terrain, water: WaterConditions, clock: Node<"float">, gust: Node<"float">, strength: Node<"float">, open: Node<"float">, pads: LayerContext["pads"])
+function surfaceNormal(terrain: Terrain, water: WaterConditions, clock: Node<"float">, gust: Node<"float">, strength: Node<"float">, open: Node<"float">, pads: LayerContext["pads"], disturbance?: Node<"vec2">)
 {
     const p = positionWorld.xz;
     // Use the undisplaced coordinates for both tangents so the crests travel
@@ -178,7 +189,8 @@ function surfaceNormal(terrain: Terrain, water: WaterConditions, clock: Node<"fl
     const detail = water.ripples && water.ripples !== "off"
         ? fineRipples(rest, clock, strength, pads ? gain.mul(pads.shelter.oneMinus()) : gain, water.ripples === "gusts" ? gust : undefined, terrain.seed)
         : undefined;
-    const normal = detail ? base.add(vec3(detail.slope.x, 0, detail.slope.y).mul(base.y)).normalize() : base;
+    const slope = disturbance && detail ? disturbance.add(detail.slope) : disturbance ?? detail?.slope;
+    const normal = slope ? base.add(vec3(slope.x, 0, slope.y).mul(base.y)).normalize() : base;
     return { normal, detail };
 }
 
