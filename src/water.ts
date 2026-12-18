@@ -7,6 +7,7 @@ export interface WaterConditions
 {
     bed?: BedProfile;
     displacement?: "off" | "mesh";
+    reeds?: "off" | "cards" | "dense";
     refraction?: "off" | "screen";
     reflection?: "sky" | "planar";
     ripples?: "off" | "wind" | "gusts";
@@ -64,6 +65,7 @@ function readTechnique(water: WaterConditions, name?: string, raw?: string)
 {
     if (name === "bed") {readOption(water, name, raw, ["001", "shelf"]);}
     if (name === "displacement") {readOption(water, name, raw, ["off", "mesh"]);}
+    if (name === "reeds") {readOption(water, name, raw, ["off", "cards", "dense"]);}
     if (name === "refraction") {readOption(water, name, raw, ["off", "screen"]);}
     if (name === "reflection") {readOption(water, name, raw, ["sky", "planar"]);}
     if (name === "ripples") {readOption(water, name, raw, ["off", "wind", "gusts"]);}
@@ -73,7 +75,7 @@ function readTechnique(water: WaterConditions, name?: string, raw?: string)
     if (name === "waves") {readOption(water, name, raw, ["001", "spectrum"]);}
 }
 
-function readOption<K extends "bed" | "displacement" | "reflection" | "refraction" | "ripples" | "shallows" | "preset" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
+function readOption<K extends "bed" | "displacement" | "reflection" | "reeds" | "refraction" | "ripples" | "shallows" | "preset" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
 {
     const option = options.find(value => value === raw);
     if (option) {water[name] = option;}
@@ -92,6 +94,7 @@ export function waterSearch(water: WaterConditions): string
     if (water.preset) {pairs.unshift(`tint:${water.preset}`);}
     if (water.refraction) {pairs.unshift(`refraction:${water.refraction}`);}
     if (water.shallows) {pairs.unshift(`shallows:${water.shallows}`);}
+    if (water.reeds) {pairs.unshift(`reeds:${water.reeds}`);}
     if (water.bed) {pairs.unshift(`bed:${water.bed}`);}
     if (water.shore) {pairs.unshift(`shore:${water.shore}`);}
     if (water.reflection) {pairs.unshift(`reflection:${water.reflection}`);}

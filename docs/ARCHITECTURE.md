@@ -30,7 +30,10 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail.
 - `src/tree-shape.ts` - seeded tapered stems, flared roots, branches and fixed foliage sprays.
 - `src/tree-textures.ts` - procedural bark relief, pine needles and birch leaves.
-- `src/lakebed-placement.ts` - seeded stones and sunken wood from bank trees on the shelf.
+- `src/lakebed-placement.ts` - shared shoreline rocks, seeded shelf stones and sunken wood from bank trees.
+- `src/reed-placement.ts` - sheltered stands of reed, sedge, horsetail and clubrush with gaps at rocks and the shore approach.
+- `src/reed-textures.ts` - seeded stem, leaf and flower silhouettes on a shared atlas.
+- `src/reeds.ts` - `?water=reeds:cards` keeps crossed cards within 20 m, `reeds:dense` within 48 m. Distant clumps use one silhouette. Both darken the sky reflection around beds. Defaults to `reeds:off`.
 - `src/lakebed.ts` - exposure and depth colour the sediment under the instanced rocks and logs with `?water=bed:shelf`.
 - `src/water.ts` - overcast water conditions and the wind and clarity controls in `?water=`.
 - `src/water-optics.ts` - `?water=shallows:alpha` samples the bed under the moving surface, filters skylight and blends Fresnel reflection over wet terrain. Add `,tint:clear` for clear water. Defaults are humic for alpha and opaque for the original lake.

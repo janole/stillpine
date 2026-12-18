@@ -18,6 +18,7 @@ import { attachPanel } from "./panel.ts";
 import type { Physics, Probe } from "./physics.ts";
 import { createPhysics } from "./physics.ts";
 import { probesLayer } from "./probes.ts";
+import { reedsLayer } from "./reeds.ts";
 import { startView } from "./renderer.ts";
 import { roadLayer } from "./road.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
@@ -143,7 +144,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, lakeLayer, probesLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, reedsLayer, lakeLayer, probesLayer];
 
 declare global
 {

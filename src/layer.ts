@@ -30,6 +30,10 @@ export interface LayerContext
         geometry: BufferGeometry;
         meshHeight: (x: number, z: number) => number;
     };
+    /** Footprints left by the shelf layer for rooted plants. */
+    bedStones?: readonly { x: number; z: number; radius: number }[];
+    /** Fraction of sky blocked by nearby emergent plants along the reflected ray. */
+    reedCover?: (ray: Node<"vec3">) => Node<"float">;
     views: Record<ViewName, Pose>;
     /** Tree footprints shared by everything that must agree with the stand. */
     trees: readonly TreeSpot[];

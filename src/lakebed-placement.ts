@@ -56,3 +56,25 @@ export function placeLakebed(terrain: Terrain, trees: readonly TreeSpot[], heigh
     }
     return { stones, logs };
 }
+
+/** Share the original shoreline erratics and their random sequence with plant placement. */
+export function shoreRocks({ seed, lake }: Terrain, water: WaterSampler)
+{
+    const rocks = [];
+    const random = createRandom(seed + 642);
+    for (let i = 0; i < 320; i++)
+    {
+        const angle = Math.floor(i / 10) * 2.4 + (random() - 0.5) * 0.19;
+        const dx = Math.cos(angle);
+        const dz = Math.sin(angle);
+        // The sampler measures radial distance, so one query finds the bank on this bearing.
+        const radius = lake.radius - water.bankDistance(lake.x + dx * lake.radius, lake.z + dz * lake.radius) + 4 * random() - 1.5;
+        const x = lake.x + dx * radius;
+        const z = lake.z + dz * radius;
+        const size = 0.23 + random() ** 3 * 1.55;
+        const y = water.sample(x, z).bed;
+        const rotation = [random() * 0.4, random() * Math.PI, random() * 0.45] as const;
+        rocks.push({ x, y, z, radius: size, rotation, scale: 0.35 + random() * 0.38, tone: 0.5 + random() });
+    }
+    return rocks;
+}
