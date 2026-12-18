@@ -1,3 +1,4 @@
+import { aquaticLayer } from "./aquatic.ts";
 import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
 import { physicsWalker } from "./character.ts";
@@ -144,7 +145,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, reedsLayer, lakeLayer, probesLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, reedsLayer, aquaticLayer, lakeLayer, probesLayer];
 
 declare global
 {

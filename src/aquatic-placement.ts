@@ -1,0 +1,87 @@
+import { createNoise2, createRandom } from "./noise.ts";
+import type { Terrain } from "./terrain.ts";
+import type { Pose } from "./walker.ts";
+import type { WaterSampler } from "./water-sampler.ts";
+
+type Point = { x: number; z: number };
+type Footprint = Point & { radius: number };
+export type Species = "quillwort" | "shoreweed" | "pondweed" | "milfoil";
+export type Root = Point & { kind: Species; y: number; height: number; turn: number; tone: number };
+export type Pad = Footprint & { turn: number; tone: number; flower?: "white" | "yellow" };
+
+function clear(x: number, z: number, radius: number, obstacles: readonly Footprint[])
+{
+    return obstacles.every(s => (x - s.x) ** 2 + (z - s.z) ** 2 > (radius + s.radius) ** 2);
+}
+
+function species(short: boolean, choice: number): Species
+{
+    if (short) {return choice < 0.6 ? "quillwort" : "shoreweed";}
+    return choice < 0.55 ? "pondweed" : "milfoil";
+}
+
+/** Grow small colonies on sand and taller stands on the silty slope outside the lip. */
+export function rootedPlants(terrain: Terrain, water: WaterSampler, height: Terrain["height"], stones: readonly Footprint[], sparse: boolean)
+{
+    const random = createRandom(terrain.seed + 851);
+    const patch = createNoise2(terrain.seed + 852);
+    const roots: Root[] = [];
+    const { lake } = terrain;
+    for (let i = 0; i < 540; i++)
+    {
+        const angle = random() * Math.PI * 2;
+        const bank = lake.radius - water.bankDistance(lake.x + lake.radius * Math.cos(angle), lake.z + lake.radius * Math.sin(angle));
+        const radius = bank - random() * 11;
+        const cx = lake.x + radius * Math.cos(angle);
+        const cz = lake.z + radius * Math.sin(angle);
+        const short = -water.bankDistance(cx, cz) < terrain.shelfWidth(cx, cz);
+        const kind = species(short, random());
+        const count = short ? 62 : 14;
+        for (let j = 0; j < count; j++)
+        {
+            const x = cx + (random() + random() - 1) * 1.25;
+            const z = cz + (random() + random() - 1) * 1.25;
+            const size = random();
+            const tone = 0.68 + random() * 0.57;
+            const turn = random() * 2 * Math.PI;
+            if (sparse && j % 3 !== 0) {continue;}
+            const distance = -water.bankDistance(x, z);
+            if (distance < 0.45 || short !== (distance < terrain.shelfWidth(x, z))) {continue;}
+            if (patch(x * 0.74, z * 0.74) < -0.15) {continue;}
+            const y = height(x, z);
+            const depth = water.meanLevel - y;
+            if (depth < 0.16 || depth > 2.7 || !clear(x, z, 0.045, stones)) {continue;}
+            const length = short ? (kind === "quillwort" ? 0.19 : 0.12) * (0.54 + 0.46 * size) : depth * (0.48 + 0.43 * size);
+            roots.push({ kind, x, y, z, height: Math.min(depth - 0.06, length), tone, turn });
+        }
+    }
+    return roots;
+}
+
+/** One sheltered bay beside the approach, with gaps between the little rafts. */
+export function lilyPads(seed: number, water: WaterSampler, approach: Pose, stones: readonly Footprint[], sparse: boolean)
+{
+    const random = createRandom(seed + 853);
+    const pads: Pad[] = [];
+    const sin = Math.sin(approach.yaw);
+    const cos = Math.cos(approach.yaw);
+    const centre = { x: approach.x - 4.3 * sin, z: approach.z - 4.3 * cos };
+    for (const [side, forward] of [[-2.1, -0.7], [-1.4, 0.5], [1.9, 1.2], [2.4, 0.6]] as const)
+    {
+        for (let i = 0; i < 44; i++)
+        {
+            const x = centre.x + side * cos - forward * sin + random() + random() - 1;
+            const z = centre.z - side * sin - forward * cos + random() + random() - 1;
+            const radius = 0.078 + random() * 0.094;
+            const tone = random();
+            const turn = random() * 2 * Math.PI;
+            if (sparse && i >= 9) {continue;}
+            const { depth } = water.sample(x, z);
+            if (depth < 0.38 || depth > 1.25 || water.fetch(x, z) > 12) {continue;}
+            if (!clear(x, z, radius, stones) || !clear(x, z, radius * 0.88, pads)) {continue;}
+            const flower = pads.length % 13 === 2 ? side < 0 ? "white" : "yellow" : undefined;
+            pads.push({ x, z, radius, tone, turn, flower });
+        }
+    }
+    return { centre, pads };
+}

@@ -5,6 +5,7 @@ import type { BedProfile } from "./terrain.ts";
 /** Live surface and optical inputs. Tint is linear RGB absorption per metre. */
 export interface WaterConditions
 {
+    aquatic?: "off" | "sparse" | "full";
     bed?: BedProfile;
     displacement?: "off" | "mesh";
     reeds?: "off" | "cards" | "dense";
@@ -56,6 +57,11 @@ export function readWater(value: string | null): WaterConditions
         if (name === "wind" || name === "clarity") {readScale(water, name, raw);}
         else {readTechnique(water, name, raw);}
     }
+    if (water.aquatic && water.aquatic !== "off")
+    {
+        water.bed ??= "shelf";
+        water.shallows ??= "alpha";
+    }
     if (water.refraction === "screen") {water.shallows ??= "alpha";}
     if (water.shallows === "alpha") {water.tint = absorption[water.preset ?? "humic"];}
     return water;
@@ -63,6 +69,7 @@ export function readWater(value: string | null): WaterConditions
 
 function readTechnique(water: WaterConditions, name?: string, raw?: string)
 {
+    if (name === "aquatic") {readOption(water, name, raw, ["off", "sparse", "full"]);}
     if (name === "bed") {readOption(water, name, raw, ["001", "shelf"]);}
     if (name === "displacement") {readOption(water, name, raw, ["off", "mesh"]);}
     if (name === "reeds") {readOption(water, name, raw, ["off", "cards", "dense"]);}
@@ -75,7 +82,7 @@ function readTechnique(water: WaterConditions, name?: string, raw?: string)
     if (name === "waves") {readOption(water, name, raw, ["001", "spectrum"]);}
 }
 
-function readOption<K extends "bed" | "displacement" | "reflection" | "reeds" | "refraction" | "ripples" | "shallows" | "preset" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
+function readOption<K extends "aquatic" | "bed" | "displacement" | "reflection" | "reeds" | "refraction" | "ripples" | "shallows" | "preset" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
 {
     const option = options.find(value => value === raw);
     if (option) {water[name] = option;}
@@ -94,6 +101,7 @@ export function waterSearch(water: WaterConditions): string
     if (water.preset) {pairs.unshift(`tint:${water.preset}`);}
     if (water.refraction) {pairs.unshift(`refraction:${water.refraction}`);}
     if (water.shallows) {pairs.unshift(`shallows:${water.shallows}`);}
+    if (water.aquatic) {pairs.unshift(`aquatic:${water.aquatic}`);}
     if (water.reeds) {pairs.unshift(`reeds:${water.reeds}`);}
     if (water.bed) {pairs.unshift(`bed:${water.bed}`);}
     if (water.shore) {pairs.unshift(`shore:${water.shore}`);}
