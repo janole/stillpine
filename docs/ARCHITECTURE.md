@@ -30,6 +30,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail.
 - `src/tree-shape.ts` - seeded tapered stems, flared roots, branches and fixed foliage sprays.
 - `src/tree-textures.ts` - procedural bark relief, pine needles and birch leaves.
+- `src/water.ts` - overcast water conditions and the wind and clarity controls in `?water=`.
 - `src/lake.ts` - filtered wind ripples and overcast reflection fading into the banks. `?off=lake` leaves the basin and ridge intact.
 
 ## Daylight

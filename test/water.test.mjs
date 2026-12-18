@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { daylight } from "../src/daylight.ts";
+import { readSettings, viewSearch } from "../src/settings.ts";
+import { overcast, readWater, waterSearch } from "../src/water.ts";
+
+test("the overcast lake shares the sky and starts at unit wind and extinction", () =>
+{
+    const water = readWater(null);
+    assert.equal(water.sky, daylight.sky);
+    assert.equal(water.sunVisibility, 0);
+    assert.equal(water.wind, 1);
+    assert.equal(water.clarity, 1);
+    water.wind = 0;
+    assert.equal(readWater(null).wind, 1);
+    assert.deepEqual(readWater("wind:0,water:001,clarity:2"), overcast);
+});
+
+test("water scales accept endpoints and ignore invalid pairs independently", () =>
+{
+    assert.equal(waterSearch(readWater("wind:0,clarity:2")), "wind:0,clarity:2");
+    assert.equal(waterSearch(readWater("wind:1.5,clarity:0")), "wind:1.5,clarity:0");
+    assert.deepEqual(readWater("wind:-1,wind:1.51,clarity:2.1,clarity:,wind:0.5x,wind:0:1"), overcast);
+    assert.equal(waterSearch(readWater("wind:0.6,unknown:1,clarity:Infinity")), "wind:0.6");
+});
+
+test("water settings survive a copied link and disappear on reset", () =>
+{
+    const query = "?view=shore&pause&renderer=webgl&water=wind:0.6,clarity:1.2";
+    const settings = readSettings(query);
+    assert.equal(viewSearch(query, settings), query);
+    assert.deepEqual(settings.water, { ...overcast, wind: 0.6, clarity: 1.2 });
+    settings.water = overcast;
+    assert.equal(viewSearch(query, settings), "?view=shore&pause&renderer=webgl");
+});

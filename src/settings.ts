@@ -3,6 +3,8 @@ import { defaultFeel, feelScales, feelSwitches } from "./gait.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName } from "./route.ts";
 import { eyeHeight } from "./walker.ts";
+import type { WaterConditions } from "./water.ts";
+import { readWater, waterSearch } from "./water.ts";
 
 // What the address asks for, so any frame can be reproduced from a link: `?seed=` picks the
 // world, `?view=` one of the named views, `?route` the scripted walk (`?route=back` walks it from
@@ -63,6 +65,7 @@ export interface Settings
     pixelRatio: number | undefined;
     walker: WalkerMode;
     walk: GaitFeel;
+    water: WaterConditions;
     /** Vertical field of view in degrees. */
     fov: number;
     /** Eye height above the feet in metres. */
@@ -78,7 +81,7 @@ export interface Settings
 }
 
 /** The settings the panel changes while walking. */
-export type ViewSettings = Pick<Settings, "fov" | "eye" | "walk" | "fps" | "rest" | "pixels">;
+export type ViewSettings = Pick<Settings, "fov" | "eye" | "walk" | "water" | "fps" | "rest" | "pixels">;
 
 /** Reads the settings, falling back to seed 1 at the start pose, with cascaded 2048² shadows and the physics walker, for anything missing or invalid. */
 export function readSettings(search: string): Settings
@@ -103,6 +106,7 @@ export function readSettings(search: string): Settings
         pixelRatio: readPixelRatio(query.get("dpr")),
         walker: query.get("walker") === "simple" ? "simple" : "physics",
         walk: readFeel(query.get("walk"), query.get("bob")),
+        water: readWater(query.get("water")),
         ...readLens(query),
         idle: query.get("idle") !== "off",
         fps: readInRange(query.get("fps"), fpsRange),
@@ -121,10 +125,10 @@ function readLens(query: URLSearchParams): Pick<Settings, "fov" | "eye">
 }
 
 /** The query string with the view settings written in place of any given, defaults left out and everything else kept. */
-export function viewSearch(search: string, { fov, eye, walk, fps, rest, pixels }: ViewSettings): string
+export function viewSearch(search: string, { fov, eye, walk, water, fps, rest, pixels }: ViewSettings): string
 {
     const query = new URLSearchParams(search);
-    for (const name of ["fov", "eye", "walk", "bob", "fps", "rest", "pixels"]) {query.delete(name);}
+    for (const name of ["fov", "eye", "walk", "water", "bob", "fps", "rest", "pixels"]) {query.delete(name);}
     writeDrawing(query, { fps, rest, pixels });
     if (fov !== defaultFov) {query.set("fov", String(fov));}
     if (eye !== eyeHeight) {query.set("eye", String(eye));}
@@ -136,6 +140,8 @@ export function viewSearch(search: string, { fov, eye, walk, fps, rest, pixels }
     }
     if (pairs.length > 0) {query.set("walk", pairs.join(","));}
     if (walk.bob !== 1) {query.set("bob", walk.bob === 0 ? "off" : String(walk.bob));}
+    const conditions = waterSearch(water);
+    if (conditions) {query.set("water", conditions);}
     // Keep bare flags such as `?pause` and `?route` bare, and the commas readable.
     const text = query.toString().replaceAll("=&", "&").replace(/=$/, "").replaceAll("%2C", ",").replaceAll("%3A", ":");
     return text ? `?${text}` : "";
