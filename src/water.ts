@@ -5,6 +5,7 @@ import { daylight } from "./daylight.ts";
 export interface WaterConditions
 {
     displacement?: "off" | "mesh";
+    reflection?: "sky" | "planar";
     ripples?: "off" | "wind" | "gusts";
     waves?: "001" | "spectrum";
     wind: number;
@@ -38,21 +39,19 @@ export function readWater(value: string | null): WaterConditions
         const parts = pair.split(":");
         if (parts.length !== 2) {continue;}
         const [name, raw] = parts;
-        if (name === "displacement" && (raw === "off" || raw === "mesh"))
-        {
-            water.displacement = raw;
-        }
-        if (name === "ripples" && (raw === "off" || raw === "wind" || raw === "gusts"))
-        {
-            water.ripples = raw;
-        }
-        if (name === "waves" && (raw === "001" || raw === "spectrum"))
-        {
-            water.waves = raw;
-        }
+        if (name === "displacement") {readOption(water, name, raw, ["off", "mesh"]);}
+        if (name === "reflection") {readOption(water, name, raw, ["sky", "planar"]);}
+        if (name === "ripples") {readOption(water, name, raw, ["off", "wind", "gusts"]);}
+        if (name === "waves") {readOption(water, name, raw, ["001", "spectrum"]);}
         if (name === "wind" || name === "clarity") {readScale(water, name, raw);}
     }
     return water;
+}
+
+function readOption<K extends "displacement" | "reflection" | "ripples" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
+{
+    const option = options.find(value => value === raw);
+    if (option) {water[name] = option;}
 }
 
 function readScale(water: WaterConditions, name: keyof typeof limits, raw?: string)
@@ -65,6 +64,7 @@ function readScale(water: WaterConditions, name: keyof typeof limits, raw?: stri
 export function waterSearch(water: WaterConditions): string
 {
     const pairs = waterControls.filter(name => water[name] !== overcast[name]).map(name => `${name}:${String(water[name])}`);
+    if (water.reflection) {pairs.unshift(`reflection:${water.reflection}`);}
     if (water.ripples) {pairs.unshift(`ripples:${water.ripples}`);}
     if (water.displacement) {pairs.unshift(`displacement:${water.displacement}`);}
     if (water.waves) {pairs.unshift(`waves:${water.waves}`);}

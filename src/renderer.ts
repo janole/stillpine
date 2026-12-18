@@ -1,5 +1,5 @@
-import type { ToneMapping } from "three/webgpu";
-import { PerspectiveCamera, Scene, WebGPURenderer } from "three/webgpu";
+import type { Box3,Mesh, Texture, ToneMapping } from "three/webgpu";
+import { Frustum, HalfFloatType, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
 
 import type { Backend, BackendRequest } from "./backend.ts";
 
@@ -30,6 +30,8 @@ export interface View
     setPixelLimit: (limit: number | undefined) => void;
     /** Sets the tone mapping and exposure every frame is drawn with. */
     setLook: (look: Look) => void;
+    /** Registers a horizontal mirror, with visible regions in world metres. */
+    addMirror: (surface: Mesh, regions: Box3[]) => Mirror | undefined;
     /** Draws the scene once from the camera. */
     draw: () => void;
     /** GPU milliseconds spent in the passes drawn since the last call; undefined without `timing`. */
@@ -58,6 +60,8 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
     // Metres throughout; the near plane sits close enough to look at the ground at one's feet.
     const camera = new PerspectiveCamera(fov, 1, 0.05, 2000);
 
+    camera.coordinateSystem = renderer.coordinateSystem;
+    let reflect: (() => void) | undefined;
     let pixelLimit: number | undefined;
     const resize = (): void =>
     {
@@ -89,8 +93,93 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             renderer.toneMapping = look.toneMapping;
             renderer.toneMappingExposure = look.exposure;
         },
-        draw: () => { renderer.render(scene, camera); },
+        addMirror: (surface, regions) =>
+        {
+            if (backend === "webgl")
+            {
+                const gl = renderer.getContext() as WebGL2RenderingContext;
+                if (!gl.getExtension("EXT_color_buffer_float") && !gl.getExtension("EXT_color_buffer_half_float")) {return undefined;}
+            }
+            const pass = mirrorPass(renderer, scene, camera, surface, regions);
+            reflect = pass.draw;
+            return pass;
+        },
+        draw: () => { reflect?.(); renderer.render(scene, camera); },
         gpuTime: async () => timing ? await renderer.resolveTimestampsAsync() : undefined,
         loop: frame => { void renderer.setAnimationLoop(frame ? time => { frame(time / 1000); } : null); },
     };
+}
+
+/** Linear, fogged scene and its world-to-clip transform. */
+export interface Mirror
+{
+    texture: Texture;
+    projection: Matrix4;
+}
+
+/** Reflect the eye and basis across a horizontal plane, flipping camera up to preserve handedness. */
+export function mirrorCamera(eye: PerspectiveCamera, mirror: PerspectiveCamera, level: number): void
+{
+    mirror.coordinateSystem = eye.coordinateSystem;
+    mirror.fov = eye.fov;
+    mirror.aspect = eye.aspect;
+    mirror.near = eye.near;
+    mirror.far = eye.far;
+    mirror.position.copy(eye.position);
+    mirror.quaternion.copy(eye.quaternion);
+    mirror.position.y = 2 * level - eye.position.y;
+    mirror.quaternion.x *= -1;
+    mirror.quaternion.z *= -1;
+    mirror.updateMatrixWorld();
+    // Leave room for waves to bend rays past the edges of the main view.
+    mirror.zoom = eye.zoom / 1.25;
+    mirror.updateProjectionMatrix();
+
+    // Make the water plane the near clip plane. Keep the opposite far corner
+    // fixed, mapping the plane to z = -w on GL or z = 0 on WebGPU.
+    const plane = new Plane(new Vector3(0, 1, 0), -level).applyMatrix4(mirror.matrixWorldInverse);
+    const { x, y, z } = plane.normal;
+    const clip = new Vector4(x, y, z, plane.constant);
+    const corner = new Vector4(Math.sign(x), Math.sign(y), 1, 1).applyMatrix4(mirror.projectionMatrixInverse);
+    const gl = eye.coordinateSystem === WebGLCoordinateSystem;
+    clip.multiplyScalar((gl ? 2 : 1) / clip.dot(corner));
+    const m = mirror.projectionMatrix.elements;
+    m[2] = clip.x;
+    m[6] = clip.y;
+    m[10] = clip.z + (gl ? 1 : 0);
+    m[14] = clip.w;
+    mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
+}
+
+function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, surface: Mesh, regions: Box3[])
+{
+    const target = new RenderTarget(1, 1, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
+    const mirror = new PerspectiveCamera();
+    const projection = new Matrix4();
+    const frustum = new Frustum();
+    const view = new Matrix4();
+    const scale = 0.5;
+    const draw = () =>
+    {
+        camera.updateMatrixWorld();
+        frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+        if (!surface.visible || !regions.some(region => frustum.intersectsBox(region))) {return;}
+
+        mirrorCamera(camera, mirror, surface.position.y);
+        projection.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
+        const { width, height } = renderer.domElement;
+        target.setSize(Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
+        surface.visible = false;
+        try
+        {
+            renderer.setRenderTarget(target);
+            renderer.render(scene, mirror);
+        }
+        finally
+        {
+            renderer.setRenderTarget(null);
+            surface.visible = true;
+        }
+    };
+    return { texture: target.texture, projection, draw };
 }

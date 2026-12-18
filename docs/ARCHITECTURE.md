@@ -9,7 +9,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 
 - `src/main.ts` - lists the layers, runs the camera modes and the check handle.
 - `src/layer.ts` - the layer contract and the `?on=` / `?off=` switches.
-- `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize and pixel ratio.
+- `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize, pixel ratio and the optional horizontal mirror pass.
 - `src/idle.ts` - frame pacing: 30 fps while the window is unfocused or hidden (and, if asked, while standing still), stopping after a few seconds away, and the 60 fps limit.
 - `src/backend.ts` - which backend to ask for and the start failure message.
 - `src/settings.ts` - seed, view, route, time, layers, shadow setup and pixel ratio from the address.
@@ -36,7 +36,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/wave-noise.ts` - CPU equivalent of three.js MaterialX 2D noise (MIT) for crest bending and gusts.
 - `src/water-grid.ts` - shared moving triangles with 5 cm spacing near the shore view, graded to 1 m, and vertical contact rays.
 - `src/ripples.ts` - short gravity and capillary slopes, passing unresolved variance to the reflected bank edge.
-- `src/lake.ts` - filtered wind ripples and overcast reflection fading into the banks. `?off=lake` leaves the basin and ridge intact.
+- `src/lake.ts` - filtered wind ripples over a sky approximation or a slope-distorted scene mirror. `?off=lake` leaves the basin and ridge intact.
 
 ## Daylight
 

@@ -44,7 +44,17 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
     {
         shadow.camera.near = 1;
         shadow.camera.far = 2 * sunDistance + cascadeReach;
-        const cascades = new CSMShadowNode(sun, { cascades: 3, maxFar: cascadeReach, mode: "practical", lightMargin: sunDistance });
+        // Three initializes the cascades from the first render, which can be
+        // the oblique mirror. Always fit them to the walking camera.
+        class WalkCascades extends CSMShadowNode
+        {
+            override updateFrustums(): void
+            {
+                this.camera = camera;
+                super.updateFrustums();
+            }
+        }
+        const cascades = new WalkCascades(sun, { cascades: 3, maxFar: cascadeReach, mode: "practical", lightMargin: sunDistance });
         cascades.fade = true;
         // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- three's nodes are typed apart from their classes.
         shadow.shadowNode = cascades;
@@ -52,6 +62,15 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
         let aspect = camera.aspect;
         return () =>
         {
+            // Both views use the same maps. Refresh once per scene update.
+            for (const light of cascades.lights)
+            {
+                if (light.shadow)
+                {
+                    light.shadow.autoUpdate = false;
+                    light.shadow.needsUpdate = true;
+                }
+            }
             if (camera.aspect !== aspect && cascades.camera)
             {
                 aspect = camera.aspect;
@@ -60,6 +79,7 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
         };
     }
 
+    shadow.autoUpdate = false;
     const box = shadow.camera;
     box.left = box.bottom = -singleReach;
     box.right = box.top = singleReach;
@@ -69,6 +89,7 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
     const texel = 2 * singleReach / mapSize;
     return eye =>
     {
+        shadow.needsUpdate = true;
         const centre = snapToTexels(eye, texel);
         sun.target.position.set(...centre);
         sun.position.set(...scaled(sunDirection, sunDistance, centre));

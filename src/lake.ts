@@ -1,12 +1,14 @@
-import { attribute, cameraPosition, color, cos, dot, float, fwidth, mix, mx_noise_float, positionWorld, reflect, sin, smoothstep, uniform, vec2, vec3 } from "three/tsl";
-import type { Node } from "three/webgpu";
-import { Color, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Object3D, PlaneGeometry } from "three/webgpu";
+import { attribute, cameraPosition, color, cos, dot, float, fwidth, mix, mx_noise_float, positionWorld, reflect, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
+import type { BufferGeometry, Node } from "three/webgpu";
+import { Box3, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Object3D, PlaneGeometry, Vector3 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
 import { sunDirection } from "./daylight.ts";
 import type { Layer } from "./layer.ts";
 import { createRandom } from "./noise.ts";
+import type { Mirror } from "./renderer.ts";
 import { fineRipples } from "./ripples.ts";
+import { surfaceHaze } from "./sky.ts";
 import { originalWaves, waveAmplitudes, waveModes, windHeading } from "./spectrum.ts";
 import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
@@ -14,18 +16,20 @@ import { overcast } from "./water.ts";
 import type { WaterSampler } from "./water-sampler.ts";
 
 // Inspired by Lake Lab's cat's paws study. Short ripples only affect reflection.
-// Keep the surface level at the bank and shade it in one pass under the scene haze.
+// Keep the surface level at the bank and apply haze once along each light path.
 
 /** Wind-ruffled sky reflection over dark water. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, terrain, water, settings, views }) =>
+    add: ({ scene, terrain, water, settings, views, addMirror }) =>
     {
         const clock = uniform(0);
         const material = new MeshBasicNodeMaterial();
-        material.colorNode = waterColour(clock, settings.water, terrain);
         const mesh = new Mesh(surface(terrain, water), material);
         mesh.position.set(terrain.lake.x, water.meanLevel, terrain.lake.z);
+        const mirror = settings.water.reflection === "planar" ? addMirror(mesh, wetRegions(mesh.geometry, mesh.position)) : undefined;
+        material.fog = !mirror;
+        material.colorNode = waterColour(clock, settings.water, terrain, mirror, !settings.off.includes("light"));
         scene.add(mesh, shoreStones(terrain, water));
         const marker = settings.on.includes("float") ? new Mesh(new IcosahedronGeometry(0.06, 2),
             new MeshBasicNodeMaterial({ color: 0xff7518 })) : undefined;
@@ -66,7 +70,27 @@ function surface({ lake }: Terrain, water: WaterSampler)
     return geometry;
 }
 
-function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terrain)
+// Cull small wet patches independently. The grid also extends well under dry land.
+function wetRegions(geometry: BufferGeometry, origin: Vector3)
+{
+    const regions = new Map<string, Box3>();
+    const position = geometry.getAttribute("position");
+    const distance = geometry.getAttribute("bankDistance");
+    const point = new Vector3();
+    for (let i = 0; i < position.count; i++)
+    {
+        if (distance.getX(i) <= 0) {continue;}
+        point.fromBufferAttribute(position, i).add(origin);
+        const key = Math.floor(point.x / 6) + "," + Math.floor(point.z / 6);
+        const box = regions.get(key) ?? new Box3();
+        box.expandByPoint(point);
+        regions.set(key, box);
+    }
+    // Include adjacent triangles and all vertical motion.
+    return [...regions.values()].map(box => box.expandByVector(new Vector3(1, 0.1, 1)));
+}
+
+function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terrain, mirror: Mirror | undefined, light: boolean)
 {
     const strength = uniform(water.wind).onFrameUpdate(() => water.wind);
     const clarity = uniform(water.clarity).onFrameUpdate(() => water.clarity);
@@ -96,7 +120,8 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
         ? fineRipples(rest, clock, strength, open, water.ripples === "gusts" ? gust : undefined, terrain.seed)
         : undefined;
     const normal = detail ? base.add(vec3(detail.slope.x, 0, detail.slope.y).mul(base.y)).normalize() : base;
-    const ray = reflect(positionWorld.sub(cameraPosition).normalize(), normal);
+    const incident = positionWorld.sub(cameraPosition).normalize();
+    const ray = reflect(incident, normal);
     const gradient = mix(sky("horizon"), sky("zenith"), ray.y.clamp());
     const glow = dot(ray, vec3(...sunDirection)).max(0).pow(6).mul(sun.add(0.55));
     const cloud = gradient.add(sky("glow").mul(glow));
@@ -110,12 +135,35 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
         ? smoothstep(halfWidth.negate(), halfWidth, ray.y.sub(0.07))
         : smoothstep(0.025, 0.115, ray.y)).mul(0.78).add(0.12);
     const fresnel = float(1).sub(ray.y.clamp()).pow(5);
-    const reflection = skyWeight.mul(fresnel).mul(gust.mul(strength).mul(-0.36).add(1)).mul(open);
+    const contrast = gust.mul(strength).mul(-0.36).add(1);
+    const reflection = skyWeight.mul(fresnel).mul(contrast).mul(open);
 
     // The opaque colour already includes overcast absorption. Apply only the
     // change in extinction over a representative 3 m path through the basin.
     const attenuation = vec3(...overcast.tint).sub(tint.mul(clarity)).mul(3).exp();
-    return mix(color(0x1d3435).rgb.mul(attenuation), cloud, reflection);
+    const body = color(0x1d3435).rgb.mul(attenuation);
+    if (!mirror) {return mix(body, cloud, reflection);}
+
+    // The mirror already sees haze over the entire reflected path.
+    const haze = surfaceHaze();
+    const waterBody = light ? mix(body, haze.colour, haze.amount) : body;
+    const scene = reflectedScene(mirror, incident, ray, cloud, detail?.variance ?? float(0));
+    return mix(waterBody, scene, fresnel.mul(contrast).mul(open));
+}
+
+function reflectedScene(mirror: Mirror, incident: Node<"vec3">, ray: Node<"vec3">, sky: Node<"vec3">, variance: Node<"float">)
+{
+    // At mean level a flat reflection projects exactly along the mirrored
+    // eye ray. Limit downward bends so troughs rarely sample beyond the bank.
+    const heading = vec3(ray.x, ray.y.max(incident.y.mul(-0.92)), ray.z);
+    const clip = uniform(mirror.projection).mul(vec4(heading, 0));
+    const ndc = clip.xy.div(clip.w.max(0.001));
+    const uv = ndc.mul(vec2(0.5, -0.5)).add(0.5);
+    const edge = smoothstep(0.9, 1, ndc.abs().x.max(ndc.abs().y)).oneMinus();
+    const map = texture(mirror.texture);
+    const blur = variance.sqrt().mul(uniform(1).onFrameUpdate(() => mirror.texture.height)).mul(0.6);
+    const sample = map.sample(uv.clamp()).level(blur.add(1).log2());
+    return mix(sky, sample.rgb, edge.mul(smoothstep(0, 0.1, clip.w)));
 }
 
 function originalNormal(p: Node<"vec2">, clock: Node<"float">, gust: Node<"float">, open: Node<"float">, strength: Node<"float">)
