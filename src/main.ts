@@ -264,7 +264,7 @@ try
         view.setFieldOfView(settings.fov);
         view.setPixelLimit(settings.pixels);
         history.replaceState(history.state, "", `${location.pathname}${viewSearch(location.search, settings)}${location.hash}`);
-    });
+    }, () => { location.replace(`${location.pathname}${viewSearch(location.search, settings)}${location.hash}`); });
 
     const placeCamera = (): void =>
     {

@@ -87,6 +87,17 @@ canvas {
     display: flex;
     gap: 6px;
 }
+.settings fieldset.lake {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 4px 6px 6px;
+    border: 1px solid rgb(232 238 230 / 25%);
+}
+.settings select {
+    font: inherit;
+    max-width: 130px;
+}
 .settings output {
     font-variant-numeric: tabular-nums;
     opacity: 0.8;

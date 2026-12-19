@@ -5,24 +5,24 @@ import { lilyPads, rootedPlants } from "../src/aquatic-placement.ts";
 import { placeLakebed, shoreRocks } from "../src/lakebed-placement.ts";
 import { namedViews } from "../src/route.ts";
 import { createTerrain } from "../src/terrain.ts";
-import { overcast, readWater, waterSearch } from "../src/water.ts";
+import { readWater, waterSearch } from "../src/water.ts";
 import { createWaterSampler } from "../src/water-sampler.ts";
 
 test("aquatic comparisons supply missing bed and optics and survive slider edits", () =>
 {
     for (const mode of ["sparse", "full"])
     {
-        const water = readWater(`aquatic:${mode}`);
+        assert.equal(readWater(`aquatic:${mode}`).aquatic, mode);
+        const water = readWater(`water:001,aquatic:${mode}`);
         assert.equal(water.bed, "shelf");
         assert.equal(water.shallows, "alpha");
         water.wind = 0.6;
         water.clarity = 1.4;
         assert.deepEqual(readWater(waterSearch(water)), water);
-        assert.deepEqual(readWater(`${waterSearch(water)},water:001`), overcast);
     }
-    assert.deepEqual(readWater("aquatic:unknown"), overcast);
+    assert.deepEqual(readWater("water:001,aquatic:unknown"), readWater("water:001"));
     assert.equal(waterSearch(readWater("aquatic:off")), "aquatic:off");
-    assert.equal(waterSearch(readWater("bed:001,aquatic:full,shallows:opaque")), "bed:001,aquatic:full,shallows:opaque");
+    assert.equal(waterSearch(readWater("water:001,bed:001,aquatic:full,shallows:opaque")), "water:001,shallows:opaque,bed:001,aquatic:full");
 });
 
 const terrain = createTerrain(1, "shelf");

@@ -36,16 +36,16 @@ nods, rolls, leans into turns and surges a little within each stride. The
 of view, eye height, lake wind and clarity, each part of the head's motion, the feel switches and
 ways to draw less (60 fps, 30 fps standing still, 1.5 pixels per point) while you walk, and keeps the address in step, so a copied link opens the same view
 (`?fov=50&eye=1.7&bob=0.5&walk=momentum:off,roll:off,spring:0.5`).
-Try `?view=shore&water=wind:0.6,clarity:1.2` for lighter wind and stronger light absorption.
-Compare twelve seeded wind waves with the original three using `?view=shore&water=waves:spectrum`
-or `waves:001` (default). Append `,displacement:mesh` to move resolved waves near the shore view
-(`,displacement:off` by default). Add `&on=float` to check a floating marker.
-Try `,ripples:wind` for uniform fine ripples or `,ripples:gusts` for drifting patches (default off).
-Compare the default sky and wooded bank (`reflection:sky`) with a clipped, half-resolution
-mirror of the scene using `?view=shore&water=reflection:planar`.
-Defaults resets the sliders within the selected comparison.
-Inspect the sand, stones and logs with `?view=shore&water=bed:shelf&off=lake`.
-`?water=water:001` restores the original overcast lake.
+The lake starts with every water technique on except foam: seeded wind waves on a moving
+mesh, drifting gusts, shelter and shoaling, a mirror of the scene, see-through brown water that
+bends the bed, a shelf of sand, stones and logs, reeds, underwater plants and fish. The panel's
+**Lake** group switches each one and reloads the page; the address writes only what differs, so
+`?view=shore&water=reflection:sky,reeds:off` compares the sky reflection without reeds, and
+`?water=wind:0.6,clarity:1.2` sets lighter wind and stronger light absorption.
+`?water=water:001` starts from the original overcast lake instead, and pairs after it switch
+single techniques back on (`?water=water:001,waves:spectrum`). `disturbances:rings` and `wakes` add
+scripted test drops in the shore view; foam (`foam:local` or `history`) is still under review.
+Inspect the sand, stones and logs with `?view=shore&off=lake`.
 Leave the road wherever
 you like: you walk as a body over the ground, step onto stones, slide around
 tree trunks and back down slopes too steep to climb, and the lake's edge stops

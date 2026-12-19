@@ -5,6 +5,8 @@ import type { BedProfile } from "./terrain.ts";
 /** Live surface and optical inputs. Tint is linear RGB absorption per metre. */
 export interface WaterConditions
 {
+    /** Start from the original overcast lake (`water:001`) rather than the recommended one. */
+    original?: boolean;
     aquatic?: "off" | "sparse" | "full";
     bed?: BedProfile;
     displacement?: "off" | "mesh";
@@ -46,12 +48,54 @@ const absorption = {
 export const waterControls = ["wind", "clarity"] as const;
 const limits = { wind: 1.5, clarity: 2 };
 
-/** Read the water controls independently, ignoring malformed or out-of-range values. */
+/** Each technique and its options, in the order the address and the panel list them. `preset` is `tint:` in the address. */
+export const waterTechniques = {
+    waves: ["001", "spectrum"],
+    displacement: ["off", "mesh"],
+    ripples: ["off", "wind", "gusts"],
+    shore: ["fade", "fetch", "shoal"],
+    reflection: ["sky", "planar"],
+    shallows: ["opaque", "alpha"],
+    refraction: ["off", "screen"],
+    preset: ["clear", "humic"],
+    bed: ["001", "shelf"],
+    reeds: ["off", "cards", "dense"],
+    aquatic: ["off", "sparse", "full"],
+    fish: ["off", "on"],
+    disturbances: ["off", "rings", "wakes"],
+    foam: ["off", "local", "history"],
+} as const;
+
+export type WaterTechnique = keyof typeof waterTechniques;
+export const waterTechniqueNames = Object.keys(waterTechniques) as WaterTechnique[];
+const addressName = (name: WaterTechnique) => name === "preset" ? "tint" : name;
+
+/**
+ * The recommended lake: every technique on except foam, which waits for its visual review.
+ * Disturbances stay unset, so fish rings still reach the surface without the prescribed test drops.
+ */
+export const recommended: Readonly<Partial<Record<WaterTechnique, string>>> = {
+    waves: "spectrum",
+    displacement: "mesh",
+    ripples: "gusts",
+    shore: "shoal",
+    reflection: "planar",
+    shallows: "alpha",
+    refraction: "screen",
+    preset: "humic",
+    bed: "shelf",
+    reeds: "dense",
+    aquatic: "full",
+    fish: "on",
+    foam: "off",
+};
+
+/** Read the water controls independently, ignoring malformed or out-of-range values. `water:001` starts from the original lake instead of the recommended one. */
 export function readWater(value: string | null): WaterConditions
 {
-    const water = { ...overcast };
     const pairs = (value ?? "").split(",");
-    if (pairs.includes("water:001")) {return water;}
+    const original = pairs.includes("water:001");
+    const water: WaterConditions = original ? { ...overcast, original } : { ...overcast, ...recommended } as WaterConditions;
     for (const pair of pairs)
     {
         const parts = pair.split(":");
@@ -64,6 +108,12 @@ export function readWater(value: string | null): WaterConditions
     return water;
 }
 
+/** The conditions a technique starts from before the address changes it. */
+function baseOf(water: WaterConditions): Readonly<Partial<Record<WaterTechnique, string>>>
+{
+    return water.original ? {} : recommended;
+}
+
 function applyOptics(water: WaterConditions)
 {
     if (water.fish === "on" || (water.aquatic && water.aquatic !== "off"))
@@ -72,31 +122,15 @@ function applyOptics(water: WaterConditions)
         water.shallows ??= "alpha";
     }
     if (water.refraction === "screen") {water.shallows ??= "alpha";}
-    if (water.shallows === "alpha") {water.tint = absorption[water.preset ?? "humic"];}
+    water.tint = water.shallows === "alpha" ? absorption[water.preset ?? "humic"] : overcast.tint;
 }
 
 function readTechnique(water: WaterConditions, name?: string, raw?: string)
 {
-    if (name === "aquatic") {readOption(water, name, raw, ["off", "sparse", "full"]);}
-    if (name === "bed") {readOption(water, name, raw, ["001", "shelf"]);}
-    if (name === "displacement") {readOption(water, name, raw, ["off", "mesh"]);}
-    if (name === "disturbances") {readOption(water, name, raw, ["off", "rings", "wakes"]);}
-    if (name === "fish") {readOption(water, name, raw, ["off", "on"]);}
-    if (name === "foam") {readOption(water, name, raw, ["off", "local", "history"]);}
-    if (name === "reeds") {readOption(water, name, raw, ["off", "cards", "dense"]);}
-    if (name === "refraction") {readOption(water, name, raw, ["off", "screen"]);}
-    if (name === "reflection") {readOption(water, name, raw, ["sky", "planar"]);}
-    if (name === "ripples") {readOption(water, name, raw, ["off", "wind", "gusts"]);}
-    if (name === "shallows") {readOption(water, name, raw, ["opaque", "alpha"]);}
-    if (name === "tint") {readOption(water, "preset", raw, ["clear", "humic"]);}
-    if (name === "shore") {readOption(water, name, raw, ["fade", "fetch", "shoal"]);}
-    if (name === "waves") {readOption(water, name, raw, ["001", "spectrum"]);}
-}
-
-function readOption<K extends "aquatic" | "bed" | "displacement" | "disturbances" | "fish" | "foam" | "reflection" | "reeds" | "refraction" | "ripples" | "shallows" | "preset" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
-{
-    const option = options.find(value => value === raw);
-    if (option) {water[name] = option;}
+    const technique = waterTechniqueNames.find(known => addressName(known) === name);
+    if (!technique) {return;}
+    const option = (waterTechniques[technique] as readonly string[]).find(value => value === raw);
+    if (option) {(water as unknown as Record<string, string>)[technique] = option;}
 }
 
 function readScale(water: WaterConditions, name: keyof typeof limits, raw?: string)
@@ -105,23 +139,26 @@ function readScale(water: WaterConditions, name: keyof typeof limits, raw?: stri
     if (raw?.trim() && scale >= 0 && scale <= limits[name]) {water[name] = scale;}
 }
 
-/** Keep the comparison selected when the panel changes or resets its sliders. */
+/** Keep the comparison selected when the panel changes or resets its sliders, writing only what differs from its starting lake. */
 export function waterSearch(water: WaterConditions): string
 {
-    const pairs = waterControls.filter(name => water[name] !== overcast[name]).map(name => `${name}:${String(water[name])}`);
-    if (water.preset) {pairs.unshift(`tint:${water.preset}`);}
-    if (water.refraction) {pairs.unshift(`refraction:${water.refraction}`);}
-    if (water.shallows) {pairs.unshift(`shallows:${water.shallows}`);}
-    if (water.aquatic) {pairs.unshift(`aquatic:${water.aquatic}`);}
-    if (water.reeds) {pairs.unshift(`reeds:${water.reeds}`);}
-    if (water.bed) {pairs.unshift(`bed:${water.bed}`);}
-    if (water.shore) {pairs.unshift(`shore:${water.shore}`);}
-    if (water.reflection) {pairs.unshift(`reflection:${water.reflection}`);}
-    if (water.ripples) {pairs.unshift(`ripples:${water.ripples}`);}
-    if (water.fish) {pairs.unshift(`fish:${water.fish}`);}
-    if (water.foam) {pairs.unshift(`foam:${water.foam}`);}
-    if (water.disturbances) {pairs.unshift(`disturbances:${water.disturbances}`);}
-    if (water.displacement) {pairs.unshift(`displacement:${water.displacement}`);}
-    if (water.waves) {pairs.unshift(`waves:${water.waves}`);}
+    const base = baseOf(water);
+    const pairs: string[] = water.original ? ["water:001"] : [];
+    for (const name of waterTechniqueNames)
+    {
+        const option = water[name];
+        if (option !== undefined && option !== base[name]) {pairs.push(`${addressName(name)}:${option}`);}
+    }
+    for (const name of waterControls)
+    {
+        if (water[name] !== overcast[name]) {pairs.push(`${name}:${String(water[name])}`);}
+    }
     return pairs.join(",");
+}
+
+/** Put a technique back to its starting option, or set one, keeping the derived optics consistent. */
+export function setWaterTechnique(water: WaterConditions, name: WaterTechnique, option: string | undefined)
+{
+    Object.assign(water, { [name]: option });
+    applyOptics(water);
 }
