@@ -19,6 +19,7 @@ import { lakebedLayer } from "./lakebed.ts";
 import type { Layer, LayerUpdate } from "./layer.ts";
 import { activeLayers } from "./layer.ts";
 import { lightLayer } from "./light.ts";
+import { createPalette } from "./palette.ts";
 import { attachPanel } from "./panel.ts";
 import type { Physics, Probe } from "./physics.ts";
 import { createPhysics } from "./physics.ts";
@@ -28,6 +29,7 @@ import { startView } from "./renderer.ts";
 import { roadLayer } from "./road.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "./route.ts";
+import type { ForestColour } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
 import type { Solid } from "./solids.ts";
 import { attachSound } from "./sound.ts";
@@ -152,6 +154,9 @@ interface CheckHandle
     physics?: PhysicsCheck;
     /** The technique switchboard: the preset, and each technique's option and band edges. */
     fx: () => FxState;
+    /** Live material adjustments, independent of graphics quality. */
+    forestColour: () => ForestColour;
+    setForestColour: (changes: Partial<ForestColour>) => void;
     /** Sets techniques (`"trunks:simple,undergrowth:off"` or an object; `preset` picks a preset). Returns `"reload"` when the page reloads to show it. */
     setFx: (changes: string | Record<string, string>) => "live" | "reload";
 }
@@ -204,7 +209,8 @@ try
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
     const solids: Solid[] = [];
-    const context = { scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
+    const palette = createPalette(fx, settings.forest);
+    const context = { palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
     const trunks: Trunk[] = active.includes(treesLayer) ? trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 })) : [];
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
     const waiting = performance.now();
@@ -281,8 +287,9 @@ try
         help.classList.toggle("hidden", locked);
         panel.classList.toggle("hidden", locked);
     });
-    attachPanel(panel, settings, () =>
+    const setForestColour = attachPanel(panel, settings, () =>
     {
+        palette.set(settings.forest);
         sound.update();
         view.setFieldOfView(settings.fov);
         view.setPixelLimit(settings.pixels);
@@ -348,6 +355,8 @@ try
             return { backend: view.backend, width: canvas.width, height: canvas.height, frames, medianMs: at(0.5), p95Ms: at(0.95) };
         },
         fx: fx.state,
+        forestColour: () => ({ ...settings.forest }),
+        setForestColour,
         setFx: changes =>
         {
             const pairs = typeof changes === "string" ? changes.split(",").filter(Boolean).map(pair => pair.split(":")) : Object.entries(changes);

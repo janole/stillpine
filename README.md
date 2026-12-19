@@ -68,6 +68,9 @@ draws it the cheaper way for as long as the key is held. The address keeps up:
 `?band=trunks:near30` moves a band's edge in metres. `?shadows=single` still works.
 `?fx=palette:001` restores the original green forest. Pick Forest palette and hold C
 to compare it with the default duff at the same pose.
+Under **Settings → Forest colour**, try **Warm & lively** (`?warmth=60&greens=65`)
+or adjust either slider from −100 to 100. **Compare** shows the unchanged palette,
+**Restore** brings back your edits and **Reset** clears just these two sliders.
 `?dpr=1.5` fixes the drawing buffer's pixels per CSS pixel, for timing at one
 resolution.
 

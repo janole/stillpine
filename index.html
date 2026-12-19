@@ -81,6 +81,16 @@
             <form>
                 <label>Field of view <output></output><input type="range" name="fov" min="30" max="90" step="1"></label>
                 <label>Eye height <output></output><input type="range" name="eye" min="1" max="2" step="0.01"></label>
+                <fieldset>
+                    <legend>Forest colour</legend>
+                    <label>Warmth <output></output><input type="range" name="warmth" min="-100" max="100" value="0"></label>
+                    <label>Green intensity <output></output><input type="range" name="greens" min="-100" max="100" value="0"></label>
+                    <div class="forest-actions">
+                        <button type="button" name="lively">Warm &amp; lively</button>
+                        <button type="button" name="compare">Compare</button>
+                        <button type="button" name="resetForest">Reset</button>
+                    </div>
+                </fieldset>
                 <label>Lake wind <output></output><input type="range" name="wind" min="0" max="1.5" step="0.01"></label>
                 <label>Clarity (higher is darker) <output></output><input type="range" name="clarity" min="0" max="2" step="0.01"></label>
                 <fieldset class="lake"><legend>Lake (reloads)</legend></fieldset>
