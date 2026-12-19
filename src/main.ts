@@ -43,7 +43,7 @@ import { createTerrain } from "./terrain.ts";
 import { tilingLayer } from "./tiling.ts";
 import { lakeSightlines, placeTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
-import { vehicleLayer } from "./vehicle-layer.ts";
+import { createVehicleLayer } from "./vehicle-layer.ts";
 import type { Pose, Trunk, Walker } from "./walker.ts";
 import { eyeHeight, eyePosition, simpleWalker } from "./walker.ts";
 import { createWaterSampler } from "./water-sampler.ts";
@@ -130,6 +130,7 @@ interface CheckHandle
     scans?: Scans["stats"];
     /** Draws one frame now, so a check can read the canvas back in the same task. */
     draw: () => void;
+    drawCalls: () => number;
     /** The camera's pose and eye position, and whether it follows the route. */
     pose: () => Pose & { y: number; mode: "free" | "route" | "drive" };
     /** Where the camera is and how it is turned, the head's motion included; angles in radians. */
@@ -218,7 +219,8 @@ try
     const trees = placeTrees(terrain, keepClear, lakeSightlines(terrain));
     const query = new URLSearchParams(location.search);
     const kind = vehicleKind(query.get("vehicle"));
-    const active = activeLayers(kind ? [...layers, vehicleLayer] : layers, settings);
+    const vehicleLayer = kind && !settings.off.includes("vehicle") ? await createVehicleLayer(kind, settings) : undefined;
+    const active = activeLayers(vehicleLayer ? [...layers, vehicleLayer] : layers, settings);
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
     const solids: Solid[] = [];
@@ -243,7 +245,7 @@ try
     const waitMs = performance.now() - waiting;
     const physics = loaded ? createPhysics(loaded.jolt, terrain, solids, loaded.ground) : undefined;
 
-    const driving = physics && kind && active.includes(vehicleLayer) ? createDriving(physics, terrain, trunks, kind) : undefined;
+    const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind) : undefined;
     const stream = streamWorld(terrain, bed, tiles, cover, physics, trunks, active.includes(treesLayer));
 
     let mode: "free" | "route" = settings.route ? "route" : "free";
@@ -372,6 +374,7 @@ try
         frames: 0,
         loadMs: 0,
         scans: scans?.stats,
+        drawCalls: view.drawCalls,
         draw: () => { placeCamera(); view.draw(); },
         pose: () =>
         {

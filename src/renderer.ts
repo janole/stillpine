@@ -41,6 +41,8 @@ export interface View
     preloadScans: () => Promise<Scans>;
     /** Draws the scene once from the camera. */
     draw: () => void;
+    /** Draw calls in the last frame, including reflections and shadow passes. */
+    drawCalls: () => number;
     /** GPU milliseconds spent in the passes drawn since the last call; undefined while not timing. */
     gpuTime: () => Promise<number | undefined>;
     /** Whether timestamp queries can be turned on: WebGPU with the feature, or `timing` from the start. */
@@ -90,6 +92,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
         camera.aspect = innerWidth / innerHeight;
         camera.updateProjectionMatrix();
     };
+    let calls = 0;
     resize();
     window.addEventListener("resize", resize);
 
@@ -128,7 +131,14 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             const loader = new KTX2Loader().detectSupport(renderer);
             return loadScans(loader, map => { renderer.initTexture(map); }, start);
         },
-        draw: () => { reflect?.(); renderer.render(scene, camera); },
+        draw: () =>
+        {
+            const before = renderer.info.render.drawCalls;
+            reflect?.();
+            renderer.render(scene, camera);
+            calls = renderer.info.render.drawCalls - before;
+        },
+        drawCalls: () => calls,
         gpuTime: async () => timed ? await renderer.resolveTimestampsAsync() : undefined,
         timingAvailable,
         setTiming: on =>
