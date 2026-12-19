@@ -23,6 +23,10 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 
 - `src/noise.ts` - seeded PRNG and 2D gradient noise.
 - `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance.
+- `src/roads.ts` - the gravel network, per-link width and condition, and nearest segment index.
+- `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
+- `src/world-worker.ts` - transfers the next tiles from a background sampler.
+- `src/stream.ts` - keeps the bend and lake resident, loads ahead of the 170 m haze and retires meshes and Jolt bodies together. `stillpine.stream()` reports tile counts, latest build and attach times in ms, and estimated current and peak streamed buffer bytes excluding shared assets, objects, WASM and GPU copies.
 - `src/ground.ts` - the shared ground mesh and base material for surface layers.
 - `src/ground-grid.ts` - refines the road corridor and samples the triangles for stones and plant roots.
 - `src/breeze.ts` - shared direction and timing for gusts over grass and water.

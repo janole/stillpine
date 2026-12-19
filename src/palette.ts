@@ -57,10 +57,11 @@ export function createPalette(fx: Board, initial: ForestColour)
     let settings = initial;
     const bindings: Binding[] = [];
     const duff = (): boolean => fx.option("palette") === "duff";
-    function watch(apply: Binding): void
+    function watch(apply: Binding)
     {
         bindings.push(apply);
         apply(duff(), settings.season);
+        return () => {bindings.splice(bindings.indexOf(apply), 1);};
     }
     function refresh(): void
     {

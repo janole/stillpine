@@ -1,8 +1,9 @@
 import { attribute, color, mix, mx_noise_float, positionWorld, smoothstep } from "three/tsl";
-import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial } from "three/webgpu";
+import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial } from "three/webgpu";
 
 import { groundGrid } from "./ground-grid.ts";
 import type { Layer, LayerContext } from "./layer.ts";
+import { horizon, intervals } from "./world-tile.ts";
 
 // One continuous surface. Later layers can dress the same material without an overlapping mesh.
 
@@ -23,9 +24,43 @@ export const groundLayer: Layer = {
         const mesh = new Mesh(geometry, material);
         mesh.receiveShadow = true;
         context.scene.add(mesh);
-        return undefined;
+        context.tiles.push(({ grid }) =>
+        {
+            if (!grid) {return undefined;}
+            const buffer = new BufferGeometry();
+            buffer.setAttribute("position", new BufferAttribute(grid.positions, 3));
+            buffer.setAttribute("surface", new BufferAttribute(grid.surface, 4));
+            buffer.setAttribute("moisture", new BufferAttribute(grid.damp, 1));
+            buffer.setAttribute("exposure", new BufferAttribute(new Float32Array(grid.damp.length), 1));
+            buffer.setIndex(new BufferAttribute(triangles.slice(), 1));
+            buffer.setAttribute("normal", new BufferAttribute(grid.normals, 3));
+            const tile = new Mesh(buffer, material);
+            tile.receiveShadow = true;
+            context.scene.add(tile);
+            return () =>
+            {
+                context.scene.remove(tile);
+                buffer.dispose();
+            };
+        });
+        return ({ eye: [x, , z] }) =>
+        {
+            const { core } = context.terrain;
+            mesh.visible = Math.max(Math.abs(x - core.x), Math.abs(z - core.z)) <= core.radius + horizon;
+        };
     },
 };
+
+const triangles = new Uint16Array(intervals ** 2 * 6);
+for (let j = 0; j < intervals; j++)
+{
+    for (let i = 0; i < intervals; i++)
+    {
+        const a = i + j * (intervals + 1);
+        const b = a + intervals + 1;
+        triangles.set([a, b, b + 1, a, b + 1, a + 1], (j * intervals + i) * 6);
+    }
+}
 
 function groundMaterial({ swatch }: LayerContext["palette"])
 {

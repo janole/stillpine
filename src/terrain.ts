@@ -1,4 +1,6 @@
 import { createNoise2, fbm, smoothstep } from "./noise.ts";
+import type { Alignment } from "./roads.ts";
+import { roadNetwork } from "./roads.ts";
 
 // The shared, seeded terrain sampler: road centreline, ground height and normal, distance to the
 // road and to the shoreline. Every layer that touches the ground asks this module, so the road,
@@ -23,14 +25,8 @@ export interface RoadPoint
 }
 
 /** Where a ground point lies relative to the road. */
-export interface RoadSample
+export interface RoadSample extends Alignment
 {
-    /** Horizontal distance to the centreline. */
-    distance: number;
-    /** Signed offset across the road: positive to the right when facing along it. */
-    side: number;
-    /** Distance along the centreline of the nearest point. */
-    along: number;
     /** Signed distance from the broken gravel edge, positive outside. */
     edge: number;
     /** Wheel compaction and local pooling, each from zero to one. */
@@ -71,7 +67,12 @@ export interface Terrain
     lake: Circle;
     /** The clearing on the outside of the bend, kept free of trees. */
     clearing: Circle;
-    /** The square of ground that exists: centre and half the side. */
+    /** The high resolution walk and lake, kept resident inside the streamed world. */
+    core: Circle;
+    /** Tree-free test sites and the bog's saturation from zero to one. */
+    clearCut: (x: number, z: number) => boolean;
+    bog: (x: number, z: number) => number;
+    /** The playable square, with scenery continuing beyond it. */
     bounds: Circle;
     /** The centreline at a distance along the road, clamped to its ends. */
     roadPoint: (along: number) => RoadPoint;
@@ -133,34 +134,12 @@ export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
 
     const roadAt = (x: number, z: number): RoadSample =>
     {
-        let best = Infinity;
-        let bestAlong = roadStart;
-        let bestSide = 0;
-        for (let i = 0; i < points.length - 1; i++)
-        {
-            const a = points[i] ?? first;
-            const b = points[i + 1] ?? a;
-            const ex = b.x - a.x;
-            const ez = b.z - a.z;
-            const t = Math.min(Math.max(((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez), 0), 1);
-            const dx = x - (a.x + ex * t);
-            const dz = z - (a.z + ez * t);
-            const d2 = dx * dx + dz * dz;
-            if (d2 < best)
-            {
-                best = d2;
-                bestAlong = roadStart + (i + t) * step;
-                // Right of the heading is (cos yaw, -sin yaw); the segment direction stands in for it.
-                bestSide = (dx * -ez + dz * ex) / step;
-            }
-        }
-        const distance = Math.sqrt(best);
-        const side = Math.sign(bestSide) * distance;
-        const along = bestAlong;
-        const margin = distance - roadHalfWidth;
+        const alignment = nearest(x, z);
+        const { distance, side, along, halfWidth, condition } = alignment;
+        const margin = distance - halfWidth;
         if (margin >= 2)
         {
-            return { distance, side, along, edge: margin, track: 0, damp: 0, growth: 1, offset: 0 };
+            return { ...alignment, edge: margin, track: 0, damp: 0, growth: 1, offset: 0 };
         }
 
         const edge = margin - (1 - smoothstep(1, 2, margin)) *
@@ -171,12 +150,14 @@ export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
         const width = 0.38 + 0.1 * wear(side, along / 2);
         const track = (1 - smoothstep(0.055, width, Math.abs(wheel))) * (1 - smoothstep(1.5, 2, distance));
         const pocket = smoothstep(-0.15, 0.55, wear(x * 1.3, z * 0.8) + 0.35 * wear(x * 4, z * 4));
-        const damp = track * pocket;
-        const crown = 0.052 * smoothstep(0, roadHalfWidth, distance);
+        const damp = condition === "wet" ? 0.62 + 0.38 * pocket : track * pocket;
+        const crown = 0.052 * smoothstep(0, halfWidth, distance);
         const shoulder = smoothstep(0.9, 2.4, distance) * (0.036 * wear(x * 2, z * 2) - 0.028 * pocket);
-        const offset = (shoulder - crown - 0.033 * track - 0.024 * damp) * (1 - smoothstep(0.15, 1.35, edge));
+        const rut = condition === "rutted" ? 0.15 : 0.033;
+        const ripple = condition === "washboard" ? 0.045 * Math.sin(along * Math.PI * 1.25) : 0;
+        const offset = (shoulder - crown - rut * track - 0.024 * damp + ripple) * (1 - smoothstep(0.15, 1.35, edge));
         const growth = (1 - track) * (0.045 + 0.955 * smoothstep(-0.75, 0.45, edge));
-        return { distance, side, along, edge, track, damp, growth, offset };
+        return { ...alignment, edge, track, damp, growth, offset };
     };
 
     // The lake sits ahead and to the right of the end of the walk, below the road.
@@ -186,13 +167,19 @@ export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
     const lake: Circle = { x: lakeView.x + forwardX * 76 - forwardZ * 36, z: lakeView.z + forwardZ * 76 + forwardX * 36, radius: 48 };
     const waterLevel = roadHeight(50) - 4.5;
 
+    const fordZ = lake.z + 47.25;
+    const nearest = roadNetwork(points, roadStart, fordZ);
+    const bog = (x: number, z: number) => smoothstep(1, 0.45, Math.hypot((x - 295) / 58, (z - 360) / 42) + detail(x / 11, z / 11) * 0.1);
+    const clearCut = (x: number, z: number) => bog(x, z) > 0.08 ||
+        Math.hypot(x + 420, z + 108) < 87 || Math.hypot(x - 560, z + 420) < 100;
+
     const shore = (x: number, z: number): number =>
     {
         const angle = Math.atan2(z - lake.z, x - lake.x);
         // Noise around a circle in the angle's sine and cosine, so the outline closes on itself.
         const wobble = fbm(outline, 3 + Math.cos(angle) * 1.6, 3 + Math.sin(angle) * 1.6, 3) * 9;
         const inlets = fbm(outline, Math.cos(angle) * 7, Math.sin(angle) * 7, 3) * 5;
-        return Math.hypot(x - lake.x, z - lake.z) - lake.radius - wobble - inlets;
+        return Math.hypot(x - lake.x, z - lake.z) - lake.radius - (wobble + inlets) * smoothstep(0.82, 0.68, Math.sin(angle));
     };
 
     // Sample along a circle so each radial profile has one shelf width, even deep in the basin.
@@ -218,7 +205,19 @@ export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
 
     const landHeight = (x: number, z: number, road: RoadSample): number =>
     {
-        const base = roadHeight(road.along);
+        // A broad grade under all the links avoids steps on a junction's bisector.
+        // Leave the original crowned bed and bank at the walk.
+        const outer = smoothstep(40, 100, Math.max(Math.abs(x - 15), Math.abs(z + 26) * 0.6));
+        const hill = 38 * smoothstep(-149, -67, z) * smoothstep(112, 52, Math.abs(x + 420)) * smoothstep(170, 35, z);
+        const grade = 6 + 8 * relief(x / 210, z / 210) + hill;
+        const country = grade + road.offset + smoothstep(3, 9, road.distance) *
+            (1.7 * relief(x / 34, z / 34) + 0.28 * detail(x / 7, z / 7) - 0.65 * bog(x, z));
+        if (outer === 1) {return country;}
+        // Away from the cut use a continuous north-south grade. Projecting each
+        // hillside onto whichever road is nearest would introduce cliffs between links.
+        const regional = roadHeight(Math.max(roadStart, Math.min(roadEnd, -z)));
+        const cut = smoothstep(22, 16, road.distance) * smoothstep(28, 12, z) * smoothstep(55, 42, x);
+        const base = regional + (roadHeight(Math.min(roadEnd, road.along)) - regional) * cut;
         // Relief grows away from the road, so the road sits on a crowned bed with soft shoulders.
         const away = smoothstep(roadHalfWidth + 0.2, roadHalfWidth + 5, road.distance);
         const reach = smoothstep(3, 28, road.distance);
@@ -227,11 +226,12 @@ export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
         const rolling = fbm(relief, x / 42, z / 42, 4) * 3.2 * reach * open;
         const bumps = detail(x / 7, z / 7) * 0.35 * open;
         // The bank on the inside of the bend that hides the lake from the start.
-        const bank = 4.2 * smoothstep(roadHalfWidth + 2, 12, road.side) * (1 - smoothstep(16, 30, road.side))
-            * smoothstep(-15, -3, road.along) * (1 - smoothstep(18, 30, road.along));
+        const bank = 4.2 * smoothstep(roadHalfWidth + 2, 12, road.side) * smoothstep(23, 16, road.side)
+            * smoothstep(-15, -3, road.along) * smoothstep(30, 18, road.along) * smoothstep(17, 7, z) * smoothstep(35, 29, x);
         // The outside of the bend climbs slowly, as if the road were cut into a slope.
-        const uphill = 1.6 * smoothstep(4, 30, -road.side);
-        return base + road.offset + away * (rolling + bumps + bank + uphill);
+        const uphill = 1.6 * smoothstep(4, 30, -road.side) * cut;
+        const local = base + road.offset + away * (rolling + bumps + bank + uphill);
+        return local + (country - local) * outer;
     };
 
     const groundHeight = (x: number, z: number, road: RoadSample, toShore: number): number =>
@@ -243,7 +243,12 @@ export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
         const near = smoothstep(4, 12, road.distance) * smoothstep(lake.x, lake.x - 30, x);
         const t = 1 - Math.min(toShore / (20 + 16 * near), 1);
         const ridge = smoothstep(lake.x, lake.x + 42, x) * smoothstep(0, 38, toShore);
-        return waterLevel + above * (1 - t * t) + ridge * (15 + 8 * relief(x / 39, z / 53));
+        const ridgeEnd = smoothstep(210, 105, Math.hypot(x - lake.x, z - lake.z));
+        const land = above * (1 - t * t) + ridge * ridgeEnd * smoothstep(55, -10, z) * (15 + 8 * relief(x / 39, z / 53));
+        // A gravel causeway grazes the southern shelf. Grade its approaches into
+        // the bank on both sides, meeting the same zero depth as the lake.
+        const ford = smoothstep(80, 32, Math.abs(x - lake.x)) * smoothstep(65, 10, Math.abs(z - fordZ)) * smoothstep(-28, 0, z);
+        return waterLevel + land + (0.14 * toShore - land) * ford;
     };
 
     const surface = (x: number, z: number) =>
@@ -272,7 +277,10 @@ export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
         waterLevel,
         lake,
         clearing,
-        bounds: { x: 40, z: -40, radius: 170 },
+        core: { x: 40, z: -40, radius: 170 },
+        bounds: { x: 0, z: 0, radius: 1024 },
+        clearCut,
+        bog,
         roadPoint,
         roadAt,
         shore,

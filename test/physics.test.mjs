@@ -83,7 +83,7 @@ test("the ground samples are the sampler's heights", () =>
         const z = physics.origin.z + j * physics.spacing;
         assert.equal(physics.samples[i + j * count], Math.fround(terrain.height(x, z)));
     }
-    assert.ok(physics.origin.x + (count - 1) * physics.spacing >= terrain.bounds.x + terrain.bounds.radius);
+    assert.ok(physics.origin.x + (count - 1) * physics.spacing >= terrain.core.x + terrain.core.radius);
     physics.dispose();
 });
 

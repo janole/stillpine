@@ -6,6 +6,7 @@ import { trunkSolids } from "./solids.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import { dimensions, treeShape } from "./tree-shape.ts";
 import { barkTexture, sprayTexture } from "./tree-textures.ts";
+import { horizon, span, tileHeight } from "./world-tile.ts";
 
 // The foliage stays fixed above two batches of wood. Only repack them when a tree crosses its own detail
 // threshold. Keep the decision independent of the direction the walker is looking. The `trunks`
@@ -17,7 +18,7 @@ export const treesLayer: Layer = {
     add: context =>
     {
         context.solids.push(...trunkSolids(context.trees, context.terrain.height));
-        const updates: Array<(x: number, z: number, reach: number) => void> = [];
+        const stands = new Set<ReturnType<typeof stand>>();
         for (const birch of [false, true])
         {
             const map = barkTexture(birch);
@@ -33,7 +34,26 @@ export const treesLayer: Layer = {
                 for (let i = 0; i < variants; i++)
                 {
                     const group = spots.filter((_, index) => index % variants === i);
-                    updates.push(stand(context, group, birch, young, context.terrain.seed + 31 * i, wood, leaves));
+                    const seed = context.terrain.seed + 31 * i;
+                    const full = treeShape(birch, young, seed, true);
+                    const simple = treeShape(birch, young, seed, false);
+                    const build = (trees: TreeSpot[], height: LayerContext["terrain"]["height"]) =>
+                        stand(context, trees, birch, young, full, simple, wood, leaves, height);
+                    stands.add(build(group, context.terrain.height));
+                    context.tiles.push(({ tile, grid, trees }) =>
+                    {
+                        if (!grid || Math.abs(Math.floor(tile.x / span) + 3 * Math.floor(tile.z / span)) % variants !== i) {return undefined;}
+                        const batch = trees.filter(t => (t.kind === "birch") === birch && t.young === young);
+                        if (!batch.length) {return undefined;}
+                        const { positions } = grid;
+                        const added = build(batch, (x, z) => tileHeight(tile, positions, x, z));
+                        stands.add(added);
+                        return () =>
+                        {
+                            stands.delete(added);
+                            added.dispose();
+                        };
+                    });
                 }
             }
         }
@@ -43,7 +63,7 @@ export const treesLayer: Layer = {
         {
             if (!eye) {return;}
             const reach = fx.option("trunks") === "detailed" ? fx.band("trunks").near ?? 0 : -Infinity;
-            for (const update of updates) { update(eye[0], eye[2], reach); }
+            for (const batch of stands) { batch.update(eye[0], eye[2], reach); }
         };
         fx.watch("trunks", refresh);
         return frame =>
@@ -54,7 +74,9 @@ export const treesLayer: Layer = {
     },
 };
 
-function stand({ scene, terrain, palette }: LayerContext, spots: TreeSpot[], birch: boolean, young: boolean, seed: number, wood: MeshStandardNodeMaterial, leaves: MeshStandardNodeMaterial)
+function stand({ scene, palette }: LayerContext, spots: TreeSpot[], birch: boolean, young: boolean,
+    full: ReturnType<typeof treeShape>, simple: ReturnType<typeof treeShape>, wood: MeshStandardNodeMaterial,
+    leaves: MeshStandardNodeMaterial, ground: LayerContext["terrain"]["height"])
 {
     const { height, radius } = dimensions(birch, young);
     const trees = spots.map(spot =>
@@ -63,7 +85,7 @@ function stand({ scene, terrain, palette }: LayerContext, spots: TreeSpot[], bir
         const width = spot.radius / radius;
         const matrix = new Matrix4().makeRotationY(turn);
         matrix.scale(new Vector3(width, spot.height / height, width));
-        matrix.setPosition(x, terrain.height(x, z), z);
+        matrix.setPosition(x, ground(x, z), z);
         const tint = new Color().setScalar(0.82 + 0.36 * ((turn * 7) % 1));
         return { x, z, matrix, tint, phase: turn / (2 * Math.PI), jitter: 8 * Math.sin(turn), near: undefined as boolean | undefined };
     });
@@ -92,8 +114,7 @@ function stand({ scene, terrain, palette }: LayerContext, spots: TreeSpot[], bir
         return { mesh, pack };
     }
 
-    const full = treeShape(birch, young, seed, true);
-    const simple = treeShape(birch, young, seed, false);
+    let unwatch: (() => void) | undefined;
     const canopy = batch(full.foliage, leaves);
     canopy.pack();
     if (birch)
@@ -101,7 +122,7 @@ function stand({ scene, terrain, palette }: LayerContext, spots: TreeSpot[], bir
         // The seeded turn stays with each crown as its trunk changes detail.
         const colour = new Color();
         let previous: string | undefined;
-        palette.watch((_, season) =>
+        unwatch = palette.watch((_, season) =>
         {
             if (previous === season) {return;}
             previous = season;
@@ -121,8 +142,13 @@ function stand({ scene, terrain, palette }: LayerContext, spots: TreeSpot[], bir
     }
     const near = batch(full.wood, wood);
     const far = batch(simple.wood, wood);
-    return (x: number, z: number, reach: number) =>
+    const update = (x: number, z: number, reach: number) =>
     {
+        const sphere = canopy.mesh.boundingSphere;
+        canopy.mesh.visible = !sphere || (sphere.center.x - x) ** 2 + (sphere.center.z - z) ** 2 < (sphere.radius + horizon) ** 2;
+        near.mesh.visible = canopy.mesh.visible && near.mesh.count > 0;
+        far.mesh.visible = canopy.mesh.visible && far.mesh.count > 0;
+        if (!canopy.mesh.visible) {return;}
         let changed = false;
         for (const tree of trees)
         {
@@ -135,4 +161,13 @@ function stand({ scene, terrain, palette }: LayerContext, spots: TreeSpot[], bir
         }
         if (changed) { near.pack(true); far.pack(false); }
     };
+    return { update, dispose: () =>
+    {
+        unwatch?.();
+        for (const { mesh } of [near, far, canopy])
+        {
+            scene.remove(mesh);
+            mesh.dispose();
+        }
+    } };
 }

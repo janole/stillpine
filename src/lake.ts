@@ -21,6 +21,7 @@ import type { WaterConditions } from "./water.ts";
 import { overcast } from "./water.ts";
 import { opticalDepth, throughWater, wetBed } from "./water-optics.ts";
 import type { WaterSampler } from "./water-sampler.ts";
+import { horizon } from "./world-tile.ts";
 
 // Inspired by Lake Lab's cat's paws study. Short ripples only affect shading.
 // Keep the surface level at the bank and apply haze once along each light path.
@@ -58,8 +59,10 @@ export const lakeLayer: Layer = {
             marker.position.set(x - 5 * Math.sin(yaw), 0, z - 5 * Math.cos(yaw));
             scene.add(marker);
         }
-        return ({ time }) =>
+        return ({ time, eye: [x, , z] }) =>
         {
+            mesh.visible = Math.hypot(x - terrain.lake.x, z - terrain.lake.z) < horizon + terrain.lake.radius + 20;
+            if (!mesh.visible) {return;}
             clock.value = time;
             disturbances?.update(time);
             foam?.update(time);

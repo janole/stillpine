@@ -56,6 +56,8 @@ export interface Physics
     stepTimes: () => number[];
     /** Drops a 20 cm box `lift` metres above the ground at a ground position. */
     drop: (x: number, z: number, lift?: number) => Probe;
+    /** Add a streamed height field and stand, returning the release for both bodies. */
+    addTile: (samples: GroundSamples, trunks: readonly Solid[]) => () => void;
     /** Frees the world and everything in it. */
     dispose: () => void;
 }
@@ -92,14 +94,15 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
     const system = world.GetPhysicsSystem();
     const bodies = system.GetBodyInterface();
 
-    const addStatic = (shape: InstanceType<Jolt["Shape"]>, x: number, y: number, z: number): void =>
+    const addStatic = (shape: InstanceType<Jolt["Shape"]>, x: number, y: number, z: number) =>
     {
         const position = new jolt.RVec3(x, y, z);
         const rotation = new jolt.Quat(0, 0, 0, 1);
         const creation = new jolt.BodyCreationSettings(shape, position, rotation, jolt.EMotionType_Static, layerStatic);
-        bodies.CreateAndAddBody(creation, jolt.EActivation_DontActivate);
+        const id = bodies.CreateAndAddBody(creation, jolt.EActivation_DontActivate).GetIndexAndSequenceNumber();
         for (const object of [creation, position, rotation]) {jolt.destroy(object);}
         shape.Release();
+        return id;
     };
 
     const ground = samples ?? groundSamples(terrain);
@@ -174,6 +177,22 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
         },
         step,
         stepTimes: () => [...times],
+        addTile: (samples, trunks) =>
+        {
+            const ids = [addStatic(heightField(jolt, samples), 0, 0, 0)];
+            const { x, z } = samples.origin;
+            if (trunks.length) {ids.push(addStatic(compound(jolt, trunks, x, z), x, 0, z));}
+            return () =>
+            {
+                for (const index of ids)
+                {
+                    const id = new jolt.BodyID(index);
+                    bodies.RemoveBody(id);
+                    bodies.DestroyBody(id);
+                    jolt.destroy(id);
+                }
+            };
+        },
         dispose: () =>
         {
             for (const body of tracked)
@@ -217,7 +236,14 @@ function heightField(jolt: Jolt, { heights, count, origin, spacing }: GroundSamp
     settings.mScale.Set(spacing, 1, spacing);
     settings.mSampleCount = count;
     settings.mHeightSamples.resize(heights.length);
-    new Float32Array(jolt.HEAPF32.buffer, jolt.getPointer(settings.mHeightSamples.data()), heights.length).set(heights);
+    // The last row and column only pad Jolt's even block count. Its no-collision
+    // sentinel prevents a half-metre strip overlapping the next body's triangles.
+    const data = new Float32Array(jolt.HEAPF32.buffer, jolt.getPointer(settings.mHeightSamples.data()), heights.length);
+    data.set(heights);
+    for (let i = 0; i < count; i++)
+    {
+        data[i * count + count - 1] = data[(count - 1) * count + i] = 3.4028234663852886e38;
+    }
     return created(jolt, settings);
 }
 

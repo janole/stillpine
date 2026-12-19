@@ -34,6 +34,8 @@ import type { ForestColour } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
 import type { Solid } from "./solids.ts";
 import { attachSound } from "./sound.ts";
+import type { TileCover, TileLayer } from "./stream.ts";
+import { streamWorld } from "./stream.ts";
 import { groundTechniques, needsScans, techniques } from "./techniques.ts";
 import type { Terrain } from "./terrain.ts";
 import { createTerrain } from "./terrain.ts";
@@ -155,6 +157,8 @@ interface CheckHandle
     measure: (seconds: number, direction?: RouteDirection) => Promise<FrameStats>;
     /** The physics world, once built; absent if Jolt failed to start. */
     physics?: PhysicsCheck;
+    /** Tile counts, latest build and attach costs and estimated streamed buffer capacity. */
+    stream: ReturnType<typeof streamWorld>["stats"];
     /** The technique switchboard: the preset, and each technique's option and band edges. */
     fx: () => FxState;
     /** Live material adjustments, independent of graphics quality. */
@@ -221,13 +225,17 @@ try
     const fxAddress = (): string => `${location.pathname}${fxSearch(techniques, location.search, fx.choice())}${location.hash}`;
     fx.onChange(() => { history.replaceState(history.state, "", fxAddress()); });
     const palette = createPalette(fx, settings.forest);
-    const context = { scans: scans?.sets, palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
+    const tiles: TileLayer[] = [];
+    const cover: TileCover[] = [];
+    const context = { cover, tiles, scans: scans?.sets, palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
     const trunks: Trunk[] = active.includes(treesLayer) ? trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 })) : [];
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
     const waiting = performance.now();
     const loaded = await physicsLoading;
     const waitMs = performance.now() - waiting;
     const physics = loaded ? createPhysics(loaded.jolt, terrain, solids, loaded.ground) : undefined;
+
+    const stream = streamWorld(terrain, bed, tiles, cover, physics, trunks, active.includes(treesLayer));
 
     let mode: "free" | "route" = settings.route ? "route" : "free";
     let direction: RouteDirection = settings.route ?? "down";
@@ -253,6 +261,7 @@ try
     const free = (at: Pose): void =>
     {
         mode = "free";
+        stream.ensure(at.x, at.z);
         walker.place(at);
         bob = stillBob;
         head = stillHead;
@@ -310,6 +319,7 @@ try
     const placeCamera = (): void =>
     {
         const { eye: [x, y, z], roll, look } = current();
+        stream.update(x, z, fx.band("undergrowth").far ?? 22);
         view.camera.position.set(x, y, z);
         view.camera.rotation.set(look.pitch, look.yaw, roll, "YXZ");
         for (const update of updates) {update({ eye: [x, y, z], time: clock });}
@@ -317,6 +327,7 @@ try
 
     const handle: CheckHandle = {
         canvas,
+        stream: stream.stats,
         backend: view.backend,
         seed: terrain.seed,
         layers: active.map(layer => layer.name),

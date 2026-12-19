@@ -55,7 +55,7 @@ export function rootedPlants(terrain: Terrain, water: WaterSampler, height: Terr
             roots.push({ kind, x, y, z, height: Math.min(depth - 0.06, length), tone, turn });
         }
     }
-    return roots;
+    return roots.filter(p => terrain.roadAt(p.x, p.z).edge > 0);
 }
 
 /** One sheltered bay beside the approach, with gaps between the little rafts. */

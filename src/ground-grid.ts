@@ -7,7 +7,7 @@ const divisions = 10;
 /** Indexed terrain with packed road attributes, in world metres. */
 export function groundGrid(terrain: Terrain)
 {
-    const { bounds } = terrain;
+    const bounds = terrain.core;
     const size = bounds.radius * 2;
     const stride = size * divisions + 1;
     const positions: number[] = [];
@@ -36,7 +36,7 @@ export function groundGrid(terrain: Terrain)
         for (let i = 0; i < size; i++)
         {
             const corner = vertex(i * divisions, j * divisions);
-            if ((surface[corner * 4] ?? Infinity) < 3) {fine.add(j * size + i);}
+            if (Math.min(i, j, size - 1 - i, size - 1 - j) > 0 && (surface[corner * 4] ?? Infinity) < 3) {fine.add(j * size + i);}
         }
     }
 
@@ -50,7 +50,9 @@ export function groundGrid(terrain: Terrain)
             starts[key] = indices.length;
             const step = fine.has(key) ? 1 : divisions;
             const neighbours = [key - 1, key + size, key + 1, key - size];
-            if (step === divisions && neighbours.some(k => fine.has(k)))
+            // Match the half-metre perimeter of the adjoining streamed grids.
+            const boundary = [i === 0, j === size - 1, i === size - 1, j === 0];
+            if (step === divisions && (boundary.includes(true) || neighbours.some(k => fine.has(k))))
             {
                 const mid = vertex(x + divisions / 2, z + divisions / 2);
                 const corners = [[0, 0], [0, 1], [1, 1], [1, 0], [0, 0]] as const;
@@ -58,7 +60,7 @@ export function groundGrid(terrain: Terrain)
                 {
                     const [u, v] = corners[edge] ?? corners[0];
                     const [endU, endV] = corners[edge + 1] ?? corners[0];
-                    const delta = fine.has(k) ? 1 : divisions;
+                    const delta = boundary[edge] ? divisions / 2 : fine.has(k) ? 1 : divisions;
                     const at = (t: number): number => vertex(x + u * divisions + (endU - u) * t, z + v * divisions + (endV - v) * t);
                     for (let t = 0; t < divisions; t += delta) {indices.push(mid, at(t), at(t + delta));}
                 });
