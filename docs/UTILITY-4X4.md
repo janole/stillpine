@@ -1,0 +1,80 @@
+# Utility 4×4 reference
+
+Build a four-door forestry wagon with room for tools behind the rear seats.
+Use the broad stance and short overhangs of a Humvee, with a continuous
+windscreen, two horizontal mesh openings, rectangular inset lamps and a
+plain steel bumper. Keep the roof bare. Use muted spruce paint, charcoal
+rubber and a warm grey cloth cabin. Leave off badges and military fittings.
+
+## What to look for
+
+Photo numbers count from one in **All Photos** on Cars & Bids. Use the
+[2000 H1 wagon on gravel](https://carsandbids.com/auctions/9XMXjPdx/2000-hummer-h1-wagon)
+for overcast light and the
+[1999 H1 wagon](https://carsandbids.com/auctions/3gqBnBXE/1999-hummer-h1-wagon)
+for cabin layout. Both have aftermarket parts.
+
+| View | Reference | What should read in the scene |
+| --- | --- | --- |
+| Head on | 2000, photos 1–2 | The bonnet spans nearly the full track. Keep the wheels out at the corners, show daylight under the bumper and put a small contact shadow at each tyre. |
+| Walking alongside | 2000, photos 3 and 10 | A straight roof and shallow window band sit above deep doors. Recess the glass behind thick seals, tint the cargo panes more than the front pair and keep the seat backs visible. Cut the arch returns deep enough to see the liners. |
+| Chase | 2000, photos 4–5 | Keep a clear vertical join between two rear doors, a low step and red lenses at the outer edges. Leave the lower tread visible so suspension travel reads against the body. |
+| Driver | 1999, photos 102, 120–121 | The seat sits close to the door. Use the oblique view for the broad centre tunnel and the straight view for the rim around the gauges. Keep the pillars upright and the bonnet corners visible over a low dash. |
+
+Use the soft sky reflection across the green body in the first gallery for
+the cabin lighting too. The interior photos show the layout from different
+angles and exposures. Check the actual sightline in the seated camera.
+At arm’s length, break up the reflection with hinge plates, door gaps and
+a rolled sill edge. Put pale grit in the tread grooves, behind each arch
+and along the lower doors. Leave the swept rubber faces dark. Let a thinner
+film settle below the rear windows and around the step.
+
+## Starting dimensions
+
+The [H1 wagon specification sheet, page 2](https://www.motorologist.com/wp-content/uploads/2003-AMG-hummer-H1-brochure.pdf#page=2)
+gives a 3.30 m wheelbase, 1.82 m track and 0.41 m clearance rounded to
+centimetres. The [AM General M1165A1 sheet, page 2](https://amgeneral.com/wp-content/uploads/2019/12/M1165-Special-Ops-INT.pdf#page=2)
+gives the same axle spacing and a higher clearance of 0.46 m.
+Use the following original targets for the first physics pass. Heights are
+above level gravel at rest.
+
+| Feature | Target in metres |
+| --- | --- |
+| Body, excluding mirrors | 4.70 long × 2.18 wide × 1.94 high |
+| Wheelbase and overhangs | 3.30 between axles, 0.65 ahead and 0.75 behind |
+| Wheel centres | 1.82 across, 0.91 either side of centre |
+| Tyres | 0.46 rolling radius, 0.32 wide |
+| Underbody clearance | 0.40 |
+| Seat cushion and eye | 0.90 and 1.60 high, driver 0.65 left of centre |
+
+With the origin midway between the axles, front is −Z. Put the axles at
+−1.65 and +1.65 and the bumper ends at −2.30 and +2.40. Each straight tyre
+has just 0.02 m inside the body edge. Check the swept corners at full lock
+and compression before fixing the arch openings.
+
+Keep the estate’s 2.75 m wheelbase, 0.34 m radius and front drive intact.
+Reuse the Jolt wheeled controller, input, telemetry and replay for a separate
+vehicle. Drive both axles and tune mass, spring travel, damping, gearing,
+braking and grip with the outline first. Fit the shell, pivots and cockpit
+to the measured poses. Check the bonnet over a crest, then compare the
+outline and model at 8 seconds and the replay endpoint at 14 seconds.
+
+## Asset choice
+
+Generate the shell, wheels and trim locally from original geometry and
+seeded materials. No suitable vehicle mesh turned up in the local asset
+inventory. An imported mesh would need verified source and texture rights,
+separate wheel pivots and a cabin that fits the tuned eye point.
+
+The linked photos and sheets are for observation only. No redistribution
+rights are assumed. Keep images, meshes, textures and recordings from
+third parties out of the source tree and build. Use the [project licence](../LICENSE)
+for original work and synthesise future driving sounds locally. No new
+third-party credits are needed for this choice. If that changes, check source
+and build redistribution separately and record credits in the consuming
+module and the page notices.
+
+This reference adds zero runtime bytes. Budget about 20–40 KiB of compressed
+JavaScript for a future on-demand exterior, with no separate model or texture
+downloads. Measure the built change then and check the ordinary walk still
+loads none of it.
