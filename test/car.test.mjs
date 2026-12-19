@@ -21,9 +21,9 @@ test("60 km/h stops on the straight and the wet marsh road, and peak speed befor
     for (let z = 130; z < 800; z += span) {add(0, z);}
     for (let x = 40; x < 160; x += span) {add(x, 360);}
 
-    function stop(x, z, yaw, surface)
+    function stop(kind, x, z, yaw, surface)
     {
-        const car = createVehicle(physics, terrain, "car", { x, z, yaw, pitch: 0 });
+        const car = createVehicle(physics, terrain, kind, { x, z, yaw, pitch: 0 });
         for (let i = 0; i < 900 && car.speed() < 60 / 3.6; i++)
         {
             car.input(full);
@@ -43,11 +43,17 @@ test("60 km/h stops on the straight and the wet marsh road, and peak speed befor
         return Math.hypot(end.x - start.x, end.z - start.z);
     }
 
-    const dry = stop(0, 790, 0, "smooth gravel");
-    const wet = stop(45, 360, -Math.PI / 2, "wet gravel");
-    t.diagnostic(`60 km/h to rest: dry ${dry.toFixed(2)} m, wet ${wet.toFixed(2)} m`);
+    const dry = stop("car", 0, 790, 0, "smooth gravel");
+    const wet = stop("car", 45, 360, -Math.PI / 2, "wet gravel");
+    t.diagnostic(`Estate 60 km/h to rest: dry ${dry.toFixed(2)} m, wet ${wet.toFixed(2)} m`);
     assert.ok(dry > 16 && dry < 23);
     assert.ok(wet > dry * 1.2 && wet < 34);
+
+    const wagonDry = stop("offroad", 0, 790, 0, "smooth gravel");
+    const wagonWet = stop("offroad", 45, 360, -Math.PI / 2, "wet gravel");
+    t.diagnostic(`Wagon 60 km/h to rest: dry ${wagonDry.toFixed(2)} m, wet ${wagonWet.toFixed(2)} m`);
+    assert.ok(wagonDry > 17 && wagonDry < 22);
+    assert.ok(wagonWet > wagonDry * 1.1 && wagonWet < 30);
 
     const car = createVehicle(physics, terrain, "car", { x: 0, z: 790, yaw: 0, pitch: 0 });
     let peak = 0;

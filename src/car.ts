@@ -2,10 +2,10 @@ import type { Jolt } from "./physics.ts";
 import type { Terrain } from "./terrain.ts";
 import { wheelSurface } from "./terrain.ts";
 
-// Estate tuning for Jolt Physics (MIT). The box includes the overhangs, so its
-// wheels sit further in than the ones on the short off-road chassis.
+// Both cars share Jolt Physics (MIT) suspension, automatic and tyre callbacks.
+// The estate keeps its soft ride and front drive.
 export const estate = {
-    width: 1.8, length: 4.6, radius: 0.34, mass: 1500, wheelbase: 2.75,
+    width: 1.8, length: 4.6, radius: 0.34, mass: 1500, wheelbase: 2.75, track: 1.56, axleMidpoint: 0, drivenAxles: 1,
     // A soft ride with enough damping to settle between ruts.
     frequency: 1.3, damping: 0.65,
     // Short first gear for loose starts, then shift below the 6000 rpm limit.
@@ -20,47 +20,77 @@ export const estate = {
     dry: 0.88, dampLoss: 0.10, wet: 0.55, moss: 0.35, mud: 0.23,
 };
 
-/** Set up the estate's automatic and its four springs in front-to-back order. */
-export function tuneCar(jolt: Jolt, settings: InstanceType<Jolt["VehicleConstraintSettings"]>, controller: InstanceType<Jolt["WheeledVehicleControllerSettings"]>)
+// A heavy utility wagon. The body origin is the box centre, 5 cm aft of
+// the axle midpoint. Carry the running gear low and between the axles.
+export const wagon = {
+    width: 2.18, length: 4.70, height: 1.54, radius: 0.46, tyreWidth: 0.32, mass: 3400,
+    wheelbase: 3.30, track: 1.82, axleMidpoint: -0.05, massOffset: -0.34, drivenAxles: 2,
+    // At rest aim for 0.71 m from mount to hub, leaving room for washboard crests.
+    minLength: 0.50, maxLength: 0.827, frequency: 1.35, damping: 0.78,
+    // Low gearing for the climb. Bias torque to the slower axle as the front unloads.
+    torque: 700, finalDrive: 5.4, upRPM: 5300, downRPM: 2100, shiftSeconds: 0.24,
+    centreSlip: 1.35, axleSlip: 1.6, wheelInertia: 5,
+    // Larger discs for the extra mass and rolling radius, with a rear parking brake.
+    frontBrake: 5200, rearBrake: 3300, handbrake: 6000,
+    // Wide turning circle and slower steering to settle the tall body between corrections.
+    lock: 0.52, halfLockSpeed: 9, steerSeconds: 0.16,
+    frontCornering: 0.94, slidingCornering: 0.65,
+    // Coarse tread bites into the loose climb and keeps some purchase on the banks.
+    dry: 0.96, dampLoss: 0.08, wet: 0.62, moss: 0.52, mud: 0.36,
+    // Driver sits outboard of the tunnel, just ahead of the axle midpoint.
+    eye: [-0.65, 0.43, -0.25] as const,
+};
+
+type Car = typeof estate | typeof wagon;
+
+/** Set up the automatic and four springs in front-to-back order. */
+export function tuneCar(car: Car, jolt: Jolt, settings: InstanceType<Jolt["VehicleConstraintSettings"]>, controller: InstanceType<Jolt["WheeledVehicleControllerSettings"]>)
 {
-    controller.mEngine.mMaxTorque = estate.torque;
-    controller.mDifferentials.at(0).mDifferentialRatio = estate.finalDrive;
+    controller.mEngine.mMaxTorque = car.torque;
+    const axles = car.drivenAxles;
+    for (let axle = 0; axle < axles; axle++)
+    {
+        const drive = controller.mDifferentials.at(axle);
+        drive.mDifferentialRatio = car.finalDrive;
+        if ("axleSlip" in car) {drive.mLimitedSlipRatio = car.axleSlip;}
+    }
+    if ("centreSlip" in car) {controller.mDifferentialLimitedSlipRatio = car.centreSlip;}
     const gearbox = controller.mTransmission;
     gearbox.mMode = jolt.ETransmissionMode_Auto;
-    gearbox.mShiftUpRPM = estate.upRPM;
-    gearbox.mShiftDownRPM = estate.downRPM;
-    gearbox.mSwitchTime = estate.shiftSeconds;
+    gearbox.mShiftUpRPM = car.upRPM;
+    gearbox.mShiftDownRPM = car.downRPM;
+    gearbox.mSwitchTime = car.shiftSeconds;
     for (let i = 0; i < settings.mWheels.size(); i++)
     {
         const front = i < 2;
         const wheel = jolt.castObject(settings.mWheels.at(i), jolt.WheelSettingsWV);
-        wheel.mPosition.SetZ((front ? -1 : 1) * estate.wheelbase / 2);
-        wheel.mSuspensionSpring.mFrequency = estate.frequency;
-        wheel.mSuspensionSpring.mDamping = estate.damping;
-        wheel.mMaxSteerAngle = front ? estate.lock : 0;
-        wheel.mMaxBrakeTorque = front ? estate.frontBrake : estate.rearBrake;
-        wheel.mMaxHandBrakeTorque = front ? 0 : estate.handbrake;
+        if ("wheelInertia" in car) {wheel.mInertia = car.wheelInertia;}
+        wheel.mSuspensionSpring.mFrequency = car.frequency;
+        wheel.mSuspensionSpring.mDamping = car.damping;
+        wheel.mMaxSteerAngle = front ? car.lock : 0;
+        wheel.mMaxBrakeTorque = front ? car.frontBrake : car.rearBrake;
+        wheel.mMaxHandBrakeTorque = front ? 0 : car.handbrake;
     }
 }
 
-function grip(terrain: Terrain, x: number, z: number)
+function grip(car: Car, terrain: Terrain, x: number, z: number)
 {
     const { material, damp } = wheelSurface(terrain, x, z);
     switch (material)
     {
         case "water":
-        case "mud": return estate.mud;
-        case "moss": return estate.moss;
-        case "wet": return estate.wet;
-        default: return estate.dry - estate.dampLoss * damp;
+        case "mud": return car.mud;
+        case "moss": return car.moss;
+        case "wet": return car.wet;
+        default: return car.dry - car.dampLoss * damp;
     }
 }
 
 /** Sample grip at the current ray hit, including wheels straddling a verge. */
-export function carHandling(jolt: Jolt, constraint: InstanceType<Jolt["VehicleConstraint"]>, terrain: Terrain, dt: number)
+export function carHandling(car: Car, jolt: Jolt, constraint: InstanceType<Jolt["VehicleConstraint"]>, terrain: Terrain, dt: number)
 {
     let steering = 0;
-    const response = 1 - Math.exp(-dt / estate.steerSeconds);
+    const response = 1 - Math.exp(-dt / car.steerSeconds);
     const controller = jolt.castObject(constraint.GetController(), jolt.WheeledVehicleController);
     // The JS binding installs all four hooks together.
     const callbacks = new jolt.VehicleConstraintCallbacksJS();
@@ -71,17 +101,17 @@ export function carHandling(jolt: Jolt, constraint: InstanceType<Jolt["VehicleCo
     {
         const point = constraint.GetWheel(index).GetContactPosition();
         // Preserve Jolt's square-root response to tyre slip, replacing uniform ground friction.
-        const friction = grip(terrain, point.GetX(), point.GetZ()) * Math.sqrt(tyre);
+        const friction = grip(car, terrain, point.GetX(), point.GetZ()) * Math.sqrt(tyre);
         if (direction === jolt.ETireFrictionDirection_Longitudinal) {return friction;}
-        if (index < 2) {return friction * estate.frontCornering;}
-        return controller.GetHandBrakeInput() ? friction * estate.slidingCornering : friction;
+        if (index < 2) {return friction * car.frontCornering;}
+        return controller.GetHandBrakeInput() ? friction * car.slidingCornering : friction;
     };
     callbacks.SetVehicleConstraint(constraint);
     return {
         centre: () => { steering = 0; },
         steer: (input: number, speed: number) =>
         {
-            const target = input / (1 + (speed / estate.halfLockSpeed) ** 2);
+            const target = input / (1 + (speed / car.halfLockSpeed) ** 2);
             steering += (target - steering) * response;
             return steering;
         },

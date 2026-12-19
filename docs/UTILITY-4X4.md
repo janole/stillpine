@@ -52,12 +52,40 @@ With the origin midway between the axles, front is −Z. Put the axles at
 has just 0.02 m inside the body edge. Check the swept corners at full lock
 and compression before fixing the arch openings.
 
-Keep the estate’s 2.75 m wheelbase, 0.34 m radius and front drive intact.
-Reuse the Jolt wheeled controller, input, telemetry and replay for a separate
-vehicle. Drive both axles and tune mass, spring travel, damping, gearing,
-braking and grip with the outline first. Fit the shell, pivots and cockpit
-to the measured poses. Check the bonnet over a crest, then compare the
-outline and model at 8 seconds and the replay endpoint at 14 seconds.
+## Fitting the shell to the Jolt chassis
+
+Open `?vehicle=offroad&drive&t=8&pause` for the chase outline. Use **V**
+for the seated view. The transform reported by `stillpine.vehicle()` is the
+**box centre**, 0.05 m aft of the axle midpoint used above. Attach the
+shell and wheel pivots in this frame, with +Y up and −Z forward.
+
+| Part | Body-local coordinates in metres |
+| --- | --- |
+| Collision box | X ±1.09, Y ±0.77, Z ±2.35 |
+| Centre of mass | (0, −0.340, −0.050) |
+| Front hubs at rest | (±0.910, −0.707, −1.700) |
+| Rear hubs at rest | (±0.910, −0.713, +1.600) |
+| Eye | (−0.650, +0.430, −0.250) |
+
+After two seconds on level gravel the box centre sits at 1.170 m, giving
+0.400 m belly clearance, a 1.940 m roof and a 1.599 m eye. The 0.46 m
+radius tyres are 0.32 m wide. Hub Y ranges from −0.827 at full extension
+to −0.500 at full compression. The top of the tyre then reaches Y −0.040.
+Use live hub positions and steering angles. The front pair turns through
+±0.52 rad (29.8°) at rest. At full lock the outside corner reaches
+|X| 1.277 m. Allow 0.487 m fore and aft of the hub through the sweep,
+including intermediate angles. Leave the sides of the arches open.
+
+The 3,400 kg wagon splits torque evenly between two limited-slip axles
+before slip correction. On seed 1 it stops from 60 km/h in 19.11 m on the
+dry straight and 22.64 m on the wet link. The washboard climb from Z −155
+to −65 takes 13.87 s with steering corrections. See the Node tests for
+the level setup, braking runs, hill, side slope and ford.
+
+With the default shelf lakebed, the production replay reaches 6.66 m/s
+at 8 s. At 14 s the box centre is (34.174, −0.836, −50.437) with yaw
+−0.8121 rad. Compare at the same seed and lakebed. The Node replay uses
+road stones alone and allows 2 cm around its measured endpoint.
 
 ## Asset choice
 

@@ -23,8 +23,9 @@ break in the cloud.
 
 ## Drive
 
-Add `?vehicle=car`, `quad`, `buggy` or `tracked` to try a Jolt chassis with
-debug lines and wheel telemetry. Press **E** nearby to enter or exit.
+Use `?vehicle=offroad` for the utility 4×4 or `?vehicle=car` for the estate.
+The `quad`, `buggy` and `tracked` chassis use the same debug lines and wheel
+telemetry. Press **E** nearby to enter or exit.
 **W** accelerates, **S** brakes, **A/D** steer (or use the arrows).
 **Space** applies the handbrake, **V** switches chase and cockpit views,
 and **R** rights the vehicle in place. Try `?vehicle=car&drive` for a
