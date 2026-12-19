@@ -1,57 +1,87 @@
 import { attribute, color, float, mix, positionWorld, smoothstep, texture } from "three/tsl";
+import type { BufferGeometry } from "three/webgpu";
 import { CylinderGeometry, DataTexture, Float32BufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, Object3D, RepeatWrapping, Vector3 } from "three/webgpu";
 
 import { gravelPixels } from "./gravel.ts";
 import { lakeStones } from "./lake-stones.ts";
-import { placeLakebed } from "./lakebed-placement.ts";
-import type { Layer } from "./layer.ts";
+import { bankExposure, placeLakebed, shorePebbles } from "./lakebed-placement.ts";
+import type { Layer, LayerContext } from "./layer.ts";
 import { createNoise2 } from "./noise.ts";
+import { dressBank } from "./shore-gravel.ts";
 import { wetBed } from "./water-optics.ts";
 
 // Sediment reflects prevailing exposure. Bake it once, independent of the live wave strength.
 
-/** Dress the continuous ground below mean level with sediment, erratics and fallen timber. */
+/** Dress the bank and shelf with sediment, erratics and fallen timber. */
 export const lakebedLayer: Layer = {
     name: "lakebed",
     add: context =>
     {
         const { settings, terrain, water, ground, trees, scene } = context;
-        if (!ground || settings.water.bed !== "shelf") {return undefined;}
+        const shelf = settings.water.bed === "shelf";
+        const gravel = settings.water.gravel ?? "off";
+        if (!ground || (!shelf && gravel === "off")) {return undefined;}
         const { geometry, material, meshHeight } = ground;
-        const positions = geometry.getAttribute("position");
-        const exposure = new Float32Array(positions.count);
-        for (let i = 0; i < exposure.length; i++)
+        bakeExposure(geometry, terrain, water, gravel !== "off");
+        const wet = settings.water.shallows === "alpha" && !settings.off.includes("lake");
+        const level = wet ? terrain.waterLevel : undefined;
+        if (shelf) {dressShelf(material, terrain.seed, terrain.waterLevel);}
+        if (gravel !== "off")
         {
-            if (positions.getY(i) < terrain.waterLevel)
+            const size = 256;
+            dressBank(ground, terrain.waterLevel, filteredTile(gravelPixels(terrain.seed, size, "height"), size));
+            if (gravel === "pebbles")
             {
-                exposure[i] = Math.min(1, water.fetch(positions.getX(i), positions.getZ(i)) / terrain.lake.radius);
+                scene.add(...lakeStones(shorePebbles(terrain, water, meshHeight), terrain.seed, settings.water, level));
             }
         }
-        geometry.setAttribute("exposure", new Float32BufferAttribute(exposure, 1));
-        const depth = float(terrain.waterLevel).sub(positionWorld.y);
-        const tile = sediment(terrain.seed);
-        const fine = texture(tile, positionWorld.xz.mul(0.35));
-        const patches = texture(tile, positionWorld.zx.mul(0.047)).b.sub(0.5);
-        const open = attribute("exposure", "float").add(patches.mul(0.8));
-        const sand = mix(color(0x756147), color(0xd0b98b), smoothstep(0, 0.9, open));
-        const shoal = smoothstep(1.05, 2.8, depth.add(patches)).oneMinus();
-        const bed = mix(color(0x30271f), sand, shoal);
-        const grain = fine.r.sub(0.46).mul(open.clamp().add(0.45));
-        const light = fine.g.sub(0.5).mul(0.23).add(grain).mul(shoal).add(fine.b.sub(0.5).mul(0.5)).add(patches).add(1);
-        material.colorNode = mix(material.colorNode, bed.mul(light.max(0.2)), smoothstep(0, 0.28, depth));
-
+        if (!shelf) {return undefined;}
         const { stones, logs } = placeLakebed(terrain, trees, meshHeight, water.fetch);
         context.bedStones = stones;
         const wood = logMesh(logs);
-        const wet = settings.water.shallows === "alpha" && !settings.off.includes("lake");
         if (wet)
         {
             wood.material.colorNode = wetBed(color(wood.material.color).rgb, terrain.waterLevel, settings.water);
         }
-        scene.add(...lakeStones(stones, terrain.seed, settings.water, wet ? terrain.waterLevel : undefined), wood);
+        scene.add(...lakeStones(stones, terrain.seed, settings.water, level), wood);
         return undefined;
     },
 };
+
+function bakeExposure(geometry: BufferGeometry, terrain: LayerContext["terrain"], water: LayerContext["water"], includeBank: boolean)
+{
+    const positions = geometry.getAttribute("position");
+    const surface = geometry.getAttribute("surface");
+    const exposure = new Float32Array(positions.count);
+    for (let i = 0; i < exposure.length; i++)
+    {
+        const shore = surface.getW(i);
+        if (includeBank && shore < 5 && shore > -1)
+        {
+            exposure[i] = bankExposure(terrain, water.fetch, positions.getX(i), positions.getZ(i), shore);
+        }
+        else if (positions.getY(i) < terrain.waterLevel)
+        {
+            exposure[i] = Math.min(1, water.fetch(positions.getX(i), positions.getZ(i)) / terrain.lake.radius);
+        }
+    }
+    geometry.setAttribute("exposure", new Float32BufferAttribute(exposure, 1));
+}
+
+function dressShelf(material: NonNullable<LayerContext["ground"]>["material"], seed: number, level: number)
+{
+    const depth = float(level).sub(positionWorld.y);
+    const tile = sediment(seed);
+    const fine = texture(tile, positionWorld.xz.mul(0.35));
+    const patches = texture(tile, positionWorld.zx.mul(0.047)).b.sub(0.5);
+    const open = attribute("exposure", "float").add(patches.mul(0.8));
+    const sand = mix(color(0x756147), color(0xd0b98b), smoothstep(0, 0.9, open));
+    const shoal = smoothstep(1.05, 2.8, depth.add(patches)).oneMinus();
+    const bed = mix(color(0x30271f), sand, shoal);
+    const grain = fine.r.sub(0.46).mul(open.clamp().add(0.45));
+    const light = fine.g.sub(0.5).mul(0.23).add(grain).mul(shoal).add(fine.b.sub(0.5).mul(0.5)).add(patches).add(1);
+    material.colorNode = mix(material.colorNode, bed.mul(light.max(0.2)), smoothstep(0, 0.28, depth));
+}
 
 function logMesh(logs: ReturnType<typeof placeLakebed>["logs"])
 {
@@ -105,6 +135,11 @@ function sediment(seed: number)
             pixels[k + 2] = 128 + 120 * warp;
         }
     }
+    return filteredTile(pixels, size);
+}
+
+function filteredTile(pixels: Uint8Array, size: number)
+{
     const map = new DataTexture(pixels, size, size);
     map.wrapS = map.wrapT = RepeatWrapping;
     map.magFilter = LinearFilter;

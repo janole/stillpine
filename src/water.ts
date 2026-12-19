@@ -10,6 +10,7 @@ export interface WaterConditions
     aquatic?: "off" | "sparse" | "full";
     stones?: "001" | "normals" | "worn" | "granite";
     bed?: BedProfile;
+    gravel?: "off" | "material" | "pebbles";
     displacement?: "off" | "mesh";
     disturbances?: "off" | "rings" | "wakes";
     fish?: "off" | "on";
@@ -61,6 +62,7 @@ export const waterTechniques = {
     preset: ["clear", "humic"],
     bed: ["001", "shelf"],
     stones: ["001", "normals", "worn", "granite"],
+    gravel: ["off", "material", "pebbles"],
     reeds: ["off", "cards", "dense"],
     aquatic: ["off", "sparse", "full"],
     fish: ["off", "on"],

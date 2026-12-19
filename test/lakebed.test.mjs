@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { gravelPixels } from "../src/gravel.ts";
 import { groundGrid } from "../src/ground-grid.ts";
-import { placeLakebed } from "../src/lakebed-placement.ts";
+import { bankExposure, placeLakebed, shorePebbles } from "../src/lakebed-placement.ts";
 import { windFetch } from "../src/shoaling.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { lakeSightlines, placeTrees } from "../src/tree-placement.ts";
@@ -75,5 +76,64 @@ test("stones and bank timber repeat and meet the submerged triangles", () =>
             assert.equal(y, meshHeight(x, z));
             assert.ok(y + 2 * radius < terrain.waterLevel);
         }
+    }
+});
+
+test("shore chips keep the gravel brightness and slopes and pack relief in place of tint", () =>
+{
+    const road = gravelPixels(1, 64);
+    const shore = gravelPixels(1, 64, "height");
+    const channels = (_, i) => i % 4 !== 3;
+    assert.deepEqual(shore.filter(channels), road.filter(channels));
+    const heights = shore.filter((_, i) => i % 4 === 3);
+    assert.ok(heights.includes(0));
+    assert.ok(Math.max(...heights) > 200);
+});
+
+test("dry deposits inherit the exposure of the first metre offshore", () =>
+{
+    const terrain = createTerrain(1, "shelf");
+    const { lake, shore } = terrain;
+    const fetch = windFetch(terrain);
+    const exposures = [];
+    for (let i = 0; i < 32; i++)
+    {
+        const dx = Math.cos(i * Math.PI / 16);
+        const dz = Math.sin(i * Math.PI / 16);
+        const r = lake.radius - shore(lake.x + dx * lake.radius, lake.z + dz * lake.radius);
+        const at = d => [lake.x + dx * (r + d), lake.z + dz * (r + d)];
+        const open = Math.min(1, fetch(...at(-1)) / lake.radius);
+        exposures.push(open);
+        for (const d of [-0.5, 0, 1.8])
+        {
+            assert.ok(Math.abs(bankExposure(terrain, fetch, ...at(d), d) - open) < 1e-8);
+        }
+    }
+    assert.ok(Math.max(...exposures) > 0.9 && Math.min(...exposures) < 0.1);
+});
+
+test("pebbles stay embedded across the waterline and off the causeway on both profiles", () =>
+{
+    for (const bed of ["001", "shelf"])
+    {
+        const terrain = createTerrain(1, bed);
+        const water = createWaterSampler(terrain);
+        const { meshHeight } = groundGrid(terrain);
+        const place = () => shorePebbles(terrain, water, meshHeight);
+        const pebbles = place();
+        assert.deepEqual(place(), pebbles);
+        assert.ok(pebbles.length < 2000);
+        const depths = [];
+        for (const { x, y, z, radius } of pebbles)
+        {
+            const ground = meshHeight(x, z);
+            assert.ok(y < ground && y + 0.3 * radius > ground);
+            assert.ok(terrain.roadAt(x, z).edge > radius);
+            depths.push(terrain.waterLevel - ground);
+        }
+        assert.ok(depths.some(d => d < -0.1));
+        assert.ok(depths.some(d => Math.abs(d) < 0.02));
+        assert.ok(depths.some(d => d > 0.3));
+        assert.ok(Math.max(...depths) < 0.75);
     }
 });

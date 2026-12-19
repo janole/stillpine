@@ -35,6 +35,8 @@ export interface LayerContext
         material: MeshStandardNodeMaterial & { colorNode: Node<"vec3">; normalNode: Node<"vec3"> | null; roughnessNode: Node<"float"> | null };
         /** Coverage at the broken gravel edge, absent with the road disabled. */
         roadCover?: Node<"float">;
+        /** Filtered litter strokes for sheltered deposits along the bank. */
+        needles?: Node<"float">;
         geometry: BufferGeometry;
         meshHeight: (x: number, z: number) => number;
     };
