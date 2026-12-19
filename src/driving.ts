@@ -170,8 +170,9 @@ export function driverCamera(terrain: Terrain, state: DrivingFrame)
     const { x, y, z, pitch, yaw, roll, kind } = state;
     const chase = state.camera === "chase";
     const behind = vehicles[kind].length / 2 + 4;
+    const seat = kind === "offroad" ? vehicles.offroad.eye : [0, 0.74, 0.15] as const;
     const position = chase ? new Vector3(Math.sin(yaw) * behind, 2.45, Math.cos(yaw) * behind)
-        : new Vector3(0, 0.74, 0.15).applyEuler(new Euler(pitch, yaw, roll, "YXZ"));
+        : new Vector3(...seat).applyEuler(new Euler(pitch, yaw, roll, "YXZ"));
     position.add(new Vector3(x, y, z));
     position.y = Math.max(position.y, terrain.height(position.x, position.z) + 0.35);
     const eye: [number, number, number] = [position.x, position.y, position.z];

@@ -2,15 +2,15 @@ import { BoxGeometry, BufferGeometry, EdgesGeometry, Group, Line, LineBasicNodeM
 
 import type { DrivingFrame } from "./driving.ts";
 import type { Layer } from "./layer.ts";
-import { bodyHeight, vehicles } from "./vehicle.ts";
+import { vehicles } from "./vehicle.ts";
 
 // Debug lines share the interpolated chassis transform with the cameras. The cockpit
 // hides the box so its top edges never cut across the driver's sightline.
 function outline(kind: DrivingFrame["kind"])
 {
-    const { width, length, radius } = vehicles[kind];
+    const { width, height, length, radius, tyreWidth } = vehicles[kind];
     const frame = new Group();
-    const box = new BoxGeometry(width, bodyHeight, length);
+    const box = new BoxGeometry(width, height, length);
     const edges = new EdgesGeometry(box);
     box.dispose();
     const body = new LineBasicNodeMaterial({ color: 0xffc662, toneMapped: false });
@@ -27,7 +27,7 @@ function outline(kind: DrivingFrame["kind"])
         for (const side of [-1, 1])
         {
             const rim = new Line(circle, tyre);
-            rim.position.x = side * 0.11;
+            rim.position.x = side * tyreWidth / 2;
             axle.add(rim);
         }
         frame.add(axle);

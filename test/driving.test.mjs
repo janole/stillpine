@@ -11,7 +11,8 @@ import { roadStoneSolids } from "../src/solids.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { released, vehicles } from "../src/vehicle.ts";
 
-const terrain = createTerrain(1);
+// Match the production lakebed. Height-field quantisation depends on the full height range.
+const terrain = createTerrain(1, "shelf");
 const jolt = await initJolt();
 const stones = roadStoneSolids(placeStones(terrain, terrain.height));
 const start = startPose(terrain);
@@ -53,6 +54,23 @@ test("enter near the parked body, switch cameras, park and re-enter", t =>
     assert.deepEqual(driver.state(), parked);
     assert.ok(driver.enter(exit));
     assert.deepEqual(driver.state().input, released);
+});
+
+test("the wagon driver can exit, re-enter and reset in place", t =>
+{
+    const { driver } = setup(t, "offroad");
+    assert.ok(driver.enter(start));
+    const exit = driver.leave();
+    assert.ok(exit && driver.enter(exit));
+    driver.drive(8);
+    const before = driver.state();
+    driver.right();
+    const reset = driver.state();
+    assert.equal(reset.x, before.x);
+    assert.equal(reset.z, before.z);
+    assert.ok(!reset.pitch && !reset.roll && !reset.speed);
+    for (let i = 0; i < 5; i++) {driver.advance(0.1, released);}
+    assert.ok(driver.state().wheels.every(w => w.travel > 0));
 });
 
 test("a tree by the first door sends the walker to the other side", () =>
@@ -97,6 +115,12 @@ for (const kind of Object.keys(vehicles))
         driver.drive(driveDuration);
         const stopped = driver.state();
         assert.ok(stopped.speed < 0.1);
+        if (kind === "offroad" || kind === "car")
+        {
+            const [x, z] = kind === "car" ? [29.740, -46.592] : [34.175, -50.439];
+            assert.ok(Math.hypot(stopped.x - x, stopped.z - z) < 0.02);
+            t.diagnostic(`8 s: ${moving.speed.toFixed(2)} m/s, 14 s: (${stopped.x.toFixed(3)}, ${stopped.y.toFixed(3)}, ${stopped.z.toFixed(3)}), yaw ${stopped.yaw.toFixed(4)}`);
+        }
         assert.ok(terrain.roadAt(stopped.x, stopped.z).edge < 0);
         driver.drive();
         for (let i = 0; i < 8 * 30; i++) {driver.advance(1 / 30, released);}
