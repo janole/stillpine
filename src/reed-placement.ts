@@ -16,7 +16,7 @@ export interface Clump
 }
 
 /** Patchy margins on the lee side, with a clear lane out from the end of the walk. */
-export function placeReeds({ seed, lake }: Terrain, water: WaterSampler, height: Terrain["height"], approach: Pose,
+export function placeReeds({ seed, lake, roadAt }: Terrain, water: WaterSampler, height: Terrain["height"], approach: Pose,
     stones: readonly { x: number; z: number; radius: number }[])
 {
     const random = createRandom(seed + 831);
@@ -51,7 +51,7 @@ export function placeReeds({ seed, lake }: Terrain, water: WaterSampler, height:
                 turn: random() * Math.PI, tone: 0.55 + random() * 0.55 });
         }
     }
-    return plants;
+    return plants.filter(p => roadAt(p.x, p.z).edge > 0.3);
 }
 
 function species(bank: number, depth: number, choice: number)

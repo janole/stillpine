@@ -11,9 +11,10 @@ A first-person walk through a Finnish pine forest in a desktop browser.
 
 <p align="center">A desktop browser with WebGPU, or WebGL 2 with <code>?renderer=webgl</code>; a keyboard and mouse.</p>
 
-The first experiment follows 50 metres of wet gravel road. A bend hides the
-lake until the last few steps. Look down at the stones, step into the bilberry
-patches, then turn back to see how the trees and light hold up in motion.
+The first 50 metres of gravel road bend towards a lake. Keep walking into
+a two-kilometre square of forest, clear-cuts and bogs. Turn around at the
+start for the long straight and take the first left to the shallow ford.
+On foot you stop at the waterline.
 
 It is drawn with Three.js on WebGPU, falling back to WebGL 2. For now the
 scene is a blockout in simple shapes: the road, the bank, a clearing, stand-in

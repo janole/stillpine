@@ -15,7 +15,7 @@ import { floorStoneSolids } from "./solids.ts";
 /** Moss and duff on the terrain, with instanced undergrowth and fallen litter. */
 export const floorLayer: Layer = {
     name: "floor",
-    add: ({ scene, terrain, trees, ground, solids, fx, palette }) =>
+    add: ({ scene, terrain, trees, ground, solids, fx, palette, cover }) =>
     {
         if (!ground) {return undefined;}
         const patches = placeFloor(terrain, trees, ground.meshHeight);
@@ -30,7 +30,7 @@ export const floorLayer: Layer = {
         foliage.positionNode = positionLocal.add(vec3(0.18, 0, 0.07).mul(bend));
 
         // A whole meadow in one draw would send even the clumps behind us to every pass.
-        const batches: { mesh: InstancedMesh; spots: Patch[] }[] = [];
+        const batches = new Set<{ mesh: InstancedMesh; spots: Patch[] }>();
         const span = 8;
         for (const kind of ["grass", "bilberry", "twig", "stone"] as const)
         {
@@ -40,6 +40,35 @@ export const floorLayer: Layer = {
             if (kind === "grass" || kind === "bilberry") {palette.tint(material.color, kind, new Color(), tint);}
             else {palette.watch(duff => duff ? material.color.copy(tint) : material.color.setScalar(1));}
             const shape = floorShape(kind, terrain.seed + 426);
+            if (kind === "grass" || kind === "bilberry")
+            {
+                cover.push(({ tile, roots }) =>
+                {
+                    const spots: Patch[] = [];
+                    for (let i = 0; i < roots.length; i += 7)
+                    {
+                        if ((roots[i + 6] === 1) !== (kind === "bilberry")) {continue;}
+                        const x = roots[i] ?? 0;
+                        const z = roots[i + 2] ?? 0;
+                        const y = tile.core ? ground.meshHeight(x, z) : roots[i + 1] ?? 0;
+                        spots.push({ x, y, z, kind, turn: roots[i + 3] ?? 0, scale: roots[i + 4] ?? 1, limit: roots[i + 5] ?? 0, tilt: 0 });
+                    }
+                    const mesh = new InstancedMesh(shape, material, spots.length);
+                    mesh.castShadow = mesh.receiveShadow = true;
+                    mesh.boundingSphere = new Sphere().setFromPoints(spots.map(p => new Vector3(p.x, p.y, p.z)));
+                    mesh.boundingSphere.radius += 0.7;
+                    const batch = { mesh, spots };
+                    batches.add(batch);
+                    scene.add(mesh);
+                    lastX = Infinity;
+                    return () =>
+                    {
+                        batches.delete(batch);
+                        scene.remove(mesh);
+                        mesh.dispose();
+                    };
+                });
+            }
             const tiles = new Map<string, Patch[]>();
             for (const patch of patches)
             {
@@ -56,7 +85,7 @@ export const floorLayer: Layer = {
                 mesh.boundingSphere = new Sphere().setFromPoints(spots.map(p => new Vector3(p.x, p.y, p.z)));
                 mesh.boundingSphere.radius += 0.7;
                 scene.add(mesh);
-                batches.push({ mesh, spots });
+                batches.add({ mesh, spots });
             }
         }
         let lastX = Infinity;
@@ -156,7 +185,9 @@ function moss({ material, geometry }: NonNullable<LayerContext["ground"]>, terra
     const needles = fine.a.mul(coarse.g.add(0.35)).mul(cover.mul(-0.55).add(1));
     const land = smoothstep(0.6, 3, attribute("surface", "vec4").w);
     const shade = texture(contactMap(patches), xz.sub(vec2(contactX, contactZ)).div(contactSpan).add(0.5)).r;
-    material.colorNode = mix(material.colorNode, mix(floor, swatch("litter", 0xaa7441), needles).mul(shade), land);
+    const litter = mix(floor, swatch("litter", 0xaa7441), needles).mul(shade);
+    const peat = swatch("litter", 0x33261a).mul(coarse.g.add(0.65));
+    material.colorNode = mix(material.colorNode, mix(litter, peat, smoothstep(1, 2, wet)), land);
     const slope = fine.gb.add(coarse.bg).sub(1).mul(land).mul(0.39);
     material.normalNode = transformNormalToView(normalWorld.add(vec3(slope.x, 0, slope.y)).normalize());
 }

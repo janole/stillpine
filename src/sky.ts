@@ -2,6 +2,7 @@ import { cameraPosition, color, dot, exp, float, Fn, fog, max, mix, mx_fractal_n
 import type { Node, Scene } from "three/webgpu";
 
 import { daylight, sunDirection } from "./daylight.ts";
+import { horizon } from "./world-tile.ts";
 
 // A simple overcast sky and the haze that fades the world into it. One function gives the sky's
 // colour in any direction; the dome shows it and the haze mixes distant surfaces towards the sky
@@ -50,5 +51,6 @@ export function surfaceHaze()
     // Squared, so the near forest keeps its contrast and the haze closes in towards the world's edge.
     const depth = distance.div(daylight.haze.distance);
     const amount = float(1).sub(exp(depth.mul(depth).negate())).min(daylight.haze.max);
-    return { colour: skyColour(heading), amount };
+    const fade = smoothstep(horizon - 35, horizon, distance);
+    return { colour: skyColour(mix(heading, toSurface.normalize(), fade).normalize()), amount: mix(amount, 1, fade) };
 }

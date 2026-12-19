@@ -5,12 +5,12 @@ import type { TreeSpot } from "./tree-placement.ts";
 // Independent jittered samples keep gaps irregular. The same damp patches colour the ground
 // and favour bilberries, while openings in the stand support more hair-grass.
 
-/** Relative moisture from local variation and proximity to the lake. */
+/** Relative moisture from local variation and the lake, with saturated peat above one. */
 export function moistureField(terrain: Terrain)
 {
     const noise = createNoise2(terrain.seed + 612);
     return (x: number, z: number, shore: number) =>
-        smoothstep(-0.55, 0.48, noise(x * 0.28, z * 0.28) + 0.45 * noise(x, z) + 0.6 * smoothstep(12, 1, shore));
+        smoothstep(-0.55, 0.48, noise(x * 0.28, z * 0.28) + 0.45 * noise(x, z) + 0.6 * smoothstep(12, 1, shore)) + terrain.bog(x, z) * 2;
 }
 
 /** Half-extents of a floor stone at scale one, in metres. */

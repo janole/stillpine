@@ -1,7 +1,7 @@
 import type { Terrain } from "./terrain.ts";
 
-// The physics ground: the shared terrain sampler's heights on a half-metre grid over the whole
-// square of ground. Fine enough for the road's crown and ditches, and the same numbers whether a
+// The physics ground: the shared terrain sampler's heights on a half-metre grid over the resident
+// walk and lake. Fine enough for the road's crown and ditches, and the same numbers whether a
 // worker samples them for the page or a Node test does. Pure.
 
 /** Ground heights, row-major along x then z, `count` per side from `origin` every `spacing` metres. */
@@ -18,7 +18,7 @@ const spacing = 0.5;
 /** Samples the ground square, padded to an even count per side for Jolt's height-field blocks. */
 export function groundSamples(terrain: Terrain): GroundSamples
 {
-    const { bounds } = terrain;
+    const bounds = terrain.core;
     const span = Math.ceil(2 * bounds.radius / spacing) + 1;
     const count = span + (span % 2);
     const origin = { x: bounds.x - bounds.radius, z: bounds.z - bounds.radius };

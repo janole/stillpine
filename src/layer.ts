@@ -7,6 +7,7 @@ import type { ViewName } from "./route.ts";
 import type { Scans } from "./scans.ts";
 import type { Settings } from "./settings.ts";
 import type { Solid } from "./solids.ts";
+import type { TileCover, TileLayer } from "./stream.ts";
 import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import type { Pose } from "./walker.ts";
@@ -51,6 +52,9 @@ export interface LayerContext
     palette: ReturnType<typeof createPalette>;
     /** Colliders a layer adds for what it draws; the physics world is built from them after every layer. */
     solids: Solid[];
+    /** Renderers attached at the horizon and at the shorter undergrowth distance. */
+    tiles: TileLayer[];
+    cover: TileCover[];
 }
 
 /** What a running layer sees each frame. */

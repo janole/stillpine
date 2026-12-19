@@ -44,21 +44,20 @@ export function lakeSightlines(terrain: Terrain): Sightline[]
 }
 
 /** Places the trees for the terrain's seed, keeping clear of `keepClear`. */
-export function placeTrees(terrain: Terrain, keepClear: Circle[], sightlines: Sightline[]): TreeSpot[]
+export function placeTrees(terrain: Terrain, keepClear: Circle[], sightlines: Sightline[], tile?: Circle): TreeSpot[]
 {
-    const random = createRandom(terrain.seed * 7919 + 17);
+    const { bounds, cells, pitch, random } = treeGrid(terrain, tile);
     const density = createNoise2(terrain.seed + 303);
     const species = createNoise2(terrain.seed + 404);
-    const { bounds } = terrain;
-    const cells = Math.floor(2 * bounds.radius / cell);
+    const exclusions = [terrain.clearing, ...keepClear];
     const spots: TreeSpot[] = [];
     for (let i = 0; i < cells; i++)
     {
         for (let j = 0; j < cells; j++)
         {
             // Draw every number for every cell, so one rule changing doesn't reshuffle the rest.
-            const x = bounds.x - bounds.radius + (i + 0.15 + random() * 0.7) * cell;
-            const z = bounds.z - bounds.radius + (j + 0.15 + random() * 0.7) * cell;
+            const x = bounds.x - bounds.radius + (i + 0.15 + random() * 0.7) * pitch;
+            const z = bounds.z - bounds.radius + (j + 0.15 + random() * 0.7) * pitch;
             const keep = random();
             const margin = random();
             const pick = random();
@@ -66,11 +65,12 @@ export function placeTrees(terrain: Terrain, keepClear: Circle[], sightlines: Si
             const turn = random() * 2 * Math.PI;
 
             if (keep > 0.5 + 0.4 * density(x / 30, z / 30)) { continue; }
-            const distance = terrain.roadAt(x, z).distance;
-            if (distance < terrain.roadHalfWidth + 1.2 + margin * 2.5) { continue; }
+            const { distance, halfWidth } = terrain.roadAt(x, z);
+            if (distance < Math.max(halfWidth, terrain.roadHalfWidth) + 1.2 + margin * 2.5) { continue; }
             const shore = terrain.shore(x, z);
             if (shore < 1.5 + margin * 3) { continue; }
-            if (inside(terrain.clearing, x, z) || keepClear.some(circle => inside(circle, x, z))) { continue; }
+            if (terrain.clearCut(x, z)) { continue; }
+            if (exclusions.some(circle => inside(circle, x, z))) { continue; }
             if (sightlines.some(line => inCorridor(line, x, z))) { continue; }
 
             // Birch favours damp low ground. Young trees fill some gaps along the
@@ -90,6 +90,15 @@ export function placeTrees(terrain: Terrain, keepClear: Circle[], sightlines: Si
         }
     }
     return spots;
+}
+
+function treeGrid(terrain: Terrain, tile?: Circle)
+{
+    const bounds = tile ?? terrain.core;
+    const cells = Math.floor(2 * bounds.radius / cell);
+    const pitch = tile ? 2 * bounds.radius / cells : cell;
+    const salt = tile ? Math.imul(tile.x, 73856093) ^ Math.imul(tile.z, 19349663) : 0;
+    return { bounds, cells, pitch, random: createRandom(terrain.seed * 7919 + 17 + salt) };
 }
 
 /** Whether a point lies within a circle. */

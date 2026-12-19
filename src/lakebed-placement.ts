@@ -54,11 +54,11 @@ export function placeLakebed(terrain: Terrain, trees: readonly TreeSpot[], heigh
         if (-shore(end.x, end.z) > terrain.shelfWidth(end.x, end.z)) {continue;}
         logs.push({ start, end, radius });
     }
-    return { stones, logs };
+    return { stones: stones.filter(s => terrain.roadAt(s.x, s.z).edge > s.radius), logs };
 }
 
 /** Share the original shoreline erratics and their random sequence with plant placement. */
-export function shoreRocks({ seed, lake }: Terrain, water: WaterSampler)
+export function shoreRocks({ seed, lake, roadAt }: Terrain, water: WaterSampler)
 {
     const rocks = [];
     const random = createRandom(seed + 642);
@@ -76,5 +76,6 @@ export function shoreRocks({ seed, lake }: Terrain, water: WaterSampler)
         const rotation = [random() * 0.4, random() * Math.PI, random() * 0.45] as const;
         rocks.push({ x, y, z, radius: size, rotation, scale: 0.35 + random() * 0.38, tone: 0.5 + random() });
     }
-    return rocks;
+    // Thin after drawing all random numbers to keep the other banks unchanged.
+    return rocks.filter(rock => roadAt(rock.x, rock.z).edge > rock.radius);
 }
