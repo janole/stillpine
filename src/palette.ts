@@ -12,35 +12,76 @@ const response = {
     grass: { warm: [0.16, 0.05, -0.12], green: [-0.06, 0.38, -0.12] },
     bilberry: { warm: [0.24, 0.09, -0.16], green: [-0.08, 0.76, -0.16] },
     birch: { warm: [0.32, 0.12, -0.18], green: [-0.04, 0.62, -0.16] },
+    reeds: { warm: [0.20, 0.06, -0.12], green: [-0.04, 0.32, -0.08] },
+    aquatic: { warm: [0.12, 0.04, -0.10], green: [-0.04, 0.24, -0.06] },
     pine: { warm: [0, 0, 0], green: [-0.06, 0.14, 0] },
 } as const;
 
 type Group = keyof typeof response;
+type Season = NonNullable<ForestColour["season"]>;
+type Gain = readonly [number, number, number];
+
+// Linear multipliers on either base palette, before the walker's adjustments.
+const gains: Record<Season, Record<Group, Gain>> = {
+    spring: {
+        birch: [1.65, 1.95, 0.95], pine: [1.04, 1.14, 1.02],
+        bilberry: [1.45, 1.65, 0.86], grass: [1.18, 1.55, 0.82],
+        moss: [1.05, 1.32, 0.98], litter: [0.91, 0.96, 0.98],
+        reeds: [1.08, 1.32, 0.9], aquatic: [1.08, 1.18, 0.92],
+    },
+    summer: {
+        birch: [0.76, 1.45, 0.82], pine: [0.94, 1.23, 0.88],
+        bilberry: [0.8, 1.72, 0.83], grass: [0.82, 1.46, 0.8],
+        moss: [0.9, 1.3, 0.85], litter: [1.04, 1.08, 0.97],
+        reeds: [0.8, 1.4, 0.85], aquatic: [0.88, 1.24, 0.9],
+    },
+    autumn: {
+        birch: [4.8, 1.34, 0.38], pine: [1.12, 0.97, 0.9],
+        bilberry: [3.4, 0.57, 0.55], grass: [1.92, 0.94, 0.62],
+        moss: [1.32, 0.98, 0.78], litter: [1.28, 1.02, 0.84],
+        reeds: [1.72, 0.93, 0.62], aquatic: [1.62, 0.82, 0.64],
+    },
+    winter: {
+        birch: [1.18, 0.66, 1.16], pine: [0.88, 0.86, 1.04],
+        bilberry: [1.18, 0.57, 1.12], grass: [1.3, 0.88, 1.48],
+        moss: [0.92, 0.79, 1.06], litter: [0.76, 0.82, 1.04],
+        reeds: [1.04, 0.86, 1.06], aquatic: [1.08, 0.62, 1.04],
+    },
+};
+
+type Binding = (duff: boolean, season: ForestColour["season"]) => void;
 
 /** Bind each material once, always starting from the selected palette to avoid cumulative tint. */
 export function createPalette(fx: Board, initial: ForestColour)
 {
     let settings = initial;
-    const bindings: Array<(duff: boolean) => void> = [];
+    const bindings: Binding[] = [];
     const duff = (): boolean => fx.option("palette") === "duff";
-    function watch(apply: (active: boolean) => void): void
+    function watch(apply: Binding): void
     {
         bindings.push(apply);
-        apply(duff());
+        apply(duff(), settings.season);
     }
     function refresh(): void
     {
         const active = duff();
-        for (const apply of bindings) {apply(active);}
+        for (const apply of bindings) {apply(active, settings.season);}
     }
     fx.watch("palette", refresh);
 
     function tint(target: Color, group: Group, original: Color, brown: Color): void
     {
         const { warm, green } = response[group];
-        watch(active =>
+        watch((active, season) =>
         {
             target.copy(active ? brown : original);
+            if (season)
+            {
+                const [r, g, b] = gains[season][group];
+                target.r *= r;
+                target.g *= g;
+                target.b *= b;
+            }
             const w = settings.warmth / 100;
             const g = settings.greens / 100;
             target.r *= 1 + w * warm[0] + g * green[0];

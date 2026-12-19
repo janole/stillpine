@@ -1,6 +1,6 @@
 import { defaultFeel, feelScales, feelSwitches } from "./gait.ts";
 import type { ForestColour, ViewSettings } from "./settings.ts";
-import { defaultFov, forestColour, limitedFps, limitedPixels } from "./settings.ts";
+import { defaultFov, forestColour, limitedFps, limitedPixels, seasons } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
 import type { WaterTechnique } from "./water.ts";
 import { readWater, setWaterTechnique, waterControls, waterTechniqueNames, waterTechniques } from "./water.ts";
@@ -43,6 +43,9 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     };
     const fov = input("fov");
     const eye = input("eye");
+    const season = root.querySelector<HTMLSelectElement>("select[name=season]");
+    if (!season) {throw new Error("The settings panel needs a season selector.");}
+    for (const name of seasons) {season.add(new Option(name.charAt(0).toUpperCase() + name.slice(1), name));}
     const warmth = input("warmth");
     const greens = input("greens");
     const compare = root.querySelector<HTMLButtonElement>("button[name=compare]");
@@ -57,12 +60,13 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
 
     const show = (): void =>
     {
+        season.value = settings.forest.season ?? "";
         warmth.value = String(settings.forest.warmth);
         greens.value = String(settings.forest.greens);
         label(warmth, warmth.value);
         label(greens, greens.value);
         compare.textContent = saved ? "Restore" : "Compare";
-        compare.disabled = !saved && !settings.forest.warmth && !settings.forest.greens;
+        compare.disabled = !saved && !settings.forest.season && !settings.forest.warmth && !settings.forest.greens;
         fov.value = String(settings.fov);
         eye.value = String(settings.eye);
         for (const { name, slider } of scales)
@@ -90,7 +94,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         show();
         onChange();
     };
-    root.querySelector("button[name=lively]")?.addEventListener("click", () => { applyForest(forestColour(60, 65)); });
+    root.querySelector("button[name=lively]")?.addEventListener("click", () => { applyForest(forestColour(60, 65, settings.forest.season)); });
     root.querySelector("button[name=resetForest]")?.addEventListener("click", () => { applyForest(forestColour(0, 0)); });
     compare.addEventListener("click", () =>
     {
@@ -99,9 +103,9 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     });
     const read = (event: Event): void =>
     {
-        if (event.target === warmth || event.target === greens)
+        if (event.target === season || event.target === warmth || event.target === greens)
         {
-            applyForest(forestColour(warmth.valueAsNumber, greens.valueAsNumber));
+            applyForest(forestColour(warmth.valueAsNumber, greens.valueAsNumber, season.value));
             return;
         }
         const technique = techniques.find(({ select }) => select === event.target);
@@ -147,9 +151,10 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         else {onChange();}
     });
     show();
-    return ({ warmth = settings.forest.warmth, greens = settings.forest.greens }) =>
+    return changes =>
     {
-        applyForest(forestColour(warmth, greens));
+        const { season, warmth, greens } = { ...settings.forest, ...changes };
+        applyForest(forestColour(warmth, greens, season));
     };
 }
 

@@ -21,6 +21,7 @@ export const aquaticLayer: Layer = {
         const stones = [...shoreRocks(terrain, water), ...(context.bedStones ?? [])];
         const lake = !settings.off.includes("lake");
         const clock = uniform(0);
+        const tint = context.palette.swatch("aquatic", 0xffffff);
         const stands: InstancedMesh[] = [];
         if (!lake || settings.water.shallows === "alpha")
         {
@@ -30,14 +31,18 @@ export const aquaticLayer: Layer = {
             const sway = attribute("bend", "float").mul(sin(phase)).mul(wind).mul(0.024);
             const material = new MeshBasicNodeMaterial({ side: DoubleSide });
             material.positionNode = positionLocal.add(vec3(breeze.x, 0, breeze.z).mul(sway));
-            const leaf = attribute("leaf", "vec3");
+            const leaf = attribute("leaf", "vec3").mul(tint);
             material.colorNode = lake ? wetBed(leaf, water.meanLevel, settings.water) : leaf;
             stands.push(...plantCells(roots, material));
             for (const mesh of stands) {scene.add(mesh);}
         }
         if (!lake) {return ({ time }) => {clock.value = time;};}
         const { centre, pads } = lilyPads(terrain.seed, water, views.shore, stones, sparse);
-        if (pads.length) {context.pads = padField(centre, pads);}
+        if (pads.length)
+        {
+            const field = padField(centre, pads);
+            context.pads = { ...field, colour: field.colour.mul(tint) };
+        }
         const flowers = blossoms(pads);
         for (const { mesh } of flowers) {scene.add(mesh);}
         return ({ time, eye }) =>
