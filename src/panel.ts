@@ -16,6 +16,7 @@ const lakeLabels: Record<WaterTechnique, [string, Record<string, string>]> = {
     refraction: ["Refraction", { off: "off", screen: "bent bed" }],
     preset: ["Water colour", { humic: "brown forest lake", clear: "clear" }],
     bed: ["Lakebed", { "001": "ramp", shelf: "shelf and stones" }],
+    stones: ["Stones", { "001": "original", normals: "normals only", worn: "worn shapes", granite: "granite" }],
     reeds: ["Reeds", { off: "off", cards: "near", dense: "near and far" }],
     aquatic: ["Underwater plants", { off: "off", sparse: "sparse", full: "full" }],
     fish: ["Fish", { off: "off", on: "on" }],

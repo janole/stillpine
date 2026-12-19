@@ -8,6 +8,7 @@ export interface WaterConditions
     /** Start from the original overcast lake (`water:001`) rather than the recommended one. */
     original?: boolean;
     aquatic?: "off" | "sparse" | "full";
+    stones?: "001" | "normals" | "worn" | "granite";
     bed?: BedProfile;
     displacement?: "off" | "mesh";
     disturbances?: "off" | "rings" | "wakes";
@@ -59,6 +60,7 @@ export const waterTechniques = {
     refraction: ["off", "screen"],
     preset: ["clear", "humic"],
     bed: ["001", "shelf"],
+    stones: ["001", "normals", "worn", "granite"],
     reeds: ["off", "cards", "dense"],
     aquatic: ["off", "sparse", "full"],
     fish: ["off", "on"],
@@ -71,7 +73,7 @@ export const waterTechniqueNames = Object.keys(waterTechniques) as WaterTechniqu
 const addressName = (name: WaterTechnique) => name === "preset" ? "tint" : name;
 
 /**
- * The recommended lake: every technique on except foam, which waits for its visual review.
+ * The recommended lake: foam and stone experiments stay off pending visual review.
  * Disturbances stay unset, so fish rings still reach the surface without the prescribed test drops.
  */
 export const recommended: Readonly<Partial<Record<WaterTechnique, string>>> = {
