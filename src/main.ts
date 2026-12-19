@@ -127,6 +127,8 @@ interface CheckHandle
     views: readonly ViewName[];
     /** Stands at a named view, under free control. */
     view: (name: ViewName) => void;
+    /** Place the walker at a repeatable comparison pose. */
+    place: (pose: Pose) => void;
     /** Returns to the start pose, as the R key does. */
     reset: () => void;
     /** Follows the scripted walk, down to the lake or back, from a time in seconds. */
@@ -300,6 +302,7 @@ try
             if (!isViewName(name)) {throw new Error(`No view called "${String(name)}".`);}
             free(views[name]);
         },
+        place: free,
         reset: () => { free(startPose(terrain)); },
         route: (seconds = 0, way = "down") => { mode = "route"; direction = way; clock = seconds; },
         routeDuration,

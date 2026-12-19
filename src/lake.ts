@@ -1,12 +1,13 @@
 import { attribute, cameraPosition, color, cos, dot, float, fwidth, mix, mx_noise_float, positionWorld, reflect, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
 import type { BufferGeometry, Node } from "three/webgpu";
-import { Box3, Color, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Object3D, PlaneGeometry, Vector3 } from "three/webgpu";
+import { Box3, Color, Float32BufferAttribute, IcosahedronGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
 import { sunDirection } from "./daylight.ts";
 import { disturbanceSlopes } from "./disturbance-slopes.ts";
 import { prescribeDisturbances } from "./disturbances.ts";
 import { foamCover } from "./foam-cover.ts";
+import { lakeStones } from "./lake-stones.ts";
 import { shoreRocks } from "./lakebed-placement.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { refractedWater } from "./refraction.ts";
@@ -18,7 +19,7 @@ import { originalWaves, waveAmplitudes, waveModes, windHeading } from "./spectru
 import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
 import { overcast } from "./water.ts";
-import { opticalDepth, throughWater, wetBed, wetStones } from "./water-optics.ts";
+import { opticalDepth, throughWater, wetBed } from "./water-optics.ts";
 import type { WaterSampler } from "./water-sampler.ts";
 
 // Inspired by Lake Lab's cat's paws study. Short ripples only affect shading.
@@ -38,7 +39,6 @@ export const lakeLayer: Layer = {
         const screen = settings.water.shallows === "alpha" && settings.water.refraction === "screen" ? sceneCopy() : undefined;
         material.fog = !mirror && !screen;
         const rocks = shoreRocks(terrain, water);
-        const stones = shoreStones(rocks);
         const foam = foamCover(water, settings.water, rocks);
         const transmission = screen ? { screen } : settings.water.shallows === "alpha"
             ? { depth: opticalDepth(terrain, ground?.meshHeight ?? terrain.height) } : undefined;
@@ -46,11 +46,10 @@ export const lakeLayer: Layer = {
         {
             material.transparent = true;
             if (ground) {ground.material.colorNode = wetBed(ground.material.colorNode, water.meanLevel, settings.water);}
-            wetStones(stones, water.meanLevel, settings.water);
         }
         const disturbances = lakeDisturbances(water, views.shore, settings.water);
         material.colorNode = waterColour(clock, settings.water, terrain, mirror, !settings.off.includes("light"), reedCover, pads, disturbances?.slope, foam, transmission);
-        scene.add(mesh, stones);
+        scene.add(mesh, ...lakeStones(rocks, terrain.seed, settings.water, transmission ? water.meanLevel : undefined));
         const marker = settings.on.includes("float") ? new Mesh(new IcosahedronGeometry(0.06, 2),
             new MeshBasicNodeMaterial({ color: 0xff7518 })) : undefined;
         if (marker)
@@ -338,23 +337,4 @@ function spectrumNormal(p: Node<"vec2">, clock: Node<"float">, { seed, lake }: T
     const tx = vec3(stretch.x.oneMinus(), slope.x, stretch.y.negate());
     const tz = vec3(stretch.z.negate(), slope.y, stretch.w.oneMinus());
     return { base: tz.cross(tx).normalize(), compression: stretch.x.add(stretch.w) };
-}
-
-// Small groups of erratics break up the contact between the water and the wooded slope.
-function shoreStones(rocks: ReturnType<typeof shoreRocks>)
-{
-    const stones = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshStandardNodeMaterial({ roughness: 1 }), rocks.length);
-    const stone = new Object3D();
-    const tint = new Color();
-    rocks.forEach(({ x, y, z, radius, rotation, scale, tone }, i) =>
-    {
-        stone.position.set(x, y, z);
-        stone.rotation.set(...rotation);
-        stone.scale.set(radius, radius * scale, radius * 0.72);
-        stone.updateMatrix();
-        stones.setMatrixAt(i, stone.matrix);
-        stones.setColorAt(i, tint.setHex(0x47473c).multiplyScalar(tone));
-    });
-    stones.receiveShadow = true;
-    return stones;
 }

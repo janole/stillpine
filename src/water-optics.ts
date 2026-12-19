@@ -1,5 +1,5 @@
-import { attribute, dot, float, mix, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
-import type { BufferGeometry, InstancedMesh, MeshStandardNodeMaterial, Node } from "three/webgpu";
+import { dot, float, mix, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
+import type { Node } from "three/webgpu";
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat } from "three/webgpu";
 
 import type { Terrain } from "./terrain.ts";
@@ -75,13 +75,4 @@ export function wetBed(dry: Node<"vec3">, level: number, water: WaterConditions)
     const gain = poly.div(poly.sub(dry.min(0.81).mul(0.475)));
     const wet = dry.mul(0.6).mul(gain).mul(tau.negate().exp());
     return mix(dry, wet, smoothstep(0, 0.06, depth));
-}
-
-/** Apply the return fit to the actual per-instance albedo before lighting. */
-export function wetStones(mesh: InstancedMesh<BufferGeometry, MeshStandardNodeMaterial>, level: number, water: WaterConditions)
-{
-    if (!mesh.instanceColor) {return;}
-    mesh.geometry.setAttribute("stoneColour", mesh.instanceColor);
-    mesh.instanceColor = null;
-    mesh.material.colorNode = wetBed(attribute("stoneColour", "vec3"), level, water);
 }

@@ -1,11 +1,12 @@
 import { attribute, color, float, mix, positionWorld, smoothstep, texture } from "three/tsl";
-import { Color, CylinderGeometry, DataTexture, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, Object3D, RepeatWrapping, Vector3 } from "three/webgpu";
+import { CylinderGeometry, DataTexture, Float32BufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, Object3D, RepeatWrapping, Vector3 } from "three/webgpu";
 
 import { gravelPixels } from "./gravel.ts";
+import { lakeStones } from "./lake-stones.ts";
 import { placeLakebed } from "./lakebed-placement.ts";
 import type { Layer } from "./layer.ts";
 import { createNoise2 } from "./noise.ts";
-import { wetBed, wetStones } from "./water-optics.ts";
+import { wetBed } from "./water-optics.ts";
 
 // Sediment reflects prevailing exposure. Bake it once, independent of the live wave strength.
 
@@ -41,34 +42,16 @@ export const lakebedLayer: Layer = {
 
         const { stones, logs } = placeLakebed(terrain, trees, meshHeight, water.fetch);
         context.bedStones = stones;
-        const rock = stoneMesh(stones);
         const wood = logMesh(logs);
-        if (settings.water.shallows === "alpha" && !settings.off.includes("lake"))
+        const wet = settings.water.shallows === "alpha" && !settings.off.includes("lake");
+        if (wet)
         {
-            wetStones(rock, terrain.waterLevel, settings.water);
             wood.material.colorNode = wetBed(color(wood.material.color).rgb, terrain.waterLevel, settings.water);
         }
-        scene.add(rock, wood);
+        scene.add(...lakeStones(stones, terrain.seed, settings.water, wet ? terrain.waterLevel : undefined), wood);
         return undefined;
     },
 };
-
-function stoneMesh(stones: ReturnType<typeof placeLakebed>["stones"])
-{
-    const transform = new Object3D();
-    const rock = new InstancedMesh(new IcosahedronGeometry(1, 1), new MeshStandardNodeMaterial({ roughness: 0.94, flatShading: true }), stones.length);
-    stones.forEach(({ x, y, z, turn, radius, tone }, i) =>
-    {
-        transform.position.set(x, y, z);
-        transform.rotation.set(0.2 * Math.sin(turn), turn, 0.25, "YXZ");
-        transform.scale.set(radius, radius * (0.32 + tone * 0.26), radius * (0.55 + tone * 0.23));
-        transform.updateMatrix();
-        rock.setMatrixAt(i, transform.matrix);
-        rock.setColorAt(i, new Color(0x72685c).multiplyScalar(tone));
-    });
-    rock.receiveShadow = true;
-    return rock;
-}
 
 function logMesh(logs: ReturnType<typeof placeLakebed>["logs"])
 {
