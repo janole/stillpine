@@ -12,7 +12,10 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize, pixel ratio, optional horizontal mirror and scene colour and depth copies.
 - `src/idle.ts` - frame pacing: 30 fps while the window is unfocused or hidden (and, if asked, while standing still), stopping after a few seconds away, and the 60 fps limit.
 - `src/backend.ts` - which backend to ask for and the start failure message.
-- `src/settings.ts` - seed, view, route, time, layers, shadow setup and pixel ratio from the address.
+- `src/settings.ts` - seed, view, route, time, layers, shadow-map size and pixel ratio from the address.
+- `src/fx.ts` - the technique switchboard: options, presets, distance bands, WebGL 2 fallbacks, hold to compare, and the `?preset=` / `?fx=` / `?band=` address.
+- `src/techniques.ts` - every technique on the switchboard, listed once.
+- `src/fx-panel.ts` - the switchboard's panel behind Tab, with live GPU time and the hold-to-compare key.
 
 ## World
 
@@ -61,7 +64,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/daylight.ts` - the lighting condition as numbers, and texel snapping for shadow boxes.
 - `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure.
 - `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it.
-- `src/shadows.ts` - cascaded, single or no sun shadows, chosen with `?shadows=`.
+- `src/shadows.ts` - cascaded, single or no sun shadows, chosen on the switchboard (`?fx=shadows:`).
 - `src/probes.ts` - opt-in stone, bark and soil calibration set in sun and shade.
 
 ## Physics

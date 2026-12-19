@@ -8,7 +8,8 @@ import { dimensions, treeShape } from "./tree-shape.ts";
 import { barkTexture, sprayTexture } from "./tree-textures.ts";
 
 // The foliage stays fixed above two batches of wood. Only repack them when a tree crosses its own detail
-// threshold. Keep the decision independent of the direction the walker is looking.
+// threshold. Keep the decision independent of the direction the walker is looking. The `trunks`
+// technique sets the threshold (its near band edge) or draws every trunk simple.
 
 /** The mixed stand at the shared trunk footprints. */
 export const treesLayer: Layer = {
@@ -16,7 +17,7 @@ export const treesLayer: Layer = {
     add: context =>
     {
         context.solids.push(...trunkSolids(context.trees, context.terrain.height));
-        const updates: Array<(x: number, z: number) => void> = [];
+        const updates: Array<(x: number, z: number, reach: number) => void> = [];
         for (const birch of [false, true])
         {
             const map = barkTexture(birch);
@@ -33,7 +34,20 @@ export const treesLayer: Layer = {
                 }
             }
         }
-        return ({ eye }) => { for (const update of updates) { update(eye[0], eye[2]); } };
+        const { fx } = context;
+        let eye: readonly [number, number, number] | undefined;
+        const refresh = (): void =>
+        {
+            if (!eye) {return;}
+            const reach = fx.option("trunks") === "detailed" ? fx.band("trunks").near ?? 0 : -Infinity;
+            for (const update of updates) { update(eye[0], eye[2], reach); }
+        };
+        fx.watch("trunks", refresh);
+        return frame =>
+        {
+            eye = frame.eye;
+            refresh();
+        };
     },
 };
 
@@ -48,7 +62,7 @@ function stand({ scene, terrain }: LayerContext, spots: TreeSpot[], birch: boole
         matrix.scale(new Vector3(width, spot.height / height, width));
         matrix.setPosition(x, terrain.height(x, z), z);
         const tint = new Color().setScalar(0.82 + 0.36 * ((turn * 7) % 1));
-        return { x, z, matrix, tint, limit: (48 + 8 * Math.sin(turn)) ** 2, near: undefined as boolean | undefined };
+        return { x, z, matrix, tint, jitter: 8 * Math.sin(turn), near: undefined as boolean | undefined };
     });
 
     function batch(geometry: BufferGeometry, material: MeshStandardNodeMaterial)
@@ -80,12 +94,12 @@ function stand({ scene, terrain }: LayerContext, spots: TreeSpot[], birch: boole
     canopy();
     const near = batch(full.wood, wood);
     const far = batch(simple.wood, wood);
-    return (x: number, z: number) =>
+    return (x: number, z: number, reach: number) =>
     {
         let changed = false;
         for (const tree of trees)
         {
-            const detailed = (tree.x - x) ** 2 + (tree.z - z) ** 2 < tree.limit;
+            const detailed = (tree.x - x) ** 2 + (tree.z - z) ** 2 < Math.max(0, reach + tree.jitter) ** 2 && reach > 0;
             if (tree.near !== detailed)
             {
                 tree.near = detailed;

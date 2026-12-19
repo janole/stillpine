@@ -40,7 +40,8 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: () => void, o
 
     window.addEventListener("keydown", event =>
     {
-        if (event.metaKey || event.ctrlKey || event.altKey || inFormControl(event.target)) {return;}
+        // A key the switchboard's panel took first is not a walking key.
+        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || inFormControl(event.target)) {return;}
         if (event.code === "KeyM")
         {
             if (!event.repeat) {onMute();}

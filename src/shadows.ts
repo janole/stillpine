@@ -3,10 +3,9 @@ import type { DirectionalLight, PerspectiveCamera } from "three/webgpu";
 
 import type { Vec3 } from "./daylight.ts";
 import { daylight, snapToTexels, sunDirection } from "./daylight.ts";
-import type { ShadowMode } from "./settings.ts";
 
 // How the sun casts shadows, with each setup behind the same small function so their cost can be
-// compared with `?shadows=`:
+// compared with `?fx=shadows:` (or the older `?shadows=`):
 //
 // - `cascades` (the default): three maps split along the view out to 160 m, fading into each
 //   other, so the verge at one's feet gets centimetre texels and far trunks still stand in their
@@ -22,6 +21,15 @@ import type { ShadowMode } from "./settings.ts";
 const cascadeReach = 160;
 const singleReach = 40;
 const sunDistance = 200;
+
+/** How the sun casts shadows. */
+export type ShadowMode = "cascades" | "single" | "off";
+
+/** The switchboard's option as a mode; anything unknown casts cascades. */
+export function shadowMode(option: string): ShadowMode
+{
+    return option === "off" || option === "single" ? option : "cascades";
+}
 
 /** Repositions the shadows for a new eye position; returns nothing to do when there are none. */
 export type ShadowUpdate = (eye: Vec3) => void;

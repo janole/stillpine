@@ -9,8 +9,7 @@ import { readWater, waterSearch } from "./water.ts";
 // What the address asks for, so any frame can be reproduced from a link: `?seed=` picks the
 // world, `?view=` one of the named views, `?route` the scripted walk (`?route=back` walks it from
 // the lake to the start), `?t=` the scene time in seconds, `?pause` freezes it, `?off=trees,lake` leaves layers out and `?on=probes` adds opt-in
-// ones. `?shadows=cascades|single|off` and `?shadowmap=` pick the sun's shadow setup, so its cost
-// can be compared; `?gputime` turns on GPU timestamp queries for the checks, and `?dpr=1.5` fixes
+// ones. `?shadowmap=` sets the sun's shadow-map size (fx.ts reads the techniques, `?shadows=` among them); `?gputime` turns on GPU timestamp queries for the checks, and `?dpr=1.5` fixes
 // the drawing buffer's pixels per CSS pixel so frame times compare at one resolution on any screen.
 // `?walker=simple` walks the way the first walk did, over the sampler, instead of as a physics body.
 // `?walk=momentum:off,bob:0.5,ease:off` switches the gait's feel: instant speeds and turns, the
@@ -28,10 +27,6 @@ import { readWater, waterSearch } from "./water.ts";
 /** How free walking moves: a Jolt character, or gliding over the sampler. */
 export type WalkerMode = "physics" | "simple";
 
-/** How the sun casts shadows. */
-export type ShadowMode = "cascades" | "single" | "off";
-
-const shadowModes: readonly ShadowMode[] = ["cascades", "single", "off"];
 const shadowMapSizes = [512, 1024, 2048, 4096];
 
 /** Vertical field of view in degrees, unless the address or the panel asks for another. */
@@ -57,7 +52,6 @@ export interface Settings
     paused: boolean;
     off: string[];
     on: string[];
-    shadows: ShadowMode;
     /** Shadow-map edge in texels, per cascade. */
     shadowMapSize: number;
     gpuTiming: boolean;
@@ -83,14 +77,13 @@ export interface Settings
 /** The settings the panel changes while walking. */
 export type ViewSettings = Pick<Settings, "fov" | "eye" | "walk" | "water" | "fps" | "rest" | "pixels">;
 
-/** Reads the settings, falling back to seed 1 at the start pose, with cascaded 2048² shadows and the physics walker, for anything missing or invalid. */
+/** Reads the settings, falling back to seed 1 at the start pose, with 2048² shadow maps and the physics walker, for anything missing or invalid. */
 export function readSettings(search: string): Settings
 {
     const query = new URLSearchParams(search);
     const seed = Number.parseInt(query.get("seed") ?? "", 10);
     const view = query.get("view") ?? "";
     const time = Number.parseFloat(query.get("t") ?? "");
-    const shadows = query.get("shadows") ?? "";
     const mapSize = Number.parseInt(query.get("shadowmap") ?? "", 10);
     return {
         seed: Number.isSafeInteger(seed) ? seed : 1,
@@ -100,7 +93,6 @@ export function readSettings(search: string): Settings
         paused: query.has("pause"),
         off: (query.get("off") ?? "").split(",").filter(Boolean),
         on: (query.get("on") ?? "").split(",").filter(Boolean),
-        shadows: shadowModes.find(mode => mode === shadows) ?? "cascades",
         shadowMapSize: shadowMapSizes.includes(mapSize) ? mapSize : 2048,
         gpuTiming: query.has("gputime"),
         pixelRatio: readPixelRatio(query.get("dpr")),

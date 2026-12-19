@@ -15,7 +15,7 @@ import { floorStoneSolids } from "./solids.ts";
 /** Moss and duff on the terrain, with instanced undergrowth and fallen litter. */
 export const floorLayer: Layer = {
     name: "floor",
-    add: ({ scene, terrain, trees, ground, solids }) =>
+    add: ({ scene, terrain, trees, ground, solids, fx }) =>
     {
         if (!ground) {return undefined;}
         const patches = placeFloor(terrain, trees, ground.meshHeight);
@@ -58,6 +58,15 @@ export const floorLayer: Layer = {
         }
         let lastX = Infinity;
         let lastZ = Infinity;
+        // The `undergrowth` technique hides it or scales every clump's reach with its far edge.
+        let reach = 1;
+        const refresh = (): void =>
+        {
+            if (lastX === Infinity) {return;}
+            reach = fx.option("undergrowth") === "off" ? 0 : (fx.band("undergrowth").far ?? farthest) / farthest;
+            for (const { mesh, spots } of batches) {populate(mesh, spots, lastX, lastZ, reach);}
+        };
+        fx.watch("undergrowth", refresh);
         return ({ time, eye: [x, , z] }) =>
         {
             clock.value = time;
@@ -65,18 +74,23 @@ export const floorLayer: Layer = {
             x = Math.round(x * 25) / 25;
             z = Math.round(z * 25) / 25;
             if (x === lastX && z === lastZ) {return;}
+            const first = lastX === Infinity;
             lastX = x;
             lastZ = z;
-            for (const { mesh, spots } of batches) {populate(mesh, spots, x, z);}
+            if (first) {refresh();}
+            else {for (const { mesh, spots } of batches) {populate(mesh, spots, x, z, reach);}}
         };
     },
 };
 
-// Stagger each clump's retreat and shrink around its buried root before dropping it.
-function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number)
+// The farthest any clump is drawn at the declared band, in metres.
+const farthest = 22;
+
+// Stagger each clump's retreat and shrink around its buried root before dropping it; `reach` scales every limit.
+function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number, reach: number)
 {
     const bounds = mesh.boundingSphere;
-    if (bounds && (bounds.center.x - x) ** 2 + (bounds.center.z - z) ** 2 > (bounds.radius + 22) ** 2)
+    if (reach <= 0 || bounds && (bounds.center.x - x) ** 2 + (bounds.center.z - z) ** 2 > (bounds.radius + farthest * reach) ** 2)
     {
         mesh.visible = false;
         return;
@@ -87,10 +101,11 @@ function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number)
     for (const p of spots)
     {
         const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
-        if (d2 >= p.limit ** 2) {continue;}
+        const limit = p.limit * reach;
+        if (d2 >= limit ** 2) {continue;}
         transform.position.set(p.x, p.y, p.z);
         transform.rotation.set(0, p.turn, p.tilt, "YXZ");
-        transform.scale.setScalar(p.scale * fade(p.limit, p.limit * 0.68, Math.sqrt(d2)));
+        transform.scale.setScalar(p.scale * fade(limit, limit * 0.68, Math.sqrt(d2)));
         transform.updateMatrix();
         mesh.setMatrixAt(count, transform.matrix);
         mesh.setColorAt(count, tint.setScalar(0.76 + 0.48 * ((p.turn * 3) % 1)));

@@ -5,7 +5,8 @@ import { serveDist } from "./serve-dist.mjs";
 // Opens the built site, served locally with every other request blocked, and fails on page or
 // console errors, a missing handle, a frame counter that doesn't move, a canvas that doesn't
 // follow a resize, a frame with too few colours to be the scene, W that doesn't walk, R that
-// doesn't return to the start pose, or views and a route that differ between the backends. It
+// doesn't return to the start pose, a switchboard whose live switch, Tab panel and address don't
+// agree, or views and a route that differ between the backends. It
 // runs once on the default backend and once with `?renderer=webgl`, then in a browser with WebGL
 // turned off, where the page must show its start failure instead of a blank canvas. The canvas is
 // read back in the same task that draws it, before the browser clears it, by copying it into a 2D
@@ -66,6 +67,22 @@ async function checkWalk(page, query)
     return JSON.stringify({ start, views, route });
 }
 
+/** Switches undergrowth off live through `setFx`, checks the address and the Tab panel follow, and switches it back. */
+async function checkFx(page, query)
+{
+    const label = query || "default";
+    const result = await page.evaluate(() => window.stillpine.setFx("undergrowth:off"));
+    const state = await page.evaluate(() => window.stillpine.fx());
+    if (result !== "live" || state.techniques.undergrowth?.option !== "off") throw new Error(`${label}: setFx did not switch undergrowth off live (${result}, ${JSON.stringify(state)}).`);
+    if (!new URL(page.url()).searchParams.get("fx")?.includes("undergrowth:off")) throw new Error(`${label}: the address ${page.url()} does not say fx=undergrowth:off.`);
+    await page.keyboard.press("Tab");
+    const shown = await page.evaluate(() => !document.querySelector("#fx").classList.contains("hidden") && document.querySelector("#fx select[name=undergrowth]").value);
+    await page.keyboard.press("Tab");
+    if (shown !== "off") throw new Error(`${label}: Tab did not open the panel showing undergrowth off (${shown}).`);
+    await page.evaluate(() => window.stillpine.setFx("undergrowth:procedural"));
+    if (new URL(page.url()).searchParams.has("fx")) throw new Error(`${label}: switching back left ${page.url()}.`);
+}
+
 /** Opens the site with a query and checks frames, pixels and resize; returns what it saw. */
 async function check(browser, query)
 {
@@ -87,6 +104,7 @@ async function check(browser, query)
         frames.push(frame);
     }
     const walk = await checkWalk(page, query);
+    await checkFx(page, query);
     if (errors.length) throw errors[0];
     await page.context().close();
     return { backend, frames, walk };
@@ -109,7 +127,7 @@ try
     if (!failure?.startsWith("Stillpine could not start")) throw new Error(`Without WebGL the page says "${failure}".`);
 
     const colours = result => result.frames.map(frame => frame.colours).join("/");
-    console.log(`smoke: ok, ${first.backend} by default (${colours(first)} colours at ${sizes.map(size => size.width + " × " + size.height).join(", then ")}), forced webgl (${colours(forced)} colours), frames advancing, W walks and R resets to the same pose, views and route match on both, no console errors; without WebGL the page explains the failure`);
+    console.log(`smoke: ok, ${first.backend} by default (${colours(first)} colours at ${sizes.map(size => size.width + " × " + size.height).join(", then ")}), forced webgl (${colours(forced)} colours), frames advancing, W walks and R resets to the same pose, the switchboard switches live and keeps the address, views and route match on both, no console errors; without WebGL the page explains the failure`);
 }
 finally
 {
