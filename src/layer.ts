@@ -1,6 +1,7 @@
 import type { BufferGeometry, MeshStandardNodeMaterial, Node, PerspectiveCamera, Scene } from "three/webgpu";
 
 import type { Board } from "./fx.ts";
+import type { createPalette } from "./palette.ts";
 import type { Look, View } from "./renderer.ts";
 import type { ViewName } from "./route.ts";
 import type { Settings } from "./settings.ts";
@@ -43,6 +44,7 @@ export interface LayerContext
     settings: Settings;
     /** The technique switchboard: which option each technique draws and its band edges. */
     fx: Board;
+    palette: ReturnType<typeof createPalette>;
     /** Colliders a layer adds for what it draws; the physics world is built from them after every layer. */
     solids: Solid[];
 }

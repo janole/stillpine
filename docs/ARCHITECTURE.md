@@ -85,5 +85,5 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/footsteps.ts` - sample the landing foot’s surface and synthesise a fresh impact and scuff.
 - `src/sound.ts` - mix steps and wind through the trees with Web Audio after the first click.
 - `src/controls.ts` - keyboard, pointer-locked mouse look, reset and mute.
-- `src/panel.ts` - the collapsed settings panel: field of view, eye height, a slider per part of the head's motion and feel switches, applied live and written back to the address.
+- `src/panel.ts` - the collapsed settings panel: field of view, eye height, forest colour, a slider per part of the head's motion and feel switches, applied live and written back to the address.
 - `src/route.ts` - start pose, named views and the scripted walk in both directions.

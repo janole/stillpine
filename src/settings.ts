@@ -41,6 +41,20 @@ export const limitedFps = 60;
 export const pixelsRange = { min: 0.5, max: 2 } as const;
 export const limitedPixels = 1.5;
 
+/** Signed slider values, with zero preserving either forest palette. */
+export interface ForestColour
+{
+    warmth: number;
+    greens: number;
+}
+
+/** Match the sliders' whole steps for links and live edits alike. */
+export function forestColour(warmth: number, greens: number): ForestColour
+{
+    const step = (value: number): number => Math.abs(value) <= 100 ? Math.round(value) : 0;
+    return { warmth: step(warmth), greens: step(greens) };
+}
+
 /** The scene settings read from a query string. */
 export interface Settings
 {
@@ -60,6 +74,7 @@ export interface Settings
     walker: WalkerMode;
     walk: GaitFeel;
     water: WaterConditions;
+    forest: ForestColour;
     /** Vertical field of view in degrees. */
     fov: number;
     /** Eye height above the feet in metres. */
@@ -75,7 +90,7 @@ export interface Settings
 }
 
 /** The settings the panel changes while walking. */
-export type ViewSettings = Pick<Settings, "fov" | "eye" | "walk" | "water" | "fps" | "rest" | "pixels">;
+export type ViewSettings = Pick<Settings, "fov" | "eye" | "walk" | "forest" | "water" | "fps" | "rest" | "pixels">;
 
 /** Reads the settings, falling back to seed 1 at the start pose, with 2048² shadow maps and the physics walker, for anything missing or invalid. */
 export function readSettings(search: string): Settings
@@ -98,6 +113,7 @@ export function readSettings(search: string): Settings
         pixelRatio: readPixelRatio(query.get("dpr")),
         walker: query.get("walker") === "simple" ? "simple" : "physics",
         walk: readFeel(query.get("walk"), query.get("bob")),
+        forest: forestColour(Number(query.get("warmth")), Number(query.get("greens"))),
         water: readWater(query.get("water")),
         ...readLens(query),
         idle: query.get("idle") !== "off",
@@ -117,13 +133,15 @@ function readLens(query: URLSearchParams): Pick<Settings, "fov" | "eye">
 }
 
 /** The query string with the view settings written in place of any given, defaults left out and everything else kept. */
-export function viewSearch(search: string, { fov, eye, walk, water, fps, rest, pixels }: ViewSettings): string
+export function viewSearch(search: string, { fov, eye, walk, forest, water, fps, rest, pixels }: ViewSettings): string
 {
     const query = new URLSearchParams(search);
-    for (const name of ["fov", "eye", "walk", "water", "bob", "fps", "rest", "pixels"]) {query.delete(name);}
+    for (const name of ["warmth", "greens", "fov", "eye", "walk", "water", "bob", "fps", "rest", "pixels"]) {query.delete(name);}
     writeDrawing(query, { fps, rest, pixels });
     if (fov !== defaultFov) {query.set("fov", String(fov));}
     if (eye !== eyeHeight) {query.set("eye", String(eye));}
+    if (forest.warmth) {query.set("warmth", String(forest.warmth));}
+    if (forest.greens) {query.set("greens", String(forest.greens));}
     const pairs = feelSwitches.filter(name => !walk[name]).map(name => `${name}:off`);
     const defaults = defaultFeel();
     for (const name of feelScales)

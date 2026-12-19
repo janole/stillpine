@@ -1,4 +1,4 @@
-import { attribute, color, mix, normalWorld, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3 } from "three/tsl";
+import { attribute, mix, normalWorld, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3 } from "three/tsl";
 import { Color, DataTexture, DoubleSide, Float32BufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, Object3D, RedFormat, RepeatWrapping, Sphere, Vector3 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
@@ -7,7 +7,6 @@ import { moistureField, placeFloor } from "./floor-placement.ts";
 import { floorShape } from "./floor-shape.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom, smoothstep as fade } from "./noise.ts";
-import { swatch, watchPalette } from "./palette.ts";
 import { floorStoneSolids } from "./solids.ts";
 
 // The road dresses the same surface last, breaking the moss up with its own gravel mask.
@@ -16,11 +15,11 @@ import { floorStoneSolids } from "./solids.ts";
 /** Moss and duff on the terrain, with instanced undergrowth and fallen litter. */
 export const floorLayer: Layer = {
     name: "floor",
-    add: ({ scene, terrain, trees, ground, solids, fx }) =>
+    add: ({ scene, terrain, trees, ground, solids, fx, palette }) =>
     {
         if (!ground) {return undefined;}
         const patches = placeFloor(terrain, trees, ground.meshHeight);
-        moss(ground, terrain, patches, fx);
+        moss(ground, terrain, patches, palette);
         solids.push(...floorStoneSolids(patches));
         const clock = uniform(0);
         const foliage = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.94, side: DoubleSide });
@@ -38,7 +37,8 @@ export const floorLayer: Layer = {
             const material = kind === "grass" || kind === "bilberry" ? foliage.clone() :
                 new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.98, side: DoubleSide });
             const tint = coverTints[kind];
-            watchPalette(fx, duff => duff ? material.color.copy(tint) : material.color.setScalar(1));
+            if (kind === "grass" || kind === "bilberry") {palette.tint(material.color, kind, new Color(), tint);}
+            else {palette.watch(duff => duff ? material.color.copy(tint) : material.color.setScalar(1));}
             const shape = floorShape(kind, terrain.seed + 426);
             const tiles = new Map<string, Patch[]>();
             for (const patch of patches)
@@ -128,7 +128,7 @@ function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number, rea
     if (mesh.instanceColor) {mesh.instanceColor.needsUpdate = true;}
 }
 
-function moss({ material, geometry }: NonNullable<LayerContext["ground"]>, terrain: LayerContext["terrain"], patches: Patch[], fx: LayerContext["fx"])
+function moss({ material, geometry }: NonNullable<LayerContext["ground"]>, terrain: LayerContext["terrain"], patches: Patch[], { watch, swatch }: LayerContext["palette"])
 {
     const moisture = moistureField(terrain);
     const positions = geometry.getAttribute("position");
@@ -148,15 +148,15 @@ function moss({ material, geometry }: NonNullable<LayerContext["ground"]>, terra
     const wet = attribute("moisture", "float");
     // Reserve green cushions for the dampest pockets in the duff.
     const threshold = uniform(0);
-    watchPalette(fx, active => { threshold.value = active ? 0.57 : 0; });
+    watch(active => { threshold.value = active ? 0.57 : 0; });
     const cover = smoothstep(0.09, 0.8, wet.add(tuft.mul(0.86)).sub(threshold));
-    const humus = mix(swatch(fx, 0x453526, 0x40342c), swatch(fx, 0x665136, 0x796043), coarse.g);
-    const green = mix(swatch(fx, 0x43532b, 0x303b2b), swatch(fx, 0x74783b, 0x505638), cushion.b);
+    const humus = mix(swatch("litter", 0x453526, 0x40342c), swatch("litter", 0x665136, 0x796043), coarse.g);
+    const green = mix(swatch("moss", 0x43532b, 0x303b2b), swatch("moss", 0x74783b, 0x505638), cushion.b);
     const floor = mix(humus, green, cover).mul(tuft.mul(0.76).add(0.94).max(0.28));
     const needles = fine.a.mul(coarse.g.add(0.35)).mul(cover.mul(-0.55).add(1));
     const land = smoothstep(0.6, 3, attribute("surface", "vec4").w);
     const shade = texture(contactMap(patches), xz.sub(vec2(contactX, contactZ)).div(contactSpan).add(0.5)).r;
-    material.colorNode = mix(material.colorNode, mix(floor, color(0xaa7441), needles).mul(shade), land);
+    material.colorNode = mix(material.colorNode, mix(floor, swatch("litter", 0xaa7441), needles).mul(shade), land);
     const slope = fine.gb.add(coarse.bg).sub(1).mul(land).mul(0.39);
     material.normalNode = transformNormalToView(normalWorld.add(vec3(slope.x, 0, slope.y)).normalize());
 }

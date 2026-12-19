@@ -1,6 +1,6 @@
 import { defaultFeel, feelScales, feelSwitches } from "./gait.ts";
-import type { ViewSettings } from "./settings.ts";
-import { defaultFov, limitedFps, limitedPixels } from "./settings.ts";
+import type { ForestColour, ViewSettings } from "./settings.ts";
+import { defaultFov, forestColour, limitedFps, limitedPixels } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
 import type { WaterTechnique } from "./water.ts";
 import { readWater, setWaterTechnique, waterControls, waterTechniqueNames, waterTechniques } from "./water.ts";
@@ -31,8 +31,8 @@ const lakeLabels: Record<WaterTechnique, [string, Record<string, string>]> = {
 // change on their next step, and calls `onChange` for what lives elsewhere (the projection, the
 // address).
 
-/** Wires the panel's inputs to `settings`, starting from their current values. */
-export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange: () => void, onRebuild: () => void): void
+/** Wires the panel to settings and returns the live forest colour setter for checks. */
+export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange: () => void, onRebuild: () => void): (changes: Partial<ForestColour>) => void
 {
     const techniques = lakeSelects(root);
     const input = (name: string): HTMLInputElement =>
@@ -43,6 +43,11 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     };
     const fov = input("fov");
     const eye = input("eye");
+    const warmth = input("warmth");
+    const greens = input("greens");
+    const compare = root.querySelector<HTMLButtonElement>("button[name=compare]");
+    if (!compare) {throw new Error("The settings panel needs a forest comparison button.");}
+    let saved: ForestColour | undefined;
     const scales = feelScales.map(name => ({ name, slider: input(name) }));
     const switches = feelSwitches.map(name => ({ name, box: input(name) }));
     const water = waterControls.map(name => ({ name, slider: input(name) }));
@@ -52,6 +57,12 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
 
     const show = (): void =>
     {
+        warmth.value = String(settings.forest.warmth);
+        greens.value = String(settings.forest.greens);
+        label(warmth, warmth.value);
+        label(greens, greens.value);
+        compare.textContent = saved ? "Restore" : "Compare";
+        compare.disabled = !saved && !settings.forest.warmth && !settings.forest.greens;
         fov.value = String(settings.fov);
         eye.value = String(settings.eye);
         for (const { name, slider } of scales)
@@ -72,8 +83,27 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         label(fov, `${settings.fov.toFixed(0)}°`);
         label(eye, `${settings.eye.toFixed(2)} m`);
     };
+    const applyForest = (next: ForestColour, restore?: ForestColour): void =>
+    {
+        saved = restore;
+        settings.forest = next;
+        show();
+        onChange();
+    };
+    root.querySelector("button[name=lively]")?.addEventListener("click", () => { applyForest(forestColour(60, 65)); });
+    root.querySelector("button[name=resetForest]")?.addEventListener("click", () => { applyForest(forestColour(0, 0)); });
+    compare.addEventListener("click", () =>
+    {
+        if (saved) {applyForest(saved);}
+        else {applyForest(forestColour(0, 0), settings.forest);}
+    });
     const read = (event: Event): void =>
     {
+        if (event.target === warmth || event.target === greens)
+        {
+            applyForest(forestColour(warmth.valueAsNumber, greens.valueAsNumber));
+            return;
+        }
         const technique = techniques.find(({ select }) => select === event.target);
         if (technique)
         {
@@ -100,6 +130,8 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     root.addEventListener("input", read);
     root.querySelector("button[name=defaults]")?.addEventListener("click", () =>
     {
+        saved = undefined;
+        settings.forest = forestColour(0, 0);
         settings.fov = defaultFov;
         settings.eye = eyeHeight;
         Object.assign(settings.walk, defaultFeel());
@@ -115,6 +147,10 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         else {onChange();}
     });
     show();
+    return ({ warmth = settings.forest.warmth, greens = settings.forest.greens }) =>
+    {
+        applyForest(forestColour(warmth, greens));
+    };
 }
 
 /** One select per lake technique, built into the panel's `.lake` group. Changing one rebuilds the scene. */
