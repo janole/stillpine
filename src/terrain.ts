@@ -88,6 +88,16 @@ export interface Terrain
     normal: (x: number, z: number) => [number, number, number];
 }
 
+/** Classify a wheel contact once for both the tyre model and the instruments. */
+export function wheelSurface(terrain: Terrain, x: number, z: number)
+{
+    const { road, shore } = terrain.surface(x, z);
+    if (shore < 0) {return { material: "water", name: "water", damp: 1 } as const;}
+    if (road.edge <= 0) {return { material: road.condition, name: road.condition + " gravel", damp: road.damp };}
+    const material = terrain.bog(x, z) > 0.5 ? "mud" : "moss";
+    return { material, name: material, damp: 0 } as const;
+}
+
 /** How the centreline turns: a run of `length` metres at constant curvature (yaw per metre). */
 interface Segment
 {

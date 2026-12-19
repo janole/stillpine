@@ -1,14 +1,16 @@
 import { Euler, Quaternion, Vector3 } from "three/webgpu";
 
+import { carHandling, estate, tuneCar } from "./car.ts";
 import type { Physics } from "./physics.ts";
 import { layerMoving } from "./physics.ts";
 import type { Terrain } from "./terrain.ts";
+import { wheelSurface } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
 
-// Shared Jolt Physics (MIT) rig. Start with the stock engine, transmission and springs.
+// Shared Jolt Physics (MIT) rig.
 // Dimensions in metres set the collision box, axle positions, camera and debug lines together.
 export const vehicles = {
-    car: { width: 1.8, length: 4.4, radius: 0.34, mass: 1400 },
+    car: estate,
     quad: { width: 1.1, length: 2, radius: 0.3, mass: 250 },
     buggy: { width: 1.7, length: 3.2, radius: 0.38, mass: 800 },
     tracked: { width: 2.2, length: 4, radius: 0.36, mass: 3500 },
@@ -31,14 +33,6 @@ export const released: DriverInput = { throttle: 0, brake: 0, steer: 0, handbrak
 const compressionLimit = 0.14;
 const extensionLimit = 0.44;
 export const bodyHeight = 0.54;
-
-function surface(terrain: Terrain, x: number, z: number)
-{
-    const { road, shore } = terrain.surface(x, z);
-    if (shore < 0) {return "water";}
-    if (road.edge <= 0) {return road.condition + " gravel";}
-    return terrain.bog(x, z) > 0.5 ? "mud" : "moss";
-}
 
 /** Build a fresh drivetrain so replay and righting also clear the clutch and wheel impulses. */
 export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleKind, at: Pose)
@@ -104,6 +98,7 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
         const drive = wheeled.mDifferentials.at(0);
         drive.mLeftWheel = 0;
         drive.mRightWheel = 1;
+        if (kind === "car") {tuneCar(jolt, settings, wheeled);}
         settings.mController = wheeled;
     }
     const constraint = new jolt.VehicleConstraint(body, settings);
@@ -113,6 +108,7 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
     const listener = new jolt.VehicleConstraintStepListener(constraint);
     const controller = tracked ? jolt.castObject(constraint.GetController(), jolt.TrackedVehicleController) : jolt.castObject(constraint.GetController(), jolt.WheeledVehicleController);
     const wheels = ["FL", "FR", "RL", "RR"].map((label, index) => ({ label, wheel: constraint.GetWheel(index) }));
+    const car = kind === "car" ? carHandling(jolt, constraint, terrain, physics.stepSeconds) : undefined;
     let parked = false;
     system.AddConstraint(constraint);
     system.AddStepListener(listener);
@@ -126,6 +122,7 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
         {
             system.RemoveStepListener(listener);
             system.RemoveConstraint(constraint);
+            car?.centre();
             for (const { wheel } of wheels) {wheel.SetAngularVelocity(0);}
             bodies.DeactivateBody(id);
             bodies.SetMotionType(id, jolt.EMotionType_Kinematic, jolt.EActivation_DontActivate);
@@ -167,7 +164,7 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
                     const roadSpeed = bodies.GetPointVelocity(id, point).Dot(longitudinal) - wheel.GetContactPointVelocity().Dot(longitudinal);
                     slip = (wheel.GetAngularVelocity() * radius - roadSpeed) / Math.max(1, Math.abs(roadSpeed));
                 }
-                return { label, centre, travel, slip, steer: wheel.GetSteerAngle(), surface: point ? surface(terrain, point.GetX(), point.GetZ()) : "air" };
+                return { label, centre, travel, slip, steer: wheel.GetSteerAngle(), surface: point ? wheelSurface(terrain, point.GetX(), point.GetZ()).name : "air" };
             }),
         };
     };
@@ -180,13 +177,18 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
             {
                 controller.SetDriverInput(throttle, 1 + Math.min(0, steer) * 0.8, 1 - Math.max(0, steer) * 0.8, handbrake ? 1 : brake);
             }
-            else {controller.SetDriverInput(throttle, steer, brake, Number(handbrake));}
+            else
+            {
+                const turn = car?.steer(steer, body.GetLinearVelocity().Length()) ?? steer;
+                controller.SetDriverInput(throttle, turn, brake, Number(handbrake));
+            }
         },
         dispose: () =>
         {
             park(true);
             jolt.destroy(listener);
             constraint.Release();
+            car?.dispose();
             bodies.RemoveBody(id);
             bodies.DestroyBody(id);
         },
