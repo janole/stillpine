@@ -22,6 +22,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 ## Driving
 
 - `src/vehicle.ts` - Jolt chassis, wheel and track controllers, contact surfaces and signed longitudinal slip (wheel speed minus ground speed, divided by ground speed magnitude with a 1 m/s floor).
+- `src/car.ts` - front-wheel-drive estate dimensions, automatic shift points, springs, speed-sensitive steering and per-contact grip.
 - `src/driving.ts` - entry, parking, upright reset, cameras and the fixed-step bend run. With a vehicle selected, `stillpine.vehicle()` reports speed in m/s and suspension compression in metres. `stillpine.drive(seconds)` restarts and steps to a time, as in `?vehicle=car&drive&t=8&pause`.
 - `src/vehicle-layer.ts` - debug lines and driver instruments. `?off=vehicle` disables the rig and display together.
 
