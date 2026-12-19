@@ -1,9 +1,17 @@
 # Material scans
 
-Every preset uses procedural materials. Choose **Material library → preload scans**
-in the techniques panel or open `?fx=scans:preload` to fetch and upload all
-seven sets before the first frame. This tests the pipeline and supplies maps to
-layers without changing the shading. A failed batch leaves the walk procedural.
+Every preset starts with procedural materials. In the techniques panel (Tab),
+choose **Ground tiling** or open `?fx=tiling:plain` or `?fx=tiling:stochastic`.
+The first scan choice reloads to fetch the seven sets (20 MB). After that,
+switch live or select the row and hold C to compare stochastic with plain,
+or plain with procedural. A failed batch leaves the walk procedural.
+
+Plain repeats gravel and litter every 1.8 m. Stochastic blends three shifted
+copies on a hex grid and varies tint, roughness, wetness and moss with the
+world seed. Both follow the road edge and fade out at the waterline.
+
+To load the library without changing the shading, set **Preload scans** to
+**always** or open `?fx=scans:preload`.
 
 ## Licence ledger
 

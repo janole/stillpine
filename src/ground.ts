@@ -41,5 +41,5 @@ function groundMaterial({ swatch }: LayerContext["palette"])
     const onVerge = smoothstep(0.8, 3.5, surface.x.add(ragged)).oneMinus();
     const atWater = smoothstep(0.5, 4, surface.w.add(ragged)).oneMinus();
     const colorNode = mix(mix(floor, verge, onVerge), color(0x3f392d), atWater);
-    return Object.assign(material, { colorNode, normalNode: null });
+    return Object.assign(material, { colorNode, normalNode: null, roughnessNode: null });
 }

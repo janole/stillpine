@@ -1,4 +1,4 @@
-import type { Technique } from "./fx.ts";
+import type { FxChoice, Technique } from "./fx.ts";
 
 // Layers read the same board through their context. Without a preset each technique draws
 // its default. `ultra` equals `high` until a technique costs more than the defaults.
@@ -46,10 +46,29 @@ export const techniques: readonly Technique[] = [
     },
     {
         name: "scans",
-        label: "Material library",
+        label: "Preload scans",
         options: ["procedural", "preload"],
-        labels: { procedural: "procedural", preload: "preload scans (20 MB)" },
+        labels: { procedural: "as needed", preload: "always (20 MB)" },
+        default: "procedural",
+        live: false,
+    },
+    {
+        name: "tiling",
+        label: "Ground tiling",
+        options: ["procedural", "plain", "stochastic"],
         default: "procedural",
         live: false,
     },
 ];
+
+/** Loading the maps once makes both scan modes and the procedural comparison live. */
+export function groundTechniques(loaded: boolean): readonly Technique[]
+{
+    return loaded ? techniques.map(t => t.name === "tiling" ? { ...t, live: true } : t) : techniques;
+}
+
+/** All presets stay procedural unless a scan treatment or an explicit preload is requested. */
+export function needsScans({ options }: FxChoice): boolean
+{
+    return options.scans === "preload" || options.tiling === "plain" || options.tiling === "stochastic";
+}
