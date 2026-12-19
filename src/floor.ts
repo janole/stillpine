@@ -157,8 +157,9 @@ function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number, rea
     if (mesh.instanceColor) {mesh.instanceColor.needsUpdate = true;}
 }
 
-function moss({ material, geometry }: NonNullable<LayerContext["ground"]>, terrain: LayerContext["terrain"], patches: Patch[], { watch, swatch }: LayerContext["palette"])
+function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext["terrain"], patches: Patch[], { watch, swatch }: LayerContext["palette"])
 {
+    const { material, geometry } = ground;
     const moisture = moistureField(terrain);
     const positions = geometry.getAttribute("position");
     const surface = geometry.getAttribute("surface");
@@ -182,6 +183,7 @@ function moss({ material, geometry }: NonNullable<LayerContext["ground"]>, terra
     const humus = mix(swatch("litter", 0x453526, 0x40342c), swatch("litter", 0x665136, 0x796043), coarse.g);
     const green = mix(swatch("moss", 0x43532b, 0x303b2b), swatch("moss", 0x74783b, 0x505638), cushion.b);
     const floor = mix(humus, green, cover).mul(tuft.mul(0.76).add(0.94).max(0.28));
+    ground.needles = fine.a;
     const needles = fine.a.mul(coarse.g.add(0.35)).mul(cover.mul(-0.55).add(1));
     const land = smoothstep(0.6, 3, attribute("surface", "vec4").w);
     const shade = texture(contactMap(patches), xz.sub(vec2(contactX, contactZ)).div(contactSpan).add(0.5)).r;

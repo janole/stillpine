@@ -79,3 +79,56 @@ export function shoreRocks({ seed, lake, roadAt }: Terrain, water: WaterSampler)
     // Thin after drawing all random numbers to keep the other banks unchanged.
     return rocks.filter(rock => roadAt(rock.x, rock.z).edge > rock.radius);
 }
+
+/** Carry the first metre of open water up the dry bank along the same radial profile. */
+export function bankExposure({ lake }: Terrain, fetch: WaterSampler["fetch"], x: number, z: number, shore: number)
+{
+    if (shore > -1)
+    {
+        const dx = lake.x - x;
+        const dz = lake.z - z;
+        const scale = (shore + 1) / Math.hypot(dx, dz);
+        x += dx * scale;
+        z += dz * scale;
+    }
+    return Math.min(1, fetch(x, z) / lake.radius);
+}
+
+/** Fixed aprons around erratics, with gaps and a few independent pockets between them. */
+export function shorePebbles(terrain: Terrain, water: WaterSampler, height: Terrain["height"])
+{
+    const random = createRandom(terrain.seed + 813);
+    const { lake, waterLevel } = terrain;
+    const stones: ReturnType<typeof placeLakebed>["stones"] = [];
+    const rocks = shoreRocks(terrain, water);
+    for (let i = 0; i < rocks.length + 160; i++)
+    {
+        const rock = rocks[i];
+        const angle = random() * Math.PI * 2;
+        const dx = Math.cos(angle);
+        const dz = Math.sin(angle);
+        const distance = rock ? rock.radius + 0.15
+            : lake.radius - terrain.shore(lake.x + dx * lake.radius, lake.z + dz * lake.radius) + random() * 3 - 1.5;
+        const cx = (rock?.x ?? lake.x) + dx * distance;
+        const cz = (rock?.z ?? lake.z) + dz * distance;
+        const open = bankExposure(terrain, water.fetch, cx, cz, terrain.shore(cx, cz));
+        const count = 2 + random() * (5 + 6 * open);
+        for (let n = 0; n < count; n++)
+        {
+            const turn = random() * Math.PI * 2;
+            const spread = 0.1 + random() ** 2 * 0.85;
+            const x = cx + Math.cos(turn) * spread;
+            const z = cz + Math.sin(turn) * spread;
+            const shore = terrain.shore(x, z);
+            if (shore > 2.8 || shore < -3 || terrain.roadAt(x, z).edge < 0.65) {continue;}
+            const y = height(x, z);
+            const depth = waterLevel - y;
+            const cover = smoothstep(2.8, 0.5, shore) * smoothstep(0.75, 0.18, depth);
+            if (random() > cover || rocks.some(r => (x - r.x) ** 2 + (z - r.z) ** 2 < (0.8 * r.radius) ** 2)) {continue;}
+            const radius = 0.025 + random() ** 2 * (0.035 + open * 0.04);
+            if (stones.some(s => (x - s.x) ** 2 + (z - s.z) ** 2 < (0.85 * (radius + s.radius)) ** 2)) {continue;}
+            stones.push({ x, y: y - 0.15 * radius, z, radius, turn: random() * Math.PI * 2, tone: 0.55 + random() * 1.05 });
+        }
+    }
+    return stones;
+}

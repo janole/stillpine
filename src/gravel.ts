@@ -4,8 +4,8 @@ import type { Terrain } from "./terrain.ts";
 // The smallest chips live in a filterable texture. Larger fragments rise through the surface,
 // especially where wheels have swept loose stone onto the shoulders and central ridge.
 
-/** Packed brightness, x/z slope and mineral tint for a seamless bed of fine gravel. */
-export function gravelPixels(seed: number, size: number): Uint8Array
+/** Packed brightness, x/z slope and mineral tint or relief for a seamless bed of fine gravel. */
+export function gravelPixels(seed: number, size: number, alpha: "tint" | "height" = "tint"): Uint8Array
 {
     const random = createRandom(seed + 401);
     const data = new Uint8ClampedArray(size * size * 4);
@@ -14,7 +14,8 @@ export function gravelPixels(seed: number, size: number): Uint8Array
         data[i] = 60 + random() * 110;
         data[i + 1] = 80 + random() * 96;
         data[i + 2] = 80 + random() * 96;
-        data[i + 3] = 100 + random() * 56;
+        const tint = 100 + random() * 56;
+        data[i + 3] = alpha === "height" ? 0 : tint;
     }
     // Scatter flattened, bevelled chips across both seams. Dark rims suggest contact with fines.
     for (let n = 0; n < size * size / 22; n++)
@@ -42,7 +43,7 @@ export function gravelPixels(seed: number, size: number): Uint8Array
                 data[k] = tone * (1 - 0.72 * smoothstep(0.66, 1, r)) + 25 * (random() - 0.5);
                 data[k + 1] = 128 + (u * c - v * s) * slope;
                 data[k + 2] = 128 + (u * s + v * c) * slope;
-                data[k + 3] = tint;
+                data[k + 3] = alpha === "height" ? (120 + 18 * radius) * (1 - 0.8 * r * r) : tint;
             }
         }
     }
