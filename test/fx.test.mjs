@@ -90,7 +90,7 @@ test("holding swaps a live technique to its cheaper option until released", () =
     assert.equal(board.hold("bark"), false);
 });
 
-test("the registered techniques are well formed and default to the scene as it was", () =>
+test("the registered techniques are well formed and preserve the shadows alias", () =>
 {
     const names = new Set();
     for (const technique of techniques)
@@ -106,4 +106,20 @@ test("the registered techniques are well formed and default to the scene as it w
     assert.equal(board.option("trunks"), "detailed");
     assert.equal(board.option("undergrowth"), "procedural");
     assert.deepEqual(board.band("trunks"), { near: 48 });
+});
+
+test("the forest starts in duff and compares live with the original palette on both backends", () =>
+{
+    for (const backend of ["webgpu", "webgl"])
+    {
+        const board = createBoard(techniques, readFx(techniques, ""), backend);
+        assert.equal(board.option("palette"), "duff");
+        assert.equal(board.hold("palette"), true);
+        assert.equal(board.option("palette"), "001");
+        assert.equal(fxSearch(techniques, "", board.choice()), "");
+        board.release();
+        assert.equal(board.option("palette"), "duff");
+        assert.equal(board.set("palette", "001"), false);
+        assert.equal(fxSearch(techniques, "", board.choice()), "?fx=palette:001");
+    }
 });

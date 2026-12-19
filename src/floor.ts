@@ -7,6 +7,7 @@ import { moistureField, placeFloor } from "./floor-placement.ts";
 import { floorShape } from "./floor-shape.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom, smoothstep as fade } from "./noise.ts";
+import { swatch, watchPalette } from "./palette.ts";
 import { floorStoneSolids } from "./solids.ts";
 
 // The road dresses the same surface last, breaking the moss up with its own gravel mask.
@@ -19,11 +20,10 @@ export const floorLayer: Layer = {
     {
         if (!ground) {return undefined;}
         const patches = placeFloor(terrain, trees, ground.meshHeight);
-        moss(ground, terrain, patches);
+        moss(ground, terrain, patches, fx);
         solids.push(...floorStoneSolids(patches));
         const clock = uniform(0);
         const foliage = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.94, side: DoubleSide });
-        const staticMaterial = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.98, side: DoubleSide });
         foliage.normalNode = transformNormalToView(normalWorld.add(vec3(0, 0.8, 0)).normalize());
         const phase = positionLocal.x.mul(breeze.x).add(positionLocal.z.mul(breeze.z));
         const wave = sin(phase.sub(clock.mul(breeze.rate))).add(sin(phase.mul(4.6).sub(clock.mul(4.3))).mul(0.27));
@@ -35,7 +35,10 @@ export const floorLayer: Layer = {
         const span = 8;
         for (const kind of ["grass", "bilberry", "twig", "stone"] as const)
         {
-            const material = kind === "grass" || kind === "bilberry" ? foliage : staticMaterial;
+            const material = kind === "grass" || kind === "bilberry" ? foliage.clone() :
+                new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.98, side: DoubleSide });
+            const tint = coverTints[kind];
+            watchPalette(fx, duff => duff ? material.color.copy(tint) : material.color.setScalar(1));
             const shape = floorShape(kind, terrain.seed + 426);
             const tiles = new Map<string, Patch[]>();
             for (const patch of patches)
@@ -83,6 +86,14 @@ export const floorLayer: Layer = {
     },
 };
 
+// Linear multipliers on the prototype colours, including the warm cast of the stones.
+const coverTints = {
+    grass: new Color(0.56, 0.36, 0.62),
+    bilberry: new Color(0.84, 0.48, 0.82),
+    twig: new Color(1, 1, 1),
+    stone: new Color(0.89, 1.14, 1.51),
+};
+
 // The farthest any clump is drawn at the declared band, in metres.
 const farthest = 22;
 
@@ -117,7 +128,7 @@ function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number, rea
     if (mesh.instanceColor) {mesh.instanceColor.needsUpdate = true;}
 }
 
-function moss({ material, geometry }: NonNullable<LayerContext["ground"]>, terrain: LayerContext["terrain"], patches: Patch[])
+function moss({ material, geometry }: NonNullable<LayerContext["ground"]>, terrain: LayerContext["terrain"], patches: Patch[], fx: LayerContext["fx"])
 {
     const moisture = moistureField(terrain);
     const positions = geometry.getAttribute("position");
@@ -135,9 +146,12 @@ function moss({ material, geometry }: NonNullable<LayerContext["ground"]>, terra
     const cushion = texture(map, xz.mul(0.031));
     const tuft = coarse.r.sub(0.5).add(cushion.r.sub(0.5)).add(fine.r.sub(0.5));
     const wet = attribute("moisture", "float");
-    const cover = smoothstep(0.09, 0.8, wet.add(tuft.mul(0.86)));
-    const humus = mix(color(0x453526), color(0x665136), coarse.g);
-    const green = mix(color(0x43532b), color(0x74783b), cushion.b);
+    // Reserve green cushions for the dampest pockets in the duff.
+    const threshold = uniform(0);
+    watchPalette(fx, active => { threshold.value = active ? 0.57 : 0; });
+    const cover = smoothstep(0.09, 0.8, wet.add(tuft.mul(0.86)).sub(threshold));
+    const humus = mix(swatch(fx, 0x453526, 0x40342c), swatch(fx, 0x665136, 0x796043), coarse.g);
+    const green = mix(swatch(fx, 0x43532b, 0x303b2b), swatch(fx, 0x74783b, 0x505638), cushion.b);
     const floor = mix(humus, green, cover).mul(tuft.mul(0.76).add(0.94).max(0.28));
     const needles = fine.a.mul(coarse.g.add(0.35)).mul(cover.mul(-0.55).add(1));
     const land = smoothstep(0.6, 3, attribute("surface", "vec4").w);

@@ -2,6 +2,7 @@ import type { BufferGeometry } from "three/webgpu";
 import { Color, DoubleSide, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
 import type { Layer, LayerContext } from "./layer.ts";
+import { watchPalette } from "./palette.ts";
 import { trunkSolids } from "./solids.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import { dimensions, treeShape } from "./tree-shape.ts";
@@ -23,6 +24,9 @@ export const treesLayer: Layer = {
             const map = barkTexture(birch);
             const wood = new MeshStandardNodeMaterial({ map, bumpMap: map, bumpScale: birch ? 0.002 : 0.012, vertexColors: true, roughness: 0.94 });
             const leaves = new MeshStandardNodeMaterial({ map: sprayTexture(birch), vertexColors: true, side: DoubleSide, alphaTest: 0.32, roughness: 0.95 });
+            // Linear multipliers on the seeded sprays. Retain the lighter birch tips.
+            const tint = birch ? new Color(0.58, 0.62, 1.65) : new Color(0.52, 0.61, 1.39);
+            watchPalette(context.fx, duff => duff ? leaves.color.copy(tint) : leaves.color.setScalar(1));
             for (const young of [false, true])
             {
                 const spots = context.trees.filter(tree => (tree.kind === "birch") === birch && tree.young === young);
