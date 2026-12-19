@@ -9,6 +9,7 @@ export interface WaterConditions
     bed?: BedProfile;
     displacement?: "off" | "mesh";
     disturbances?: "off" | "rings" | "wakes";
+    foam?: "off" | "local" | "history";
     reeds?: "off" | "cards" | "dense";
     refraction?: "off" | "screen";
     reflection?: "sky" | "planar";
@@ -74,6 +75,7 @@ function readTechnique(water: WaterConditions, name?: string, raw?: string)
     if (name === "bed") {readOption(water, name, raw, ["001", "shelf"]);}
     if (name === "displacement") {readOption(water, name, raw, ["off", "mesh"]);}
     if (name === "disturbances") {readOption(water, name, raw, ["off", "rings", "wakes"]);}
+    if (name === "foam") {readOption(water, name, raw, ["off", "local", "history"]);}
     if (name === "reeds") {readOption(water, name, raw, ["off", "cards", "dense"]);}
     if (name === "refraction") {readOption(water, name, raw, ["off", "screen"]);}
     if (name === "reflection") {readOption(water, name, raw, ["sky", "planar"]);}
@@ -84,7 +86,7 @@ function readTechnique(water: WaterConditions, name?: string, raw?: string)
     if (name === "waves") {readOption(water, name, raw, ["001", "spectrum"]);}
 }
 
-function readOption<K extends "aquatic" | "bed" | "displacement" | "disturbances" | "reflection" | "reeds" | "refraction" | "ripples" | "shallows" | "preset" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
+function readOption<K extends "aquatic" | "bed" | "displacement" | "disturbances" | "foam" | "reflection" | "reeds" | "refraction" | "ripples" | "shallows" | "preset" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
 {
     const option = options.find(value => value === raw);
     if (option) {water[name] = option;}
@@ -109,6 +111,7 @@ export function waterSearch(water: WaterConditions): string
     if (water.shore) {pairs.unshift(`shore:${water.shore}`);}
     if (water.reflection) {pairs.unshift(`reflection:${water.reflection}`);}
     if (water.ripples) {pairs.unshift(`ripples:${water.ripples}`);}
+    if (water.foam) {pairs.unshift(`foam:${water.foam}`);}
     if (water.disturbances) {pairs.unshift(`disturbances:${water.disturbances}`);}
     if (water.displacement) {pairs.unshift(`displacement:${water.displacement}`);}
     if (water.waves) {pairs.unshift(`waves:${water.waves}`);}
