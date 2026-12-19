@@ -58,7 +58,7 @@ function probe(grid)
 
 test("a wind turn refreshes exposure at frozen time without moving the phase field", () =>
 {
-    const water = createWaterSampler(createTerrain(1, "shelf"), readWater("waves:spectrum,shore:shoal,displacement:mesh"));
+    const water = createWaterSampler(createTerrain(1, "shelf"), readWater("water:001,waves:spectrum,shore:shoal,displacement:mesh"));
     const { grid } = water;
     const heading = windHeading();
     assert.ok(water.fetch(px, pz) < 3);
@@ -87,7 +87,7 @@ test("a wind turn refreshes exposure at frozen time without moving the phase fie
 test("the bed profile controls travel independently of distance and fetch", () =>
 {
     const shallow = { ...terrain, height: (a, b) => (terrain.waterLevel + terrain.height(a, b)) / 2 };
-    const grid = (basin, shore) => createWaterSampler(basin, readWater(`displacement:mesh,shore:${shore}`)).grid;
+    const grid = (basin, shore) => createWaterSampler(basin, readWater(`water:001,displacement:mesh,shore:${shore}`)).grid;
     assert.equal(grid(terrain, "fade").geometry.attributes.shoreField, undefined);
     assert.deepEqual(probe(grid(terrain, "fetch")), probe(grid(shallow, "fetch")));
     const [, advance, gx, gz] = probe(grid(terrain, "shoal"));

@@ -5,7 +5,7 @@ import { createDisturbances, prescribeDisturbances } from "../src/disturbances.t
 import { namedViews } from "../src/route.ts";
 import { createShoals } from "../src/shoals.ts";
 import { createTerrain } from "../src/terrain.ts";
-import { overcast, readWater, waterSearch } from "../src/water.ts";
+import { readWater, waterSearch } from "../src/water.ts";
 import { createWaterSampler } from "../src/water-sampler.ts";
 
 function inlet(seed = 1, bed = "shelf")
@@ -19,17 +19,17 @@ function inlet(seed = 1, bed = "shelf")
 
 test("fish select only missing shelf and transmission settings and survive live edits", () =>
 {
-    const water = readWater("fish:on");
+    const water = readWater("water:001,fish:on");
     assert.equal(water.bed, "shelf");
     assert.equal(water.shallows, "alpha");
     water.wind = 0.3;
     water.clarity = 1.4;
     assert.deepEqual(readWater(waterSearch(water)), water);
-    assert.deepEqual(readWater("fish:on,water:001"), overcast);
-    assert.deepEqual(readWater("fish:unknown"), overcast);
+    assert.equal(readWater(null).fish, "on");
+    assert.deepEqual(readWater("water:001,fish:unknown"), readWater("water:001"));
     assert.equal(waterSearch(readWater("fish:off")), "fish:off");
-    assert.equal(readWater("fish:on,shallows:opaque").shallows, "opaque");
-    assert.equal(readWater("bed:001,fish:on").bed, "001");
+    assert.equal(readWater("water:001,fish:on,shallows:opaque").shallows, "opaque");
+    assert.equal(readWater("water:001,bed:001,fish:on").bed, "001");
 });
 
 test("shoals stay in the water column during flight and recovery on either bed", () =>

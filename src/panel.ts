@@ -2,17 +2,38 @@ import { defaultFeel, feelScales, feelSwitches } from "./gait.ts";
 import type { ViewSettings } from "./settings.ts";
 import { defaultFov, limitedFps, limitedPixels } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
-import { overcast, waterControls } from "./water.ts";
+import type { WaterTechnique } from "./water.ts";
+import { readWater, setWaterTechnique, waterControls, waterTechniqueNames, waterTechniques } from "./water.ts";
+
+/** The panel's names for each lake technique and its options; an empty option is the unset state. */
+const lakeLabels: Record<WaterTechnique, [string, Record<string, string>]> = {
+    waves: ["Waves", { "001": "three fixed", spectrum: "wind spectrum" }],
+    displacement: ["Surface", { off: "flat", mesh: "moving mesh" }],
+    ripples: ["Ripples", { off: "off", wind: "uniform", gusts: "gusts" }],
+    shore: ["Near the bank", { fade: "fade", fetch: "shelter", shoal: "shelter and shoaling" }],
+    reflection: ["Reflection", { sky: "sky and bank", planar: "scene mirror" }],
+    shallows: ["Shallows", { opaque: "opaque", alpha: "see-through" }],
+    refraction: ["Refraction", { off: "off", screen: "bent bed" }],
+    preset: ["Water colour", { humic: "brown forest lake", clear: "clear" }],
+    bed: ["Lakebed", { "001": "ramp", shelf: "shelf and stones" }],
+    reeds: ["Reeds", { off: "off", cards: "near", dense: "near and far" }],
+    aquatic: ["Underwater plants", { off: "off", sparse: "sparse", full: "full" }],
+    fish: ["Fish", { off: "off", on: "on" }],
+    disturbances: ["Rings", { "": "from fish", off: "off", rings: "test drops", wakes: "drops and wake" }],
+    foam: ["Foam (in review)", { off: "off", local: "local", history: "carried" }],
+};
+
 
 // The settings panel in the page's `#settings` <details>, collapsed until opened: field of view,
-// eye height, lake wind and clarity, a slider for each part of the head's motion, feel and sound switches and three ways to draw less, applied while
+// eye height, lake wind and clarity, the lake's techniques (each change rebuilds the scene), a slider for each part of the head's motion, feel and sound switches and three ways to draw less, applied while
 // walking. It changes the settings object in place, so the walkers holding its `walk` see the
 // change on their next step, and calls `onChange` for what lives elsewhere (the projection, the
 // address).
 
 /** Wires the panel's inputs to `settings`, starting from their current values. */
-export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange: () => void): void
+export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange: () => void, onRebuild: () => void): void
 {
+    const techniques = lakeSelects(root);
     const input = (name: string): HTMLInputElement =>
     {
         const found = root.querySelector(`input[name="${name}"]`);
@@ -43,6 +64,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
             slider.value = String(settings.water[name]);
             label(slider, `${settings.water[name].toFixed(2)}×`);
         }
+        for (const { name, select } of techniques) {select.value = shownOption(settings, name);}
         fps.checked = settings.fps !== undefined;
         rest.checked = settings.rest;
         pixels.checked = settings.pixels !== undefined;
@@ -51,6 +73,13 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     };
     const read = (event: Event): void =>
     {
+        const technique = techniques.find(({ select }) => select === event.target);
+        if (technique)
+        {
+            setWaterTechnique(settings.water, technique.name, technique.select.value || undefined);
+            onRebuild();
+            return;
+        }
         settings.fov = fov.valueAsNumber;
         settings.eye = eye.valueAsNumber;
         for (const { name, slider } of scales) {settings.walk[name] = slider.valueAsNumber;}
@@ -73,14 +102,48 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         settings.fov = defaultFov;
         settings.eye = eyeHeight;
         Object.assign(settings.walk, defaultFeel());
-        for (const name of waterControls) {settings.water[name] = overcast[name];}
+        const lake = readWater(null);
+        const rebuild = waterTechniqueNames.some(name => settings.water[name] !== lake[name]) || settings.water.original;
+        if (rebuild) {settings.water = lake;}
+        else {for (const name of waterControls) {settings.water[name] = lake[name];}}
         settings.fps = undefined;
         settings.rest = false;
         settings.pixels = undefined;
         show();
-        onChange();
+        if (rebuild) {onRebuild();}
+        else {onChange();}
     });
     show();
+}
+
+/** One select per lake technique, built into the panel's `.lake` group. Changing one rebuilds the scene. */
+function lakeSelects(root: HTMLElement): { name: WaterTechnique; select: HTMLSelectElement }[]
+{
+    const group = root.querySelector(".lake");
+    if (!group) {throw new Error("The settings panel needs a .lake group for the water techniques.");}
+    return waterTechniqueNames.map(name =>
+    {
+        const [title, names] = lakeLabels[name];
+        const label = document.createElement("label");
+        label.className = "choice";
+        const select = document.createElement("select");
+        select.name = name;
+        const options = name === "disturbances" ? ["", ...waterTechniques[name]] : waterTechniques[name];
+        for (const option of options) {select.add(new Option(names[option] ?? option, option));}
+        label.append(title, select);
+        group.append(label);
+        return { name, select };
+    });
+}
+
+/** The option in effect: unset techniques draw as their original option, humic for the tint. */
+function shownOption(settings: ViewSettings, name: WaterTechnique): string
+{
+    const option = settings.water[name];
+    if (option !== undefined) {return option;}
+    if (name === "preset") {return "humic";}
+    if (name === "disturbances") {return "";}
+    return waterTechniques[name][0];
 }
 
 /** Writes the value into the <output> next to an input. */

@@ -54,7 +54,7 @@ test("shore probes overlap, then settle even on a calm lake", () =>
     const terrain = createTerrain(1);
     for (const mode of ["rings", "wakes"])
     {
-        const query = `disturbances:${mode},wind:0`;
+        const query = `water:001,disturbances:${mode},wind:0`;
         const settings = readWater(query);
         assert.equal(waterSearch(settings), query);
         const { disturbances } = createWaterSampler(terrain, settings);
@@ -66,7 +66,7 @@ test("shore probes overlap, then settle even on a calm lake", () =>
         assert.equal(active.some(packet => packet.trail > 0), mode === "wakes");
         assert.deepEqual(disturbances.at(4.55), []);
     }
-    for (const query of [null, "disturbances:off", "disturbances:unknown", "disturbances:wakes,water:001"])
+    for (const query of [null, "disturbances:off", "water:001,disturbances:unknown", "water:001"])
     {
         assert.equal(createWaterSampler(terrain, readWater(query)).disturbances, undefined);
     }

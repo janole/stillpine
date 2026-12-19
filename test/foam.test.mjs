@@ -54,7 +54,7 @@ test("wet clipping, weak events and the history limit", () =>
 test("the shore probe replays across pause, frame rates and jumps", () =>
 {
     const terrain = createTerrain(1);
-    const water = createWaterSampler(terrain, readWater("disturbances:wakes"));
+    const water = createWaterSampler(terrain, readWater("water:001,disturbances:wakes"));
     prescribeDisturbances(water.disturbances, namedViews(terrain).shore, true);
     const foam = createFoam(true, water.sample, water.disturbances);
     for (let i = 0; i < 90; i++) {at(foam, i / 60);}
@@ -79,12 +79,13 @@ test("only exposed rocks in strong wind produce wash and the bank clears again",
     assert.deepEqual(at(foam, 3.5), []);
 });
 
-test("foam is opt-in and survives shared links unless the original lake is requested", () =>
+test("foam is off in the recommended lake and its comparisons survive shared links", () =>
 {
     for (const mode of ["off", "local", "history"])
     {
-        const query = `disturbances:wakes,foam:${mode},wind:0`;
+        const query = `water:001,disturbances:wakes,foam:${mode},wind:0`;
         assert.equal(waterSearch(readWater(query)), query);
     }
-    for (const value of [null, "foam:bad", "foam:history,water:001"]) {assert.equal(readWater(value).foam, undefined);}
+    for (const value of [null, "foam:bad"]) {assert.equal(readWater(value).foam, "off");}
+    assert.equal(readWater("water:001").foam, undefined);
 });

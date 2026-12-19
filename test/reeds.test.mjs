@@ -5,19 +5,19 @@ import { placeLakebed, shoreRocks } from "../src/lakebed-placement.ts";
 import { placeReeds } from "../src/reed-placement.ts";
 import { namedViews } from "../src/route.ts";
 import { createTerrain } from "../src/terrain.ts";
-import { overcast, readWater, waterSearch } from "../src/water.ts";
+import { readWater, waterSearch } from "../src/water.ts";
 import { createWaterSampler } from "../src/water-sampler.ts";
 
-test("reed comparisons survive slider edits and yield to the original preset", () =>
+test("reed comparisons survive slider edits and start from the original lake on request", () =>
 {
     for (const mode of ["off", "cards", "dense"])
     {
-        const options = readWater(`reeds:${mode}`);
+        const options = readWater(`water:001,reeds:${mode}`);
         options.wind = 0.5;
-        assert.equal(waterSearch(options), `reeds:${mode},wind:0.5`);
-        assert.deepEqual(readWater(`reeds:${mode},water:001`), overcast);
+        assert.equal(waterSearch(options), `water:001,reeds:${mode},wind:0.5`);
+        assert.equal(readWater(`reeds:${mode}`).reeds, mode);
     }
-    assert.deepEqual(readWater("reeds:unknown"), overcast);
+    assert.deepEqual(readWater("water:001,reeds:unknown"), readWater("water:001"));
 });
 
 test("rooted stands repeat in sheltered shallows and clear stones and the approach", () =>

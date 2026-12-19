@@ -6,16 +6,17 @@ import { placeLakebed } from "../src/lakebed-placement.ts";
 import { windFetch } from "../src/shoaling.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { lakeSightlines, placeTrees } from "../src/tree-placement.ts";
-import { overcast, readWater, waterSearch } from "../src/water.ts";
+import { readWater, waterSearch } from "../src/water.ts";
 import { createWaterSampler } from "../src/water-sampler.ts";
 
-test("the shelf persists across slider edits and the overcast preset restores the ramp", () =>
+test("the shelf persists across slider edits and the original lake keeps the ramp", () =>
 {
-    const options = readWater("bed:shelf");
+    const options = readWater("water:001,bed:shelf");
     options.wind = 0.6;
-    assert.equal(waterSearch(options), "bed:shelf,wind:0.6");
-    assert.deepEqual(readWater("water:001,bed:shelf"), overcast);
-    assert.deepEqual(readWater("bed:unknown"), overcast);
+    assert.equal(waterSearch(options), "water:001,bed:shelf,wind:0.6");
+    assert.equal(readWater(null).bed, "shelf");
+    assert.equal(readWater("water:001").bed, undefined);
+    assert.deepEqual(readWater("water:001,bed:unknown"), readWater("water:001"));
 });
 
 test("seeded shelves keep the bank and descend to a deep floor around the basin", () =>
