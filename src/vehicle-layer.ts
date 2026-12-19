@@ -71,11 +71,11 @@ function telemetry(state: DrivingFrame)
     ].join("\n");
 }
 
-/** Load only the requested exterior. A missing chunk leaves the tuning rig usable. */
+/** Load only the requested model. A missing chunk leaves the tuning rig usable. */
 export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings): Promise<Layer>
 {
     const model = kind === "offroad" && !settings.off.includes("model")
-        ? await import("./wagon.ts").then(module => module.createWagon(settings.seed)).catch((error: unknown) =>
+        ? await import("./wagon.ts").then(module => module.createWagon(settings.seed, !settings.off.includes("cockpit"))).catch((error: unknown) =>
         {
             console.warn("Using vehicle outline", error);
             return undefined;
@@ -120,6 +120,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
                     // Jolt counts forward turns positive. Forward here is −Z.
                     hub.rotation.set(-spin, steer, 0, "YXZ");
                 });
+                model?.update?.(vehicle);
                 lines?.update(!vehicle.occupied || vehicle.camera === "chase");
                 shade?.(frame, vehicle);
                 if (!display) {return;}

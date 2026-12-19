@@ -27,6 +27,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/vehicle-layer.ts` - shared chassis and hub transforms for the model and outline. `?off=vehicle` disables the rig and display together.
 - `src/vehicle-parts.ts` - batches the rigid parts of a body or wheel into one coloured mesh.
 - `src/running-gear.ts` - tread, steel wheels and moving contact shade on the terrain.
+- `src/instruments.ts` - printed dial textures, pivoting needles and a gear display updated on shifts.
+- `src/wagon-cockpit.ts` - utility cabin trim, instrument placement and steering column driven by the front wheel angle.
 - `src/wagon.ts` - on-demand utility 4×4 body, cabin and glass. See [the fit and reference](UTILITY-4X4.md).
 
 ## World

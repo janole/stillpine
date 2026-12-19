@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Box3, Triangle, Vector3 } from "three/webgpu";
+import { Box3, Raycaster, Triangle, Vector3 } from "three/webgpu";
 
 import { wagon } from "../src/car.ts";
 import { createWagon } from "../src/wagon.ts";
 
-const { body, wheel } = createWagon(1);
+const { body, wheel } = createWagon(1, false);
 
 test("tyre and lugs fit the cylinder used for contacts", () =>
 {
@@ -71,4 +71,48 @@ test("the shell clears all four tyres through full travel and steering lock", ()
             }
         }
     }
+});
+
+test("the driver's sightlines and instruments follow steering, a shift and reset", t =>
+{
+    // Record the lettering without needing a browser or rasterising the dial textures.
+    const labels = [];
+    const pen = {
+        save() {}, restore() {}, translate() {}, rotate() {}, beginPath() {}, arc() {}, fill() {}, fillRect() {},
+        fillText(text) {labels.push(text);},
+    };
+    globalThis.document = { createElement: () => ({ getContext: () => pen }) };
+    t.after(() => { delete globalThis.document; });
+    const model = createWagon(1, true);
+    const tach = model.body.getObjectByName("Tachometer");
+    const speed = model.body.getObjectByName("Speedometer");
+    const steering = model.body.getObjectByName("Steering wheel");
+    const gear = model.body.getObjectByName("Gear");
+    const eye = new Vector3(...wagon.eye);
+    const firstHit = direction => new Raycaster(eye, direction.normalize()).intersectObject(model.body)[0]?.object;
+    const visible = part => firstHit(part.getWorldPosition(new Vector3()).sub(eye)) === part;
+    const drive = (steer, rpm, speed, gear) =>
+    {
+        model.update({ wheels: [{ steer }], rpm, speed, gear });
+        model.body.updateMatrixWorld();
+    };
+    drive(0, 3000, 60 / 3.6, 1);
+    assert.ok(visible(tach) && visible(speed) && visible(gear));
+    assert.equal(firstHit(new Vector3(0, -0.06, -1)), undefined);
+    assert.equal(tach.rotation.z, 0);
+    assert.ok(Math.abs(speed.rotation.z) < 1e-10);
+    assert.equal(labels.at(-1), "1");
+    const count = labels.length;
+    drive(-wagon.lock, 6000, 40, 1);
+    assert.equal(labels.length, count);
+    assert.equal(steering.rotation.z, -3 * Math.PI);
+    assert.equal(tach.rotation.z, -2 * Math.PI / 3);
+    assert.equal(speed.rotation.z, tach.rotation.z);
+    drive(-0.102, 2044, 6.66, 2);
+    assert.ok(visible(gear));
+    assert.equal(labels.at(-1), "2");
+    drive(0, 1000, 0, 0);
+    assert.equal(steering.rotation.z, 0);
+    assert.equal(speed.rotation.z, 2 * Math.PI / 3);
+    assert.equal(labels.at(-1), "N");
 });

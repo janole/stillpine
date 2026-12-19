@@ -89,6 +89,19 @@ at 8 s. At 14 s the box centre is (34.174, −0.836, −50.437) with yaw
 −0.8121 rad. Compare at the same seed and lakebed. The Node replay uses
 road stones alone and allows 2 cm around its measured endpoint.
 
+## From the seat
+
+Press **V** at the paused eight-second bend. At the default 75° field of
+view the left dial reads about 2,044 rpm, the right reads 24 km/h and
+the amber display beside the wheel shows first gear. The steering wheel
+makes three turns lock to lock, following the interpolated front hub.
+The fixed seat and physical dials mean zooming in to 30° frames the
+road above the gauges. The glass reflects the sky from outside only.
+
+Use `&off=cockpit` for the basic cabin with the same eye and exterior.
+Use `&off=telemetry` to check the instruments alone. Compare two seconds
+at the crest with the stop at twelve seconds, when the display reads N.
+
 ## Asset choice
 
 Generate the shell, wheels and trim locally from original geometry and
