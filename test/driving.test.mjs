@@ -155,3 +155,33 @@ test("righting an inverted chassis clears rotation and replaces exactly one body
     driver.advance(0.1, { ...released, throttle: 1 });
     assert.ok(driver.state().wheels.every(w => w.travel > 0));
 });
+
+test("hub travel, steering and rolling phase follow the same half step through wrap", t =>
+{
+    const { driver, physics } = setup(t, "offroad");
+    driver.drive(8);
+    const step = physics.stepSeconds;
+    const turn = { ...released, steer: 1 };
+    driver.advance(step / 2, turn);
+    let wrapped = false;
+    for (let i = 0; i < 50; i++)
+    {
+        const before = driver.state().wheels[0];
+        driver.advance(step, turn);
+        const after = driver.state().wheels[0];
+        const shown = driver.frame().wheels[0];
+        for (const key of ["travel", "steer"])
+        {
+            assert.ok(Math.abs(shown[key] - (before[key] + after[key]) / 2) < 1e-7);
+        }
+        assert.ok(Math.abs(shown.centre.y - shown.travel + vehicles.offroad.maxLength) < 1e-7);
+        const delta = after.spin - before.spin;
+        if (delta < -Math.PI) {wrapped = true;}
+        const forward = shown.spin - before.spin;
+        assert.ok(forward > 0 && forward < 0.3);
+        assert.ok(Math.abs(Math.sin(2 * forward - delta)) < 1e-7);
+    }
+    assert.ok(wrapped);
+    driver.right();
+    assert.ok(driver.frame().wheels.every(w => w.spin === 0));
+});

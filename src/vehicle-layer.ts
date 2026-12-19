@@ -2,60 +2,48 @@ import { BoxGeometry, BufferGeometry, EdgesGeometry, Group, Line, LineBasicNodeM
 
 import type { DrivingFrame } from "./driving.ts";
 import type { Layer } from "./layer.ts";
+import type { Settings } from "./settings.ts";
 import { vehicles } from "./vehicle.ts";
 
-// Debug lines share the interpolated chassis transform with the cameras. The cockpit
-// hides the box so its top edges never cut across the driver's sightline.
-function outline(kind: DrivingFrame["kind"])
+// Keep the lines above the paint when inspecting the swept tyre envelope.
+function outline(kind: DrivingFrame["kind"], hubs: Group[])
 {
     const { width, height, length, radius, tyreWidth } = vehicles[kind];
-    const frame = new Group();
     const box = new BoxGeometry(width, height, length);
-    const edges = new EdgesGeometry(box);
+    const body = new LineSegments(new EdgesGeometry(box), new LineBasicNodeMaterial({ color: 0xffc662, toneMapped: false, depthTest: false, transparent: true }));
     box.dispose();
-    const body = new LineBasicNodeMaterial({ color: 0xffc662, toneMapped: false });
-    frame.add(new LineSegments(edges, body));
-    const tyre = new LineBasicNodeMaterial({ color: 0x8cfff3, toneMapped: false });
+    const tyre = new LineBasicNodeMaterial({ color: 0x8cfff3, toneMapped: false, depthTest: false, transparent: true });
     const circle = new BufferGeometry().setFromPoints(Array.from({ length: 25 }, (_, i) =>
     {
         const angle = i * Math.PI / 12;
         return new Vector3(0, radius * Math.sin(angle), radius * Math.cos(angle));
     }));
-    const wheels = Array.from({ length: 4 }, () =>
+    const rims: Line[] = [];
+    for (const hub of hubs)
     {
-        const axle = new Group();
         for (const side of [-1, 1])
         {
             const rim = new Line(circle, tyre);
             rim.position.x = side * tyreWidth / 2;
-            axle.add(rim);
+            hub.add(rim);
+            rims.push(rim);
         }
-        frame.add(axle);
-        return axle;
-    });
-    const tracks = kind === "tracked" ? wheels.slice(0, 2).map(() =>
+    }
+    const tracks = kind === "tracked" ? hubs.slice(0, 2).map(() =>
     {
         const line = new LineSegments(new BufferGeometry().setFromPoints(Array.from({ length: 4 }, () => new Vector3())), tyre);
         line.frustumCulled = false;
-        frame.add(line);
+        body.add(line);
         return line;
     }) : [];
-    const update = (state: DrivingFrame) =>
+    const update = (visible: boolean) =>
     {
-        frame.visible = !state.occupied || state.camera === "chase";
-        frame.position.set(state.x, state.y, state.z);
-        frame.rotation.set(state.pitch, state.yaw, state.roll, "YXZ");
-        state.wheels.forEach(({ centre, steer }, index) =>
-        {
-            const wheel = wheels[index];
-            if (!wheel) {return;}
-            wheel.position.copy(centre);
-            wheel.rotation.y = steer;
-        });
+        body.visible = visible;
+        for (const rim of rims) {rim.visible = visible;}
         tracks.forEach(({ geometry }, side) =>
         {
-            const front = wheels[side]?.position;
-            const rear = wheels[side + 2]?.position;
+            const front = hubs[side]?.position;
+            const rear = hubs[side + 2]?.position;
             if (!front || !rear) {return;}
             const points = geometry.getAttribute("position");
             for (const i of [0, 1])
@@ -67,7 +55,7 @@ function outline(kind: DrivingFrame["kind"])
             points.needsUpdate = true;
         });
     };
-    return { frame, update };
+    return { body, update };
 }
 
 function telemetry(state: DrivingFrame)
@@ -83,31 +71,65 @@ function telemetry(state: DrivingFrame)
     ].join("\n");
 }
 
-/** Draw the optional chassis and wheel contacts, with instruments only while driving. */
-export const vehicleLayer: Layer = {
-    name: "vehicle",
-    add: ({ scene }) =>
-    {
-        const display = document.createElement("pre");
-        display.id = "telemetry";
-        display.hidden = true;
-        document.body.append(display);
-        let lines: ReturnType<typeof outline> | undefined;
-        return ({ vehicle }) =>
+/** Load only the requested exterior. A missing chunk leaves the tuning rig usable. */
+export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings): Promise<Layer>
+{
+    const model = kind === "offroad" && !settings.off.includes("model")
+        ? await import("./wagon.ts").then(module => module.createWagon(settings.seed)).catch((error: unknown) =>
         {
-            if (!vehicle) {return;}
-            if (!lines)
+            console.warn("Using vehicle outline", error);
+            return undefined;
+        }) : undefined;
+    return {
+        name: "vehicle",
+        add: ({ scene, ground }) =>
+        {
+            const frame = new Group();
+            const hubs = Array.from({ length: 4 }, () => new Group());
+            frame.visible = false;
+            frame.add(...hubs);
+            const lines = !model || settings.on.includes("outline") ? outline(kind, hubs) : undefined;
+            if (lines) {frame.add(lines.body);}
+            if (model)
             {
-                lines = outline(vehicle.kind);
-                scene.add(lines.frame);
+                frame.add(model.body);
+                for (const hub of hubs) {hub.add(model.wheel.clone());}
             }
-            lines.update(vehicle);
-            display.hidden = !vehicle.occupied;
-            if (vehicle.occupied)
+            // A failed physics start must leave the ground untouched too.
+            let shade: ((frame: Group, state: DrivingFrame) => void) | undefined;
+            scene.add(frame);
+            const display = settings.off.includes("telemetry") ? undefined : document.createElement("pre");
+            if (display)
             {
-                const text = telemetry(vehicle);
-                if (display.textContent !== text) {display.textContent = text;}
+                display.id = "telemetry";
+                display.hidden = true;
+                document.body.append(display);
             }
-        };
-    },
-};
+            return ({ vehicle }) =>
+            {
+                if (!vehicle) {return;}
+                if (model && ground) {shade ??= model.contacts(ground.material);}
+                frame.visible = true;
+                frame.position.set(vehicle.x, vehicle.y, vehicle.z);
+                frame.rotation.set(vehicle.pitch, vehicle.yaw, vehicle.roll, "YXZ");
+                vehicle.wheels.forEach(({ centre, steer, spin }, index) =>
+                {
+                    const hub = hubs[index];
+                    if (!hub) {return;}
+                    hub.position.copy(centre);
+                    // Jolt counts forward turns positive. Forward here is −Z.
+                    hub.rotation.set(-spin, steer, 0, "YXZ");
+                });
+                lines?.update(!vehicle.occupied || vehicle.camera === "chase");
+                shade?.(frame, vehicle);
+                if (!display) {return;}
+                display.hidden = !vehicle.occupied;
+                if (vehicle.occupied)
+                {
+                    const text = telemetry(vehicle);
+                    if (display.textContent !== text) {display.textContent = text;}
+                }
+            };
+        },
+    };
+}

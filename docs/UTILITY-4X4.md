@@ -54,7 +54,9 @@ and compression before fixing the arch openings.
 
 ## Fitting the shell to the Jolt chassis
 
-Open `?vehicle=offroad&drive&t=8&pause` for the chase outline. Use **V**
+Open `?vehicle=offroad&drive&t=8&pause` for the chase view.
+Add `&on=outline` for alignment or `&off=model` for just the outline.
+Use `&off=model,telemetry` to hide the readout as well. Use **V**
 for the seated view. The transform reported by `stillpine.vehicle()` is the
 **box centre**, 0.05 m aft of the axle midpoint used above. Attach the
 shell and wheel pivots in this frame, with +Y up and −Z forward.
@@ -102,7 +104,7 @@ third-party credits are needed for this choice. If that changes, check source
 and build redistribution separately and record credits in the consuming
 module and the page notices.
 
-This reference adds zero runtime bytes. Budget about 20–40 KiB of compressed
-JavaScript for a future on-demand exterior, with no separate model or texture
-downloads. Measure the built change then and check the ordinary walk still
-loads none of it.
+The 4×4 builds its body and wheels from a JavaScript chunk requested only
+for that model. A failed import leaves the outline and physics available.
+Compare `stillpine.drawCalls()` at the same paused time for the total calls
+in the last frame, including shadow passes and any lake reflection.

@@ -155,6 +155,14 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
         const { x: pitch, y: yaw, z: roll } = new Euler().setFromQuaternion(rotation, "YXZ");
         return { x: p.GetX(), y: p.GetY(), z: p.GetZ(), yaw, pitch, roll };
     };
+    const wheelPose = ({ wheel }: typeof wheels[number]) =>
+    {
+        const travel = wheel.HasContact() ? maxLength - wheel.GetSuspensionLength() : 0;
+        const mountPoint = wheel.GetSettings().mPosition;
+        const centre = new Vector3(mountPoint.GetX(), travel - maxLength, mountPoint.GetZ());
+        return { centre, travel, steer: wheel.GetSteerAngle(), spin: wheel.GetRotationAngle() };
+    };
+    const motion = () => ({ ...pose(), wheels: wheels.map(wheelPose) });
     const state = () =>
     {
         const here = pose();
@@ -163,13 +171,11 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
             speed: body.GetLinearVelocity().Length(),
             gear: controller.GetTransmission().GetCurrentGear(),
             rpm: controller.GetEngine().GetCurrentRPM(),
-            wheels: wheels.map(({ wheel, label }) =>
+            wheels: wheels.map(entry =>
             {
+                const { wheel, label } = entry;
                 const contact = wheel.HasContact();
                 const point = contact ? wheel.GetContactPosition() : undefined;
-                const travel = contact ? maxLength - wheel.GetSuspensionLength() : 0;
-                const mountPoint = wheel.GetSettings().mPosition;
-                const centre = new Vector3(mountPoint.GetX(), travel - maxLength, mountPoint.GetZ());
                 let slip = 0;
                 if (point)
                 {
@@ -178,12 +184,12 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
                     slip = (wheel.GetAngularVelocity() * radius - roadSpeed) / Math.max(1, Math.abs(roadSpeed));
                 }
                 const impulse = contact ? wheel.GetLongitudinalLambda() : 0;
-                return { label, centre, travel, slip, impulse, steer: wheel.GetSteerAngle(), surface: point ? wheelSurface(terrain, point.GetX(), point.GetZ()).name : "air" };
+                return { label, ...wheelPose(entry), slip, impulse, surface: point ? wheelSurface(terrain, point.GetX(), point.GetZ()).name : "air" };
             }),
         };
     };
     return {
-        park, pose, state, speed: () => body.GetLinearVelocity().Length(),
+        park, pose, motion, state, speed: () => body.GetLinearVelocity().Length(),
         input: ({ throttle, brake, steer, handbrake }: DriverInput) =>
         {
             if (throttle || steer || brake || handbrake) {bodies.ActivateBody(id);}

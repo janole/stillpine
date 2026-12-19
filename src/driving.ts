@@ -58,7 +58,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
     // Settle on the actual colliders before the first parked frame.
     for (let i = 0; i < 30; i++) {physics.step();}
     vehicle.park(true);
-    let previous = vehicle.pose();
+    let previous = vehicle.motion();
     let occupied = false;
     let camera: Camera = "chase";
     let ticks: number | undefined;
@@ -67,7 +67,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
     {
         vehicle.dispose();
         vehicle = createVehicle(physics, terrain, kind, at);
-        previous = vehicle.pose();
+        previous = vehicle.motion();
         input = released;
         ticks = undefined;
     };
@@ -83,11 +83,11 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
         input = released;
         vehicle.input(input);
         vehicle.park(true);
-        previous = vehicle.pose();
+        previous = vehicle.motion();
     };
     const beforeStep = () =>
     {
-        previous = vehicle.pose();
+        previous = vehicle.motion();
         const { bounds } = terrain;
         if (Math.max(Math.abs(previous.x - bounds.x), Math.abs(previous.z - bounds.z)) >= bounds.radius - 12)
         {
@@ -118,7 +118,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
             beforeStep();
             physics.step();
         }
-        previous = vehicle.pose();
+        previous = vehicle.motion();
     };
     const frame = () =>
     {
@@ -126,6 +126,15 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
         const blend = physics.blend();
         for (const axis of ["x", "y", "z"] as const) {state[axis] = previous[axis] + (state[axis] - previous[axis]) * blend;}
         for (const angle of ["pitch", "yaw", "roll"] as const) {state[angle] = previous[angle] + wrapAngle(state[angle] - previous[angle]) * blend;}
+        state.wheels.forEach((wheel, index) =>
+        {
+            const from = previous.wheels[index];
+            if (!from) {return;}
+            wheel.centre.lerpVectors(from.centre, wheel.centre, blend);
+            wheel.travel = from.travel + (wheel.travel - from.travel) * blend;
+            wheel.steer = from.steer + (wheel.steer - from.steer) * blend;
+            wheel.spin = from.spin + wrapAngle(wheel.spin - from.spin) * blend;
+        });
         return { ...state, camera, occupied, scripted: ticks !== undefined };
     };
     return {
