@@ -57,7 +57,15 @@ stands at a named view, `?route` plays the scripted walk down the road and back
 `?t=12` sets the scene time in seconds, `?pause` freezes it, `?seed=2` builds
 another forest, `?off=trees,lake` leaves layers out and `?on=probes` adds a
 stone, bark and soil calibration set in sun and shade ahead of the bend.
-`?shadows=single` or `off` and `?shadowmap=1024` change the sun's shadows.
+`?shadowmap=1024` changes the sun's shadow maps.
+
+Tab opens the technique switchboard, also while the mouse looks around. It lists
+each technique that can be drawn more than one way, with its distance band and
+the GPU time per frame (WebGPU only). `[` and `]` pick a technique, and holding C
+draws it the cheaper way for as long as the key is held. The address keeps up:
+`?preset=low` (or `medium`, `high`, `ultra`) sets many at once,
+`?fx=shadows:single,undergrowth:off` overrides single ones, and
+`?band=trunks:near30` moves a band's edge in metres. `?shadows=single` still works.
 `?dpr=1.5` fixes the drawing buffer's pixels per CSS pixel, for timing at one
 resolution.
 

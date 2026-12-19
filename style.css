@@ -109,3 +109,65 @@ canvas {
 .settings.hidden {
     display: none;
 }
+.fx {
+    position: fixed;
+    top: 40px;
+    right: 8px;
+    max-height: calc(100% - 48px);
+    overflow-y: auto;
+    padding: 6px 10px 8px;
+    color: #e8eee6;
+    font:
+        500 clamp(11px, 1.5vmin, 13px)/1.4 system-ui,
+        sans-serif;
+    background: rgb(15 20 17 / 85%);
+}
+.fx.hidden {
+    display: none;
+}
+.fx p {
+    margin: 0 0 4px;
+}
+.fx .keys {
+    opacity: 0.7;
+}
+.fx .gpu {
+    font-variant-numeric: tabular-nums;
+}
+.fx table {
+    border-collapse: collapse;
+}
+.fx th {
+    padding-right: 8px;
+    font-weight: 500;
+    text-align: left;
+    white-space: nowrap;
+}
+.fx td {
+    padding: 2px 6px 2px 0;
+}
+.fx tr {
+    cursor: pointer;
+    border-left: 3px solid transparent;
+}
+.fx tr.picked {
+    border-left-color: #9cc28a;
+    background: rgb(232 238 230 / 8%);
+}
+.fx tr.held {
+    background: rgb(156 194 138 / 25%);
+}
+.fx select {
+    font: inherit;
+}
+.fx input[type="number"] {
+    width: 4em;
+    font: inherit;
+}
+.fx label {
+    white-space: nowrap;
+}
+.fx .note {
+    font-variant-numeric: tabular-nums;
+    opacity: 0.8;
+}

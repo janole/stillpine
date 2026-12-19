@@ -5,6 +5,9 @@ import { physicsWalker } from "./character.ts";
 import { attachControls } from "./controls.ts";
 import { fishLayer } from "./fish.ts";
 import { floorLayer } from "./floor.ts";
+import type { FxState, Preset } from "./fx.ts";
+import { createBoard, fxSearch, presetNames, readFx } from "./fx.ts";
+import { attachFxPanel } from "./fx-panel.ts";
 import { stepBob, stillBob } from "./gait.ts";
 import { groundLayer } from "./ground.ts";
 import { headPose, stepHead, stillHead } from "./head.ts";
@@ -28,6 +31,7 @@ import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames 
 import { readSettings, viewSearch } from "./settings.ts";
 import type { Solid } from "./solids.ts";
 import { attachSound } from "./sound.ts";
+import { techniques } from "./techniques.ts";
 import type { Terrain } from "./terrain.ts";
 import { createTerrain } from "./terrain.ts";
 import { lakeSightlines, placeTrees } from "./tree-placement.ts";
@@ -48,7 +52,8 @@ import { createWaterSampler } from "./water-sampler.ts";
 // Jolt loads and a worker samples its ground alongside the renderer and the layers; the world is
 // built from the colliders the layers added and steps at its fixed rate on the scene clock. A page
 // whose physics fails still draws. The settings panel changes the field of view, eye height and
-// walk feel live and keeps the address in step, so a copied link reproduces them.
+// walk feel live and keeps the address in step, so a copied link reproduces them; the switchboard
+// (fx.ts, its panel behind Tab) does the same for the techniques in techniques.ts.
 
 /** Frame-time statistics over a scripted walk. */
 interface FrameStats
@@ -145,6 +150,10 @@ interface CheckHandle
     measure: (seconds: number, direction?: RouteDirection) => Promise<FrameStats>;
     /** The physics world, once built; absent if Jolt failed to start. */
     physics?: PhysicsCheck;
+    /** The technique switchboard: the preset, and each technique's option and band edges. */
+    fx: () => FxState;
+    /** Sets techniques (`"trunks:simple,undergrowth:off"` or an object; `preset` picks a preset). Returns `"reload"` when the page reloads to show it. */
+    setFx: (changes: string | Record<string, string>) => "live" | "reload";
 }
 
 /** The scene's features, in the order they are built. */
@@ -162,7 +171,8 @@ const canvas = document.querySelector("canvas");
 const status = document.querySelector("#status");
 const help = document.querySelector("#help");
 const panel = document.querySelector<HTMLElement>("#settings");
-if (!canvas || !status || !help || !panel) {throw new Error("Stillpine needs its <canvas>, #status, #help and #settings in the page.");}
+const fxRoot = document.querySelector<HTMLElement>("#fx");
+if (!canvas || !status || !help || !panel || !fxRoot) {throw new Error("Stillpine needs its <canvas>, #status, #help, #settings and #fx in the page.");}
 
 const request = requestedBackend(location.search);
 const settings = readSettings(location.search);
@@ -182,6 +192,9 @@ try
 {
     const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
     view.setPixelLimit(settings.pixels);
+    const fx = createBoard(techniques, readFx(techniques, location.search), view.backend);
+    const fxAddress = (): string => `${location.pathname}${fxSearch(techniques, location.search, fx.choice())}${location.hash}`;
+    fx.onChange(() => { history.replaceState(history.state, "", fxAddress()); });
     const terrain = createTerrain(settings.seed, bed);
     const water = createWaterSampler(terrain, settings.off.includes("lake") ? undefined : settings.water);
     const views = namedViews(terrain);
@@ -191,7 +204,7 @@ try
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
     const solids: Solid[] = [];
-    const context = { scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, solids };
+    const context = { scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
     const trunks: Trunk[] = active.includes(treesLayer) ? trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 })) : [];
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
     const waiting = performance.now();
@@ -248,6 +261,14 @@ try
             look: { pitch: here.pitch + moved.pitch, yaw: here.yaw + moved.yaw },
         };
     };
+    // Before the walking controls, so the panel's keys reach it first.
+    attachFxPanel(fxRoot, fx, {
+        frames: () => window.stillpine?.frames ?? 0,
+        gpuTime: async () => timing ? undefined : await view.gpuTime(),
+        timingAvailable: view.timingAvailable,
+        setTiming: view.setTiming,
+        reload: () => { location.replace(fxAddress()); },
+    });
     const sound = attachSound(terrain, settings.walk);
     const backendLabel = view.backend === "webgpu" ? "WebGPU" : "WebGL 2";
     const controls = attachControls(canvas, () => { free(startPose(terrain)); }, () =>
@@ -325,6 +346,19 @@ try
             times.sort((a, b) => a - b);
             const at = (q: number): number => times[Math.min(times.length - 1, Math.floor(q * times.length))] ?? Number.NaN;
             return { backend: view.backend, width: canvas.width, height: canvas.height, frames, medianMs: at(0.5), p95Ms: at(0.95) };
+        },
+        fx: fx.state,
+        setFx: changes =>
+        {
+            const pairs = typeof changes === "string" ? changes.split(",").filter(Boolean).map(pair => pair.split(":")) : Object.entries(changes);
+            let reload = false;
+            for (const [name = "", option = ""] of pairs)
+            {
+                if (name === "preset") {reload = fx.setPreset(presetName(option)) || reload;}
+                else {reload = fx.set(name, option) || reload;}
+            }
+            if (reload) {location.replace(fxAddress());}
+            return reload ? "reload" : "live";
         },
         measure: (seconds, way = "down") => new Promise(resolve =>
         {
@@ -417,6 +451,15 @@ catch (error)
     console.error(error);
     status.textContent = startFailureMessage(request, error);
     status.classList.add("failure");
+}
+
+/** A preset's name, or none for the defaults; anything else throws, so a check cannot misspell one. */
+function presetName(name: string): Preset | undefined
+{
+    if (name === "" || name === "defaults") {return undefined;}
+    const preset = presetNames.find(known => known === name);
+    if (!preset) {throw new Error(`No preset called "${name}".`);}
+    return preset;
 }
 
 function samePose(a: Pose, b: Pose): boolean

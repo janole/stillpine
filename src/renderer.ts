@@ -37,13 +37,17 @@ export interface View
     sceneCopy: () => SceneCopy | undefined;
     /** Draws the scene once from the camera. */
     draw: () => void;
-    /** GPU milliseconds spent in the passes drawn since the last call; undefined without `timing`. */
+    /** GPU milliseconds spent in the passes drawn since the last call; undefined while not timing. */
     gpuTime: () => Promise<number | undefined>;
+    /** Whether timestamp queries can be turned on: WebGPU with the feature, or `timing` from the start. */
+    timingAvailable: boolean;
+    /** Turns timestamp queries on or off while drawing, if available; `timing` keeps them on. */
+    setTiming: (on: boolean) => void;
     /** Calls `frame` before every display refresh with the time in seconds since the page loaded; `null` stops the loop. */
     loop: (frame: ((seconds: number) => void) | null) => void;
 }
 
-/** How the view is started: GPU timestamp queries, a fixed pixel ratio instead of the screen's, and the vertical field of view in degrees. */
+/** How the view is started: GPU timestamp queries throughout, a fixed pixel ratio instead of the screen's, and the vertical field of view in degrees. */
 export interface ViewOptions
 {
     timing: boolean;
@@ -54,10 +58,17 @@ export interface ViewOptions
 /** Starts a GPU backend on the canvas; rejects when neither WebGPU nor WebGL 2 is available. */
 export async function startView(canvas: HTMLCanvasElement, request: BackendRequest, { timing, pixelRatio, fov }: ViewOptions): Promise<View>
 {
-    const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL: request === "webgl", powerPreference: "high-performance", trackTimestamp: timing });
+    // Ask for timestamps on WebGPU too, so the switchboard can time frames while its panel is open;
+    // three.js reads the flag on every pass. WebGL 2's timer is only kept when asked for.
+    const renderer = new WebGPURenderer({ canvas, antialias: true, forceWebGL: request === "webgl", powerPreference: "high-performance", trackTimestamp: timing || request !== "webgl" });
     renderer.shadowMap.enabled = true;
     await renderer.init();
     const backend: Backend = "isWebGPUBackend" in renderer.backend ? "webgpu" : "webgl";
+    // The typings leave the backend's flag out; WebGPU clears it when the device lacks the feature.
+    const tracking = renderer.backend as unknown as { trackTimestamp: boolean };
+    const timingAvailable = timing || backend === "webgpu" && tracking.trackTimestamp;
+    let timed = timing;
+    tracking.trackTimestamp = timed;
 
     const gl = backend === "webgl" ? renderer.getContext() as WebGL2RenderingContext : undefined;
     const supportsFloat = !gl || gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float");
@@ -107,7 +118,13 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
         },
         sceneCopy: () => supportsFloat ? sceneCopy() : undefined,
         draw: () => { reflect?.(); renderer.render(scene, camera); },
-        gpuTime: async () => timing ? await renderer.resolveTimestampsAsync() : undefined,
+        gpuTime: async () => timed ? await renderer.resolveTimestampsAsync() : undefined,
+        timingAvailable,
+        setTiming: on =>
+        {
+            timed = timing || on && timingAvailable;
+            tracking.trackTimestamp = timed;
+        },
         loop: frame => { void renderer.setAnimationLoop(frame ? time => { frame(time / 1000); } : null); },
     };
 }

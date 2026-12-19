@@ -81,6 +81,10 @@ scales the step bob), and `anchor`, `nod`, `roll`, `spring` and `surge` scale
 the head's motion the same way; the scripted walk never bobs, so its frames stay
 comparable. `stillpine.camera()` reports the camera's position and its pitch,
 yaw and roll with the head's motion included.
+`stillpine.fx()` reports the technique switchboard (preset, each technique's
+option, band edges and any WebGL 2 fallback) and `stillpine.setFx("trunks:simple")`
+switches techniques, live where it can and by reloading the address otherwise.
+Time a technique with `gpuTime()` before and after `setFx` at a paused view.
 `?fov=` sets the vertical field of view in degrees (30–90, default 75) and
 `?eye=` the eye height in metres (1–2, default 1.75). The settings panel
 (`#settings`, `src/panel.ts`) changes these live and writes them back to
