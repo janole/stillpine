@@ -4,6 +4,7 @@ import type { Board } from "./fx.ts";
 import type { createPalette } from "./palette.ts";
 import type { Look, View } from "./renderer.ts";
 import type { ViewName } from "./route.ts";
+import type { Scans } from "./scans.ts";
 import type { Settings } from "./settings.ts";
 import type { Solid } from "./solids.ts";
 import type { Terrain } from "./terrain.ts";
@@ -24,6 +25,7 @@ export interface LayerContext
     setLook: (look: Look) => void;
     addMirror: View["addMirror"];
     sceneCopy: View["sceneCopy"];
+    scans?: Scans["sets"];
     terrain: Terrain;
     water: WaterSampler;
     /** Base material supplied by the ground layer for subsequent surface treatments. */
