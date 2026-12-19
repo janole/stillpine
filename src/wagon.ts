@@ -5,6 +5,7 @@ import { wagon } from "./car.ts";
 import { daylight } from "./daylight.ts";
 import { contactShade, roadWheel } from "./running-gear.ts";
 import { parts } from "./vehicle-parts.ts";
+import { wagonCockpit } from "./wagon-cockpit.ts";
 
 // Original forestry wagon. Dimensions in docs/UTILITY-4X4.md use the collision box centre.
 const spruce = 0x566659;
@@ -129,7 +130,6 @@ function cabin({ box, add }: Parts, panes: Parts)
     }
     box(seal, 0, 0.648, 0.747, 1.94, 0.03, 3.02, 0.014);
     box(steel, 0, -0.048, -0.895, 1.96, 0.43, 0.23, 0.04);
-    box(seal, 0, 0.12, -0.83, 1.92, 0.086, 0.32, 0.036);
     box(steel, 0, -0.14, 0.53, 0.69, 0.36, 2.74, 0.055);
     box(seal, 0, 0.167, -0.939, 1.94, 0.038, 0.068);
     box(seal, 0, 0.643, -0.763, 1.94, 0.036, 0.07);
@@ -225,8 +225,8 @@ function tail({ box }: Parts, panes: Parts)
     box(seal, 0.45, -0.682, 2.33, 0.079, 0.065, 0.01, 0.005);
 }
 
-/** Build the rigid shell and one wheel for the four independent pivots. */
-export function createWagon(seed: number)
+/** Build the optional cockpit, shell and shared road wheel for the four hub pivots. */
+export function createWagon(seed: number, cockpit: boolean)
 {
     const body = new Group();
     const panels = parts();
@@ -234,12 +234,16 @@ export function createWagon(seed: number)
     chassis(panels);
     nose(panels);
     cabin(panels, panes);
+    if (!cockpit) {panels.box(seal, 0, 0.12, -0.83, 1.92, 0.086, 0.32, 0.036);}
     tail(panels, panes);
+    const cabinDetail = cockpit ? wagonCockpit() : undefined;
     const windows = panes.mesh(glazing());
     windows.castShadow = false;
     body.add(panels.mesh(shellMaterial(seed)), windows);
+    if (cabinDetail) {body.add(cabinDetail.interior);}
     return {
         body,
+        update: cabinDetail?.update,
         wheel: roadWheel(wagon.radius, wagon.tyreWidth),
         contacts: (material: MeshStandardNodeMaterial) => contactShade(material, wagon.radius, wagon.width, wagon.length),
     };
