@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import initJolt from "jolt-physics/wasm";
+
+import { createDriving, driveDuration, driverCamera, exitPose, vehicleKind } from "../src/driving.ts";
+import { placeStones } from "../src/gravel.ts";
+import { createPhysics } from "../src/physics.ts";
+import { startPose } from "../src/route.ts";
+import { roadStoneSolids } from "../src/solids.ts";
+import { createTerrain } from "../src/terrain.ts";
+import { released, vehicles } from "../src/vehicle.ts";
+
+const terrain = createTerrain(1);
+const jolt = await initJolt();
+const stones = roadStoneSolids(placeStones(terrain, terrain.height));
+const start = startPose(terrain);
+
+function setup(t, kind = "car")
+{
+    const physics = createPhysics(jolt, terrain, stones);
+    const driver = createDriving(physics, terrain, [], kind);
+    t.after(() =>
+    {
+        driver.dispose();
+        physics.dispose();
+    });
+    return { physics, driver };
+}
+
+test("only known vehicle names opt into driving", () =>
+{
+    for (const kind of Object.keys(vehicles)) {assert.equal(vehicleKind(kind), kind);}
+    for (const other of [null, "", "bus", "toString"]) {assert.equal(vehicleKind(other), undefined);}
+});
+
+test("enter near the parked body, switch cameras, park and re-enter", t =>
+{
+    const { physics, driver } = setup(t);
+    assert.equal(driver.enter({ ...start, z: -30 }), false);
+    assert.equal(driver.occupied(), false);
+    assert.ok(driver.enter(start));
+    const chase = driverCamera(terrain, driver.frame());
+    driver.switchCamera();
+    const cockpit = driverCamera(terrain, driver.frame());
+    assert.ok(chase.eye[2] - cockpit.eye[2] > 4);
+    assert.ok(chase.eye[1] > cockpit.eye[1]);
+    const exit = driver.leave();
+    assert.ok(exit);
+    assert.equal(driver.occupied(), false);
+    const parked = driver.state();
+    for (let i = 0; i < 60; i++) {physics.step();}
+    assert.deepEqual(driver.state(), parked);
+    assert.ok(driver.enter(exit));
+    assert.deepEqual(driver.state().input, released);
+});
+
+test("a tree by the first door sends the walker to the other side", () =>
+{
+    const tree = { x: 1.75, z: 0, radius: 0.4 };
+    assert.ok(exitPose(terrain, [tree], start, "car").x < 0);
+    assert.equal(exitPose(terrain, [{ ...tree, radius: 10 }], start, "car"), undefined);
+});
+
+test("the scripted driver can hand over, brake and reset upright in place", t =>
+{
+    const { driver } = setup(t);
+    driver.drive(5);
+    const before = driver.state();
+    driver.advance(0.1, { ...released, brake: 1, steer: -1, handbrake: true });
+    const after = driver.state();
+    assert.equal(after.driveTime, undefined);
+    assert.ok(after.speed < before.speed);
+    assert.ok(after.wheels[0].steer > 0);
+    assert.ok(after.wheels[2].slip < -0.5);
+    driver.right();
+    const reset = driver.state();
+    assert.equal(reset.x, after.x);
+    assert.equal(reset.z, after.z);
+    assert.ok(Math.abs(reset.yaw - after.yaw) < 1e-6);
+    assert.ok(!reset.pitch && !reset.roll && !reset.speed);
+    assert.deepEqual(reset.input, released);
+});
+
+for (const kind of Object.keys(vehicles))
+{
+    test(kind + " follows the bend and replays across frame rates with live wheel contacts", t =>
+    {
+        const { driver } = setup(t, kind);
+        driver.drive(4);
+        assert.ok(driver.state().gear > 0);
+        driver.drive(8);
+        const moving = driver.state();
+        assert.ok(moving.speed > 3 && Number.isInteger(moving.gear) && moving.rpm > 0);
+        assert.ok(moving.x > 5 && moving.z < -30);
+        assert.ok(moving.wheels.every(w => w.travel > 0 && Number.isFinite(w.slip) && w.surface.includes("gravel")));
+        driver.drive(driveDuration);
+        const stopped = driver.state();
+        assert.ok(stopped.speed < 0.1);
+        assert.ok(terrain.roadAt(stopped.x, stopped.z).edge < 0);
+        driver.drive();
+        for (let i = 0; i < 8 * 30; i++) {driver.advance(1 / 30, released);}
+        assert.deepEqual(driver.state(), moving);
+        for (let i = 0; i < (driveDuration - 8) * 120; i++) {driver.advance(1 / 120, released);}
+        assert.deepEqual(driver.state(), stopped);
+        driver.advance(0.1, released);
+        assert.equal(driver.state().driveTime, driveDuration);
+        driver.advance(0.1, { ...released, throttle: 1 });
+        assert.equal(driver.state().driveTime, undefined);
+        assert.ok(driver.state().speed > 0);
+    });
+}
+
+test("righting an inverted chassis clears rotation and replaces exactly one body", t =>
+{
+    const { physics, driver } = setup(t);
+    driver.drive(3);
+    const system = physics.world.GetPhysicsSystem();
+    const count = system.GetNumBodies();
+    const active = new jolt.BodyIDVector();
+    system.GetActiveBodies(jolt.EBodyType_RigidBody, active);
+    assert.equal(active.size(), 1);
+    const inverted = new jolt.Quat(0, 0, 1, 0);
+    system.GetBodyInterface().SetRotation(active.at(0), inverted, jolt.EActivation_Activate);
+    jolt.destroy(inverted);
+    jolt.destroy(active);
+    assert.ok(Math.abs(driver.state().roll) > 3);
+    driver.right();
+    assert.ok(!driver.state().roll && !driver.state().pitch);
+    assert.equal(system.GetNumBodies(), count);
+    driver.advance(0.1, { ...released, throttle: 1 });
+    assert.ok(driver.state().wheels.every(w => w.travel > 0));
+});

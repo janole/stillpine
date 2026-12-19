@@ -1,5 +1,6 @@
 import type { BufferGeometry, MeshStandardNodeMaterial, Node, PerspectiveCamera, Scene } from "three/webgpu";
 
+import type { DrivingFrame } from "./driving.ts";
 import type { Board } from "./fx.ts";
 import type { createPalette } from "./palette.ts";
 import type { Look, View } from "./renderer.ts";
@@ -60,6 +61,7 @@ export interface LayerContext
 /** What a running layer sees each frame. */
 export interface LayerFrame
 {
+    vehicle?: DrivingFrame;
     /** The camera's eye position in metres. */
     eye: readonly [number, number, number];
     /** The scene clock in seconds. */

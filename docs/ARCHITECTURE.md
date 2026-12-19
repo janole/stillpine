@@ -19,6 +19,12 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/techniques.ts` - every technique on the switchboard, listed once.
 - `src/fx-panel.ts` - the switchboard's panel behind Tab, with live GPU time and the hold-to-compare key.
 
+## Driving
+
+- `src/vehicle.ts` - Jolt chassis, wheel and track controllers, contact surfaces and signed longitudinal slip (wheel speed minus ground speed, divided by ground speed magnitude with a 1 m/s floor).
+- `src/driving.ts` - entry, parking, upright reset, cameras and the fixed-step bend run. With a vehicle selected, `stillpine.vehicle()` reports speed in m/s and suspension compression in metres. `stillpine.drive(seconds)` restarts and steps to a time, as in `?vehicle=car&drive&t=8&pause`.
+- `src/vehicle-layer.ts` - debug lines and driver instruments. `?off=vehicle` disables the rig and display together.
+
 ## World
 
 - `src/noise.ts` - seeded PRNG and 2D gradient noise.

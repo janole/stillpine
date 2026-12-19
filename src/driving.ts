@@ -1,0 +1,180 @@
+import { Euler, Vector3 } from "three/webgpu";
+
+import type { Physics } from "./physics.ts";
+import type { Terrain } from "./terrain.ts";
+import type { DriverInput, VehicleKind, VehicleState } from "./vehicle.ts";
+import { createVehicle, released, vehicles } from "./vehicle.ts";
+import type { Pose, Trunk } from "./walker.ts";
+import { canStand, wrapAngle } from "./walker.ts";
+
+// The walker and the driver never consume the same frame of input. The scripted driver
+// uses the very same pedals and steering as the keys, sampled once per physics step.
+export const driveDuration = 14;
+
+type Camera = "chase" | "cockpit";
+
+/** Validate the opt-in vehicle and leave the normal walk alone on an unknown name. */
+export function vehicleKind(name: string | null): VehicleKind | undefined
+{
+    return name && Object.hasOwn(vehicles, name) ? name as VehicleKind : undefined;
+}
+
+function scripted(terrain: Terrain, pose: Pose, speed: number, time: number): DriverInput
+{
+    if (time >= driveDuration - 3) {return { ...released, brake: 1 };}
+    const road = terrain.roadAt(pose.x, pose.z);
+    const target = terrain.roadPoint(road.along + 6);
+    const heading = Math.atan2(pose.x - target.x, pose.z - target.z);
+    const steer = Math.max(-1, Math.min(1, wrapAngle(pose.yaw - heading) * 1.7));
+    return { throttle: Math.max(0, Math.min(0.45, (7 - speed) * 0.3)), brake: speed > 8 ? 0.2 : 0, steer, handbrake: false };
+}
+
+/** Try both doors and then the ends, keeping clear of water, trunks and the parked box. */
+export function exitPose(terrain: Terrain, trunks: readonly Trunk[], at: Pose, kind: VehicleKind): Pose | undefined
+{
+    const { width, length } = vehicles[kind];
+    const c = Math.cos(at.yaw);
+    const s = Math.sin(at.yaw);
+    for (const angle of [0, Math.PI, Math.PI / 2, -Math.PI / 2])
+    {
+        const reach = (Math.abs(Math.cos(angle)) * width + Math.abs(Math.sin(angle)) * length) / 2 + 0.85;
+        const right = reach * Math.cos(angle);
+        const back = reach * Math.sin(angle);
+        const x = at.x + right * c + back * s;
+        const z = at.z - right * s + back * c;
+        if (canStand(terrain, x, z) && trunks.every(t => Math.hypot(t.x - x, t.z - z) > t.radius + 0.35))
+        {
+            return { x, z, yaw: Math.atan2(x - at.x, z - at.z), pitch: -0.3 };
+        }
+    }
+    return undefined;
+}
+
+/** A single nearby vehicle and the transitions between parked, manual and replay. */
+export function createDriving(physics: Physics, terrain: Terrain, trunks: readonly Trunk[], kind: VehicleKind)
+{
+    const start = { ...terrain.roadPoint(terrain.walk.start + 3.5), pitch: 0 };
+    let vehicle = createVehicle(physics, terrain, kind, start);
+    // Settle on the actual colliders before the first parked frame.
+    for (let i = 0; i < 30; i++) {physics.step();}
+    vehicle.park(true);
+    let previous = vehicle.pose();
+    let occupied = false;
+    let camera: Camera = "chase";
+    let ticks: number | undefined;
+    let input = released;
+    const restart = (at: Pose) =>
+    {
+        vehicle.dispose();
+        vehicle = createVehicle(physics, terrain, kind, at);
+        previous = vehicle.pose();
+        input = released;
+        ticks = undefined;
+    };
+    const nearby = (at: Pose) =>
+    {
+        const here = vehicle.pose();
+        return Math.hypot(at.x - here.x, at.z - here.z) <= 4;
+    };
+    const park = () =>
+    {
+        occupied = false;
+        ticks = undefined;
+        input = released;
+        vehicle.input(input);
+        vehicle.park(true);
+        previous = vehicle.pose();
+    };
+    const beforeStep = () =>
+    {
+        previous = vehicle.pose();
+        const { bounds } = terrain;
+        if (Math.max(Math.abs(previous.x - bounds.x), Math.abs(previous.z - bounds.z)) >= bounds.radius - 12)
+        {
+            restart(start);
+        }
+        if (ticks !== undefined)
+        {
+            const time = ticks * physics.stepSeconds;
+            if (time >= driveDuration)
+            {
+                vehicle.park(true);
+                return;
+            }
+            input = scripted(terrain, previous, vehicle.speed(), time);
+            ticks++;
+        }
+        vehicle.input(input);
+    };
+    const drive = (seconds = 0) =>
+    {
+        restart(start);
+        camera = "chase";
+        occupied = true;
+        ticks = 0;
+        const steps = Math.round(Math.min(driveDuration, Math.max(0, seconds)) / physics.stepSeconds);
+        for (let i = 0; i < steps; i++)
+        {
+            beforeStep();
+            physics.step();
+        }
+        previous = vehicle.pose();
+    };
+    const frame = () =>
+    {
+        const state = vehicle.state();
+        const blend = physics.blend();
+        for (const axis of ["x", "y", "z"] as const) {state[axis] = previous[axis] + (state[axis] - previous[axis]) * blend;}
+        for (const angle of ["pitch", "yaw", "roll"] as const) {state[angle] = previous[angle] + wrapAngle(state[angle] - previous[angle]) * blend;}
+        return { ...state, camera, occupied, scripted: ticks !== undefined };
+    };
+    return {
+        frame, nearby, park, drive,
+        state: () => ({ ...vehicle.state(), occupied, camera, input: { ...input }, driveTime: ticks === undefined ? undefined : ticks * physics.stepSeconds }),
+        occupied: () => occupied,
+        enter: (at: Pose) =>
+        {
+            if (!nearby(at)) {return false;}
+            vehicle.park(false);
+            occupied = true;
+            return true;
+        },
+        leave: () =>
+        {
+            const exit = exitPose(terrain, trunks, vehicle.pose(), kind);
+            if (exit) {park();}
+            return exit;
+        },
+        switchCamera: () => { camera = camera === "chase" ? "cockpit" : "chase"; },
+        right: () => { restart(vehicle.pose()); },
+        advance: (seconds: number, controls: DriverInput) =>
+        {
+            if (ticks !== undefined && (controls.throttle || controls.brake || controls.steer || controls.handbrake))
+            {
+                ticks = undefined;
+                vehicle.park(false);
+            }
+            if (ticks === undefined) {input = controls;}
+            physics.advance(seconds, beforeStep);
+        },
+        dispose: () => { vehicle.dispose(); },
+    };
+}
+
+/** Interpolated pose shared by the outline, overlay and driver cameras. */
+export type DrivingFrame = VehicleState & { camera: Camera; occupied: boolean; scripted: boolean };
+
+/** Lock the cockpit to the chassis and keep the chase horizon level over bumps. */
+export function driverCamera(terrain: Terrain, state: DrivingFrame)
+{
+    const { x, y, z, pitch, yaw, roll, kind } = state;
+    const chase = state.camera === "chase";
+    const behind = vehicles[kind].length / 2 + 4;
+    const position = chase ? new Vector3(Math.sin(yaw) * behind, 2.45, Math.cos(yaw) * behind)
+        : new Vector3(0, 0.74, 0.15).applyEuler(new Euler(pitch, yaw, roll, "YXZ"));
+    position.add(new Vector3(x, y, z));
+    position.y = Math.max(position.y, terrain.height(position.x, position.z) + 0.35);
+    const eye: [number, number, number] = [position.x, position.y, position.z];
+    const look = { pitch: chase ? -0.24 : pitch - 0.06, yaw };
+    return { pose: { x, z, ...look }, eye, roll: chase ? 0 : roll, look };
+}

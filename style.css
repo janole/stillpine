@@ -176,3 +176,19 @@ canvas {
     font-variant-numeric: tabular-nums;
     opacity: 0.8;
 }
+#telemetry {
+    position: fixed;
+    top: 38px;
+    right: 8px;
+    margin: 0;
+    padding: 8px 11px;
+    border-left: 2px solid #ffc662;
+    color: #e8eee6;
+    background: rgb(15 20 17 / 86%);
+    font: 500 clamp(10px, 1.65vmin, 14px)/1.45 ui-monospace, monospace;
+    pointer-events: none;
+}
+#telemetry::first-line {
+    color: #ffc662;
+    font-weight: 700;
+}
