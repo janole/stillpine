@@ -3,6 +3,7 @@ import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
 import { physicsWalker } from "./character.ts";
 import { attachControls } from "./controls.ts";
+import { createDriving, driveDuration, driverCamera, vehicleKind } from "./driving.ts";
 import { fishLayer } from "./fish.ts";
 import { floorLayer } from "./floor.ts";
 import type { FxState, Preset } from "./fx.ts";
@@ -42,6 +43,7 @@ import { createTerrain } from "./terrain.ts";
 import { tilingLayer } from "./tiling.ts";
 import { lakeSightlines, placeTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
+import { vehicleLayer } from "./vehicle-layer.ts";
 import type { Pose, Trunk, Walker } from "./walker.ts";
 import { eyeHeight, eyePosition, simpleWalker } from "./walker.ts";
 import { createWaterSampler } from "./water-sampler.ts";
@@ -129,11 +131,15 @@ interface CheckHandle
     /** Draws one frame now, so a check can read the canvas back in the same task. */
     draw: () => void;
     /** The camera's pose and eye position, and whether it follows the route. */
-    pose: () => Pose & { y: number; mode: "free" | "route" };
+    pose: () => Pose & { y: number; mode: "free" | "route" | "drive" };
     /** Where the camera is and how it is turned, the head's motion included; angles in radians. */
     camera: () => { position: [number, number, number]; pitch: number; yaw: number; roll: number };
     /** How free walking moves: the walker asked for, or `simple` if physics failed. */
     walker: "simple" | "physics";
+    /** Fixed-step telemetry, and a fresh scripted run starting at the requested second. */
+    vehicle?: ReturnType<typeof createDriving>["state"];
+    drive?: (seconds?: number) => void;
+    driveDuration: number;
     /** How the loop draws now: every refresh, slowed while the window is away, or stopped. */
     drawing: () => DrawMode;
     views: readonly ViewName[];
@@ -210,7 +216,9 @@ try
     const views = namedViews(terrain);
     const keepClear = Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 }));
     const trees = placeTrees(terrain, keepClear, lakeSightlines(terrain));
-    const active = activeLayers(layers, settings);
+    const query = new URLSearchParams(location.search);
+    const kind = vehicleKind(query.get("vehicle"));
+    const active = activeLayers(kind ? [...layers, vehicleLayer] : layers, settings);
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
     const solids: Solid[] = [];
@@ -235,6 +243,7 @@ try
     const waitMs = performance.now() - waiting;
     const physics = loaded ? createPhysics(loaded.jolt, terrain, solids, loaded.ground) : undefined;
 
+    const driving = physics && kind && active.includes(vehicleLayer) ? createDriving(physics, terrain, trunks, kind) : undefined;
     const stream = streamWorld(terrain, bed, tiles, cover, physics, trunks, active.includes(treesLayer));
 
     let mode: "free" | "route" = settings.route ? "route" : "free";
@@ -260,14 +269,16 @@ try
 
     const free = (at: Pose): void =>
     {
+        if (driving?.occupied()) {driving.park();}
         mode = "free";
         stream.ensure(at.x, at.z);
         walker.place(at);
         bob = stillBob;
         head = stillHead;
     };
-    const current = (): { pose: Pose; eye: [number, number, number]; roll: number; look: { pitch: number; yaw: number } } =>
+    const current = (vehicle = driving?.frame()): { pose: Pose; eye: [number, number, number]; roll: number; look: { pitch: number; yaw: number } } =>
     {
+        if (vehicle?.occupied) {return driverCamera(terrain, vehicle);}
         // The walkers put the eye at the standard height; the panel may raise or lower it.
         const lift = settings.eye - eyeHeight;
         if (mode === "route")
@@ -297,9 +308,29 @@ try
     });
     const sound = attachSound(terrain, settings.walk);
     const backendLabel = view.backend === "webgpu" ? "WebGPU" : "WebGL 2";
-    const controls = attachControls(canvas, () => { free(startPose(terrain)); }, () =>
+    const reset = () =>
+    {
+        if (driving?.occupied()) {driving.right();}
+        else {free(startPose(terrain));}
+    };
+    const walkingHelp = help.textContent;
+    const controls = attachControls(canvas, reset, () =>
     {
         status.textContent = sound.mute() ? `${backendLabel} · Muted` : backendLabel;
+    }, key =>
+    {
+        if (!driving) {return;}
+        if (key === "KeyV")
+        {
+            if (driving.occupied()) {driving.switchCamera();}
+            return;
+        }
+        if (driving.occupied())
+        {
+            const exit = driving.leave();
+            if (exit) {free(exit);}
+        }
+        else if (driving.enter(mode === "route" ? pose : walker.pose())) {mode = "free";}
     });
     document.addEventListener("pointerlockchange", () =>
     {
@@ -318,11 +349,18 @@ try
 
     const placeCamera = (): void =>
     {
-        const { eye: [x, y, z], roll, look } = current();
+        const vehicle = driving?.frame();
+        if (driving && vehicle)
+        {
+            const text = vehicle.occupied ? "W gas · S brake · A D steer · Space handbrake · V view · R reset · E exit"
+                : driving.nearby(mode === "route" ? pose : walker.pose()) ? "E enter " + vehicle.kind + " · WASD walk · Click to look around" : walkingHelp;
+            if (help.textContent !== text) {help.textContent = text;}
+        }
+        const { eye: [x, y, z], roll, look } = current(vehicle);
         stream.update(x, z, fx.band("undergrowth").far ?? 22);
         view.camera.position.set(x, y, z);
         view.camera.rotation.set(look.pitch, look.yaw, roll, "YXZ");
-        for (const update of updates) {update({ eye: [x, y, z], time: clock });}
+        for (const update of updates) {update({ eye: [x, y, z], time: clock, vehicle });}
     };
 
     const handle: CheckHandle = {
@@ -338,7 +376,7 @@ try
         pose: () =>
         {
             const { pose: here, eye } = current();
-            return { ...here, y: eye[1], mode };
+            return { ...here, y: eye[1], mode: driving?.occupied() ? "drive" : mode };
         },
         camera: () =>
         {
@@ -354,8 +392,16 @@ try
             free(views[name]);
         },
         place: free,
-        reset: () => { free(startPose(terrain)); },
-        route: (seconds = 0, way = "down") => { mode = "route"; direction = way; clock = seconds; },
+        reset,
+        driveDuration,
+        vehicle: driving?.state,
+        drive: driving ? (seconds = 0) =>
+        {
+            mode = "free";
+            clock = Math.min(driveDuration, Math.max(0, seconds));
+            driving.drive(clock);
+        } : undefined,
+        route: (seconds = 0, way = "down") => { driving?.park(); mode = "route"; direction = way; clock = seconds; },
         routeDuration,
         time: () => clock,
         setTime: seconds => { clock = seconds; },
@@ -394,9 +440,7 @@ try
         },
         measure: (seconds, way = "down") => new Promise(resolve =>
         {
-            mode = "route";
-            direction = way;
-            clock = 0;
+            handle.route(0, way);
             paused = false;
             frameTimes = [];
             setTimeout(() =>
@@ -409,6 +453,7 @@ try
         }),
     };
     if (loaded && physics) {handle.physics = physicsCheck(physics, terrain, loaded.loadMs, waitMs);}
+    if (query.has("drive")) {handle.drive?.(settings.time);}
     window.stillpine = handle;
     console.info(`Stillpine: drawing with ${view.backend}${request === "webgl" ? " (forced)" : ""}, seed ${String(terrain.seed)}.`);
 
@@ -435,6 +480,22 @@ try
         head = stepHead(head, bob, { eyeY: walker.eye()[1], yaw: after.yaw, dx: after.x - before.x, dz: after.z - before.z }, settings.walk, step);
         return look.yaw === 0 && look.pitch === 0 && samePose(before, after);
     };
+    const move = (step: number, seconds: number): void =>
+    {
+        const activity = controls.takeActivity();
+        if (!paused) {clock += step;}
+        if (driving?.occupied())
+        {
+            controls.takeLook();
+            stillSince = undefined;
+            if (!paused) {driving.advance(step, controls.drive());}
+            return;
+        }
+        if (!paused) {physics?.advance(step);}
+        if (activity && mode === "route") {free(pose);}
+        if (mode === "route") {pose = routePose(terrain, clock, direction);}
+        stillSince = mode === "free" && walkFreely(step) ? stillSince ?? seconds : undefined;
+    };
     const tick = (seconds: number): void =>
     {
         if (timing || !frameWanted(seconds)) {return;}
@@ -442,16 +503,7 @@ try
         last = seconds;
         if (delta > 0) {frameTimes?.push(delta * 1000);}
         const step = Math.min(delta, 0.1);
-        if (!paused)
-        {
-            clock += step;
-            physics?.advance(step);
-        }
-
-        if (controls.takeActivity() && mode === "route") {free(pose);}
-        if (mode === "route") {pose = routePose(terrain, clock, direction);}
-        stillSince = mode === "free" && walkFreely(step) ? stillSince ?? seconds : undefined;
-
+        move(step, seconds);
         placeCamera();
         view.draw();
         if (handle.frames === 0) {handle.loadMs = Math.round(performance.now());}

@@ -49,7 +49,7 @@ export interface Physics
     /** How far the frame lies between the last step and the next, from zero to one. */
     blend: () => number;
     /** Takes as many whole steps as fit into the elapsed time plus what was left over last time. */
-    advance: (seconds: number) => void;
+    advance: (seconds: number, beforeStep?: () => void) => void;
     /** Takes exactly one step. */
     step: () => void;
     /** Milliseconds of CPU time for each of the most recent steps, oldest first. */
@@ -163,12 +163,13 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
         buildMs: performance.now() - started,
         steps: () => taken,
         blend: () => carry / stepSeconds,
-        advance: seconds =>
+        advance: (seconds, beforeStep) =>
         {
             carry += Math.max(0, seconds);
             let count = 0;
             while (carry >= stepSeconds - tolerance && count < maxStepsPerAdvance)
             {
+                beforeStep?.();
                 step();
                 carry -= stepSeconds;
                 count += 1;
