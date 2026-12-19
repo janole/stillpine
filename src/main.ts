@@ -34,9 +34,10 @@ import type { ForestColour } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
 import type { Solid } from "./solids.ts";
 import { attachSound } from "./sound.ts";
-import { techniques } from "./techniques.ts";
+import { groundTechniques, needsScans, techniques } from "./techniques.ts";
 import type { Terrain } from "./terrain.ts";
 import { createTerrain } from "./terrain.ts";
+import { tilingLayer } from "./tiling.ts";
 import { lakeSightlines, placeTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
 import type { Pose, Trunk, Walker } from "./walker.ts";
@@ -164,7 +165,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, probesLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, probesLayer];
 
 declare global
 {
@@ -199,9 +200,7 @@ try
 {
     const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
     view.setPixelLimit(settings.pixels);
-    const fx = createBoard(techniques, readFx(techniques, location.search), view.backend);
-    const fxAddress = (): string => `${location.pathname}${fxSearch(techniques, location.search, fx.choice())}${location.hash}`;
-    fx.onChange(() => { history.replaceState(history.state, "", fxAddress()); });
+    const choice = readFx(techniques, location.search);
     const terrain = createTerrain(settings.seed, bed);
     const water = createWaterSampler(terrain, settings.off.includes("lake") ? undefined : settings.water);
     const views = namedViews(terrain);
@@ -211,11 +210,17 @@ try
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
     const solids: Solid[] = [];
-    const palette = createPalette(fx, settings.forest);
-    const scans = fx.option("scans") === "preload" ? await view.preloadScans().catch((error: unknown) =>
+    if (!active.includes(tilingLayer) || !active.includes(groundLayer)) {delete choice.options.tiling;}
+    const scans = needsScans(choice) ? await view.preloadScans().catch((error: unknown) =>
     {
+        delete choice.options.tiling;
+        delete choice.options.scans;
         console.warn("Using procedural materials after scan preload failed", error);
     }) : undefined;
+    const fx = createBoard(groundTechniques(!!scans), choice, view.backend);
+    const fxAddress = (): string => `${location.pathname}${fxSearch(techniques, location.search, fx.choice())}${location.hash}`;
+    fx.onChange(() => { history.replaceState(history.state, "", fxAddress()); });
+    const palette = createPalette(fx, settings.forest);
     const context = { scans: scans?.sets, palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
     const trunks: Trunk[] = active.includes(treesLayer) ? trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 })) : [];
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);

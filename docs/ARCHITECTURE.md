@@ -30,6 +30,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/floor-shape.ts` - curved grass blades, leafy shoots, forked twigs and stones in metres.
 - `src/floor.ts` - moss, needles, contact shading and instanced cover in a shared breeze. Toggle with `?off=floor`.
 - `src/gravel.ts` - seeded gravel pixels and loose stone placement.
+- `src/tiling.ts` - plain or stochastic ground scans with seeded damp and moss patches.
 - `src/road.ts` - gravel shading, damp wheel tracks and instanced stones. `?off=road` leaves the terrain profile intact.
 - `src/tree-placement.ts` - seeded tree footprints, kept off the road, clearing and sightlines.
 - `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail.

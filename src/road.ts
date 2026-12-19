@@ -24,6 +24,7 @@ export const roadLayer: Layer = {
         const breakup = grain.mul(0.14).add(chips.r.sub(0.5).mul(0.24));
         const edge = surface.x.add(breakup);
         const cover = smoothstep(-0.49, 0.38, edge).oneMinus();
+        ground.roadCover = cover;
         const track = smoothstep(0.05, 0.95, surface.y.add(breakup));
         const wet = smoothstep(0.32, 0.9, surface.z.add(breakup).add(mottling.mul(0.16)));
         const loose = track.mul(-0.62).add(1);
