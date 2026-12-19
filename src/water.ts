@@ -9,6 +9,7 @@ export interface WaterConditions
     bed?: BedProfile;
     displacement?: "off" | "mesh";
     disturbances?: "off" | "rings" | "wakes";
+    fish?: "off" | "on";
     foam?: "off" | "local" | "history";
     reeds?: "off" | "cards" | "dense";
     refraction?: "off" | "screen";
@@ -59,14 +60,19 @@ export function readWater(value: string | null): WaterConditions
         if (name === "wind" || name === "clarity") {readScale(water, name, raw);}
         else {readTechnique(water, name, raw);}
     }
-    if (water.aquatic && water.aquatic !== "off")
+    applyOptics(water);
+    return water;
+}
+
+function applyOptics(water: WaterConditions)
+{
+    if (water.fish === "on" || (water.aquatic && water.aquatic !== "off"))
     {
         water.bed ??= "shelf";
         water.shallows ??= "alpha";
     }
     if (water.refraction === "screen") {water.shallows ??= "alpha";}
     if (water.shallows === "alpha") {water.tint = absorption[water.preset ?? "humic"];}
-    return water;
 }
 
 function readTechnique(water: WaterConditions, name?: string, raw?: string)
@@ -75,6 +81,7 @@ function readTechnique(water: WaterConditions, name?: string, raw?: string)
     if (name === "bed") {readOption(water, name, raw, ["001", "shelf"]);}
     if (name === "displacement") {readOption(water, name, raw, ["off", "mesh"]);}
     if (name === "disturbances") {readOption(water, name, raw, ["off", "rings", "wakes"]);}
+    if (name === "fish") {readOption(water, name, raw, ["off", "on"]);}
     if (name === "foam") {readOption(water, name, raw, ["off", "local", "history"]);}
     if (name === "reeds") {readOption(water, name, raw, ["off", "cards", "dense"]);}
     if (name === "refraction") {readOption(water, name, raw, ["off", "screen"]);}
@@ -86,7 +93,7 @@ function readTechnique(water: WaterConditions, name?: string, raw?: string)
     if (name === "waves") {readOption(water, name, raw, ["001", "spectrum"]);}
 }
 
-function readOption<K extends "aquatic" | "bed" | "displacement" | "disturbances" | "foam" | "reflection" | "reeds" | "refraction" | "ripples" | "shallows" | "preset" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
+function readOption<K extends "aquatic" | "bed" | "displacement" | "disturbances" | "fish" | "foam" | "reflection" | "reeds" | "refraction" | "ripples" | "shallows" | "preset" | "shore" | "waves">(water: WaterConditions, name: K, raw: string | undefined, options: WaterConditions[K][])
 {
     const option = options.find(value => value === raw);
     if (option) {water[name] = option;}
@@ -111,6 +118,7 @@ export function waterSearch(water: WaterConditions): string
     if (water.shore) {pairs.unshift(`shore:${water.shore}`);}
     if (water.reflection) {pairs.unshift(`reflection:${water.reflection}`);}
     if (water.ripples) {pairs.unshift(`ripples:${water.ripples}`);}
+    if (water.fish) {pairs.unshift(`fish:${water.fish}`);}
     if (water.foam) {pairs.unshift(`foam:${water.foam}`);}
     if (water.disturbances) {pairs.unshift(`disturbances:${water.disturbances}`);}
     if (water.displacement) {pairs.unshift(`displacement:${water.displacement}`);}

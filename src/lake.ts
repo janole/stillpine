@@ -74,7 +74,10 @@ export const lakeLayer: Layer = {
 function lakeDisturbances(water: WaterSampler, shore: LayerContext["views"]["shore"], conditions: WaterConditions)
 {
     if (!water.disturbances) {return undefined;}
-    prescribeDisturbances(water.disturbances, shore, conditions.disturbances === "wakes");
+    if (conditions.disturbances === "rings" || conditions.disturbances === "wakes")
+    {
+        prescribeDisturbances(water.disturbances, shore, conditions.disturbances === "wakes");
+    }
     return disturbanceSlopes(water.disturbances);
 }
 
