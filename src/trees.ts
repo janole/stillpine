@@ -54,7 +54,7 @@ export const treesLayer: Layer = {
     },
 };
 
-function stand({ scene, terrain }: LayerContext, spots: TreeSpot[], birch: boolean, young: boolean, seed: number, wood: MeshStandardNodeMaterial, leaves: MeshStandardNodeMaterial)
+function stand({ scene, terrain, palette }: LayerContext, spots: TreeSpot[], birch: boolean, young: boolean, seed: number, wood: MeshStandardNodeMaterial, leaves: MeshStandardNodeMaterial)
 {
     const { height, radius } = dimensions(birch, young);
     const trees = spots.map(spot =>
@@ -65,7 +65,7 @@ function stand({ scene, terrain }: LayerContext, spots: TreeSpot[], birch: boole
         matrix.scale(new Vector3(width, spot.height / height, width));
         matrix.setPosition(x, terrain.height(x, z), z);
         const tint = new Color().setScalar(0.82 + 0.36 * ((turn * 7) % 1));
-        return { x, z, matrix, tint, jitter: 8 * Math.sin(turn), near: undefined as boolean | undefined };
+        return { x, z, matrix, tint, phase: turn / (2 * Math.PI), jitter: 8 * Math.sin(turn), near: undefined as boolean | undefined };
     });
 
     function batch(geometry: BufferGeometry, material: MeshStandardNodeMaterial)
@@ -73,7 +73,7 @@ function stand({ scene, terrain }: LayerContext, spots: TreeSpot[], birch: boole
         const mesh = new InstancedMesh(geometry, material, spots.length);
         mesh.castShadow = mesh.receiveShadow = true;
         scene.add(mesh);
-        return (detailed?: boolean) =>
+        const pack = (detailed?: boolean) =>
         {
             let count = 0;
             for (const tree of trees)
@@ -89,12 +89,36 @@ function stand({ scene, terrain }: LayerContext, spots: TreeSpot[], birch: boole
             if (mesh.instanceColor) {mesh.instanceColor.needsUpdate = true;}
             mesh.computeBoundingSphere();
         };
+        return { mesh, pack };
     }
 
     const full = treeShape(birch, young, seed, true);
     const simple = treeShape(birch, young, seed, false);
     const canopy = batch(full.foliage, leaves);
-    canopy();
+    canopy.pack();
+    if (birch)
+    {
+        // The seeded turn stays with each crown as its trunk changes detail.
+        const colour = new Color();
+        let previous: string | undefined;
+        palette.watch((_, season) =>
+        {
+            if (previous === season) {return;}
+            previous = season;
+            trees.forEach(({ tint, phase }, index) =>
+            {
+                colour.copy(tint);
+                if (season === "autumn")
+                {
+                    colour.r *= 0.26 + 1.04 * phase;
+                    colour.g *= 1.25 - 0.55 * phase;
+                }
+                if (season === "spring") {colour.r *= 0.72 + 0.56 * phase;}
+                canopy.mesh.setColorAt(index, colour);
+            });
+            if (canopy.mesh.instanceColor) {canopy.mesh.instanceColor.needsUpdate = true;}
+        });
+    }
     const near = batch(full.wood, wood);
     const far = batch(simple.wood, wood);
     return (x: number, z: number, reach: number) =>
@@ -109,6 +133,6 @@ function stand({ scene, terrain }: LayerContext, spots: TreeSpot[], birch: boole
                 changed = true;
             }
         }
-        if (changed) { near(true); far(false); }
+        if (changed) { near.pack(true); far.pack(false); }
     };
 }

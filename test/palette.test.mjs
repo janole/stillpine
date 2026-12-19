@@ -52,3 +52,56 @@ test("live gains start from each palette and reset exactly after repeated edits"
     assert.deepEqual(leaf, base);
     assert.deepEqual(litter, brown);
 });
+
+test("season links keep seed, pose, clock, quality and slider edits together", () =>
+{
+    const base = "?seed=42&view=shore&t=8&pause&preset=low";
+    for (const season of ["spring", "summer", "autumn", "winter"])
+    {
+        const link = base + "&season=" + season + "&warmth=30&greens=-40";
+        const settings = readSettings(link);
+        assert.deepEqual(settings.forest, { season, warmth: 30, greens: -40 });
+        assert.equal(viewSearch(base, settings), link);
+    }
+    const invalid = base + "&season=unknown";
+    assert.equal(viewSearch(invalid, readSettings(invalid)), base);
+});
+
+test("seasons tint each group before slider edits and restore both palettes exactly", () =>
+{
+    const board = createBoard(techniques, readFx(techniques, ""), "webgl");
+    const neutral = readSettings("").forest;
+    const palette = createPalette(board, neutral);
+    const groups = ["birch", "pine", "bilberry", "grass", "moss", "litter", "reeds", "aquatic"];
+    const colours = groups.map(group => palette.swatch(group, 0x777777, 0x888888).value);
+    for (const option of ["duff", "001"])
+    {
+        board.set("palette", option);
+        const base = colours.map(colour => colour.clone());
+        palette.set({ warmth: 50, greens: 70 });
+        const adjusted = colours.map(colour => colour.clone());
+        for (const season of ["spring", "summer", "autumn", "winter"])
+        {
+            palette.set({ ...neutral, season });
+            const seasonal = colours.map(colour => colour.clone());
+            seasonal.forEach((colour, i) => assert.notDeepEqual(colour, base[i], groups[i]));
+            const [birch, pine, bilberry] = seasonal;
+            if (season === "autumn")
+            {
+                assert.ok(birch.r > birch.g && bilberry.r > bilberry.g);
+                assert.ok(pine.r < birch.r);
+            }
+            palette.set({ warmth: 50, greens: 70, season });
+            colours.forEach((colour, i) =>
+            {
+                for (const channel of ["r", "g", "b"])
+                {
+                    const gain = adjusted[i][channel] / base[i][channel];
+                    assert.ok(Math.abs(colour[channel] - seasonal[i][channel] * gain) < 1e-12);
+                }
+            });
+        }
+        palette.set(neutral);
+        assert.deepEqual(colours, base);
+    }
+});

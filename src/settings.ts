@@ -41,18 +41,24 @@ export const limitedFps = 60;
 export const pixelsRange = { min: 0.5, max: 2 } as const;
 export const limitedPixels = 1.5;
 
-/** Signed slider values, with zero preserving either forest palette. */
+/** Omit the season for the unmodified forest palette. */
+export const seasons = ["spring", "summer", "autumn", "winter"] as const;
+
+/** Seasonal base and signed slider adjustments. */
 export interface ForestColour
 {
+    season?: typeof seasons[number];
     warmth: number;
     greens: number;
 }
 
 /** Match the sliders' whole steps for links and live edits alike. */
-export function forestColour(warmth: number, greens: number): ForestColour
+export function forestColour(warmth: number, greens: number, name?: string | null): ForestColour
 {
     const step = (value: number): number => Math.abs(value) <= 100 ? Math.round(value) : 0;
-    return { warmth: step(warmth), greens: step(greens) };
+    const season = seasons.find(value => value === name);
+    const sliders = { warmth: step(warmth), greens: step(greens) };
+    return season ? { season, ...sliders } : sliders;
 }
 
 /** The scene settings read from a query string. */
@@ -113,7 +119,7 @@ export function readSettings(search: string): Settings
         pixelRatio: readPixelRatio(query.get("dpr")),
         walker: query.get("walker") === "simple" ? "simple" : "physics",
         walk: readFeel(query.get("walk"), query.get("bob")),
-        forest: forestColour(Number(query.get("warmth")), Number(query.get("greens"))),
+        forest: forestColour(Number(query.get("warmth")), Number(query.get("greens")), query.get("season")),
         water: readWater(query.get("water")),
         ...readLens(query),
         idle: query.get("idle") !== "off",
@@ -136,12 +142,14 @@ function readLens(query: URLSearchParams): Pick<Settings, "fov" | "eye">
 export function viewSearch(search: string, { fov, eye, walk, forest, water, fps, rest, pixels }: ViewSettings): string
 {
     const query = new URLSearchParams(search);
-    for (const name of ["warmth", "greens", "fov", "eye", "walk", "water", "bob", "fps", "rest", "pixels"]) {query.delete(name);}
+    for (const name of ["season", "warmth", "greens", "fov", "eye", "walk", "water", "bob", "fps", "rest", "pixels"]) {query.delete(name);}
     writeDrawing(query, { fps, rest, pixels });
     if (fov !== defaultFov) {query.set("fov", String(fov));}
     if (eye !== eyeHeight) {query.set("eye", String(eye));}
-    if (forest.warmth) {query.set("warmth", String(forest.warmth));}
-    if (forest.greens) {query.set("greens", String(forest.greens));}
+    for (const name of ["season", "warmth", "greens"] as const)
+    {
+        if (forest[name]) {query.set(name, String(forest[name]));}
+    }
     const pairs = feelSwitches.filter(name => !walk[name]).map(name => `${name}:off`);
     const defaults = defaultFeel();
     for (const name of feelScales)

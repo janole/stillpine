@@ -14,7 +14,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/backend.ts` - which backend to ask for and the start failure message.
 - `src/settings.ts` - seed, view, route, time, layers, shadow-map size and pixel ratio from the address.
 - `src/fx.ts` - the technique switchboard: options, presets, distance bands, WebGL 2 fallbacks, hold to compare, and the `?preset=` / `?fx=` / `?band=` address.
-- `src/palette.ts` - live forest colours shared by the terrain, ground cover and crowns.
+- `src/palette.ts` - live seasonal colours and slider gains shared by the terrain, ground cover, crowns and lake plants.
 - `src/techniques.ts` - every technique on the switchboard, listed once.
 - `src/fx-panel.ts` - the switchboard's panel behind Tab, with live GPU time and the hold-to-compare key.
 

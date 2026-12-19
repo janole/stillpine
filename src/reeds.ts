@@ -30,7 +30,7 @@ export const reedsLayer: Layer = {
         const wave = sin(phase.sub(clock.mul(breeze.rate))).add(sin(phase.mul(4.6).sub(clock.mul(4.3))).mul(0.27));
         const sway = positionGeometry.y.pow(2).mul(wave).mul(strength).mul(0.046);
         const image = texture(reedAtlas(terrain.seed), uv().add(attribute("tile", "vec2")).div(vec2(variants, kinds.length)));
-        const dry = image.rgb.mul(mix(0.42, 1.15, smoothstep(0, 0.85, uv().y)));
+        const dry = image.rgb.mul(context.palette.swatch("reeds", 0xffffff)).mul(mix(0.42, 1.15, smoothstep(0, 0.85, uv().y)));
         const wet = settings.water.shallows === "alpha" && !settings.off.includes("lake");
         const material = new MeshBasicNodeMaterial({ side: DoubleSide, alphaTest: 0.28 });
         material.positionNode = positionLocal.add(vec3(breeze.x, 0, breeze.z).mul(sway));
