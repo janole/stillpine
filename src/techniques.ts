@@ -1,9 +1,7 @@
 import type { Technique } from "./fx.ts";
 
-// Every technique on the switchboard, listed once. A layer reads its own through the board in the
-// layer context; a new technique is one entry here and one reader in its layer. Without a preset
-// each technique draws its default, which is the scene as it was before the switchboard. `ultra`
-// equals `high` until a technique costs more than the defaults.
+// Layers read the same board through their context. Without a preset each technique draws
+// its default. `ultra` equals `high` until a technique costs more than the defaults.
 
 /** The registered techniques, in the panel's order. */
 export const techniques: readonly Technique[] = [
@@ -36,6 +34,14 @@ export const techniques: readonly Technique[] = [
         presets: { low: "off" },
         // The farthest clumps; nearer kinds end sooner, in proportion.
         band: { far: 22 },
+        live: true,
+    },
+    {
+        name: "palette",
+        label: "Forest palette",
+        options: ["001", "duff"],
+        labels: { "001": "001 · moss", duff: "duff" },
+        default: "duff",
         live: true,
     },
 ];

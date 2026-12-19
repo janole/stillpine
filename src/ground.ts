@@ -1,8 +1,10 @@
 import { attribute, color, mix, mx_noise_float, positionWorld, smoothstep } from "three/tsl";
 import { BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial } from "three/webgpu";
 
+import type { Board } from "./fx.ts";
 import { groundGrid } from "./ground-grid.ts";
 import type { Layer } from "./layer.ts";
+import { swatch } from "./palette.ts";
 
 // One continuous surface. Later layers can dress the same material without an overlapping mesh.
 
@@ -18,7 +20,7 @@ export const groundLayer: Layer = {
         geometry.setIndex(indices);
         geometry.computeVertexNormals();
 
-        const material = groundMaterial();
+        const material = groundMaterial(context.fx);
         context.ground = { material, geometry, meshHeight };
         const mesh = new Mesh(geometry, material);
         mesh.receiveShadow = true;
@@ -27,7 +29,7 @@ export const groundLayer: Layer = {
     },
 };
 
-function groundMaterial()
+function groundMaterial(fx: Board)
 {
     const material = new MeshStandardNodeMaterial({ roughness: 0.95 });
     const surface = attribute("surface", "vec4");
@@ -36,8 +38,8 @@ function groundMaterial()
     const grain = mx_noise_float(xz.mul(3.1)).mul(0.5).add(0.5);
     const ragged = mx_noise_float(xz.mul(0.9)).mul(0.6);
 
-    const floor = mix(color(0x343d22), color(0x4b4630), patches);
-    const verge = mix(color(0x5b5c37), color(0x6b6440), grain);
+    const floor = mix(swatch(fx, 0x343d22, 0x39362b), swatch(fx, 0x4b4630, 0x594837), patches);
+    const verge = mix(swatch(fx, 0x5b5c37, 0x625546), swatch(fx, 0x6b6440, 0x75634d), grain);
     const onVerge = smoothstep(0.8, 3.5, surface.x.add(ragged)).oneMinus();
     const atWater = smoothstep(0.5, 4, surface.w.add(ragged)).oneMinus();
     const colorNode = mix(mix(floor, verge, onVerge), color(0x3f392d), atWater);
