@@ -29,6 +29,7 @@ import { startView } from "./renderer.ts";
 import { roadLayer } from "./road.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "./route.ts";
+import type { Scans } from "./scans.ts";
 import type { ForestColour } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
 import type { Solid } from "./solids.ts";
@@ -121,6 +122,7 @@ interface CheckHandle
     frames: number;
     /** Milliseconds from navigation start to the first drawn frame. */
     loadMs: number;
+    scans?: Scans["stats"];
     /** Draws one frame now, so a check can read the canvas back in the same task. */
     draw: () => void;
     /** The camera's pose and eye position, and whether it follows the route. */
@@ -210,7 +212,11 @@ try
     await joltLoading.catch(() => undefined);
     const solids: Solid[] = [];
     const palette = createPalette(fx, settings.forest);
-    const context = { palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
+    const scans = fx.option("scans") === "preload" ? await view.preloadScans().catch((error: unknown) =>
+    {
+        console.warn("Using procedural materials after scan preload failed", error);
+    }) : undefined;
+    const context = { scans: scans?.sets, palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
     const trunks: Trunk[] = active.includes(treesLayer) ? trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 })) : [];
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
     const waiting = performance.now();
@@ -311,6 +317,7 @@ try
         layers: active.map(layer => layer.name),
         frames: 0,
         loadMs: 0,
+        scans: scans?.stats,
         draw: () => { placeCamera(); view.draw(); },
         pose: () =>
         {

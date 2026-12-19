@@ -44,4 +44,12 @@ export const techniques: readonly Technique[] = [
         default: "duff",
         live: true,
     },
+    {
+        name: "scans",
+        label: "Material library",
+        options: ["procedural", "preload"],
+        labels: { procedural: "procedural", preload: "preload scans (20 MB)" },
+        default: "procedural",
+        live: false,
+    },
 ];

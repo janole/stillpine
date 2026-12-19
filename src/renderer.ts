@@ -3,6 +3,8 @@ import type { Box3, Mesh, Node, Texture, ToneMapping } from "three/webgpu";
 import { Frustum, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
 
 import type { Backend, BackendRequest } from "./backend.ts";
+import type { Scans } from "./scans.ts";
+import { loadScans } from "./scans.ts";
 
 // The one place that talks to the GPU and owns the camera's projection. three.js's WebGPURenderer
 // draws with WebGPU where the browser has it and falls back to WebGL 2 on its own where it
@@ -35,6 +37,8 @@ export interface View
     addMirror: (surface: Mesh, regions: Box3[]) => Mirror | undefined;
     /** Capture linear colour and depth before a transparent draw when supported. */
     sceneCopy: () => SceneCopy | undefined;
+    /** Transcodes and uploads the optional material library for the active device. */
+    preloadScans: () => Promise<Scans>;
     /** Draws the scene once from the camera. */
     draw: () => void;
     /** GPU milliseconds spent in the passes drawn since the last call; undefined while not timing. */
@@ -117,6 +121,13 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             return pass;
         },
         sceneCopy: () => supportsFloat ? sceneCopy() : undefined,
+        preloadScans: async () =>
+        {
+            const start = performance.now();
+            const { KTX2Loader } = await import("three/addons/loaders/KTX2Loader.js");
+            const loader = new KTX2Loader().detectSupport(renderer);
+            return loadScans(loader, map => { renderer.initTexture(map); }, start);
+        },
         draw: () => { reflect?.(); renderer.render(scene, camera); },
         gpuTime: async () => timed ? await renderer.resolveTimestampsAsync() : undefined,
         timingAvailable,
