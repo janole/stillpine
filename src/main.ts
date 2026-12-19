@@ -3,6 +3,7 @@ import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
 import { physicsWalker } from "./character.ts";
 import { attachControls } from "./controls.ts";
+import { fishLayer } from "./fish.ts";
 import { floorLayer } from "./floor.ts";
 import { stepBob, stillBob } from "./gait.ts";
 import { groundLayer } from "./ground.ts";
@@ -145,7 +146,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, reedsLayer, aquaticLayer, lakeLayer, probesLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, probesLayer];
 
 declare global
 {

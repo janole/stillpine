@@ -30,7 +30,14 @@ export function createDisturbances(sample: Column)
         const { wet, flow } = sample(event.x, event.z);
         if (!wet || event.radius <= 0) {return;}
         if (events.length === disturbanceCapacity) {events.shift();}
-        events.push({ ...event, flow });
+        const entry = { ...event, flow };
+        events.push(entry);
+        // A replaying source can retract its own impulse without clearing other sources.
+        return () =>
+        {
+            const index = events.indexOf(entry);
+            if (index >= 0) {events.splice(index, 1);}
+        };
     }
 
     function at(time: number)

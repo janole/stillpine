@@ -41,6 +41,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/water.ts` - overcast water conditions and the wind and clarity controls in `?water=`.
 - `src/water-optics.ts` - `?water=shallows:alpha` samples the bed under the moving surface, filters skylight and blends Fresnel reflection over wet terrain. Add `,tint:clear` for clear water. Defaults are humic for alpha and opaque for the original lake.
 - `src/refraction.ts` - `?water=refraction:screen` traces refracted rays against visible depth and filters the returning light per channel. Compare with `?water=shallows:alpha,refraction:off`. Explicit opaque water wins, and unsupported targets use alpha.
+- `src/shoals.ts` - seeded schools beside the lily beds, fixed-step steering, a flight response at the bank and occasional surface rings.
+- `src/fish.ts` - instanced fish with a travelling tail wave. Try `?view=shore&water=fish:on,aquatic:sparse,refraction:screen` and walk forward. Fish default off and select the shelf and alpha water unless overridden. Opaque water hides them and `disturbances:off` suppresses their rings.
 - `src/disturbances.ts` - bounded water events, drift and repeatable shore probes for `?water=disturbances:off|rings|wakes`. The probes run once from scene time zero and settle by 4.55 s.
 - `src/foam.ts` - local spray and a two-second history of up to 64 spreading patches, carried by the current at release. Strong wind drives wash at exposed rocks.
 - `src/foam-cover.ts` - filtered bubbles and breaking spectrum crests under floating leaves. Compare `?view=shore&water=disturbances:wakes,foam:history,wind:0&t=1.5&pause` with `foam:local` or `foam:off` (default).
