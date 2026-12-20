@@ -23,7 +23,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 
 - `src/vehicle.ts` - Jolt chassis, wheel and track controllers, contact surfaces and signed longitudinal slip (wheel speed minus ground speed, divided by ground speed magnitude with a 1 m/s floor).
 - `src/car.ts` - front-wheel-drive estate and [utility 4×4](UTILITY-4X4.md) dimensions, automatic shift points, springs, speed-sensitive steering and per-contact grip.
-- `src/driving.ts` - entry, parking, upright reset, cameras and the fixed-step bend run. With a vehicle selected, `stillpine.vehicle()` reports speed in m/s and suspension compression in metres, plus each tyre’s longitudinal impulse in N·s and rotation `spin` in radians. `stillpine.drive(seconds)` restarts and steps to a time, as in `?vehicle=car&drive&t=8&pause`.
+- `src/recovery.ts` - grounded 4×4 positions and clearance checks for local and road recovery.
+- `src/driving.ts` - entry, parking, directional pedals, upright reset, cameras and the fixed-step bend run. With a vehicle selected, `stillpine.vehicle()` reports speed in m/s and suspension compression in metres, plus each tyre’s longitudinal impulse in N·s and rotation `spin` in radians. `stillpine.drive(seconds)` restarts and steps to a time, as in `?vehicle=car&drive&t=8&pause`.
 - `src/vehicle-layer.ts` - shared chassis and hub transforms for the model and outline. `?off=vehicle` disables the rig and display together.
 - `src/vehicle-parts.ts` - batches the rigid parts of a body or wheel into one coloured mesh.
 - `src/running-gear.ts` - tread, steel wheels and moving contact shade on the terrain.
