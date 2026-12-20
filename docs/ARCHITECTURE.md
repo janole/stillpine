@@ -24,12 +24,13 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/vehicle.ts` - Jolt chassis, wheel and track controllers, contact surfaces and signed longitudinal slip (wheel speed minus ground speed, divided by ground speed magnitude with a 1 m/s floor).
 - `src/car.ts` - front-wheel-drive estate and [utility 4×4](UTILITY-4X4.md) dimensions, automatic shift points, springs, speed-sensitive steering and per-contact grip.
 - `src/recovery.ts` - grounded 4×4 positions and clearance checks for local and road recovery.
-- `src/driving.ts` - entry, parking, directional pedals, upright reset, cameras and the fixed-step bend run. With a vehicle selected, `stillpine.vehicle()` reports speed in m/s and suspension compression in metres, plus each tyre’s longitudinal impulse in N·s and rotation `spin` in radians. `stillpine.drive(seconds)` restarts and steps to a time, as in `?vehicle=car&drive&t=8&pause`.
+- `src/driving.ts` - entry, parking, directional pedals, upright reset, cameras and the fixed-step bend run. With a vehicle selected, `stillpine.vehicle()` reports speed in m/s and suspension compression in metres, plus shift state, each tyre’s sliding speed `scrub` in m/s, longitudinal impulse in N·s and rotation `spin` in radians. `stillpine.drive(seconds)` restarts and steps to a time, as in `?vehicle=car&drive&t=8&pause`.
 - `src/vehicle-layer.ts` - shared chassis and hub transforms for the model and outline. `?off=vehicle` disables the rig and display together.
 - `src/vehicle-parts.ts` - batches the rigid parts of a body or wheel into one coloured mesh.
 - `src/running-gear.ts` - tread, steel wheels and moving contact shade on the terrain.
 - `src/instruments.ts` - printed dial textures, pivoting needles and a gear display updated on shifts.
 - `src/wagon-cockpit.ts` - utility cabin trim, instrument placement and steering column driven by the front wheel angle.
+- `src/wagon-sound.ts` - seeded diesel pulses, gear whine, tyre noise, suspension thumps and a trunk strike inferred from sudden speed loss near the chassis. Loaded on the first click in a 4×4 scene unless `&off=vehicle-audio` is set.
 - `src/wagon.ts` - on-demand utility 4×4 body, cabin and glass. See [the fit and reference](UTILITY-4X4.md).
 
 ## World
@@ -103,7 +104,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/head.ts` - the head on the walking body: a spring over footfalls and drops, the gaze held on a point ahead, nod, roll, lean into turns and the speed change within a step.
 - `src/character.ts` - the `physics` walker: a Jolt virtual character with slope limit, step-up and trunk sliding.
 - `src/footsteps.ts` - sample the landing foot’s surface and synthesise a fresh impact and scuff.
-- `src/sound.ts` - mix steps and wind through the trees with Web Audio after the first click.
+- `src/sound.ts` - unlock Web Audio on the first click, mix steps, wind and optional driving sounds, and muffle the forest inside the cabin.
 - `src/controls.ts` - keyboard, pointer-locked mouse look, reset and mute.
 - `src/panel.ts` - the collapsed settings panel: field of view, eye height, forest colour, a slider per part of the head's motion and feel switches, applied live and written back to the address.
 - `src/route.ts` - start pose, named views and the scripted walk in both directions.

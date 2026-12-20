@@ -176,6 +176,7 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
             kind, ...here,
             speed: body.GetLinearVelocity().Length(),
             gear: controller.GetTransmission().GetCurrentGear(),
+            shifting: controller.GetTransmission().IsSwitchingGear(),
             rpm: controller.GetEngine().GetCurrentRPM(),
             wheels: wheels.map(entry =>
             {
@@ -183,14 +184,20 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
                 const contact = wheel.HasContact();
                 const point = contact ? wheel.GetContactPosition() : undefined;
                 let slip = 0;
+                let scrub = 0;
                 if (point)
                 {
                     const longitudinal = wheel.GetContactLongitudinal();
-                    const roadSpeed = bodies.GetPointVelocity(id, point).Dot(longitudinal) - wheel.GetContactPointVelocity().Dot(longitudinal);
-                    slip = (wheel.GetAngularVelocity() * radius - roadSpeed) / Math.max(1, Math.abs(roadSpeed));
+                    const lateral = wheel.GetContactLateral();
+                    const velocity = bodies.GetPointVelocity(id, point);
+                    const ground = wheel.GetContactPointVelocity();
+                    const roadSpeed = velocity.Dot(longitudinal) - ground.Dot(longitudinal);
+                    const sliding = wheel.GetAngularVelocity() * radius - roadSpeed;
+                    slip = sliding / Math.max(1, Math.abs(roadSpeed));
+                    scrub = Math.hypot(sliding, velocity.Dot(lateral) - ground.Dot(lateral));
                 }
                 const impulse = contact ? wheel.GetLongitudinalLambda() : 0;
-                return { label, ...wheelPose(entry), slip, impulse, surface: point ? wheelSurface(terrain, point.GetX(), point.GetZ()).name : "air" };
+                return { label, ...wheelPose(entry), slip, scrub, impulse, surface: point ? wheelSurface(terrain, point.GetX(), point.GetZ()).name : "air" };
             }),
         };
     };

@@ -73,6 +73,8 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
         tilt = previous;
         fromTilt = tilt;
     };
+    // A seek or recovery replaces the rig even when the driver stays seated.
+    let run = 0;
     let occupied = false;
     let camera: Camera = "chase";
     let ticks: number | undefined;
@@ -108,6 +110,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
     };
     const restart = (at: Pose) =>
     {
+        run++;
         vehicle.dispose();
         vehicle = createVehicle(physics, terrain, kind, at);
         resetMotion();
@@ -194,7 +197,12 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
             pitch: fromTilt.pitch + (tilt.pitch - fromTilt.pitch) * blend,
             roll: fromTilt.roll + (tilt.roll - fromTilt.roll) * blend,
         } : undefined;
-        return { ...state, camera, occupied, scripted: ticks !== undefined, reference };
+        const running = occupied && (ticks === undefined || ticks * physics.stepSeconds < driveDuration);
+        const seconds = (physics.steps() + blend) * physics.stepSeconds;
+        return {
+            ...state, camera, occupied, scripted: ticks !== undefined, reference,
+            dimensions: vehicles[kind], run, running, seconds, throttle: input.throttle,
+        };
     };
     return {
         frame, nearby, park, drive,
@@ -237,7 +245,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
 }
 
 /** Interpolated pose shared by the outline, overlay and driver cameras. */
-export type DrivingFrame = VehicleState & { camera: Camera; occupied: boolean; scripted: boolean; reference?: Tilt };
+export type DrivingFrame = ReturnType<ReturnType<typeof createDriving>["frame"]>;
 
 // Keep at least half the immediate tilt and limit how far the dashboard can move.
 function steady(angle: number, reference: number)
