@@ -1,19 +1,23 @@
+import type { DrivingFrame } from "./driving.ts";
 import { fillStep, footSurface, stepRate } from "./footsteps.ts";
 import type { Bob, GaitFeel } from "./gait.ts";
 import { runShare } from "./gait.ts";
 import { watchAttention } from "./idle.ts";
 import { createRandom } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
-import type { Pose } from "./walker.ts";
+import type { wagonSound } from "./wagon-sound.ts";
+import type { Pose, Trunk } from "./walker.ts";
 
 // Original procedural audio. The first click unlocks sound, and a missing audio device
 // must never keep the walker from starting. Mute is local to this visit.
-/** Connect the live walk settings and heel strikes to the page’s audio mix. */
-export function attachSound(terrain: Terrain, feel: GaitFeel)
+/** Connect the live walk settings, heel strikes and optional wagon to the page’s audio mix. */
+export function attachSound(terrain: Terrain, feel: GaitFeel, trunks?: readonly Trunk[])
 {
     const surface = footSurface(terrain);
     const random = createRandom(terrain.seed + 793);
     let mix: ReturnType<typeof createMix> | undefined;
+    let drive: ReturnType<typeof wagonSound> | undefined;
+    let inside = false;
     let muted = false;
     let away = false;
 
@@ -32,7 +36,15 @@ export function attachSound(terrain: Terrain, feel: GaitFeel)
         {
             if (!mix)
             {
-                mix = createMix(terrain.seed);
+                mix = createMix(terrain.seed, !!trunks);
+                if (trunks)
+                {
+                    const { context, master } = mix;
+                    void import("./wagon-sound.ts").then(module =>
+                    {
+                        drive = module.wagonSound(context, master, trunks, createRandom(terrain.seed + 795));
+                    }).catch(() => undefined);
+                }
                 update();
             }
             if (mix.context.state !== "running") {void mix.context.resume().catch(() => undefined);}
@@ -51,6 +63,26 @@ export function attachSound(terrain: Terrain, feel: GaitFeel)
 
     return {
         update,
+        vehicle: (frame: DrivingFrame, paused: boolean) =>
+        {
+            if (!mix || !drive) {return;}
+            const cabin = frame.occupied && frame.camera === "cockpit";
+            if (inside !== cabin)
+            {
+                inside = cabin;
+                mix.windowFilter?.frequency.setTargetAtTime(inside ? 550 : 12000, mix.context.currentTime, 0.045);
+            }
+            try
+            {
+                drive(frame.running && !paused && !away && !muted && mix.context.state === "running" ? frame : undefined);
+            }
+            catch
+            {
+                // A failed source must leave both the driver and the forest running.
+                drive(undefined);
+                drive = undefined;
+            }
+        },
         mute: () =>
         {
             muted = !muted;
@@ -74,7 +106,7 @@ export function attachSound(terrain: Terrain, feel: GaitFeel)
     };
 }
 
-function createMix(seed: number)
+function createMix(seed: number, wagon: boolean)
 {
     const context = new AudioContext();
     const master = context.createGain();
@@ -84,7 +116,13 @@ function createMix(seed: number)
     steps.connect(master);
     const wind = context.createGain();
     wind.gain.value = 0;
-    wind.connect(master);
+    const windowFilter = wagon ? context.createBiquadFilter() : undefined;
+    if (windowFilter)
+    {
+        windowFilter.frequency.value = 12000;
+        wind.connect(windowFilter).connect(master);
+    }
+    else {wind.connect(master);}
 
     // Independent trees on either side. Slow gusts open the canopy's low pass filter
     // on a different period from the noise loop, so the rustle keeps changing.
@@ -113,5 +151,5 @@ function createMix(seed: number)
     }
     leaves.connect(canopy).connect(wind);
     leaves.start();
-    return { context, master, wind, steps };
+    return { context, master, wind, steps, windowFilter };
 }

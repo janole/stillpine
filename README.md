@@ -29,6 +29,9 @@ lines alone or `&off=telemetry` to hide the readout. The estate, `quad`,
 `buggy` and `tracked` use outlines. Press **E** nearby to enter or exit.
 **W** accelerates, **S** brakes, **A/D** steer (or use the arrows).
 **Space** applies the handbrake and **V** switches chase and cockpit views.
+Click to hear the 4×4 and press **M** to mute. Add `&off=vehicle-audio` to
+keep only the walking and forest sounds.
+
 In the 4×4, hold **S** or **↓** for 0.6 seconds at rest to reverse.
 **W** or **↑** brakes before pulling forward. Tap **R** to recover at the last
 clear spot or hold it for 0.75 seconds to return to the road. Press the pedals

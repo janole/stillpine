@@ -308,7 +308,7 @@ try
         setTiming: view.setTiming,
         reload: () => { location.replace(fxAddress()); },
     });
-    const sound = attachSound(terrain, settings.walk);
+    const sound = attachSound(terrain, settings.walk, driving && kind === "offroad" && !settings.off.includes("vehicle-audio") ? trunks : undefined);
     const backendLabel = view.backend === "webgpu" ? "WebGPU" : "WebGL 2";
     const canRecover = () => kind === "offroad" && !!driving?.occupied();
     const reset = (road = false) =>
@@ -360,6 +360,7 @@ try
         const vehicle = driving?.frame();
         if (driving && vehicle)
         {
+            sound.vehicle(vehicle, paused);
             const driveHelp = vehicle.kind === "offroad"
                 ? "W/↑ forward · S/↓ brake, hold to reverse · A D steer · Space handbrake · V view · R recover, hold for road · E exit"
                 : "W gas · S brake · A D steer · Space handbrake · V view · R reset · E exit";
