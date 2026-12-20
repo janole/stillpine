@@ -3,7 +3,7 @@ import { BoxGeometry, BufferGeometry, EdgesGeometry, Group, Line, LineBasicNodeM
 import type { DrivingFrame } from "./driving.ts";
 import type { Layer } from "./layer.ts";
 import type { Settings } from "./settings.ts";
-import { vehicles } from "./vehicle.ts";
+import { gearLabel, vehicles } from "./vehicle.ts";
 
 // Keep the lines above the paint when inspecting the swept tyre envelope.
 function outline(kind: DrivingFrame["kind"], hubs: Group[])
@@ -60,7 +60,7 @@ function outline(kind: DrivingFrame["kind"], hubs: Group[])
 
 function telemetry(state: DrivingFrame)
 {
-    const gear = state.gear === 0 ? "N" : String(state.gear);
+    const gear = gearLabel(state.gear);
     const rows = state.wheels.map(w =>
         w.label + (1000 * w.travel).toFixed().padStart(5) + "mm" + String(Math.round(100 * w.slip)).padStart(6) + "%  " + w.surface);
     return [

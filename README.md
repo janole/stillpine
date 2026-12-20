@@ -28,8 +28,11 @@ Add `&on=outline` to see the chassis through the 4×4, `&off=model` for
 lines alone or `&off=telemetry` to hide the readout. The estate, `quad`,
 `buggy` and `tracked` use outlines. Press **E** nearby to enter or exit.
 **W** accelerates, **S** brakes, **A/D** steer (or use the arrows).
-**Space** applies the handbrake, **V** switches chase and cockpit views,
-and **R** rights the vehicle in place. Try `?vehicle=car&drive` for a
+**Space** applies the handbrake and **V** switches chase and cockpit views.
+In the 4×4, hold **S** or **↓** for 0.6 seconds at rest to reverse.
+**W** or **↑** brakes before pulling forward. Tap **R** to recover at the last
+clear spot or hold it for 0.75 seconds to return to the road. Press the pedals
+again to move. In other vehicles **R** rights the vehicle in place. Try `?vehicle=car&drive` for a
 14-second run around the bend. Driving input takes over.
 
 ## Walk

@@ -1,0 +1,64 @@
+import { wagon } from "./car.ts";
+import type { Terrain } from "./terrain.ts";
+import type { Pose, Trunk } from "./walker.ts";
+
+// Leave space beyond the bumpers to pull away, and room beside the doors to steer.
+function fits(terrain: Terrain, trunks: readonly Trunk[], { x, z, yaw }: Pose)
+{
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const width = wagon.width / 2;
+    const length = wagon.length / 2;
+    const { bounds } = terrain;
+    if (Math.max(Math.abs(x - bounds.x), Math.abs(z - bounds.z)) >= bounds.radius - 16) {return false;}
+    for (const tree of trunks)
+    {
+        const dx = tree.x - x;
+        const dz = tree.z - z;
+        if (Math.abs(dx) > 4 + tree.radius || Math.abs(dz) > 4 + tree.radius) {continue;}
+        const side = Math.max(0, Math.abs(dx * c - dz * s) - width - 0.5);
+        const end = Math.max(0, Math.abs(dx * s + dz * c) - length - 1);
+        if (side * side + end * end <= tree.radius ** 2) {return false;}
+    }
+
+    // The fresh chassis starts level. Check the corners, axles and belly for
+    // water, a drop or a rise beyond the usable suspension travel.
+    const ground = terrain.height(x, z);
+    for (const side of [-width, 0, width])
+    {
+        for (const back of [-length, wagon.axleMidpoint - wagon.wheelbase / 2, 0, wagon.axleMidpoint + wagon.wheelbase / 2, length])
+        {
+            const px = x + side * c + back * s;
+            const pz = z - side * s + back * c;
+            if (terrain.shore(px, pz) < 0.5 || Math.abs(terrain.height(px, pz) - ground) > 0.3) {return false;}
+        }
+    }
+    return true;
+}
+
+/** Remember grounded positions while driving and recheck against the live streamed trunks on reset. */
+export function wagonRecovery(terrain: Terrain, trunks: readonly Trunk[], start: Pose)
+{
+    let last: Pose | undefined;
+    const remember = (pose: Pose & { roll: number; wheels: { travel: number }[] }, angularSpeed: number) =>
+    {
+        if (Math.abs(pose.roll) > 0.25 || Math.abs(pose.pitch) > 0.2 || angularSpeed > 0.8 ||
+            !pose.wheels.every(wheel => wheel.travel > 0) || !fits(terrain, trunks, pose)) {return;}
+        last = { x: pose.x, z: pose.z, yaw: pose.yaw, pitch: 0 };
+    };
+    return {
+        remember,
+        clear: () => { last = undefined; },
+        destination: (here: Pose, road: boolean) =>
+        {
+            // Stay inside the streamed neighbourhood or use the resident road.
+            if (!road && last && Math.hypot(last.x - here.x, last.z - here.z) < 40 && fits(terrain, trunks, last)) {return last;}
+            for (let distance = 0; distance <= terrain.walk.end - terrain.walk.start; distance += 5)
+            {
+                const at = distance === 0 ? start : { ...terrain.roadPoint(terrain.walk.start + distance), pitch: 0 };
+                if (fits(terrain, trunks, at)) {return at;}
+            }
+            return undefined;
+        },
+    };
+}

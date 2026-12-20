@@ -1,6 +1,7 @@
 import { Euler, Vector3 } from "three/webgpu";
 
 import type { Physics } from "./physics.ts";
+import { wagonRecovery } from "./recovery.ts";
 import type { Terrain } from "./terrain.ts";
 import type { DriverInput, VehicleKind, VehicleState } from "./vehicle.ts";
 import { createVehicle, released, vehicles } from "./vehicle.ts";
@@ -54,6 +55,7 @@ export function exitPose(terrain: Terrain, trunks: readonly Trunk[], at: Pose, k
 export function createDriving(physics: Physics, terrain: Terrain, trunks: readonly Trunk[], kind: VehicleKind)
 {
     const start = { ...terrain.roadPoint(terrain.walk.start + 3.5), pitch: 0 };
+    const recovery = kind === "offroad" ? wagonRecovery(terrain, trunks, start) : undefined;
     let vehicle = createVehicle(physics, terrain, kind, start);
     // Settle on the actual colliders before the first parked frame.
     for (let i = 0; i < 30; i++) {physics.step();}
@@ -63,12 +65,42 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
     let camera: Camera = "chase";
     let ticks: number | undefined;
     let input = released;
+    let pedals = released;
+    let reverseHold = 0;
+    const clearInput = () =>
+    {
+        input = released;
+        pedals = released;
+        reverseHold = 0;
+    };
+    // Only manual wagon input uses S as a direction request. Keep the script's
+    // three-second brake application and every other drivetrain literal.
+    const manual = () =>
+    {
+        if (!recovery) {return pedals;}
+        const speed = vehicle.forwardSpeed(previous);
+        const { throttle, brake, handbrake } = pedals;
+        const stopped = 0.15;
+        if (brake && !throttle && speed <= stopped)
+        {
+            // A rebound or downhill rollback alone must never engage reverse.
+            if ((speed < -stopped && vehicle.reversing()) || reverseHold >= 0.6)
+            {
+                return { ...pedals, throttle: -brake, brake: 0 };
+            }
+            reverseHold = handbrake || speed < -stopped ? 0 : reverseHold + physics.stepSeconds;
+        }
+        else {reverseHold = 0;}
+        if (throttle && (brake || speed < -stopped)) {return { ...pedals, throttle: 0, brake: 1 };}
+        return pedals;
+    };
     const restart = (at: Pose) =>
     {
         vehicle.dispose();
         vehicle = createVehicle(physics, terrain, kind, at);
         previous = vehicle.motion();
-        input = released;
+        clearInput();
+        recovery?.clear();
         ticks = undefined;
     };
     const nearby = (at: Pose) =>
@@ -80,7 +112,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
     {
         occupied = false;
         ticks = undefined;
-        input = released;
+        clearInput();
         vehicle.input(input);
         vehicle.park(true);
         previous = vehicle.motion();
@@ -88,6 +120,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
     const beforeStep = () =>
     {
         previous = vehicle.motion();
+        if (recovery && physics.steps() % 6 === 0) {recovery.remember(previous, vehicle.angularSpeed());}
         const { bounds } = terrain;
         if (Math.max(Math.abs(previous.x - bounds.x), Math.abs(previous.z - bounds.z)) >= bounds.radius - 12)
         {
@@ -104,6 +137,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
             input = scripted(terrain, previous, vehicle.speed(), time);
             ticks++;
         }
+        else {input = manual();}
         vehicle.input(input);
     };
     const drive = (seconds = 0) =>
@@ -155,7 +189,14 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
             return exit;
         },
         switchCamera: () => { camera = camera === "chase" ? "cockpit" : "chase"; },
-        right: () => { restart(vehicle.pose()); },
+        right: (road = false) =>
+        {
+            const here = vehicle.motion();
+            if (!recovery) {restart(here); return;}
+            recovery.remember(here, vehicle.angularSpeed());
+            const at = recovery.destination(here, road);
+            if (at) {restart(at);}
+        },
         advance: (seconds: number, controls: DriverInput) =>
         {
             if (ticks !== undefined && (controls.throttle || controls.brake || controls.steer || controls.handbrake))
@@ -163,7 +204,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
                 ticks = undefined;
                 vehicle.park(false);
             }
-            if (ticks === undefined) {input = controls;}
+            if (ticks === undefined) {pedals = controls;}
             physics.advance(seconds, beforeStep);
         },
         dispose: () => { vehicle.dispose(); },

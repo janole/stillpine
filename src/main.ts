@@ -310,9 +310,11 @@ try
     });
     const sound = attachSound(terrain, settings.walk);
     const backendLabel = view.backend === "webgpu" ? "WebGPU" : "WebGL 2";
-    const reset = () =>
+    const canRecover = () => kind === "offroad" && !!driving?.occupied();
+    const reset = (road = false) =>
     {
-        if (driving?.occupied()) {driving.right();}
+        if (canRecover()) {controls.release();}
+        if (driving?.occupied()) {driving.right(road);}
         else {free(startPose(terrain));}
     };
     const walkingHelp = help.textContent;
@@ -330,10 +332,14 @@ try
         if (driving.occupied())
         {
             const exit = driving.leave();
-            if (exit) {free(exit);}
+            if (exit)
+            {
+                if (kind === "offroad") {controls.release();}
+                free(exit);
+            }
         }
         else if (driving.enter(mode === "route" ? pose : walker.pose())) {mode = "free";}
-    });
+    }, canRecover);
     document.addEventListener("pointerlockchange", () =>
     {
         const locked = document.pointerLockElement === canvas;
@@ -354,7 +360,10 @@ try
         const vehicle = driving?.frame();
         if (driving && vehicle)
         {
-            const text = vehicle.occupied ? "W gas · S brake · A D steer · Space handbrake · V view · R reset · E exit"
+            const driveHelp = vehicle.kind === "offroad"
+                ? "W/↑ forward · S/↓ brake, hold to reverse · A D steer · Space handbrake · V view · R recover, hold for road · E exit"
+                : "W gas · S brake · A D steer · Space handbrake · V view · R reset · E exit";
+            const text = vehicle.occupied ? driveHelp
                 : driving.nearby(mode === "route" ? pose : walker.pose()) ? "E enter " + vehicle.kind + " · WASD walk · Click to look around" : walkingHelp;
             if (help.textContent !== text) {help.textContent = text;}
         }

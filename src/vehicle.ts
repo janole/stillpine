@@ -21,7 +21,7 @@ export const vehicles = {
 /** The single vehicle requested by the address. */
 export type VehicleKind = keyof typeof vehicles;
 
-/** Pedals in [0,1] and steering in [-1,1], positive right. */
+/** Signed throttle (negative in reverse), brake in [0,1] and steering in [-1,1], positive right. */
 export interface DriverInput
 {
     throttle: number;
@@ -31,6 +31,12 @@ export interface DriverInput
 }
 
 export const released: DriverInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+
+/** The automatic transmission display shared by the instruments and telemetry. */
+export function gearLabel(gear: number)
+{
+    return gear < 0 ? "R" : gear === 0 ? "N" : String(gear);
+}
 
 /** Build a fresh drivetrain so replay and righting also clear the clutch and wheel impulses. */
 export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleKind, at: Pose)
@@ -190,6 +196,13 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
     };
     return {
         park, pose, motion, state, speed: () => body.GetLinearVelocity().Length(),
+        reversing: () => controller.GetTransmission().GetCurrentGear() < 0,
+        angularSpeed: () => body.GetAngularVelocity().Length(),
+        forwardSpeed: ({ yaw, pitch }: Pose) =>
+        {
+            const v = body.GetLinearVelocity();
+            return v.GetY() * Math.sin(pitch) - (v.GetX() * Math.sin(yaw) + v.GetZ() * Math.cos(yaw)) * Math.cos(pitch);
+        },
         input: ({ throttle, brake, steer, handbrake }: DriverInput) =>
         {
             if (throttle || steer || brake || handbrake) {bodies.ActivateBody(id);}

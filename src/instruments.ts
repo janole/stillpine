@@ -1,6 +1,7 @@
 import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, Mesh, MeshBasicNodeMaterial, PlaneGeometry, SRGBColorSpace } from "three/webgpu";
 
 import type { DrivingFrame } from "./driving.ts";
+import { gearLabel } from "./vehicle.ts";
 import { parts } from "./vehicle-parts.ts";
 
 // The printed graduations and the needles share the same 240° sweep, measured
@@ -95,7 +96,7 @@ export function instruments()
         gear.pen.fillText("GEAR", 90, 34);
         gear.pen.font = "bold 140px monospace";
         gear.pen.fillStyle = "#ffc265";
-        gear.pen.fillText(lastGear < 0 ? "R" : lastGear === 0 ? "N" : String(lastGear), 90, 142);
+        gear.pen.fillText(gearLabel(lastGear), 90, 142);
         gear.map.needsUpdate = true;
     };
     return { cluster, indicator: gear.face, update };

@@ -15,6 +15,7 @@ export interface Controls
     /** Movement for this frame. */
     walk: () => WalkInput;
     drive: () => DriverInput;
+    release: () => void;
     /** Mouse look since the last call, in radians of yaw and pitch. */
     takeLook: () => { yaw: number; pitch: number };
     /** Whether the user has pressed or moved anything since the last call. */
@@ -29,8 +30,8 @@ const turnLeftKeys = new Set(["ArrowLeft"]);
 const turnRightKeys = new Set(["ArrowRight"]);
 const runKeys = new Set(["ShiftLeft", "ShiftRight"]);
 
-/** Listens on the window and the canvas; `onReset` runs when R is pressed. */
-export function attachControls(canvas: HTMLCanvasElement, onReset: () => void, onMute: () => void, onVehicleKey: (key: "KeyE" | "KeyV") => void): Controls
+/** Only the occupied wagon defers reset until a tap or hold is known. */
+export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolean) => void, onMute: () => void, onVehicleKey: (key: "KeyE" | "KeyV") => void, canRecover: () => boolean): Controls
 {
     const held = new Set<string>();
     let yaw = 0;
@@ -38,31 +39,55 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: () => void, o
     let active = false;
 
     const anyHeld = (keys: Set<string>): boolean => [...keys].some(key => held.has(key));
-    const release = (): void => { held.clear(); };
+    let hold: number | undefined;
+    const cancelReset = () =>
+    {
+        window.clearTimeout(hold);
+        hold = undefined;
+    };
+    const release = () =>
+    {
+        cancelReset();
+        held.clear();
+    };
 
     window.addEventListener("keydown", event =>
     {
         // A key the switchboard's panel took first is not a walking key.
-        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || inFormControl(event.target)) {return;}
+        if (event.repeat || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || inFormControl(event.target)) {return;}
         if (event.code === "KeyM")
         {
-            if (!event.repeat) {onMute();}
+            onMute();
             return;
         }
         if (event.code === "KeyR")
         {
-            if (!event.repeat) {onReset();}
+            if (hold !== undefined) {return;}
+            if (!canRecover()) {onReset(false); return;}
+            hold = window.setTimeout(() =>
+            {
+                hold = undefined;
+                if (canRecover()) {onReset(true);}
+            }, 750);
             return;
         }
         if (event.code === "KeyE" || event.code === "KeyV")
         {
-            if (!event.repeat) {onVehicleKey(event.code);}
+            onVehicleKey(event.code);
             return;
         }
         held.add(event.code);
         active = true;
     });
-    window.addEventListener("keyup", event => { held.delete(event.code); });
+    window.addEventListener("keyup", event =>
+    {
+        held.delete(event.code);
+        if (event.code === "KeyR" && hold !== undefined)
+        {
+            cancelReset();
+            if (canRecover()) {onReset(false);}
+        }
+    });
     window.addEventListener("blur", release);
     document.addEventListener("visibilitychange", () => { if (document.hidden) {release();} });
 
@@ -80,6 +105,7 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: () => void, o
     });
 
     return {
+        release,
         drive: () => ({
             throttle: Number(anyHeld(forwardKeys)),
             brake: Number(anyHeld(backKeys)),
