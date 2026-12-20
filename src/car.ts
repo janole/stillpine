@@ -26,7 +26,7 @@ export const wagon = {
     width: 2.18, length: 4.70, height: 1.54, radius: 0.46, tyreWidth: 0.32, mass: 3400,
     wheelbase: 3.30, track: 1.82, axleMidpoint: -0.05, massOffset: -0.34, drivenAxles: 2,
     // At rest aim for 0.71 m from mount to hub, leaving room for washboard crests.
-    minLength: 0.50, maxLength: 0.827, frequency: 1.35, damping: 0.78,
+    minLength: 0.50, maxLength: 0.827, frequency: 1.35, damping: 0.70, antiRoll: 100,
     // Low gearing for the climb. Bias torque to the slower axle as the front unloads.
     torque: 700, finalDrive: 5.4, upRPM: 5300, downRPM: 2100, shiftSeconds: 0.24,
     centreSlip: 1.35, axleSlip: 1.6, wheelInertia: 5,
@@ -55,6 +55,18 @@ export function tuneCar(car: Car, jolt: Jolt, settings: InstanceType<Jolt["Vehic
         if ("axleSlip" in car) {drive.mLimitedSlipRatio = car.axleSlip;}
     }
     if ("centreSlip" in car) {controller.mDifferentialLimitedSlipRatio = car.centreSlip;}
+    // Couple left to right on each axle without stiffening a two-wheel bump.
+    if ("antiRoll" in car)
+    {
+        settings.mAntiRollBars.resize(2);
+        for (let axle = 0; axle < 2; axle++)
+        {
+            const bar = settings.mAntiRollBars.at(axle);
+            bar.mLeftWheel = axle * 2;
+            bar.mRightWheel = axle * 2 + 1;
+            bar.mStiffness = car.antiRoll;
+        }
+    }
     const gearbox = controller.mTransmission;
     gearbox.mMode = jolt.ETransmissionMode_Auto;
     gearbox.mShiftUpRPM = car.upRPM;

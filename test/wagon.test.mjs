@@ -98,7 +98,12 @@ test("the driver's sightlines and instruments follow steering, a shift and reset
     };
     drive(0, 3000, 60 / 3.6, 1);
     assert.ok(visible(tach) && visible(speed) && visible(gear));
-    assert.equal(firstHit(new Vector3(0, -0.06, -1)), undefined);
+    // The full pitch correction still looks through the windscreen. Roll
+    // turns about the sightline and the eye never leaves the seat.
+    for (const pitch of [-0.095, -0.06, -0.025])
+    {
+        assert.equal(firstHit(new Vector3(0, Math.tan(pitch), -1)), undefined);
+    }
     assert.equal(tach.rotation.z, 0);
     assert.ok(Math.abs(speed.rotation.z) < 1e-10);
     assert.equal(labels.at(-1), "1");

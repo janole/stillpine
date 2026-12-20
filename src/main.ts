@@ -280,7 +280,7 @@ try
     };
     const current = (vehicle = driving?.frame()): { pose: Pose; eye: [number, number, number]; roll: number; look: { pitch: number; yaw: number } } =>
     {
-        if (vehicle?.occupied) {return driverCamera(terrain, vehicle);}
+        if (vehicle?.occupied) {return driverCamera(terrain, vehicle, !settings.off.includes("stabilization"));}
         // The walkers put the eye at the standard height; the panel may raise or lower it.
         const lift = settings.eye - eyeHeight;
         if (mode === "route")

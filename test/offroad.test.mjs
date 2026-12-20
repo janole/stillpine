@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import initJolt from "jolt-physics/wasm";
 
-import { driverCamera } from "../src/driving.ts";
+import { createDriving, driverCamera } from "../src/driving.ts";
 import { createPhysics } from "../src/physics.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { createVehicle, released, vehicles } from "../src/vehicle.ts";
@@ -122,4 +122,82 @@ test("all four tyres wade the ford and regain wet gravel", t =>
     }
     assert.ok(wet.size === 4 && ford.wagon.pose().x >= x + 24);
     assert.ok(ford.wagon.state().wheels.every(w => w.surface === "wet gravel"));
+});
+
+// A straight run on the same half-metre height field as the road. Coast over
+// the obstacle after three seconds at full throttle (about 46 km/h).
+function ride(t, height, controls = () => released)
+{
+    const ground = {
+        ...flat, core: { x: 0, z: 0, radius: 70 }, height,
+        roadPoint: () => ({ x: 0, z: 30, yaw: 0 }), bog: () => 0,
+    };
+    const physics = createPhysics(jolt, ground, []);
+    const driver = createDriving(physics, ground, [], "offroad");
+    t.after(() =>
+    {
+        driver.dispose();
+        physics.dispose();
+    });
+    assert.ok(driver.enter({ x: 0, z: 30 }));
+    driver.switchCamera();
+    for (let i = 0; i < 240; i++) {driver.advance(physics.stepSeconds, { ...released, throttle: i < 60 ? 0 : 1 });}
+    assert.ok(Math.abs(driver.state().speed - 12.9) < 0.1);
+    return Array.from({ length: 300 }, (_, i) =>
+    {
+        driver.advance(physics.stepSeconds, controls(i));
+        const frame = driver.frame();
+        const rigid = driverCamera(ground, frame, false);
+        const steady = driverCamera(ground, frame);
+        assert.deepEqual(steady.eye, rigid.eye);
+        assert.equal(steady.look.yaw, frame.yaw);
+        assert.equal(rigid.look.pitch, frame.pitch - 0.06);
+        assert.equal(rigid.roll, frame.roll);
+        assert.ok(frame.wheels.every(w => w.surface !== "air"));
+        return { ...frame, gaze: steady.look.pitch + 0.06, bank: steady.roll };
+    });
+}
+
+test("a 12 cm bump compresses the springs and settles after a single rebound", t =>
+{
+    const frames = ride(t, (_, z) => Math.abs(z) < 1.5 ? 0.06 * (1 + Math.cos(Math.PI * z / 1.5)) : 0);
+    const rest = frames.at(-1);
+    const peak = Math.max(...frames.map(f => f.pitch));
+    assert.ok(peak > 0.03 && Math.min(...frames.map(f => f.pitch)) < -0.02);
+    assert.ok(Math.max(...frames.map(f => f.gaze)) < peak * 0.85);
+    assert.ok(frames.some(f => f.wheels[0].travel > 0.16));
+    const clear = frames.findIndex(f => f.z < -3.2);
+    assert.ok(clear > 0 && clear < 100);
+    assert.ok(frames.slice(clear + 24).every(f => Math.abs(f.y - rest.y) < 0.005 && Math.abs(f.pitch - rest.pitch) < 0.00175));
+});
+
+test("uneven washboard keeps tyre contact and softens quick changes of pitch", t =>
+{
+    const frames = ride(t, (x, z) => z <= 6 && z >= -14 ? 0.035 * Math.sin(Math.PI * z) * (1 + 0.3 * Math.sign(x)) : 0);
+    const crossed = frames.filter(f => f.z < 4 && f.z > -12);
+    assert.ok(crossed.length > 60);
+    const change = key => crossed.slice(1).reduce((sum, f, i) => sum + Math.abs(f[key] - crossed[i][key]), 0);
+    assert.ok(change("pitch") > 0.05 && change("gaze") < change("pitch") * 0.7);
+    assert.ok(Math.max(...crossed.map(f => Math.abs(f.roll))) < 0.035);
+});
+
+test("alternating turns still bank the cabin in both directions", t =>
+{
+    const frames = ride(t, flat.height, i => ({ ...released, throttle: 0.32, steer: i < 216 ? 0.72 * Math.sign(Math.sin(Math.PI * (i + 1) / 72)) : 0 }));
+    for (const sign of [-1, 1])
+    {
+        const peak = Math.max(...frames.map(f => sign * f.roll));
+        const bank = Math.max(...frames.map(f => sign * f.bank));
+        assert.ok(peak > 0.04 && peak < 0.06);
+        assert.ok(bank > peak * 0.85 && bank < peak);
+    }
+});
+
+test("hard braking keeps the nose dive visible and releases it at rest", t =>
+{
+    const frames = ride(t, flat.height, i => ({ ...released, brake: i < 115 ? 1 : 0 }));
+    const stopped = frames.findIndex(f => f.speed < 0.1);
+    assert.ok(stopped > 60 && stopped < 110);
+    assert.ok(frames[60].pitch < -0.03 && frames[60].gaze < -0.03);
+    assert.ok(frames.slice(stopped + 36).every(f => Math.abs(f.gaze - frames.at(-1).pitch) < 0.002));
 });
