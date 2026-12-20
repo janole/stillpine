@@ -79,24 +79,38 @@ Use live hub positions and steering angles. The front pair turns through
 including intermediate angles. Leave the sides of the arches open.
 
 The 3,400 kg wagon splits torque evenly between two limited-slip axles
-before slip correction. On seed 1 it stops from 60 km/h in 19.11 m on the
-dry straight and 22.64 m on the wet link. The washboard climb from Z −155
-to −65 takes 13.87 s with steering corrections. See the Node tests for
+before slip correction. On seed 1 it stops from 60 km/h in 19.21 m on the
+dry straight and 22.80 m on the wet link. The washboard climb from Z −155
+to −65 takes 13.58 s with steering corrections. See the Node tests for
 the level setup, braking runs, hill, side slope and ford.
 
-With the default shelf lakebed, the production replay reaches 6.66 m/s
-at 8 s. At 14 s the box centre is (34.174, −0.836, −50.437) with yaw
-−0.8121 rad. Compare at the same seed and lakebed. The Node replay uses
+With the default shelf lakebed, the production replay reaches 6.73 m/s
+at 8 s. At 14 s the box centre is (34.937, −0.865, −51.407) with yaw
+−0.7630 rad. Compare at the same seed and lakebed. The Node replay uses
 road stones alone and allows 2 cm around its measured endpoint.
+
+## Ride
+
+The springs run at 1.35 Hz with a damping ratio of 0.70. A Jolt anti-roll
+bar on each axle resists side-to-side sway. In the level gravel tests at
+about 46 km/h, the wagon clears a 12 cm bump with all four tyres in contact.
+Within 0.4 s of the rear wheels clearing it, the body stays within 5 mm
+and 0.1° of its settled height and pitch. Alternating turns still lean the
+body about 3°. Run `node --test test/offroad.test.mjs` to repeat these checks.
 
 ## From the seat
 
 Press **V** at the paused eight-second bend. At the default 75° field of
-view the left dial reads about 2,044 rpm, the right reads 24 km/h and
+view the left dial reads about 2,041 rpm, the right reads 24 km/h and
 the amber display beside the wheel shows first gear. The steering wheel
 makes three turns lock to lock, following the interpolated front hub.
 The fixed seat and physical dials mean zooming in to 30° frames the
 road above the gauges. The glass reflects the sky from outside only.
+
+The eye moves with the seat. The driver takes half of a sudden change
+in pitch or roll immediately and follows the rest over time, with at most
+2° of correction per axis. Sustained slopes and the direction of travel
+remain visible. Use `&off=stabilization` for a rigid view of the same drive.
 
 Use `&off=cockpit` for the basic cabin with the same eye and exterior.
 Use `&off=telemetry` to check the instruments alone. Compare two seconds

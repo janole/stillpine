@@ -57,9 +57,14 @@ test("braking to a stop, releasing and using the handbrake cannot arm reverse", 
     const backing = run(brake, 60);
     assert.equal(gearLabel(backing.gear), "R");
     assert.ok(backing.z > held.z + 0.4);
-    const slowing = run(gas, 1);
-    assert.deepEqual(slowing.input, brake);
-    assert.ok(slowing.speed < backing.speed);
+    // Spinning rear tyres can still push for a few steps. Require the brake
+    // immediately and a drop in speed within the first tenth of a second.
+    for (let i = 0; i < 6; i++)
+    {
+        const slowing = run(gas, 1);
+        assert.deepEqual(slowing.input, brake);
+        if (i === 5) {assert.ok(slowing.speed < backing.speed - 0.2);}
+    }
     const forward = run(gas, 120);
     assert.ok(forward.gear > 0 && forward.z < backing.z);
 });

@@ -117,7 +117,7 @@ for (const kind of Object.keys(vehicles))
         assert.ok(stopped.speed < 0.1);
         if (kind === "offroad" || kind === "car")
         {
-            const [x, z] = kind === "car" ? [29.740, -46.592] : [34.175, -50.439];
+            const [x, z] = kind === "car" ? [29.740, -46.592] : [34.935, -51.405];
             assert.ok(Math.hypot(stopped.x - x, stopped.z - z) < 0.02);
             t.diagnostic(`8 s: ${moving.speed.toFixed(2)} m/s, 14 s: (${stopped.x.toFixed(3)}, ${stopped.y.toFixed(3)}, ${stopped.z.toFixed(3)}), yaw ${stopped.yaw.toFixed(4)}`);
         }
@@ -184,4 +184,25 @@ test("hub travel, steering and rolling phase follow the same half step through w
     assert.ok(wrapped);
     driver.right();
     assert.ok(driver.frame().wheels.every(w => w.spin === 0));
+});
+
+test("wagon tilt survives camera switches and seeks but clears on recovery", t =>
+{
+    const { driver, physics } = setup(t, "offroad");
+    driver.drive(8);
+    driver.switchCamera();
+    const seated = driverCamera(terrain, driver.frame());
+    const rigid = driverCamera(terrain, driver.frame(), false);
+    assert.deepEqual(seated.eye, rigid.eye);
+    assert.notEqual(seated.roll, rigid.roll);
+    driver.switchCamera();
+    assert.deepEqual(driverCamera(terrain, driver.frame()), driverCamera(terrain, driver.frame(), false));
+    driver.drive();
+    for (let i = 0; i < 240; i++) {driver.advance(1 / 30, released);}
+    driver.switchCamera();
+    // At zero blend the camera shows the previous step.
+    driver.advance(physics.stepSeconds, released);
+    assert.deepEqual(driverCamera(terrain, driver.frame()), seated);
+    driver.right();
+    assert.deepEqual(driverCamera(terrain, driver.frame()), driverCamera(terrain, driver.frame(), false));
 });

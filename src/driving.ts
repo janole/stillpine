@@ -13,6 +13,7 @@ import { canStand, wrapAngle } from "./walker.ts";
 export const driveDuration = 14;
 
 type Camera = "chase" | "cockpit";
+type Tilt = Pick<VehicleState, "pitch" | "roll">;
 
 /** Validate the opt-in vehicle and leave the normal walk alone on an unknown name. */
 export function vehicleKind(name: string | null): VehicleKind | undefined
@@ -61,6 +62,17 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
     for (let i = 0; i < 30; i++) {physics.step();}
     vehicle.park(true);
     let previous = vehicle.motion();
+    // Let the driver follow sustained slopes while absorbing short jolts. Advance
+    // the reference at physics rate even in chase view and during replay seeks.
+    const follow = 1 - Math.exp(-physics.stepSeconds / 0.15);
+    let tilt: Tilt = previous;
+    let fromTilt = tilt;
+    const resetMotion = () =>
+    {
+        previous = vehicle.motion();
+        tilt = previous;
+        fromTilt = tilt;
+    };
     let occupied = false;
     let camera: Camera = "chase";
     let ticks: number | undefined;
@@ -98,7 +110,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
     {
         vehicle.dispose();
         vehicle = createVehicle(physics, terrain, kind, at);
-        previous = vehicle.motion();
+        resetMotion();
         clearInput();
         recovery?.clear();
         ticks = undefined;
@@ -115,7 +127,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
         clearInput();
         vehicle.input(input);
         vehicle.park(true);
-        previous = vehicle.motion();
+        resetMotion();
     };
     const beforeStep = () =>
     {
@@ -125,6 +137,14 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
         if (Math.max(Math.abs(previous.x - bounds.x), Math.abs(previous.z - bounds.z)) >= bounds.radius - 12)
         {
             restart(start);
+        }
+        if (kind === "offroad")
+        {
+            fromTilt = tilt;
+            tilt = {
+                pitch: tilt.pitch + (previous.pitch - tilt.pitch) * follow,
+                roll: tilt.roll + wrapAngle(previous.roll - tilt.roll) * follow,
+            };
         }
         if (ticks !== undefined)
         {
@@ -153,6 +173,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
             physics.step();
         }
         previous = vehicle.motion();
+        fromTilt = tilt;
     };
     const frame = () =>
     {
@@ -169,7 +190,11 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
             wheel.steer = from.steer + (wheel.steer - from.steer) * blend;
             wheel.spin = from.spin + wrapAngle(wheel.spin - from.spin) * blend;
         });
-        return { ...state, camera, occupied, scripted: ticks !== undefined };
+        const reference = kind === "offroad" && camera === "cockpit" ? {
+            pitch: fromTilt.pitch + (tilt.pitch - fromTilt.pitch) * blend,
+            roll: fromTilt.roll + (tilt.roll - fromTilt.roll) * blend,
+        } : undefined;
+        return { ...state, camera, occupied, scripted: ticks !== undefined, reference };
     };
     return {
         frame, nearby, park, drive,
@@ -212,10 +237,16 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
 }
 
 /** Interpolated pose shared by the outline, overlay and driver cameras. */
-export type DrivingFrame = VehicleState & { camera: Camera; occupied: boolean; scripted: boolean };
+export type DrivingFrame = VehicleState & { camera: Camera; occupied: boolean; scripted: boolean; reference?: Tilt };
 
-/** Lock the cockpit to the chassis and keep the chase horizon level over bumps. */
-export function driverCamera(terrain: Terrain, state: DrivingFrame)
+// Keep at least half the immediate tilt and limit how far the dashboard can move.
+function steady(angle: number, reference: number)
+{
+    return angle + Math.max(-0.035, Math.min(0.035, wrapAngle(reference - angle) * 0.5));
+}
+
+/** Keep the eye fixed in the cabin and the chase horizon level over bumps. */
+export function driverCamera(terrain: Terrain, state: DrivingFrame, stabilize = true)
 {
     const { x, y, z, pitch, yaw, roll, kind } = state;
     const chase = state.camera === "chase";
@@ -226,6 +257,9 @@ export function driverCamera(terrain: Terrain, state: DrivingFrame)
     position.add(new Vector3(x, y, z));
     position.y = Math.max(position.y, terrain.height(position.x, position.z) + 0.35);
     const eye: [number, number, number] = [position.x, position.y, position.z];
-    const look = { pitch: chase ? -0.24 : pitch - 0.06, yaw };
-    return { pose: { x, z, ...look }, eye, roll: chase ? 0 : roll, look };
+    const reference = stabilize && !chase ? state.reference : undefined;
+    const elevation = reference ? steady(pitch, reference.pitch) : pitch;
+    const bank = reference ? steady(roll, reference.roll) : roll;
+    const look = { pitch: chase ? -0.24 : elevation - 0.06, yaw };
+    return { pose: { x, z, ...look }, eye, roll: chase ? 0 : bank, look };
 }
