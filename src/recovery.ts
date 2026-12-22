@@ -3,7 +3,7 @@ import type { Terrain } from "./terrain.ts";
 import type { Pose, Trunk } from "./walker.ts";
 
 // Leave space beyond the bumpers to pull away, and room beside the doors to steer.
-function fits(terrain: Terrain, trunks: readonly Trunk[], { x, z, yaw }: Pose)
+function fits(terrain: Terrain, trunks: readonly Trunk[], { x, z, yaw }: Pose, beside = 0.5)
 {
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
@@ -16,7 +16,7 @@ function fits(terrain: Terrain, trunks: readonly Trunk[], { x, z, yaw }: Pose)
         const dx = tree.x - x;
         const dz = tree.z - z;
         if (Math.abs(dx) > 4 + tree.radius || Math.abs(dz) > 4 + tree.radius) {continue;}
-        const side = Math.max(0, Math.abs(dx * c - dz * s) - width - 0.5);
+        const side = Math.max(0, Math.abs(dx * c - dz * s) - width - beside);
         const end = Math.max(0, Math.abs(dx * s + dz * c) - length - 1);
         if (side * side + end * end <= tree.radius ** 2) {return false;}
     }
@@ -34,6 +34,29 @@ function fits(terrain: Terrain, trunks: readonly Trunk[], { x, z, yaw }: Pose)
         }
     }
     return true;
+}
+
+// Inboard wheels stay clear of the worn tracks and the walking line.
+const verge = 2.75;
+// A person can stand and step out at either door.
+const doorRoom = 1.2;
+
+/**
+ * A level, clear spot a few steps down the road, facing along it. The outside of the bend comes
+ * first, because a wagon on the inside hides where the road goes.
+ */
+export function roadsidePose(terrain: Terrain, trunks: readonly Trunk[]): Pose | undefined
+{
+    for (const side of [-verge, verge])
+    {
+        for (let along = 7.5; along <= 12; along += 0.5)
+        {
+            const { x, z, yaw } = terrain.roadPoint(terrain.walk.start + along);
+            const at = { x: x + Math.cos(yaw) * side, z: z - Math.sin(yaw) * side, yaw, pitch: 0 };
+            if (fits(terrain, trunks, at, doorRoom)) {return at;}
+        }
+    }
+    return undefined;
 }
 
 /** Remember grounded positions while driving and recheck against the live streamed trunks on reset. */

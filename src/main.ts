@@ -3,7 +3,7 @@ import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
 import { physicsWalker } from "./character.ts";
 import { attachControls } from "./controls.ts";
-import { createDriving, driveDuration, driverCamera, vehicleKind } from "./driving.ts";
+import { chooseVehicle, createDriving, driveDuration, driverCamera } from "./driving.ts";
 import { fishLayer } from "./fish.ts";
 import { floorLayer } from "./floor.ts";
 import type { FxState, Preset } from "./fx.ts";
@@ -25,6 +25,7 @@ import { attachPanel } from "./panel.ts";
 import type { Physics, Probe } from "./physics.ts";
 import { createPhysics } from "./physics.ts";
 import { probesLayer } from "./probes.ts";
+import { roadsidePose } from "./recovery.ts";
 import { reedsLayer } from "./reeds.ts";
 import { startView } from "./renderer.ts";
 import { roadLayer } from "./road.ts";
@@ -60,9 +61,10 @@ import type { WorldMap } from "./world-map.ts";
 // walk sets the pose directly in both, so its frames compare across walkers.
 // Jolt loads and a worker samples its ground alongside the renderer and the layers; the world is
 // built from the colliders the layers added and steps at its fixed rate on the scene clock. A page
-// whose physics fails still draws. The settings panel changes the field of view, eye height and
-// walk feel live and keeps the address in step, so a copied link reproduces them; the switchboard
-// (fx.ts, its panel behind Tab) does the same for the techniques in techniques.ts.
+// whose physics fails still draws, without the parked 4×4 of the opening walk. The settings panel
+// changes the field of view, eye height and walk feel live and keeps the address in step, so a
+// copied link reproduces them; the switchboard (fx.ts, its panel behind Tab) does the same for the
+// techniques in techniques.ts.
 
 /** Frame-time statistics over a scripted walk. */
 interface FrameStats
@@ -200,6 +202,13 @@ const request = requestedBackend(location.search);
 const settings = readSettings(location.search);
 const physicsStart = performance.now();
 const joltLoading = loadJolt();
+const chosen = chooseVehicle(location.search, settings);
+const kind = chosen?.kind;
+const wantsMap = kind === "offroad" && !settings.off.includes("map");
+// Fetch the 4×4 alongside Jolt, so the scene never waits for one after the other. The uses below
+// handle a failure.
+if (kind === "offroad" && !settings.off.includes("model")) {import("./wagon.ts").catch(() => undefined);}
+if (wantsMap) {import("./world-map.ts").catch(() => undefined);}
 const bed = settings.off.includes("lakebed") ? "001" : settings.water.bed ?? "001";
 const physicsLoading = Promise.all([joltLoading, sampleGround(settings.seed, bed)]).then(
     ([jolt, ground]) => ({ jolt, ground, loadMs: performance.now() - physicsStart }),
@@ -221,14 +230,12 @@ try
     const keepClear = Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 }));
     const trees = placeTrees(terrain, keepClear, lakeSightlines(terrain));
     const query = new URLSearchParams(location.search);
-    const kind = vehicleKind(query.get("vehicle"));
-    const wantsMap = kind === "offroad" && !settings.off.includes("vehicle") && !settings.off.includes("map");
     const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain, bed)).catch((error: unknown) =>
     {
         console.warn("Driving without the map", error);
         return undefined;
     }) : undefined;
-    const vehicleLayer = kind && !settings.off.includes("vehicle") ? await createVehicleLayer(kind, settings, worldMap?.dash) : undefined;
+    const vehicleLayer = chosen ? await createVehicleLayer(chosen.kind, settings, chosen.opening, worldMap?.dash) : undefined;
     const active = activeLayers(vehicleLayer ? [...layers, vehicleLayer] : layers, settings);
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
@@ -247,14 +254,15 @@ try
     const tiles: TileLayer[] = [];
     const cover: TileCover[] = [];
     const context = { cover, tiles, scans: scans?.sets, palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
-    const trunks: Trunk[] = active.includes(treesLayer) ? trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 })) : [];
+    const stand: Trunk[] = trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
+    const trunks = active.includes(treesLayer) ? stand : [];
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
     const waiting = performance.now();
     const loaded = await physicsLoading;
     const waitMs = performance.now() - waiting;
     const physics = loaded ? createPhysics(loaded.jolt, terrain, solids, loaded.ground) : undefined;
 
-    const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind) : undefined;
+    const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? roadsidePose(terrain, stand) : undefined) : undefined;
     const stream = streamWorld(terrain, bed, tiles, cover, physics, trunks, active.includes(treesLayer));
 
     let mode: "free" | "route" = settings.route ? "route" : "free";
@@ -326,7 +334,8 @@ try
         if (driving?.occupied()) {driving.right(road);}
         else {free(startPose(terrain));}
     };
-    const walkingHelp = help.textContent;
+    const vehicleName = kind === "offroad" ? "4×4" : kind ?? "";
+    const walkingHelp = help.textContent + (driving ? ` · E beside the ${vehicleName} to drive` : "");
     const controls = attachControls(canvas, reset, () =>
     {
         status.textContent = sound.mute() ? `${backendLabel} · Muted` : backendLabel;
@@ -377,11 +386,13 @@ try
         if (driving && vehicle)
         {
             sound.vehicle(vehicle, paused);
+            const near = driving.nearby(mode === "route" ? pose : walker.pose());
+            if (vehicle.occupied || near) {worldMap?.prepare();}
             const driveHelp = vehicle.kind === "offroad"
                 ? "W/↑ forward · S/↓ brake, hold to reverse · A D steer · Space handbrake · V view · R recover, hold for road · " + (worldMap ? "N map · " : "") + "E exit"
                 : "W gas · S brake · A D steer · Space handbrake · V view · R reset · E exit";
             const text = vehicle.occupied ? driveHelp
-                : driving.nearby(mode === "route" ? pose : walker.pose()) ? "E enter " + vehicle.kind + " · WASD walk · Click to look around" : walkingHelp;
+                : near ? "E drive the " + vehicleName + " · WASD walk · Click to look around" : walkingHelp;
             if (help.textContent !== text) {help.textContent = text;}
         }
         const { eye: [x, y, z], roll, look } = current(vehicle);

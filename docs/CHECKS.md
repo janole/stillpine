@@ -53,7 +53,8 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
 - **Frame times.** `await stillpine.measure(30)` plays the scripted walk from
   its start for 30 seconds and returns the backend, drawing-buffer size and
   median, p95 and worst frame times (`measure(30, "back")` walks it from the
-  lake). `stillpine.loadMs` is the time to the first frame.
+  lake). `stillpine.loadMs` is the time to the first frame. Open `?route` or
+  `?off=vehicle` first: the plain page has the 4×4 parked beside the walk.
 - **Fixed drawing buffer.** Add `?dpr=`: a 1280 × 720 window with `?dpr=1.5`
   draws 1920 × 1080.
 - **GPU time.** Frame times are capped by the display's refresh rate. For GPU
@@ -88,8 +89,9 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `stillpine.setFx("trunks:simple")` switches techniques, live where it can
   and by reloading the address otherwise. Time a technique with `gpuTime()`
   before and after `setFx` at a paused view.
-- **Map.** With `?vehicle=offroad`, `stillpine.map()` reports whether the full
-  map is open, the base map's `buildMs` in its worker, how often the dashboard
+- **Map.** With the 4×4 in the scene, `stillpine.map()` reports whether the full
+  map is open, the base map's `buildMs` in its worker (built once someone comes
+  within reach of the 4×4), how often the dashboard
   screen has painted, and the position, `yaw` and view it last drew, to compare
   with `stillpine.vehicle()`. No frames are drawn while the full map is open.
 - **Settings panel.** `#settings` (`src/panel.ts`) changes these live and

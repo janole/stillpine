@@ -3,9 +3,13 @@ import { test } from "node:test";
 
 import initJolt from "jolt-physics/wasm";
 
-import { createDriving } from "../src/driving.ts";
+import { createDriving, exitPose } from "../src/driving.ts";
 import { createPhysics } from "../src/physics.ts";
+import { roadsidePose } from "../src/recovery.ts";
+import { namedViews, startPose } from "../src/route.ts";
+import { trunkSolids } from "../src/solids.ts";
 import { createTerrain } from "../src/terrain.ts";
+import { lakeSightlines, placeTrees } from "../src/tree-placement.ts";
 import { gearLabel, released } from "../src/vehicle.ts";
 
 const jolt = await initJolt();
@@ -147,4 +151,66 @@ test("rolling backward in neutral still requires a stop before reverse", t =>
     jolt.destroy(rollback);
     jolt.destroy(ids);
     assert.deepEqual(run(brake, 1).input, brake);
+});
+
+function stand(land)
+{
+    const clear = Object.values(namedViews(land)).map(({ x, z }) => ({ x, z, radius: 2.5 }));
+    return placeTrees(land, clear, lakeSightlines(land));
+}
+
+test("every forest has a roadside spot off the wheel tracks with room at both doors", t =>
+{
+    const spots = Array.from({ length: 40 }, (_, i) =>
+    {
+        const land = createTerrain(i + 1, "shelf");
+        const trunks = stand(land).map(({ x, z, radius }) => ({ x, z, radius: radius * 1.15 }));
+        const at = roadsidePose(land, trunks);
+        assert.ok(at, `seed ${i + 1}`);
+        // Beyond the walking line and the worn tracks for the whole length of the body.
+        for (const z of [-2.35, 0, 2.35]) {assert.ok(Math.abs(at.x) - 1.09 > 1.5 && land.roadAt(at.x - Math.sign(at.x) * 1.09, at.z + z).track < 0.05);}
+        assert.ok(Math.hypot(at.x, at.z) < 13 && at.yaw === 0);
+        const right = exitPose(land, trunks, at, "offroad");
+        const left = exitPose(land, [...trunks, { ...right, radius: 0.1 }], at, "offroad");
+        assert.ok(right.x > at.x + 1.9 && left.x < at.x - 1.9);
+        return at.x < 0;
+    });
+    t.diagnostic(`${spots.filter(Boolean).length} of ${spots.length} on the outside of the bend`);
+});
+
+test("from the roadside the wagon pulls out, recovers onto the road and replays the same run", t =>
+{
+    const trees = stand(terrain);
+    const trunks = trees.map(({ x, z, radius }) => ({ x, z, radius: radius * 1.15 }));
+    const at = roadsidePose(terrain, trunks);
+    const [driver, usual] = [at, undefined].map(parked =>
+    {
+        const physics = createPhysics(jolt, terrain, trunkSolids(trees, terrain.height));
+        const driving = createDriving(physics, terrain, trunks, "offroad", parked);
+        t.after(() =>
+        {
+            driving.dispose();
+            physics.dispose();
+        });
+        return driving;
+    });
+    const parked = driver.state();
+    t.diagnostic(`parked (${parked.x.toFixed(2)}, ${parked.z.toFixed(2)}), pitch ${parked.pitch.toFixed(3)}, roll ${parked.roll.toFixed(3)}`);
+    assert.ok(Math.hypot(parked.x - at.x, parked.z - at.z) < 0.1 && Math.abs(parked.roll) < 0.08);
+    assert.ok(parked.wheels.every(w => w.travel > 0));
+    assert.equal(driver.enter(startPose(terrain)), false);
+    const beside = { x: at.x + 2, z: at.z, yaw: 0, pitch: 0 };
+    assert.ok(driver.enter(beside));
+    driver.right();
+    assert.ok(Math.hypot(driver.state().x - at.x, driver.state().z - at.z) < 0.1);
+    for (let i = 0; i < 150; i++) {driver.advance(1 / 60, { ...gas, steer: 0.4 });}
+    assert.ok(driver.state().z < at.z - 3 && driver.state().x > at.x + 0.5);
+    driver.right(true);
+    assert.ok(Math.abs(driver.state().x) < 0.01 && Math.abs(driver.state().z + 3.5) < 0.01);
+    const exit = driver.leave();
+    assert.ok(exit && driver.enter(exit));
+    driver.drive(14);
+    usual.drive(14);
+    const [stopped, expected] = [driver.state(), usual.state()];
+    assert.ok(Math.hypot(stopped.x - expected.x, stopped.z - expected.z) < 0.001);
 });

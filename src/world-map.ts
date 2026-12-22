@@ -228,22 +228,29 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, follo
     };
 }
 
-/** Start the survey and prepare both maps of this world. */
+/** Both maps of this world. The survey waits for `prepare`, so opening the page never competes with it. */
 export function createWorldMap(terrain: Terrain, bed: BedProfile)
 {
     const painter = mapPainter(terrain);
     const dash = createDashMap(painter);
     let full: ReturnType<typeof fullMap> | undefined;
     let buildMs: number | undefined;
-    survey(terrain.seed, bed).then(result =>
-    {
-        painter.survey(result);
-        buildMs = result.buildMs;
-        dash.invalidate();
-        full?.redraw();
-    }).catch((error: unknown) => { console.warn("Showing the roads without a base map", error); });
+    let preparing = false;
     return {
         dash,
+        /** Survey the world once, when the driver comes near. */
+        prepare: () =>
+        {
+            if (preparing) {return;}
+            preparing = true;
+            survey(terrain.seed, bed).then(result =>
+            {
+                painter.survey(result);
+                buildMs = result.buildMs;
+                dash.invalidate();
+                full?.redraw();
+            }).catch((error: unknown) => { console.warn("Showing the roads without a base map", error); });
+        },
         isOpen: () => full?.isOpen() ?? false,
         /** Open the full map with the wagon marked, or close it. */
         toggle: (place: Place) =>

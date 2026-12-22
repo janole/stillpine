@@ -3,11 +3,14 @@ import { test } from "node:test";
 
 import initJolt from "jolt-physics/wasm";
 
-import { createDriving, driveDuration, driverCamera, exitPose, vehicleKind } from "../src/driving.ts";
+import { chooseVehicle, createDriving, driveDuration, driverCamera, exitPose, vehicleKind } from "../src/driving.ts";
+import { fxSearch } from "../src/fx.ts";
 import { placeStones } from "../src/gravel.ts";
 import { createPhysics } from "../src/physics.ts";
 import { startPose } from "../src/route.ts";
+import { readSettings, viewSearch } from "../src/settings.ts";
 import { roadStoneSolids } from "../src/solids.ts";
+import { techniques } from "../src/techniques.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { released, vehicles } from "../src/vehicle.ts";
 
@@ -33,6 +36,28 @@ test("only known vehicle names opt into driving", () =>
 {
     for (const kind of Object.keys(vehicles)) {assert.equal(vehicleKind(kind), kind);}
     for (const other of [null, "", "bus", "toString"]) {assert.equal(vehicleKind(other), undefined);}
+});
+
+test("the opening walk gets the 4×4, named views and the scripted walk do not", () =>
+{
+    const choose = search => chooseVehicle(search, readSettings(search));
+    for (const search of ["", "?seed=2", "?fov=50&walk=roll:off", "?preset=low", "?renderer=webgl"])
+    {
+        assert.deepEqual(choose(search), { kind: "offroad", opening: true });
+        // The panel and the switchboard rewrite the address without changing the choice.
+        for (const link of [viewSearch(search, { ...readSettings(search), fov: 60 }), fxSearch(techniques, search, { preset: "high", options: {}, bands: {} })])
+        {
+            assert.ok(!link.includes("vehicle"));
+            assert.deepEqual(choose(link), choose(search));
+        }
+    }
+    for (const search of ["?view=bend", "?route", "?route=back", "?off=vehicle", "?off=vehicle&vehicle=car", "?vehicle=bus"])
+    {
+        assert.equal(choose(search), undefined);
+        assert.equal(choose(viewSearch(search, { ...readSettings(search), fov: 60 })), undefined);
+    }
+    assert.deepEqual(choose("?vehicle=car&view=bend"), { kind: "car", opening: false });
+    assert.deepEqual(choose("?vehicle=offroad"), { kind: "offroad", opening: false });
 });
 
 test("enter near the parked body, switch cameras, park and re-enter", t =>

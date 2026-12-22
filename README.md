@@ -23,16 +23,20 @@ break in the cloud.
 
 ## Drive
 
-Use `?vehicle=offroad` for the utility 4×4 or `?vehicle=car` for the estate.
-Add `&on=outline` to see the chassis through the 4×4, `&off=model` for
-lines alone or `&off=telemetry` to hide the readout. The estate, `quad`,
-`buggy` and `tracked` use outlines. Press **E** nearby to enter or exit.
+The utility 4×4 is parked at the roadside a few steps ahead. Walk up to it and
+press **E** to enter or exit.
 **W** accelerates, **S** brakes, **A/D** steer (or use the arrows).
 **Space** applies the handbrake and **V** switches chase and cockpit views.
 The screen beside the 4×4's wheel follows you on a map of the whole world.
 Press **N** to open it full size, drag and scroll to look around and press
 **N** or **Escape** to drive on. The drive waits meanwhile. Add `&off=map` to
 leave the maps out.
+`?off=vehicle` leaves the 4×4 out, as do the named views and the scripted walk.
+`?vehicle=car` swaps it for the estate. `?vehicle=offroad` parks the same 4×4
+with a telemetry readout, which `&off=telemetry` hides and `?on=telemetry` adds
+to the plain page. `&on=outline` shows the chassis through the 4×4 and
+`&off=model` draws lines alone. The estate, `quad`, `buggy` and `tracked` use
+outlines.
 Click to hear the 4×4 and press **M** to mute. Add `&off=vehicle-audio` to
 keep only the walking and forest sounds.
 

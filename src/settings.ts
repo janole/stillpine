@@ -21,7 +21,8 @@ import { readWater, waterSearch } from "./water.ts";
 // drawing at full rate while the window is unfocused, instead of slowing down and stopping, and
 // `?fps=60` limits the frame rate, which otherwise follows the display, `?rest` draws at 30 fps
 // while standing still, and `?pixels=1.5` caps the drawing resolution below two device pixels per
-// CSS pixel (the panel switches these three).
+// CSS pixel (the panel switches these three). `?vehicle=` names what to drive (driving.ts reads it);
+// without it the 4×4 stands beside the road, except at a named view or on the scripted walk.
 // Pure, for the Node tests.
 
 /** How free walking moves: a Jolt character, or gliding over the sampler. */
