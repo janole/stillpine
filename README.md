@@ -29,6 +29,10 @@ lines alone or `&off=telemetry` to hide the readout. The estate, `quad`,
 `buggy` and `tracked` use outlines. Press **E** nearby to enter or exit.
 **W** accelerates, **S** brakes, **A/D** steer (or use the arrows).
 **Space** applies the handbrake and **V** switches chase and cockpit views.
+The screen beside the 4×4's wheel follows you on a map of the whole world.
+Press **N** to open it full size, drag and scroll to look around and press
+**N** or **Escape** to drive on. The drive waits meanwhile. Add `&off=map` to
+leave the maps out.
 Click to hear the 4×4 and press **M** to mute. Add `&off=vehicle-audio` to
 keep only the walking and forest sounds.
 

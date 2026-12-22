@@ -1,7 +1,8 @@
 // Fixed junctions keep the drive reproducible across seeds. Distances on the walking
 // alignment continue through zero, so the existing route and its gravel keep their phase.
 type Point = readonly [number, number];
-type Condition = "smooth" | "rutted" | "washboard" | "wet";
+/** How a gravel link has worn. */
+export type Condition = "smooth" | "rutted" | "washboard" | "wet";
 
 /** Road geometry and wear at the nearest point on a link. */
 export interface Alignment
@@ -12,6 +13,15 @@ export interface Alignment
     halfWidth: number;
     condition: Condition;
     link: string;
+}
+
+/** A link as laid out, in metres. */
+export interface RoadLink
+{
+    name: string;
+    condition: Condition;
+    width: number;
+    path: readonly Point[];
 }
 
 interface Line
@@ -31,8 +41,10 @@ interface Line
 export function roadNetwork(walk: { x: number; z: number }[], start: number, fordZ: number)
 {
     const lines: Line[] = [];
+    const links: RoadLink[] = [];
     function add(link: string, condition: Condition, width: number, path: Point[], along = 0)
     {
+        links.push({ name: link, condition, width, path });
         let last: Point | undefined;
         for (const point of path)
         {
@@ -85,7 +97,7 @@ export function roadNetwork(walk: { x: number; z: number }[], start: number, for
         return selected;
     };
 
-    return (x: number, z: number): Alignment =>
+    const nearest = (x: number, z: number): Alignment =>
     {
         let best = Infinity;
         let winner: Line | undefined;
@@ -107,4 +119,5 @@ export function roadNetwork(walk: { x: number; z: number }[], start: number, for
         const distance = Math.sqrt(best);
         return { distance, side: side * distance, along, halfWidth: winner.halfWidth, condition: winner.condition, link: winner.link };
     };
+    return { links, nearest };
 }

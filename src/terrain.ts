@@ -1,5 +1,5 @@
 import { createNoise2, fbm, smoothstep } from "./noise.ts";
-import type { Alignment } from "./roads.ts";
+import type { Alignment, RoadLink } from "./roads.ts";
 import { roadNetwork } from "./roads.ts";
 
 // The shared, seeded terrain sampler: road centreline, ground height and normal, distance to the
@@ -76,6 +76,8 @@ export interface Terrain
     bounds: Circle;
     /** The centreline at a distance along the road, clamped to its ends. */
     roadPoint: (along: number) => RoadPoint;
+    /** Every gravel link, in the order the network lists them. */
+    links: readonly RoadLink[];
     /** Nearest centreline point to a ground position. */
     roadAt: (x: number, z: number) => RoadSample;
     /** Signed horizontal distance to the shoreline: positive on land, negative in the water. */
@@ -178,7 +180,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
     const waterLevel = roadHeight(50) - 4.5;
 
     const fordZ = lake.z + 47.25;
-    const nearest = roadNetwork(points, roadStart, fordZ);
+    const { links, nearest } = roadNetwork(points, roadStart, fordZ);
     const bog = (x: number, z: number) => smoothstep(1, 0.45, Math.hypot((x - 295) / 58, (z - 360) / 42) + detail(x / 11, z / 11) * 0.1);
     const clearCut = (x: number, z: number) => bog(x, z) > 0.08 ||
         Math.hypot(x + 420, z + 108) < 87 || Math.hypot(x - 560, z + 420) < 100;
@@ -292,6 +294,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
         clearCut,
         bog,
         roadPoint,
+        links,
         roadAt,
         shore,
         surface,

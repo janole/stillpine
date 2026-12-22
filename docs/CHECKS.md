@@ -88,6 +88,10 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `stillpine.setFx("trunks:simple")` switches techniques, live where it can
   and by reloading the address otherwise. Time a technique with `gpuTime()`
   before and after `setFx` at a paused view.
+- **Map.** With `?vehicle=offroad`, `stillpine.map()` reports whether the full
+  map is open, the base map's `buildMs` in its worker, how often the dashboard
+  screen has painted, and the position, `yaw` and view it last drew, to compare
+  with `stillpine.vehicle()`. No frames are drawn while the full map is open.
 - **Settings panel.** `#settings` (`src/panel.ts`) changes these live and
   writes them back to the address; collapse it, or use the address, for
   comparison frames.

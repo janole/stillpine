@@ -2,6 +2,7 @@ import { attribute, cameraPosition, color, mix, mx_noise_float, normalWorld, pos
 import { BoxGeometry, Group, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry } from "three/webgpu";
 
 import { wagon } from "./car.ts";
+import type { DashMap } from "./dash-map.ts";
 import { daylight } from "./daylight.ts";
 import { contactShade, roadWheel } from "./running-gear.ts";
 import { parts } from "./vehicle-parts.ts";
@@ -230,7 +231,7 @@ function tail({ box }: Parts, panes: Parts)
 }
 
 /** Build the optional cockpit, shell and shared road wheel for the four hub pivots. */
-export function createWagon(seed: number, cockpit: boolean)
+export function createWagon(seed: number, cockpit: boolean, map?: DashMap)
 {
     const body = new Group();
     const panels = parts();
@@ -240,7 +241,7 @@ export function createWagon(seed: number, cockpit: boolean)
     cabin(panels, panes);
     if (!cockpit) {panels.box(seal, 0, 0.12, -0.83, 1.92, 0.086, 0.32, 0.036);}
     tail(panels, panes);
-    const cabinDetail = cockpit ? wagonCockpit() : undefined;
+    const cabinDetail = cockpit ? wagonCockpit(map) : undefined;
     const windows = panes.mesh(glazing());
     windows.castShadow = false;
     body.add(panels.mesh(shellMaterial(seed)), windows);

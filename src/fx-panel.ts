@@ -222,8 +222,8 @@ function median(values: number[]): number | undefined
     return sorted[Math.floor(sorted.length / 2)];
 }
 
-/** Whether a key event belongs to a control that takes typing. */
+/** Whether a key event belongs to a control that takes typing, or to an open dialog. */
 function inFormControl(target: EventTarget | null): boolean
 {
-    return target instanceof HTMLElement && target.closest("input, select, textarea") !== null;
+    return target instanceof HTMLElement && target.closest("input, select, textarea, dialog") !== null;
 }

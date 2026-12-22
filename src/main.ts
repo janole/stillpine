@@ -47,6 +47,7 @@ import { createVehicleLayer } from "./vehicle-layer.ts";
 import type { Pose, Trunk, Walker } from "./walker.ts";
 import { eyeHeight, eyePosition, simpleWalker } from "./walker.ts";
 import { createWaterSampler } from "./water-sampler.ts";
+import type { WorldMap } from "./world-map.ts";
 
 // Starts the renderer, builds the scene from one seeded terrain, and runs the frame loop that
 // moves the camera either from the keys and mouse or along the scripted walk. Every feature is a
@@ -140,6 +141,8 @@ interface CheckHandle
     /** Fixed-step telemetry, and a fresh scripted run starting at the requested second. */
     vehicle?: ReturnType<typeof createDriving>["state"];
     drive?: (seconds?: number) => void;
+    /** What the dashboard and full maps last drew, and the base map's build time. */
+    map?: WorldMap["state"];
     driveDuration: number;
     /** How the loop draws now: every refresh, slowed while the window is away, or stopped. */
     drawing: () => DrawMode;
@@ -219,7 +222,13 @@ try
     const trees = placeTrees(terrain, keepClear, lakeSightlines(terrain));
     const query = new URLSearchParams(location.search);
     const kind = vehicleKind(query.get("vehicle"));
-    const vehicleLayer = kind && !settings.off.includes("vehicle") ? await createVehicleLayer(kind, settings) : undefined;
+    const wantsMap = kind === "offroad" && !settings.off.includes("vehicle") && !settings.off.includes("map");
+    const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain, bed)).catch((error: unknown) =>
+    {
+        console.warn("Driving without the map", error);
+        return undefined;
+    }) : undefined;
+    const vehicleLayer = kind && !settings.off.includes("vehicle") ? await createVehicleLayer(kind, settings, worldMap?.dash) : undefined;
     const active = activeLayers(vehicleLayer ? [...layers, vehicleLayer] : layers, settings);
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
@@ -329,6 +338,13 @@ try
             if (driving.occupied()) {driving.switchCamera();}
             return;
         }
+        if (key === "KeyN")
+        {
+            if (!worldMap || !driving.occupied()) {return;}
+            controls.release();
+            worldMap.toggle(driving.frame());
+            return;
+        }
         if (driving.occupied())
         {
             const exit = driving.leave();
@@ -362,7 +378,7 @@ try
         {
             sound.vehicle(vehicle, paused);
             const driveHelp = vehicle.kind === "offroad"
-                ? "W/↑ forward · S/↓ brake, hold to reverse · A D steer · Space handbrake · V view · R recover, hold for road · E exit"
+                ? "W/↑ forward · S/↓ brake, hold to reverse · A D steer · Space handbrake · V view · R recover, hold for road · " + (worldMap ? "N map · " : "") + "E exit"
                 : "W gas · S brake · A D steer · Space handbrake · V view · R reset · E exit";
             const text = vehicle.occupied ? driveHelp
                 : driving.nearby(mode === "route" ? pose : walker.pose()) ? "E enter " + vehicle.kind + " · WASD walk · Click to look around" : walkingHelp;
@@ -408,6 +424,7 @@ try
         reset,
         driveDuration,
         vehicle: driving?.state,
+        map: worldMap?.state,
         drive: driving ? (seconds = 0) =>
         {
             mode = "free";
@@ -515,6 +532,14 @@ try
         const delta = last === undefined ? 0 : seconds - last;
         last = seconds;
         if (delta > 0) {frameTimes?.push(delta * 1000);}
+        // The full map covers the view, so the drive waits underneath it undrawn.
+        if (worldMap?.isOpen())
+        {
+            controls.release();
+            controls.takeLook();
+            if (driving) {sound.vehicle(driving.frame(), true);}
+            return;
+        }
         const step = Math.min(delta, 0.1);
         move(step, seconds);
         placeCamera();
