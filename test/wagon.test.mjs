@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { Box3, Raycaster, Triangle, Vector3 } from "three/webgpu";
 
 import { wagon } from "../src/car.ts";
+import { defaultFov } from "../src/settings.ts";
 import { createWagon } from "../src/wagon.ts";
 
 const { body, wheel } = createWagon(1, false);
@@ -101,8 +102,9 @@ test("the driver's sightlines and instruments follow steering, a shift and reset
     };
     drive(0, 3000, 60 / 3.6, 1);
     assert.ok(visible(tach) && visible(speed) && visible(gear));
-    // The whole screen is in sight, inside a 4:3 window at the default lens.
-    const half = Math.tan(75 * Math.PI / 360);
+    // The full map fits at 16:9 from the seat, or at 4:3 with the wider lens.
+    const half = Math.tan(defaultFov.cockpitFov * Math.PI / 360);
+    const wide = Math.tan(75 * Math.PI / 360);
     for (const u of [-0.5, 0, 0.5])
     {
         for (const v of [-0.5, 0, 0.5])
@@ -111,7 +113,7 @@ test("the driver's sightlines and instruments follow steering, a shift and reset
             const direction = new Vector3(u * width * 0.99, v * height * 0.99, 0).applyMatrix4(screen.matrixWorld).sub(eye);
             assert.equal(firstHit(direction.clone())?.name, "Map", `${u} ${v}`);
             direction.applyAxisAngle(new Vector3(1, 0, 0), 0.06);
-            assert.ok(direction.x / -direction.z < half * 4 / 3 && -direction.y / -direction.z < half);
+            assert.ok(direction.x / -direction.z < Math.min(half * 16 / 9, wide * 4 / 3) && -direction.y / -direction.z < half);
         }
     }
     // The full pitch correction still looks through the windscreen. Roll

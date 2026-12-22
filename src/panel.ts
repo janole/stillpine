@@ -1,5 +1,5 @@
 import { defaultFeel, feelScales, feelSwitches } from "./gait.ts";
-import type { ForestColour, ViewSettings } from "./settings.ts";
+import type { ForestColour, Lens, ViewSettings } from "./settings.ts";
 import { defaultFov, forestColour, limitedFps, limitedPixels, seasons } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
 import type { WaterTechnique } from "./water.ts";
@@ -32,8 +32,8 @@ const lakeLabels: Record<WaterTechnique, [string, Record<string, string>]> = {
 // change on their next step, and calls `onChange` for what lives elsewhere (the projection, the
 // address).
 
-/** Wires the panel to settings and returns the live forest colour setter for checks. */
-export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange: () => void, onRebuild: () => void): (changes: Partial<ForestColour>) => void
+/** Wires the panel to settings, following camera switches and live forest colour checks. */
+export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange: () => void, onRebuild: () => void)
 {
     const techniques = lakeSelects(root);
     const input = (name: string): HTMLInputElement =>
@@ -43,6 +43,18 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         return found;
     };
     const fov = input("fov");
+    let lens: Lens = "fov";
+    const showLens = () =>
+    {
+        fov.value = String(settings[lens]);
+        label(fov, `${settings[lens].toFixed(0)}°`);
+    };
+    const setLens = (next: Lens) =>
+    {
+        if (lens === next) {return;}
+        lens = next;
+        showLens();
+    };
     const eye = input("eye");
     const season = root.querySelector<HTMLSelectElement>("select[name=season]");
     if (!season) {throw new Error("The settings panel needs a season selector.");}
@@ -68,7 +80,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         label(greens, greens.value);
         compare.textContent = saved ? "Restore" : "Compare";
         compare.disabled = !saved && !settings.forest.season && !settings.forest.warmth && !settings.forest.greens;
-        fov.value = String(settings.fov);
+        showLens();
         eye.value = String(settings.eye);
         for (const { name, slider } of scales)
         {
@@ -85,7 +97,6 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         fps.checked = settings.fps !== undefined;
         rest.checked = settings.rest;
         pixels.checked = settings.pixels !== undefined;
-        label(fov, `${settings.fov.toFixed(0)}°`);
         label(eye, `${settings.eye.toFixed(2)} m`);
     };
     const applyForest = (next: ForestColour, restore?: ForestColour): void =>
@@ -116,7 +127,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
             onRebuild();
             return;
         }
-        settings.fov = fov.valueAsNumber;
+        if (event.target === fov) {settings[lens] = fov.valueAsNumber;}
         settings.eye = eye.valueAsNumber;
         for (const { name, slider } of scales) {settings.walk[name] = slider.valueAsNumber;}
         for (const { name, box } of switches) {settings.walk[name] = box.checked;}
@@ -137,7 +148,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     {
         saved = undefined;
         settings.forest = forestColour(0, 0);
-        settings.fov = defaultFov;
+        Object.assign(settings, defaultFov);
         settings.eye = eyeHeight;
         Object.assign(settings.walk, defaultFeel());
         const lake = readWater(null);
@@ -152,11 +163,12 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
         else {onChange();}
     });
     show();
-    return changes =>
+    const setForestColour = (changes: Partial<ForestColour>) =>
     {
         const { season, warmth, greens } = { ...settings.forest, ...changes };
         applyForest(forestColour(warmth, greens, season));
     };
+    return { setForestColour, setLens };
 }
 
 /** One select per lake technique, built into the panel's `.lake` group. Changing one rebuilds the scene. */

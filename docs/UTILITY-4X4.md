@@ -100,8 +100,16 @@ body about 3°. Run `node --test test/offroad.test.mjs` to repeat these checks.
 
 ## From the seat
 
-Press **V** at the paused eight-second bend. At the default 75° field of
-view the left dial reads about 2,041 rpm, the right reads 24 km/h and
+Press **V** at the paused eight-second bend. The cockpit uses a 55° vertical
+field of view. The road appears larger and less of the door is visible. The
+wheel stripe at neutral steering marks straight ahead. The driver sits
+0.65 m left of centre, so the middle of the bonnet lies to the right.
+At the opening stop the wagon also sits on the verge, parallel
+to the road, with the bend ahead to the right.
+
+The closer view crops the lower dials and can hide the gear display. Set
+**Field of view** to 75° in the seat or add `&cockpitFov=75` to see the full
+cluster. The left dial reads about 2,041 rpm, the right reads 24 km/h and
 the amber display beside the wheel shows first gear. The steering wheel
 makes three turns lock to lock, following the interpolated front hub.
 The fixed seat and physical dials mean zooming in to 30° frames the
@@ -114,7 +122,8 @@ remain visible. Use `&off=stabilization` for a rigid view of the same drive.
 
 The map screen stands on the dash between the wheel rim and the gear window,
 0.168 m wide and turned about 26° to the driver. Its top stays below the far
-edge of the bonnet and all of it is in view at 75° in a 4:3 window. The face is
+edge of the bonnet. The whole map fits at 55° in a 16:9 window. At 4:3
+the right edge is cropped at 55° and visible at 75°. The face is
 dimmed to sit with the printed dials rather than glow. The other vehicles have
 no map. Use `&off=map` to compare the dash without it.
 

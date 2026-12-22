@@ -103,6 +103,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
         camera,
         setFieldOfView: degrees =>
         {
+            if (camera.fov === degrees) {return;}
             camera.fov = degrees;
             camera.updateProjectionMatrix();
         },

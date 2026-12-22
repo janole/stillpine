@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import initJolt from "jolt-physics/wasm";
 
-import { chooseVehicle, createDriving, driveDuration, driverCamera, exitPose, vehicleKind } from "../src/driving.ts";
+import { cameraLens, chooseVehicle, createDriving, driveDuration, driverCamera, exitPose, vehicleKind } from "../src/driving.ts";
 import { fxSearch } from "../src/fx.ts";
 import { placeStones } from "../src/gravel.ts";
 import { createPhysics } from "../src/physics.ts";
@@ -79,6 +79,37 @@ test("enter near the parked body, switch cameras, park and re-enter", t =>
     assert.deepEqual(driver.state(), parked);
     assert.ok(driver.enter(exit));
     assert.deepEqual(driver.state().input, released);
+});
+
+test("walking, chase and the wagon seat retain their own lenses through switches and links", t =>
+{
+    const { driver } = setup(t, "offroad");
+    const settings = readSettings("?cockpitFov=91&chaseFov=10");
+    const lens = () => cameraLens(driver.frame());
+    assert.equal(settings[cameraLens()], 75);
+    assert.equal(settings[cameraLens({ occupied: true, kind: "car", camera: "cockpit" })], 75);
+    settings[lens()] = 65;
+    assert.ok(driver.enter(start));
+    assert.equal(settings[lens()], 75);
+    settings[lens()] = 80;
+    driver.switchCamera();
+    assert.equal(settings[lens()], 55);
+    settings[lens()] = 75;
+    const saved = readSettings(viewSearch("?vehicle=offroad", settings));
+    const exit = driver.leave();
+    assert.equal(saved[lens()], 65);
+    assert.ok(exit && driver.enter(exit));
+    assert.equal(saved[lens()], 75);
+    driver.switchCamera();
+    assert.equal(saved[lens()], 80);
+    driver.switchCamera();
+    assert.equal(saved[lens()], 75);
+    for (const search of ["?fov=50", "?fov=75", "?fov=65&cockpitFov=55&chaseFov=75"])
+    {
+        const original = readSettings(search);
+        assert.equal(original.cockpitFov, search.includes("cockpitFov") ? 55 : original.fov);
+        assert.deepEqual(readSettings(viewSearch(search, original)), original);
+    }
 });
 
 test("the wagon driver can exit, re-enter and reset in place", t =>
