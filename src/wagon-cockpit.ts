@@ -20,13 +20,11 @@ function trim({ box, add }: ReturnType<typeof parts>)
     box(0x756f63, 0, 0.633, 0.72, 1.86, 0.021, 2.9, 0.01);
     for (const side of [-1, 1])
     {
-        // Centre the visor on the sightline. An inboard one reads as a turned cabin.
-        const visor = side * driver;
-        box(vinyl, visor, 0.609, -0.622, 0.45, 0.031, 0.174, 0.014);
-        box(rubber, visor, 0.592, -0.678, 0.39, 0.004, 0.006);
-        for (const end of [-0.178, 0.178])
+        box(vinyl, side * 0.592, 0.609, -0.622, 0.546, 0.031, 0.174, 0.014);
+        box(rubber, side * 0.592, 0.592, -0.678, 0.486, 0.004, 0.006);
+        for (const end of [-0.216, 0.216])
         {
-            box(satin, visor + end, 0.605, -0.709, 0.035, 0.029, 0.035, 0.006);
+            box(satin, side * 0.592 + end, 0.605, -0.709, 0.035, 0.029, 0.035, 0.006);
         }
         const x = side * 0.918;
         box(vinyl, x, 0.155, -0.46, 0.077, 0.095, 0.9, 0.018);

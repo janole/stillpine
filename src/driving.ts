@@ -261,19 +261,10 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
 /** Interpolated pose shared by the outline, overlay and driver cameras. */
 export type DrivingFrame = ReturnType<ReturnType<typeof createDriving>["frame"]>;
 
-// Soften fast jolts by up to 2° while following sustained pitch.
+// Keep at least half the immediate tilt and limit how far the dashboard can move.
 function steady(angle: number, reference: number)
 {
     return angle + Math.max(-0.035, Math.min(0.035, wrapAngle(reference - angle) * 0.5));
-}
-
-// Counter three quarters of small banks, tapering to 4° so hills still read.
-// Sine keeps the correction continuous as roll wraps through ±π.
-function steadyRoll(roll: number, reference: number)
-{
-    const bank = steady(roll, reference);
-    const limit = 0.07;
-    return bank - limit * Math.tanh(0.75 * Math.sin(bank) / limit);
 }
 
 /** Keep the eye fixed in the cabin and the chase horizon level over bumps. */
@@ -290,7 +281,7 @@ export function driverCamera(terrain: Terrain, state: DrivingFrame, stabilize = 
     const eye: [number, number, number] = [position.x, position.y, position.z];
     const reference = stabilize && !chase ? state.reference : undefined;
     const elevation = reference ? steady(pitch, reference.pitch) : pitch;
-    const bank = reference ? steadyRoll(roll, reference.roll) : roll;
+    const bank = reference ? steady(roll, reference.roll) : roll;
     const look = { pitch: chase ? -0.24 : elevation - 0.06, yaw };
     return { pose: { x, z, ...look }, eye, roll: chase ? 0 : bank, look };
 }
