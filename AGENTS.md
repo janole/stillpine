@@ -13,6 +13,9 @@ pnpm run ok  # => build + size:check + typecheck + lint:fix + test
 `pnpm run test` runs the Node tests in `test/` without a browser: only
 `?renderer=webgl` forces the fallback, and a failed start names what was tried.
 
+For documentation-only changes, do not run the full gate or a browser check
+by default.
+
 The check against the built site in a headless browser **is paused**: it
 renders the whole forest in software WebGL, which takes about 24 minutes in CI
 and heats a laptop, so nothing runs it automatically. Don't run it on your
@@ -23,74 +26,38 @@ break the WebGL 2 fallback or the start failure: start the CI workflow's
 may also run it locally, once, near the end, and never in parallel with
 another session's checks.
 
-- `smoke:check` serves `dist/` locally with every other request blocked and
-  opens it on the default backend and with `?renderer=webgl`. It fails on page
-  or console errors, a frame counter that doesn't advance, a canvas that
-  doesn't follow a resize from 960 × 540 to 640 × 400, a frame with too few
-  colours to be the scene, W that doesn't walk, R that doesn't return to the
-  start pose, or views and a route that differ between the backends. Then, in
-  a browser with WebGL turned off, the page must show its start failure.
-
 The CI workflow keeps it as a `browser` job beside the fast `qa` job, but the
 job runs only when the workflow is started by hand; pull requests and pushes
-to `main` run `qa` alone. Headless Chromium has no WebGPU, so it covers the
-WebGL 2 fallback. Locally it needs Chromium once: `pnpm exec playwright install
-chromium`.
+to `main` run `qa` alone. What `smoke:check` covers and how to run it locally
+is in `docs/CHECKS.md`.
 
-Keep checks in a real browser light too: the page draws every frame while its
-window has focus. Unfocused or hidden, it drops to 30 fps and stops drawing after
-5 s (`stillpine.drawing()` says which); focus, a click or a key wakes it. Add
-`?idle=off` to keep it drawing at full rate for timings. `?fps=60` (the
-panel's "Limit to 60 fps") caps the frame rate, which otherwise follows the
-display; `?rest` ("30 fps while standing still") draws at 30 fps after a
-second without walking or looking; `?pixels=1.5` ("Draw at 1.5 pixels per
-point") caps the resolution below two device pixels per CSS pixel, where `?dpr=`
-fixes it. Leave all three off for timings. Use `?dpr=1` and a paused view (`?view=<name>&pause`)
-unless the motion is what is being checked; run `measure()` and `gpuTime()`
-only for a performance change; close the tab and stop the preview server as
-soon as the check is done. Confirm native WebGPU by hand:
+### Checking in a browser
 
-1. `pnpm run build && pnpm run preview` and open it in a browser with WebGPU.
-2. In the console, `stillpine.backend` must be `"webgpu"`, and
-   `stillpine.frames` must grow between two reads.
-3. Repeat with `?renderer=webgl`; `stillpine.backend` must be `"webgl"`.
-   Compare both views for the same picture, and check the console for warnings.
+Fit the browser check to the change; tests and `pnpm run ok` carry the rest.
 
-For visual comparisons, open `?view=<name>&pause` for each of `bend`, `verge`,
-`grove`, `lake` and `shore` at one window size, and note `stillpine.canvas.width` and
-`height`. `await stillpine.measure(30)` plays the scripted walk from its start
-for 30 seconds and returns the backend, drawing-buffer size and median, p95
-and worst frame times (`measure(30, "back")` walks it from the lake);
-`stillpine.loadMs` is the time to the first frame. To time at a fixed drawing
-buffer, add `?dpr=`: a 1280 × 720 window with `?dpr=1.5` draws 1920 × 1080.
-Frame times are capped by the display's refresh rate. For GPU cost below
-that cap, add `?gputime` and run `await stillpine.gpuTime(200)` at a paused
-pose: it draws that many frames and returns the median and p95 GPU time from
-timestamp queries. It is reliable on WebGPU; on WebGL 2 in Chrome on macOS the
-timer reads the same with and without the work, so don't trust it there. For
-lighting, `?on=probes` adds a light stone, bark and dark soil in sun and in
-shade ahead of the `bend` view. `stillpine.physics` reports Jolt's `loadMs`, the
-`waitMs` the page spent waiting for it, the world's `buildMs`, and
-`stepTime()` (CPU time per 60 Hz step over the last 600 steps);
-`physics.drop(x, z)` drops a 20 cm box and `physics.probe(i)` reports where
-it came to rest against the sampler's height. `stillpine.walker` says which
-walker free walking uses: `physics` (a Jolt character, the default) or
-`simple` (`?walker=simple`, or when physics failed to start). The gait's feel
-switches with `?walk=momentum:off,bob:off,ease:off` (`bob:0.5` or `?bob=0.5`
-scales the step bob), and `anchor`, `nod`, `roll`, `spring` and `surge` scale
-the head's motion the same way; the scripted walk never bobs, so its frames stay
-comparable. `stillpine.camera()` reports the camera's position and its pitch,
-yaw and roll with the head's motion included.
-`stillpine.fx()` reports the technique switchboard (preset, each technique's
-option, band edges and any WebGL 2 fallback) and `stillpine.setFx("trunks:simple")`
-switches techniques, live where it can and by reloading the address otherwise.
-Time a technique with `gpuTime()` before and after `setFx` at a paused view.
-`?fov=` sets the vertical field of view in degrees (30–90, default 75) and
-`?eye=` the eye height in metres (1–2, default 1.75). The settings panel
-(`#settings`, `src/panel.ts`) changes these live and writes them back to
-the address; collapse it, or use the address, for comparison frames.
+- **Visual change** (anything that alters a picture): the production preview
+  on native WebGPU and with `?renderer=webgl`, at the same camera, time and
+  drawing resolution. Check the views the change affects plus one view it
+  shouldn't touch; add a clip only when motion is the point. Say in the PR
+  which backend was actually used.
+- **Non-visual change** (audio, controls, physics, tooling): one load per
+  backend in the preview that confirms `stillpine.backend`, advancing
+  `stillpine.frames`, no console errors, and the behaviour itself through
+  `stillpine.*` hooks. No sweep of the named views.
+- **After a merge**, when the change reaches the page: one cache-busted load
+  of the live page on the default backend, confirming the new build runs
+  without console errors. Don't repeat the scenario or the WebGL run there;
+  Pages serves the same `dist/`.
+- Numbers from the `stillpine.*` hooks decide a check; screenshots are a
+  record for the reader. Keep at most one per backend unless the change is
+  visual.
 
-For documentation-only changes, do not run the full gate by default.
+Keep it light: `?dpr=1` and a paused view (`?view=<name>&pause`) unless motion
+is what is being checked, and close the tab and stop the preview server as
+soon as the check is done. Run `measure()` and `gpuTime()` only for a
+performance change. The page's hooks, query parameters, timing methods and
+the manual native-WebGPU check are in `docs/CHECKS.md`; read it for
+performance, lighting, physics or camera work.
 
 ## Project Overview
 
@@ -138,9 +105,8 @@ Stillpine is one browser scene in a single root package, not a workspace:
   so keep both accurate up to the merge.
 - If the branch falls behind `main`, merge `main` into it. Never rebase a
   pushed branch, never force-push, never push to `main` directly.
-- Check each visual change in the production preview, on WebGPU and with
-  `?renderer=webgl`, at the same camera, time and drawing resolution, and say
-  in the PR which backend was actually used.
+- Check each change in the browser as "Checking in a browser" describes, and
+  say in the PR which backend was actually used.
 
 ## Architecture Guardrails
 
@@ -177,6 +143,8 @@ Stillpine is one browser scene in a single root package, not a workspace:
   screen; never describe modules in it.
 - `docs/ARCHITECTURE.md` - one line per `src/` module, grouped by feature,
   once the first real modules land.
+- `docs/CHECKS.md` - the smoke check, the page's check hooks and query
+  parameters, and how to time and compare builds.
 - The code - rationale in each module's header comment and the JSDoc on its
   exports.
 

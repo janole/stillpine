@@ -1,0 +1,93 @@
+# Checks
+
+How to check Stillpine in a browser: the paused smoke check, the hooks the page
+exposes on `window.stillpine`, and how to time and compare builds. `AGENTS.md`
+says which check a change needs; this is the reference behind it.
+
+## Smoke check
+
+`pnpm run smoke:check` serves `dist/` locally with every other request blocked
+and opens it on the default backend and with `?renderer=webgl`. It fails on
+page or console errors, a frame counter that doesn't advance, a canvas that
+doesn't follow a resize from 960 × 540 to 640 × 400, a frame with too few
+colours to be the scene, W that doesn't walk, R that doesn't return to the
+start pose, or views and a route that differ between the backends. Then, in a
+browser with WebGL turned off, the page must show its start failure.
+
+Headless Chromium has no WebGPU, so it covers the WebGL 2 fallback. Locally it
+needs Chromium once: `pnpm exec playwright install chromium`. It is paused as a
+routine check; see `AGENTS.md`.
+
+## Drawing rate
+
+The page draws every frame while its window has focus. Unfocused or hidden, it
+drops to 30 fps and stops drawing after 5 s (`stillpine.drawing()` says which);
+focus, a click or a key wakes it. Add `?idle=off` to keep it drawing at full
+rate for timings.
+
+- `?fps=60` (the panel's "Limit to 60 fps") caps the frame rate, which
+  otherwise follows the display.
+- `?rest` ("30 fps while standing still") draws at 30 fps after a second
+  without walking or looking.
+- `?pixels=1.5` ("Draw at 1.5 pixels per point") caps the resolution below two
+  device pixels per CSS pixel, where `?dpr=` fixes it.
+
+Leave all three off for timings.
+
+## Native WebGPU by hand
+
+Headless checks can't reach WebGPU, so confirm it in a real browser:
+
+1. `pnpm run build && pnpm run preview` and open it in a browser with WebGPU.
+2. In the console, `stillpine.backend` must be `"webgpu"`, and
+   `stillpine.frames` must grow between two reads.
+3. Repeat with `?renderer=webgl`; `stillpine.backend` must be `"webgl"`.
+   Compare both views for the same picture, and check the console for
+   warnings.
+
+## Views and timings
+
+- **Named views.** `?view=<name>&pause` opens one of `bend`, `verge`, `grove`,
+  `lake` and `shore`. Compare at one window size and note
+  `stillpine.canvas.width` and `height`.
+- **Frame times.** `await stillpine.measure(30)` plays the scripted walk from
+  its start for 30 seconds and returns the backend, drawing-buffer size and
+  median, p95 and worst frame times (`measure(30, "back")` walks it from the
+  lake). `stillpine.loadMs` is the time to the first frame.
+- **Fixed drawing buffer.** Add `?dpr=`: a 1280 × 720 window with `?dpr=1.5`
+  draws 1920 × 1080.
+- **GPU time.** Frame times are capped by the display's refresh rate. For GPU
+  cost below that cap, add `?gputime` and run `await stillpine.gpuTime(200)` at
+  a paused pose: it draws that many frames and returns the median and p95 GPU
+  time from timestamp queries. It is reliable on WebGPU; on WebGL 2 in Chrome
+  on macOS the timer reads the same with and without the work, so don't trust
+  it there.
+
+## Feature hooks
+
+- **Lighting.** `?on=probes` adds a light stone, bark and dark soil in sun and
+  in shade ahead of the `bend` view.
+- **Physics.** `stillpine.physics` reports Jolt's `loadMs`, the `waitMs` the
+  page spent waiting for it, the world's `buildMs`, and `stepTime()` (CPU time
+  per 60 Hz step over the last 600 steps). `physics.drop(x, z)` drops a 20 cm
+  box and `physics.probe(i)` reports where it came to rest against the
+  sampler's height.
+- **Walker.** `stillpine.walker` says which walker free walking uses:
+  `physics` (a Jolt character, the default) or `simple` (`?walker=simple`, or
+  when physics failed to start).
+- **Gait and head.** `?walk=momentum:off,bob:off,ease:off` switches the gait's
+  feel (`bob:0.5` or `?bob=0.5` scales the step bob), and `anchor`, `nod`,
+  `roll`, `spring` and `surge` scale the head's motion the same way. The
+  scripted walk never bobs, so its frames stay comparable.
+- **Camera.** `stillpine.camera()` reports the camera's position and its
+  pitch, yaw and roll with the head's motion included. `?fov=` sets the
+  vertical field of view in degrees (30–90, default 75) and `?eye=` the eye
+  height in metres (1–2, default 1.75).
+- **Techniques.** `stillpine.fx()` reports the technique switchboard (preset,
+  each technique's option, band edges and any WebGL 2 fallback) and
+  `stillpine.setFx("trunks:simple")` switches techniques, live where it can
+  and by reloading the address otherwise. Time a technique with `gpuTime()`
+  before and after `setFx` at a paused view.
+- **Settings panel.** `#settings` (`src/panel.ts`) changes these live and
+  writes them back to the address; collapse it, or use the address, for
+  comparison frames.
