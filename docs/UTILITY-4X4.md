@@ -91,25 +91,26 @@ road stones alone and allows 2 cm around its measured endpoint.
 
 ## Curved bodywork
 
-Add `&on=bodywork` for a curved bonnet and curved panels around all four wheels,
-built in `src/wagon-body.ts`. The bonnet and front wings are cut from one smooth
-surface, so highlights run across the gaps between them. The panels over the rear
-wheels sit between the rear doors and the tail lamps. Doors, roof, nose and lamps
-keep their shape. The wheel openings have a flat top and tight corners, and keep
-clear of the tyres through full lock and travel. Dark or painted backing closes
-every joint. The panels add about 9,200 triangles to the body's 16,100, with no
-extra draw calls. From the seat they hide at most 0.02° more than the plain body
-in any direction.
+The 4×4 has a curved bonnet and curved panels around all four wheels, built in
+`src/wagon-body.ts`. Use `&off=bodywork` for the plain boxes. The bonnet and
+front wings are cut from one smooth surface, so highlights run across the gaps
+between them. The panels over the rear wheels sit between the rear doors and the
+tail lamps. Doors, roof, nose and lamps keep their shape. The wheel openings
+have a flat top and tight corners, and keep clear of the tyres through full lock
+and travel. Dark or painted backing closes every joint. The panels add about
+9,200 triangles to the body's 16,100, with no extra draw calls. From the seat
+they hide at most 0.02° more than the plain body in any direction.
 
 ## Clear-coated paint
 
-Add `&on=paint` for a worn clear coat over the same spruce on every painted
-panel, with either bodywork. `src/wagon-paint.ts` mirrors a procedural treeline
-under the overcast sky, lower ahead and behind where the road opens the forest.
-It works in the shader alone: no texture, no reflection pass, and one code path
-for WebGPU and WebGL 2. Dust dulls and blurs it. The coat's roughness spreads
-the sun's highlight and leaves the mirrored forest as it is. The treeline is
-invented, so individual trees beside the car do not appear in it.
+A worn clear coat covers the spruce on every painted panel. Use `&off=paint` for
+the plain finish, with either bodywork. `src/wagon-paint.ts` mirrors a
+procedural treeline under the overcast sky, lower ahead and behind where the
+road opens the forest. It works in the shader alone: no texture, no reflection
+pass, and one code path for WebGPU and WebGL 2. Dust dulls and blurs it. The
+coat's roughness spreads the sun's highlight and leaves the mirrored forest as
+it is. The treeline is invented, so individual trees beside the car do not
+appear in it.
 
 ## Ride
 

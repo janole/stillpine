@@ -4,7 +4,7 @@ import { wagon } from "./car.ts";
 import type { Surface } from "./panel-mesh.ts";
 import { panelMesh } from "./panel-mesh.ts";
 
-// Curved bodywork behind `?on=bodywork`: the bonnet and both front wings are cut from one surface, the panels
+// Curved bodywork, left out by `?off=bodywork`: the bonnet and both front wings are cut from one surface, the panels
 // over the rear wheels from another. The numbers describe this wagon in the box-centre frame of
 // docs/UTILITY-4X4.md. Every panel exists on both sides, so the surfaces only look at the distance from the middle.
 //

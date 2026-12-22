@@ -79,9 +79,9 @@ function telemetry(state: DrivingFrame)
 export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings, opening: boolean, map?: DashMap): Promise<Layer | undefined>
 {
     const wantsModel = kind === "offroad" && !settings.off.includes("model");
-    const trial = { sculpted: settings.on.includes("bodywork"), coated: settings.on.includes("paint") };
+    const finish = { sculpted: !settings.off.includes("bodywork"), coated: !settings.off.includes("paint") };
     const model = wantsModel
-        ? await import("./wagon.ts").then(module => module.createWagon(settings.seed, !settings.off.includes("cockpit"), map, trial)).catch((error: unknown) =>
+        ? await import("./wagon.ts").then(module => module.createWagon(settings.seed, !settings.off.includes("cockpit"), map, finish)).catch((error: unknown) =>
         {
             console.warn(opening ? "Walking without the 4×4" : "Using vehicle outline", error);
             return undefined;

@@ -28,8 +28,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/vehicle-layer.ts` - shared chassis and hub transforms for the model and outline. `?off=vehicle` disables the rig and display together. If the model fails to load, a named vehicle keeps its outline and the plain page goes without the 4×4.
 - `src/vehicle-parts.ts` - batches the rigid parts of a body or wheel into one coloured mesh.
 - `src/panel-mesh.ts` - trims body panels out of one implicit surface, with normals from that surface and rolled edges.
-- `src/wagon-body.ts` - curved bonnet and the panels around all four wheels of the 4×4, drawn with `?on=bodywork`.
-- `src/wagon-paint.ts` - clear coat for the 4×4 with a procedural forest and sky reflection, drawn with `?on=paint`.
+- `src/wagon-body.ts` - curved bonnet and the panels around all four wheels of the 4×4, drawn unless `?off=bodywork` is set.
+- `src/wagon-paint.ts` - clear coat for the 4×4 with a procedural forest and sky reflection, drawn unless `?off=paint` is set.
 - `src/running-gear.ts` - tread, steel wheels and moving contact shade on the terrain.
 - `src/instruments.ts` - printed dial textures, pivoting needles and a gear display updated on shifts.
 - `src/wagon-cockpit.ts` - utility cabin trim, instrument placement and steering column driven by the front wheel angle.

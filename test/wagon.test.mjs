@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Box3, DoubleSide, Mesh, MeshBasicNodeMaterial, Raycaster, Triangle, Vector3 } from "three/webgpu";
+import { Box3, DoubleSide, Mesh, MeshBasicNodeMaterial, Raycaster, Scene, Triangle, Vector3 } from "three/webgpu";
 
 import { wagon } from "../src/car.ts";
-import { defaultFov } from "../src/settings.ts";
+import { defaultFov, readSettings } from "../src/settings.ts";
+import { createVehicleLayer } from "../src/vehicle-layer.ts";
 import { createWagon } from "../src/wagon.ts";
 import { wagonPanels } from "../src/wagon-body.ts";
 
@@ -192,6 +193,21 @@ function closesJoints(side)
         }
     }
 }
+
+test("the 4×4 comes with curved bodywork and coated paint unless the address leaves them out", async () =>
+{
+    const vertices = shell => shell.children[0].geometry.getAttribute("position").count;
+    for (const [off, shell, coated] of [["", sculpted, true], [",bodywork", body, true], [",paint", sculpted, false], [",bodywork,paint", body, false]])
+    {
+        const scene = new Scene();
+        const layer = await createVehicleLayer("offroad", readSettings(`?off=cockpit,telemetry${off}`), false);
+        layer.add({ scene });
+        // The four hubs come first.
+        const drawn = scene.children[0].children.at(-1);
+        assert.equal(vertices(drawn), vertices(shell), off);
+        assert.equal(drawn.children[0].material.isMeshPhysicalNodeMaterial === true, coated, off);
+    }
+});
 
 test("the paint changes the material alone", () =>
 {

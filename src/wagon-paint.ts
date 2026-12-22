@@ -4,7 +4,7 @@ import { MeshPhysicalNodeMaterial } from "three/webgpu";
 
 import { daylight } from "./daylight.ts";
 
-// Paint behind `?on=paint`: a worn clear coat that mirrors a procedural treeline. The scene has no
+// Paint, left out by `?off=paint`: a worn clear coat that mirrors a procedural treeline. The scene has no
 // environment map, and a treeline in the shader needs no texture, no extra pass and no second code path.
 
 /** Overcast sky above ragged crowns, dark forest under them and road below, along the mirrored view. */
