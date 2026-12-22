@@ -113,6 +113,16 @@ but counters about three quarters of a small roll toward level. This extra
 correction eases up to a 4° limit so steep side slopes still look steep.
 Use `&off=stabilization` for a rigid view of the same drive.
 
+The camera, body and eye all travel straight ahead on a level straight, within
+0.01°. From the outboard seat the far edge of the bonnet still centres about
+19° to the right, as in any wide left-hand-drive car. Moving the eye to the
+centreline removes that offset, while a narrower lens or window leaves it.
+Level wipers, visors centred on each seat and a low bonnet pressing along each
+sightline keep it from reading as a turn. The left pressing, the amber mark
+on the centred wheel and the end of a straight road line up. In a bend the
+seat, ahead of the rear axle, travels up to about 4° further into the turn
+than the body points. That is the same to either side.
+
 Use `&off=cockpit` for the basic cabin with the same eye and exterior.
 Use `&off=telemetry` to check the instruments alone. Compare two seconds
 at the crest with the stop at twelve seconds, when the display reads N.

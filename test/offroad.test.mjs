@@ -158,6 +158,27 @@ function ride(t, height, controls = () => released)
     });
 }
 
+test("the driver looks where the seat travels on a straight and evenly to either side in bends", t =>
+{
+    // Degrees from the gaze to the path of the eye, positive to the left.
+    const drift = steer =>
+    {
+        const frames = ride(t, flat.height, () => ({ ...released, throttle: 0.32, steer })).slice(-61);
+        const eyes = frames.map(frame => driverCamera(flat, { ...frame, camera: "cockpit" }).eye);
+        return frames.slice(1).map(({ yaw }, i) =>
+        {
+            const heading = Math.atan2(eyes[i][0] - eyes[i + 1][0], eyes[i][2] - eyes[i + 1][2]);
+            return wrapAngle(heading - yaw) * 180 / Math.PI;
+        });
+    };
+    assert.ok(drift(0).every(angle => Math.abs(angle) < 0.05));
+    // Ahead of the rear axle the seat moves further into the bend than the body points.
+    const right = drift(0.5).at(-1);
+    const left = drift(-0.5).at(-1);
+    t.diagnostic(`Eye path from gaze: right ${right.toFixed(2)}, left ${left.toFixed(2)} degrees`);
+    assert.ok(right < -0.5 && right > -4 && Math.abs(right + left) < 0.2);
+});
+
 test("a 12 cm bump compresses the springs and settles after a single rebound", t =>
 {
     const frames = ride(t, (_, z) => Math.abs(z) < 1.5 ? 0.06 * (1 + Math.cos(Math.PI * z / 1.5)) : 0);
