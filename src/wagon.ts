@@ -8,6 +8,7 @@ import { contactShade, roadWheel } from "./running-gear.ts";
 import { parts } from "./vehicle-parts.ts";
 import { wagonCockpit } from "./wagon-cockpit.ts";
 import { frontHeight, wagonFront } from "./wagon-front.ts";
+import { clearCoat } from "./wagon-paint.ts";
 
 // Original forestry wagon. Dimensions in docs/UTILITY-4X4.md use the collision box centre.
 const spruce = 0x566659;
@@ -20,9 +21,8 @@ const front = wagon.axleMidpoint - wagon.wheelbase / 2;
 const rear = front + wagon.wheelbase;
 type Parts = ReturnType<typeof parts>;
 
-function shellMaterial(seed: number)
+function shellMaterial(seed: number, coated: boolean)
 {
-    const material = new MeshStandardNodeMaterial();
     const finish = attribute("finish", "float");
     const p = positionLocal;
     const grain = mx_noise_float(p.mul(95).add(seed % 251));
@@ -31,8 +31,11 @@ function shellMaterial(seed: number)
     const film = smoothstep(2.16, 2.24, p.z).mul(smoothstep(-0.1, 0.24, p.y).oneMinus()).mul(0.23);
     const dust = low.add(film).mul(grain.mul(0.36).add(streak.mul(0.13)).add(0.24)).clamp(0, 0.57);
     const enamel = smoothstep(0.4, 0.6, finish).oneMinus();
+    // Lamps are smoother than any painted panel and keep their own finish.
+    const material = coated ? clearCoat(enamel.mul(smoothstep(0.29, 0.36, finish)), dust) : new MeshStandardNodeMaterial();
     material.colorNode = mix(attribute("color", "vec3"), color(0xa08c72), dust.mul(enamel));
     material.roughnessNode = finish.add(dust.mul(enamel)).min(1);
+    if (coated) {return material;}
     const view = cameraPosition.sub(positionWorld).normalize();
     const grazing = normalWorld.dot(view).clamp(0, 1).oneMinus().pow(4);
     const reflection = reflect(view.negate(), normalWorld);
@@ -69,7 +72,9 @@ function sculptedFront({ box, add }: Parts)
     }
     add(liner, seal, 0.86);
     box(edge, 0.915, 0.035, -1.57, 0.3, 0.099, 1.36, 0.032, paint);
-    box(seal, trialSide * 0.89, 0.025, -1.61, 0.24, 0.05, 1.17);
+    box(seal, trialSide * 0.89, 0.025, -1.6235, 0.24, 0.05, 1.197);
+    box(seal, trialSide * 0.974, -0.2515, -2.219, 0.148, 0.627, 0.014);
+    box(seal, -0.0675, 0.123, -1.0125, 1.815, 0.09, 0.008);
 }
 
 function chassis(panels: Parts, sculpted: boolean)
@@ -158,7 +163,7 @@ function doorSeal(box: Parts["box"], side: number, sculpted: boolean)
     }
     // Keep its front end under the curved wing.
     box(seal, side * 0.981, -0.201, 0.03, 0.092, 0.80, 2.06);
-    box(seal, side * 0.981, -0.251, -1.08, 0.092, 0.70, 0.16);
+    box(seal, side * 0.981, -0.2285, -1.08, 0.092, 0.745, 0.16);
 }
 
 function cabin({ box, add }: Parts, panes: Parts, sculpted: boolean)
@@ -265,8 +270,8 @@ function tail({ box }: Parts, panes: Parts)
     box(seal, 0.45, -0.682, 2.33, 0.079, 0.065, 0.01, 0.005);
 }
 
-/** Build the optional cockpit, shell and shared road wheel for the four hub pivots. `sculpted` swaps in the trial panels. */
-export function createWagon(seed: number, cockpit: boolean, map?: DashMap, sculpted = false)
+/** Build the optional cockpit, shell and shared road wheel for the four hub pivots. `sculpted` swaps in the trial panels, `coated` the trial paint. */
+export function createWagon(seed: number, cockpit: boolean, map?: DashMap, { sculpted = false, coated = false } = {})
 {
     const body = new Group();
     const panels = parts();
@@ -279,7 +284,7 @@ export function createWagon(seed: number, cockpit: boolean, map?: DashMap, sculp
     const cabinDetail = cockpit ? wagonCockpit(map) : undefined;
     const windows = panes.mesh(glazing());
     windows.castShadow = false;
-    body.add(panels.mesh(shellMaterial(seed)), windows);
+    body.add(panels.mesh(shellMaterial(seed, coated)), windows);
     if (cabinDetail) {body.add(cabinDetail.interior);}
     return {
         body,

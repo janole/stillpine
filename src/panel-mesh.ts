@@ -101,9 +101,10 @@ export function panelMesh(surface: Surface)
     };
     /**
      * Turn every open edge through a radius, then return inwards by the flange depth at that point.
+     * It follows the normal unless `inwards` gives one direction, which a tight fold in the edge needs.
      * Flanges that face another panel go to the recess, so the gap can be drawn dark.
      */
-    const roll = (radius: number, flange: (point: Vector3, outward: Vector3) => { depth: number; open?: boolean }) =>
+    const roll = (radius: number, flange: (point: Vector3, outward: Vector3) => { depth: number; open?: boolean; inwards?: Vector3 }) =>
     {
         const { edges, sides } = openEdges();
         const rings = new Map<number, number[]>();
@@ -117,15 +118,15 @@ export function panelMesh(surface: Surface)
             // Keep the gap's width through a corner.
             const reach = radius * Math.min(1.45, 1 / Math.max(0.1, outward.dot(first)));
             const ring = [i];
-            const turn = (angle: number, depth: number) =>
+            const { depth, open, inwards } = flange(point, outward);
+            const turn = (angle: number, offset: Vector3) =>
             {
-                const place = point.clone().addScaledVector(outward, reach * Math.sin(angle)).addScaledVector(normal, -radius * (1 - Math.cos(angle)) - depth);
+                const place = point.clone().addScaledVector(outward, reach * Math.sin(angle)).addScaledVector(normal, -radius * (1 - Math.cos(angle))).add(offset);
                 ring.push(vertex(place, outward.clone().multiplyScalar(Math.sin(angle)).addScaledVector(normal, Math.cos(angle))));
             };
-            for (let step = 1; step <= 4; step++) {turn(step * Math.PI / 8, 0);}
-            const { depth, open } = flange(point, outward);
+            for (const angle of [Math.PI / 4, Math.PI / 2]) {turn(angle, new Vector3());}
             if (open) {shown.add(i);}
-            turn(Math.PI / 2, depth);
+            turn(Math.PI / 2, (inwards ?? normal.clone().negate()).clone().multiplyScalar(depth));
             rings.set(i, ring);
         }
         for (const [a, b] of edges.values())

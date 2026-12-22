@@ -13,7 +13,7 @@ import { panelMesh } from "./panel-mesh.ts";
 
 const hub = wagon.axleMidpoint - wagon.wheelbase / 2;
 // Skin limits before the edges roll over. The untouched nose starts at −2.22, the door at −1.124.
-const noseLine = -2.2105;
+const noseLine = -2.2125;
 const doorLine = -1.135;
 const cowlLine = -1.021;
 const shut = 0.803;
@@ -22,7 +22,9 @@ const edgeRadius = 0.005;
 const bottom = -0.565;
 // Wheel opening: straight posts below `spring`, a squared-off curve above.
 const spring = -0.29;
-const opening = { half: 0.489, rise: 0.283, power: 2.4 };
+const opening = { half: 0.489, rise: 0.283, power: 2.9 };
+// Where the raised centre drops to the shelves.
+const fold = { from: 0.694, to: 0.734 };
 const { lerp, smootherstep } = MathUtils;
 
 function join(a: number, b: number, radius: number)
@@ -40,10 +42,12 @@ export function frontHeight(x: number, z: number)
 {
     const across = Math.abs(x);
     const q = along(z);
-    const wing = 0.08 + 0.08 * q * (0.6 + 0.4 * q) - 0.04 * (1 - q) * (across - 0.9);
-    // The raised centre stays under the height of the plain bonnet, so the seat sees as much road.
-    const centre = 0.147 + (z + 1.56) * 0.042 - 0.006 * ((z + 1.6) / 0.6) ** 2 - 0.007 * (across / 0.7) ** 2;
-    return lerp(centre, wing, smootherstep(across, 0.665, 0.74));
+    // Shelves beside the raised centre stay low. Only their outer edge climbs to the top of the door.
+    const climb = lerp(0.036, 0.08, smootherstep(across, 0.83, 0.975));
+    const wing = 0.08 + climb * q ** 2 - 0.04 * (1 - q) * Math.max(0, across - 0.9);
+    // The centre stays under the height of the plain bonnet, so the seat sees as much road.
+    const centre = 0.1435 + (z + 1.56) * 0.042 - 0.003 * ((z + 1.6) / 0.6) ** 2 - 0.004 * (across / 0.7) ** 2;
+    return lerp(centre, wing, smootherstep(across, fold.from, fold.to));
 }
 
 function archDistance(y: number, z: number)
@@ -68,7 +72,7 @@ const front: Surface = (x, y, z) =>
 {
     const across = Math.abs(x);
     // Tighten the shoulder towards the door's own edge.
-    const shoulder = lerp(0.045, 0.021, smootherstep(along(z), 0.45, 1));
+    const shoulder = lerp(0.032, 0.021, smootherstep(along(z), 0.45, 1));
     const skin = join(across - halfWidth(y, z), y - frontHeight(x, z), shoulder);
     return join(skin, -2.262 + 0.018 * (across / 0.8) ** 2 - z, 0.035);
 };
@@ -79,32 +83,39 @@ function bonnet()
 {
     const { shoot, grid, roll, parts } = panelMesh(front);
     const half = shut - halfGap - edgeRadius;
-    const right = [...steps(0, 0.66, 6), ...steps(0.66, 0.745, 8).slice(1), ...steps(0.745, half, 2).slice(1)];
+    const right = [...steps(0, fold.from, 3), ...steps(fold.from, fold.to, 7).slice(1), half];
     const stations = [...right.slice(1).map(x => -x).reverse(), ...right];
     const up = new Vector3(0, 1, 0);
     grid(stations.map(x =>
     {
         const lip = -2.262 + 0.018 * (x / 0.8) ** 2 + 0.042;
         const centre = frontHeight(x, lip) - 0.04;
-        const top = steps(cowlLine, lip, 16).map(z => shoot(new Vector3(x, centre - 0.02, z), up, 0.3));
+        const top = steps(cowlLine, lip, 8).map(z => shoot(new Vector3(x, centre - 0.02, z), up, 0.3));
         // Roll the leading edge down to just above the untouched nose.
         const end = Math.asin(MathUtils.clamp((0.0835 - centre) / 0.04, 0.1, 0.96));
-        const over = steps(Math.PI / 2, end, 7).slice(1)
+        const over = steps(Math.PI / 2, end, 5).slice(1)
             .map(angle => shoot(new Vector3(x, centre, lip), new Vector3(0, Math.sin(angle), -Math.cos(angle)), 0.08));
         return [...top, ...over];
     }));
     // Reach down to the plain wing on the passenger's side.
-    roll(edgeRadius, ({ x, y }, outward) => x > 0 && outward.x > 0.5 ? { depth: Math.max(0.018, y - 0.07), open: true } : { depth: 0.018 });
+    const inwards = new Vector3(0, -1, 0);
+    roll(edgeRadius, ({ x, y }, outward) =>
+    {
+        const open = x > 0 && outward.x > 0.5;
+        return { depth: open ? Math.max(0.018, y - 0.07) : 0.018, open, inwards };
+    });
     return parts();
 }
 
+/** The opening's outline by direction from its middle, which spaces points evenly round the squared corners. */
 function archCurve(half: number, rise: number)
 {
     return (angle: number): [y: number, z: number] =>
     {
         const c = Math.cos(angle);
         const s = Math.max(0, Math.sin(angle));
-        return [spring + rise * s ** (2 / opening.power), hub + half * Math.sign(c) * Math.abs(c) ** (2 / opening.power)];
+        const reach = (Math.abs(c) ** opening.power + s ** opening.power) ** (-1 / opening.power);
+        return [spring + rise * s * reach, hub + half * c * reach];
     };
 }
 
@@ -116,33 +127,36 @@ function wing(side: number)
     const up = new Vector3(0, 1, 0);
     const out = new Vector3(side, 0, 0);
     const lift = (x: number, z: number) => shoot(new Vector3(side * x, frontHeight(x, z) - 0.07, z), up, 0.2);
-    const flat = steps(inner, outer, 6);
-    const stations = steps(noseLine, doorLine, 40);
+    const flat = steps(inner, outer, 5);
+    // Stations bunch above the squared corners of the opening, so the side's rows run nearly upright.
+    const arch = steps(Math.PI, 0, 28).map(archCurve(opening.half, opening.rise));
+    const stations = arch.map(([, z], i) =>
+        lerp(noseLine, doorLine, 0.5 + 0.375 * (z - hub) / opening.half + 0.125 * (2 * i / (arch.length - 1) - 1)));
     const centre = (z: number) => frontHeight(outer, z) - 0.075;
     const top = stations.map(z =>
     {
         const y = centre(z);
-        const shoulder = steps(Math.PI / 2, 0, 14).slice(1)
+        const shoulder = steps(Math.PI / 2, 0, 9).slice(1)
             .map(angle => shoot(new Vector3(side * outer, y, z), new Vector3(side * Math.cos(angle), Math.sin(angle), 0), 0.2));
         return [...flat.map(x => lift(x, z)), ...shoulder];
     });
     grid(top);
     // A narrow tongue continues between the bonnet and the door up to the windscreen.
-    grid([(top.at(-1) ?? []).slice(0, flat.length), ...steps(doorLine, cowlLine, 4).slice(1).map(z => flat.map(x => lift(x, z)))]);
+    grid([(top.at(-1) ?? []).slice(0, flat.length), ...steps(doorLine, cowlLine, 2).slice(1).map(z => flat.map(x => lift(x, z)))]);
 
-    // The side fans out from the wheel opening to the shoulder and down both posts.
-    const curve = archCurve(opening.half, opening.rise);
-    const spoke = (start: number | undefined, [y0, z0]: [number, number], [y1, z1]: [number, number]) => steps(0, 1, 12).map((t, i) =>
+    // The side fans out from the wheel opening to the shoulder and down both posts, closest at the flared lip.
+    const spokes = [0, 0.25, 0.5, 0.65, 0.76, 0.85, 0.93, 1];
+    const spoke = (start: number | undefined, [y0, z0]: [number, number], [y1, z1]: [number, number]) => spokes.map((t, i) =>
         i === 0 && start !== undefined ? start : shoot(new Vector3(side * 0.9, lerp(y0, y1, t), lerp(z0, z1, t)), out, 0.3));
-    const over = stations.map((z, i) => spoke(top[i]?.at(-1), [centre(z), z], curve(Math.PI * (1 - i / (stations.length - 1)))));
-    const post = (line: number, end: number) => steps(0, 1, 10).slice(1).map(t =>
+    const over = arch.map((lip, i) => spoke(top[i]?.at(-1), [centre(stations[i] ?? hub), stations[i] ?? hub], lip));
+    const post = (line: number, end: number) => steps(0, 1, 5).slice(1).map(t =>
         spoke(undefined, [lerp(centre(line), bottom, t), line], [lerp(spring, bottom, t), hub + end * opening.half]));
     grid([...post(noseLine, -1).reverse(), ...over, ...post(doorLine, 1)]);
     roll(edgeRadius, ({ y, z }) =>
     {
-        const lip = z > noseLine + 1e-4 && z < doorLine - 1e-4 && y < 0.05;
+        const lip = z > noseLine + 1e-4 && z < doorLine - 1e-4 && y < 0.03;
         // Deeper flanges would fold over themselves inside the tight shoulder.
-        return { depth: y < 0.05 ? 0.032 : 0.009, open: lip };
+        return { depth: y < 0.03 ? 0.032 : 0.009, open: lip };
     });
     return parts();
 }
@@ -153,12 +167,14 @@ function liner(side: number)
     const positions: number[] = [];
     const normals: number[] = [];
     const index: number[] = [];
-    const angles = steps(Math.PI, 0, 32);
-    const rows = ([[1.045, 0.4865, 0.2805], [1, 0.53, 0.2805], [0.525, 0.53, 0.2805]] as const).map(([x, half, rise]) =>
+    const angles = steps(Math.PI, 0, 28);
+    // The first loop overlaps the wing's flange from behind and follows its flare.
+    const lap = (y: number, z: number) => halfWidth(y, z) - 0.022;
+    const rows = ([[lap, 0.4865], [() => 1, 0.53], [() => 0.525, 0.53]] as const).map(([x, half]) =>
     {
-        const curve = archCurve(half, rise);
+        const curve = archCurve(half, 0.2805);
         const line = angles.map(angle => curve(angle));
-        return [[-0.57, hub - half] as const, ...line, [-0.57, hub + half] as const].map(([y, z]) => new Vector3(side * x, y, z));
+        return [[-0.57, hub - half] as const, ...line, [-0.57, hub + half] as const].map(([y, z]) => new Vector3(side * x(y, z), y, z));
     });
     const width = angles.length + 2;
     for (const [i, row] of rows.entries())

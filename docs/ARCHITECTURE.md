@@ -29,6 +29,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/vehicle-parts.ts` - batches the rigid parts of a body or wheel into one coloured mesh.
 - `src/panel-mesh.ts` - trims body panels out of one implicit surface, with normals from that surface and rolled edges.
 - `src/wagon-front.ts` - trial curved bonnet and driver's front wing for the 4×4, drawn with `?on=bodywork`.
+- `src/wagon-paint.ts` - trial clear coat for the 4×4 with a procedural forest and sky reflection, drawn with `?on=paint`.
 - `src/running-gear.ts` - tread, steel wheels and moving contact shade on the terrain.
 - `src/instruments.ts` - printed dial textures, pivoting needles and a gear display updated on shifts.
 - `src/wagon-cockpit.ts` - utility cabin trim, instrument placement and steering column driven by the front wheel angle.

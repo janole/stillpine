@@ -96,7 +96,17 @@ cut from one smooth surface in `src/wagon-front.ts`, so highlights run across
 the gap between them. The passenger's wing, nose, doors and paint stay as they
 are, which leaves both styles on one car. The wheel opening keeps clear of the
 tyre through full lock and travel. The panels are built with the wagon and add
-about 7,300 triangles to the body's 16,100, with no extra draw calls.
+about 2,800 triangles to the body's 16,100, with no extra draw calls. From the
+seat they hide at most 0.02° more than the plain body in any direction.
+
+## Trial paint
+
+Add `&on=paint` for a worn clear coat over the same spruce on every painted
+panel, with either bodywork. `src/wagon-paint.ts` mirrors a procedural treeline
+under the overcast sky, lower ahead and behind where the road opens the forest.
+It works in the shader alone: no texture, no reflection pass, and one code path
+for WebGPU and WebGL 2. Dust dulls and blurs it. The treeline is invented, so
+individual trees beside the car do not appear in it.
 
 ## Ride
 

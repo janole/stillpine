@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Box3, Mesh, Raycaster, Triangle, Vector3 } from "three/webgpu";
+import { Box3, DoubleSide, Mesh, MeshBasicNodeMaterial, Raycaster, Triangle, Vector3 } from "three/webgpu";
 
 import { wagon } from "../src/car.ts";
 import { defaultFov } from "../src/settings.ts";
@@ -9,7 +9,7 @@ import { createWagon } from "../src/wagon.ts";
 import { wagonFront } from "../src/wagon-front.ts";
 
 const { body, wheel } = createWagon(1, false);
-const sculpted = createWagon(1, false, undefined, true).body;
+const sculpted = createWagon(1, false, undefined, { sculpted: true }).body;
 
 test("tyre and lugs fit the cylinder used for contacts", () =>
 {
@@ -105,6 +105,85 @@ test("the sculpted panels keep the wagon's outline and the view over the bonnet"
             if (!blocked(plain, x, y)) {assert.ok(!blocked(skins, x, y), `${x} ${y}`);}
         }
     }
+});
+
+test("the sculpted front hides no verge or road beside and beyond it", () =>
+{
+    // Find the steepest clear look downwards per heading, in degrees left of straight ahead. The whole
+    // shell counts, so the wing beside the pillar and the raised latch are included.
+    const eye = new Vector3(...wagon.eye);
+    const horizon = (shell, heading) =>
+    {
+        const clear = degrees =>
+        {
+            const pitch = degrees * Math.PI / 180;
+            const direction = new Vector3(-Math.sin(heading) * Math.cos(pitch), Math.sin(pitch), -Math.cos(heading) * Math.cos(pitch));
+            return new Raycaster(eye, direction).intersectObject(shell.children[0]).length === 0;
+        };
+        let high = -30;
+        while (high < 5 && !clear(high)) {high++;}
+        let low = high - 1;
+        for (let i = 0; i < 7; i++)
+        {
+            const middle = (low + high) / 2;
+            if (clear(middle)) {high = middle;}
+            else {low = middle;}
+        }
+        return high;
+    };
+    for (let degrees = -30; degrees <= 60; degrees += 2)
+    {
+        // The pillar itself fills these headings.
+        if (degrees > 20 && degrees < 32) {continue;}
+        const heading = degrees * Math.PI / 180;
+        const lost = horizon(sculpted, heading) - horizon(body, heading);
+        // Accepted change: 0.02°, about 2 cm of road at 10 m.
+        assert.ok(lost <= 0.02, `${degrees}° left loses ${lost}°`);
+    }
+});
+
+test("dark backing closes every joint around the sculpted panels", () =>
+{
+    const shell = sculpted.children[0];
+    const first = (from, direction) => new Raycaster(new Vector3(...from), new Vector3(...direction)).intersectObject(shell)[0]?.point;
+    // Down through the joint behind the nose, out to the start of the rounded shoulder.
+    for (let x = -1.045; x <= -0.8; x += 0.005)
+    {
+        for (const z of [-2.2185, -2.2175, -2.217])
+        {
+            assert.ok(first([x, 1, z], [0, -1, 0])?.y > 0, `nose ${x} ${z}`);
+        }
+    }
+    // Down along the shut line between the bonnet and the wing.
+    for (let z = -2.262; z <= -1.03; z += 0.004)
+    {
+        assert.ok(first([-0.803, 1, z], [0, -1, 0])?.y > 0, `shut line ${z}`);
+    }
+    // Inwards through the joints at the nose and the door.
+    for (let y = -0.55; y <= 0.15; y += 0.01)
+    {
+        assert.ok(first([-1.6, y, -1.1275], [1, 0, 0])?.x < -0.95, `door ${y}`);
+        if (y < 0.05) {assert.ok(first([-1.6, y, -2.2185], [1, 0, 0])?.x < -0.95, `nose side ${y}`);}
+    }
+    // Outwards from the wheel's middle, the liner must take over before the wing's lip ends.
+    const { wing, liner } = wagonFront(-1);
+    const arch = [wing.skin, wing.recess, liner].map(geometry => new Mesh(geometry, new MeshBasicNodeMaterial({ side: DoubleSide })));
+    for (let x = -1.055; x <= -0.6; x += 0.0025)
+    {
+        for (let degrees = 0; degrees <= 180; degrees += 3)
+        {
+            const angle = degrees * Math.PI / 180;
+            const ray = new Raycaster(new Vector3(x, -0.29, -1.7), new Vector3(0, Math.sin(angle), Math.cos(angle)), 0, 0.72);
+            assert.ok(ray.intersectObjects(arch).length > 0, `arch ${x} ${degrees}°`);
+        }
+    }
+});
+
+test("the trial paint changes the material alone", () =>
+{
+    const [plain, coated] = [body, createWagon(1, false, undefined, { coated: true }).body].map(({ children }) => children[0]);
+    assert.ok(coated.material.isMeshPhysicalNodeMaterial && !plain.material.isMeshPhysicalNodeMaterial);
+    assert.deepEqual(coated.geometry.getAttribute("position").array, plain.geometry.getAttribute("position").array);
 });
 
 test("each sculpted panel closes on itself with outward normals", () =>
