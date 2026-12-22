@@ -31,7 +31,7 @@ const turnRightKeys = new Set(["ArrowRight"]);
 const runKeys = new Set(["ShiftLeft", "ShiftRight"]);
 
 /** Only the occupied wagon defers reset until a tap or hold is known. */
-export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolean) => void, onMute: () => void, onVehicleKey: (key: "KeyE" | "KeyV") => void, canRecover: () => boolean): Controls
+export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolean) => void, onMute: () => void, onVehicleKey: (key: "KeyE" | "KeyN" | "KeyV") => void, canRecover: () => boolean): Controls
 {
     const held = new Set<string>();
     let yaw = 0;
@@ -71,7 +71,7 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolea
             }, 750);
             return;
         }
-        if (event.code === "KeyE" || event.code === "KeyV")
+        if (event.code === "KeyE" || event.code === "KeyN" || event.code === "KeyV")
         {
             onVehicleKey(event.code);
             return;
@@ -140,8 +140,8 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolea
     };
 }
 
-/** Whether a key event belongs to an input, button or disclosure in the page. */
+/** Whether a key event belongs to an input, button, disclosure or dialog in the page. */
 function inFormControl(target: EventTarget | null): boolean
 {
-    return target instanceof HTMLElement && target.closest("input, select, textarea, button, summary") !== null;
+    return target instanceof HTMLElement && target.closest("input, select, textarea, button, summary, dialog") !== null;
 }

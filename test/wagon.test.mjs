@@ -83,7 +83,10 @@ test("the driver's sightlines and instruments follow steering, a shift and reset
     };
     globalThis.document = { createElement: () => ({ getContext: () => pen }) };
     t.after(() => { delete globalThis.document; });
-    const model = createWagon(1, true);
+    let refreshes = 0;
+    const map = { canvas: { width: 512, height: 336 }, refresh: () => ++refreshes === 1 };
+    const model = createWagon(1, true, map);
+    const screen = model.body.getObjectByName("Map");
     const tach = model.body.getObjectByName("Tachometer");
     const speed = model.body.getObjectByName("Speedometer");
     const steering = model.body.getObjectByName("Steering wheel");
@@ -98,6 +101,19 @@ test("the driver's sightlines and instruments follow steering, a shift and reset
     };
     drive(0, 3000, 60 / 3.6, 1);
     assert.ok(visible(tach) && visible(speed) && visible(gear));
+    // The whole screen is in sight, inside a 4:3 window at the default lens.
+    const half = Math.tan(75 * Math.PI / 360);
+    for (const u of [-0.5, 0, 0.5])
+    {
+        for (const v of [-0.5, 0, 0.5])
+        {
+            const { width, height } = screen.geometry.parameters;
+            const direction = new Vector3(u * width * 0.99, v * height * 0.99, 0).applyMatrix4(screen.matrixWorld).sub(eye);
+            assert.equal(firstHit(direction.clone())?.name, "Map", `${u} ${v}`);
+            direction.applyAxisAngle(new Vector3(1, 0, 0), 0.06);
+            assert.ok(direction.x / -direction.z < half * 4 / 3 && -direction.y / -direction.z < half);
+        }
+    }
     // The full pitch correction still looks through the windscreen. Roll
     // turns about the sightline and the eye never leaves the seat.
     for (const pitch of [-0.095, -0.06, -0.025])
@@ -107,9 +123,12 @@ test("the driver's sightlines and instruments follow steering, a shift and reset
     assert.equal(tach.rotation.z, 0);
     assert.ok(Math.abs(speed.rotation.z) < 1e-10);
     assert.equal(labels.at(-1), "1");
+    const { version } = screen.material.map;
     const count = labels.length;
     drive(-wagon.lock, 6000, 40, 1);
     assert.equal(labels.length, count);
+    assert.equal(refreshes, 2);
+    assert.equal(screen.material.map.version, version);
     assert.equal(steering.rotation.z, -3 * Math.PI);
     assert.equal(tach.rotation.z, -2 * Math.PI / 3);
     assert.equal(speed.rotation.z, tach.rotation.z);

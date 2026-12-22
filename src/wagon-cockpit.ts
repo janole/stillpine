@@ -1,7 +1,9 @@
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { attribute, mx_noise_float, positionLocal } from "three/tsl";
-import { BoxGeometry, CylinderGeometry, Group, LatheGeometry, MeshStandardNodeMaterial, Vector2 } from "three/webgpu";
+import { BoxGeometry, CanvasTexture, CylinderGeometry, Group, LatheGeometry, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, SRGBColorSpace, Vector2 } from "three/webgpu";
 
 import { wagon } from "./car.ts";
+import type { DashMap } from "./dash-map.ts";
 import type { DrivingFrame } from "./driving.ts";
 import { instruments } from "./instruments.ts";
 import { parts } from "./vehicle-parts.ts";
@@ -95,8 +97,30 @@ function cabinMaterial()
     return material;
 }
 
-/** Attach the live instruments and inclined steering column to the rigid body. */
-export function wagonCockpit()
+// A tablet on the dash between the rim and the gear window, below the line to the
+// bonnet's far edge and inside a 4:3 view. Dimmed so it sits with the printed dials.
+function mapScreen(map: DashMap, panels: ReturnType<typeof parts>)
+{
+    const width = 0.168;
+    const height = width * map.canvas.height / map.canvas.width;
+    const texture = new CanvasTexture(map.canvas);
+    texture.colorSpace = SRGBColorSpace;
+    texture.anisotropy = 4;
+    const face = new Mesh(new PlaneGeometry(width, height), new MeshBasicNodeMaterial({ map: texture, color: 0xc4c4c0, toneMapped: false }));
+    face.name = "Map";
+    face.position.set(-0.322, 0.26, -0.8);
+    face.rotation.set(-0.27, -0.45, 0, "YXZ");
+    const place = (geometry: BoxGeometry | RoundedBoxGeometry) => geometry.applyQuaternion(face.quaternion).translate(...face.position.toArray());
+    panels.add(place(new RoundedBoxGeometry(width + 0.018, height + 0.018, 0.02, 2, 0.007).translate(0, 0, -0.0105)), rubber);
+    panels.add(place(new BoxGeometry(0.05, 0.11, 0.03).translate(0, -0.05, -0.034)), vinyl);
+    return {
+        face,
+        update: (state: DrivingFrame) => { if (map.refresh(state)) {texture.needsUpdate = true;} },
+    };
+}
+
+/** Attach the live instruments, an optional map screen and inclined steering column to the rigid body. */
+export function wagonCockpit(map?: DashMap)
 {
     const panels = parts();
     trim(panels);
@@ -119,6 +143,8 @@ export function wagonCockpit()
     indicator.rotation.set(-0.37, -0.67, 0, "YXZ");
     panels.add(new BoxGeometry(0.081, 0.096, 0.086).translate(0, 0, -0.044)
         .applyQuaternion(indicator.quaternion).translate(...indicator.position.toArray()), rubber);
+    const screen = map ? mapScreen(map, panels) : undefined;
+    if (screen) {interior.add(screen.face);}
     const material = cabinMaterial();
     const wheel = steeringWheel(material);
     wheel.name = "Steering wheel";
@@ -135,6 +161,7 @@ export function wagonCockpit()
             // Three turns lock to lock. Jolt's right turn is negative about Y.
             wheel.rotation.z = (state.wheels[0]?.steer ?? 0) * 3 * Math.PI / wagon.lock;
             update(state);
+            screen?.update(state);
         },
     };
 }

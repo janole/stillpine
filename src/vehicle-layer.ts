@@ -1,5 +1,6 @@
 import { BoxGeometry, BufferGeometry, EdgesGeometry, Group, Line, LineBasicNodeMaterial, LineSegments, Vector3 } from "three/webgpu";
 
+import type { DashMap } from "./dash-map.ts";
 import type { DrivingFrame } from "./driving.ts";
 import type { Layer } from "./layer.ts";
 import type { Settings } from "./settings.ts";
@@ -72,10 +73,10 @@ function telemetry(state: DrivingFrame)
 }
 
 /** Load only the requested model. A missing chunk leaves the tuning rig usable. */
-export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings): Promise<Layer>
+export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings, map?: DashMap): Promise<Layer>
 {
     const model = kind === "offroad" && !settings.off.includes("model")
-        ? await import("./wagon.ts").then(module => module.createWagon(settings.seed, !settings.off.includes("cockpit"))).catch((error: unknown) =>
+        ? await import("./wagon.ts").then(module => module.createWagon(settings.seed, !settings.off.includes("cockpit"), map)).catch((error: unknown) =>
         {
             console.warn("Using vehicle outline", error);
             return undefined;

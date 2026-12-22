@@ -123,6 +123,12 @@ on the centred wheel and the end of a straight road line up. In a bend the
 seat, ahead of the rear axle, travels up to about 4° further into the turn
 than the body points. That is the same to either side.
 
+The map screen stands on the dash between the wheel rim and the gear window,
+0.168 m wide and turned about 26° to the driver. Its top stays below the far
+edge of the bonnet and all of it is in view at 75° in a 4:3 window. The face is
+dimmed to sit with the printed dials rather than glow. The other vehicles have
+no map. Use `&off=map` to compare the dash without it.
+
 Use `&off=cockpit` for the basic cabin with the same eye and exterior.
 Use `&off=telemetry` to check the instruments alone. Compare two seconds
 at the crest with the stop at twelve seconds, when the display reads N.
