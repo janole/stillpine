@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Box3, Raycaster, Triangle, Vector3 } from "three/webgpu";
+import { Box3, Mesh, Raycaster, Triangle, Vector3 } from "three/webgpu";
 
 import { wagon } from "../src/car.ts";
 import { defaultFov } from "../src/settings.ts";
 import { createWagon } from "../src/wagon.ts";
+import { wagonFront } from "../src/wagon-front.ts";
 
 const { body, wheel } = createWagon(1, false);
+const sculpted = createWagon(1, false, undefined, true).body;
 
 test("tyre and lugs fit the cylinder used for contacts", () =>
 {
@@ -23,7 +25,12 @@ test("tyre and lugs fit the cylinder used for contacts", () =>
     assert.ok(Math.abs(half - wagon.tyreWidth / 2) < 0.001, String(half));
 });
 
-test("the shell clears all four tyres through full travel and steering lock", () =>
+for (const [name, shell] of [["plain", body], ["sculpted", sculpted]])
+{
+    test(`the ${name} shell clears all four tyres through full travel and steering lock`, () => clearsTyres(shell));
+}
+
+function clearsTyres(shell)
 {
     // Enclose the rolling cylinder in thin slabs swept vertically through all
     // spring lengths. Test triangles in the steered wheel's coordinate frame.
@@ -40,7 +47,7 @@ test("the shell clears all four tyres through full travel and steering lock", ()
     }
     const reach = Math.hypot(radius, tyreWidth / 2) + margin;
     const half = tyreWidth / 2 + margin;
-    const vertices = body.children[0].geometry.getAttribute("position");
+    const vertices = shell.children[0].geometry.getAttribute("position");
     const triangle = new Triangle();
     const up = new Vector3(0, 1, 0);
     const bounds = new Box3();
@@ -71,6 +78,77 @@ test("the shell clears all four tyres through full travel and steering lock", ()
                 }
             }
         }
+    }
+}
+
+test("the sculpted panels keep the wagon's outline and the view over the bonnet", () =>
+{
+    const size = shell => new Box3().setFromBufferAttribute(shell.children[0].geometry.getAttribute("position"));
+    assert.deepEqual(size(sculpted), size(body));
+    const positions = Array.from(sculpted.children[0].geometry.getAttribute("position").array);
+    assert.ok(positions.every(Number.isFinite));
+    const { bonnet, wing } = wagonFront(-1);
+    const skins = [bonnet, wing].map(({ skin }) => new Mesh(skin));
+    for (const { geometry } of skins)
+    {
+        const box = new Box3().setFromBufferAttribute(geometry.getAttribute("position"));
+        assert.ok(box.min.x >= -wagon.width / 2 && box.min.z >= -wagon.length / 2);
+    }
+    // Look forward and down across the bonnet. The curved one must never hide more road.
+    const eye = new Vector3(...wagon.eye);
+    const blocked = (panels, x, y) => new Raycaster(eye, new Vector3(x, y, -2.8).sub(eye).normalize(), 0.7, 2.6).intersectObjects(panels).length > 0;
+    const plain = [body.children[0]];
+    for (let x = -0.95; x <= 0.8; x += 0.05)
+    {
+        for (let y = -0.8; y <= 0.1; y += 0.01)
+        {
+            if (!blocked(plain, x, y)) {assert.ok(!blocked(skins, x, y), `${x} ${y}`);}
+        }
+    }
+});
+
+test("each sculpted panel closes on itself with outward normals", () =>
+{
+    const { bonnet, wing } = wagonFront(-1);
+    for (const { skin, recess } of [bonnet, wing])
+    {
+        const points = skin.getAttribute("position");
+        const normals = skin.getAttribute("normal");
+        const corner = (source, i) => new Vector3().fromBufferAttribute(source, i);
+        const open = new Map();
+        for (const { index } of [skin, recess])
+        {
+            for (let i = 0; i < index.count; i += 3)
+            {
+                const [a, b, c] = [0, 1, 2].map(j => index.getX(i + j));
+                const face = new Triangle(corner(points, a), corner(points, b), corner(points, c));
+                assert.ok(face.getNormal(new Vector3()).dot(corner(normals, a)) > 0);
+                for (const [from, to] of [[a, b], [b, c], [c, a]])
+                {
+                    if (!open.delete(`${to},${from}`)) {open.set(`${from},${to}`, from);}
+                }
+            }
+        }
+        // Only the hidden inner end of the flange stays open: one loop, each vertex left once.
+        assert.equal(new Set(open.values()).size, open.size);
+        const [first] = open.keys();
+        const next = new Map([...open.keys()].map(edge => edge.split(",")));
+        let at = first.split(",")[0];
+        let length = 0;
+        do {at = next.get(at); length++;} while (at !== first.split(",")[0] && length <= open.size);
+        assert.equal(length, open.size);
+    }
+});
+
+test("the wheel liner faces the tyre", () =>
+{
+    const { liner } = wagonFront(-1);
+    const hub = new Vector3(-0.8, -0.3, wagon.axleMidpoint - wagon.wheelbase / 2);
+    const corner = i => new Vector3().fromBufferAttribute(liner.getAttribute("position"), liner.index.getX(i));
+    for (let i = 0; i < liner.index.count; i += 3)
+    {
+        const face = new Triangle(corner(i), corner(i + 1), corner(i + 2));
+        assert.ok(face.getNormal(new Vector3()).dot(hub.clone().sub(face.a)) > 0);
     }
 });
 

@@ -89,6 +89,15 @@ at 8 s. At 14 s the box centre is (34.937, −0.865, −51.407) with yaw
 −0.7630 rad. Compare at the same seed and lakebed. The Node replay uses
 road stones alone and allows 2 cm around its measured endpoint.
 
+## Trial bodywork
+
+Add `&on=bodywork` for a curved bonnet and driver's front wing. Both panels are
+cut from one smooth surface in `src/wagon-front.ts`, so highlights run across
+the gap between them. The passenger's wing, nose, doors and paint stay as they
+are, which leaves both styles on one car. The wheel opening keeps clear of the
+tyre through full lock and travel. The panels are built with the wagon and add
+about 7,300 triangles to the body's 16,100, with no extra draw calls.
+
 ## Ride
 
 The springs run at 1.35 Hz with a damping ratio of 0.70. A Jolt anti-roll

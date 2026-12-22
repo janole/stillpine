@@ -7,6 +7,7 @@ import { daylight } from "./daylight.ts";
 import { contactShade, roadWheel } from "./running-gear.ts";
 import { parts } from "./vehicle-parts.ts";
 import { wagonCockpit } from "./wagon-cockpit.ts";
+import { frontHeight, wagonFront } from "./wagon-front.ts";
 
 // Original forestry wagon. Dimensions in docs/UTILITY-4X4.md use the collision box centre.
 const spruce = 0x566659;
@@ -56,12 +57,32 @@ function glazing()
     return material;
 }
 
-function chassis({ box, add }: Parts)
+// The driver's front corner of the trial bodywork. Dark filler closes what the curved gaps would reveal.
+const trialSide = -1;
+function sculptedFront({ box, add }: Parts)
 {
+    const { bonnet, wing, liner } = wagonFront(trialSide);
+    for (const { skin, recess } of [bonnet, wing])
+    {
+        add(skin, spruce, paint);
+        add(recess, seal, 0.86);
+    }
+    add(liner, seal, 0.86);
+    box(edge, 0.915, 0.035, -1.57, 0.3, 0.099, 1.36, 0.032, paint);
+    box(seal, trialSide * 0.89, 0.025, -1.61, 0.24, 0.05, 1.17);
+}
+
+function chassis(panels: Parts, sculpted: boolean)
+{
+    const { box, add } = panels;
     box(seal, 0, -0.56, 0, 0.99, 0.42, 4.44, 0.07);
     box(steel, 0, -0.42, -0.05, 2.01, 0.45, 2.21, 0.03);
-    box(edge, 0, 0.035, -1.57, 2.13, 0.099, 1.36, 0.032, paint);
-    box(spruce, 0, 0.102, -1.56, 1.68, 0.09, 1.29, 0.036, paint, -0.042);
+    if (sculpted) {sculptedFront(panels);}
+    else
+    {
+        box(edge, 0, 0.035, -1.57, 2.13, 0.099, 1.36, 0.032, paint);
+        box(spruce, 0, 0.102, -1.56, 1.68, 0.09, 1.29, 0.036, paint, -0.042);
+    }
     box(steel, 0, -0.21, -1.56, 1.03, 0.56, 1.34);
     box(steel, 0, 0.002, 1.61, 2.06, 0.032, 1.18);
     box(seal, 0, 0.021, 1.615, 1.84, 0.016, 1.17);
@@ -92,15 +113,18 @@ function chassis({ box, add }: Parts)
                     box(tint, side * x, -0.43, axle + end * 0.55, depth, 0.28, 0.04, 0, finish);
                 }
             };
-            returnPanel(0.78, 0.51, seal);
-            returnPanel(1.055, 0.07, spruce);
+            if (!sculpted || side !== trialSide || axle !== front)
+            {
+                returnPanel(0.78, 0.51, seal);
+                returnPanel(1.055, 0.07, spruce);
+            }
             box(seal, side * 0.51, -0.335, axle, 0.03, 0.69, 1.12);
             box(seal, side * 0.89, -0.64, axle + 0.55, 0.345, 0.29, 0.022);
         }
     }
 }
 
-function nose({ box }: Parts)
+function nose({ box }: Parts, sculpted: boolean)
 {
     box(spruce, 0, -0.19, -2.265, 2.12, 0.53, 0.09, 0.019, paint);
     box(steel, 0, -0.525, -2.285, 2.18, 0.18, 0.13, 0.02);
@@ -116,13 +140,28 @@ function nose({ box }: Parts)
         box(alloy, side * 0.798, -0.15, -2.324, 0.29, 0.2, 0.022, 0.012);
         box(0xe4e2cb, side * 0.798, -0.15, -2.334, 0.25, 0.16, 0.019, 0.009, 0.21);
         box(0xd88431, side * 0.978, -0.15, -2.33, 0.051, 0.17, 0.025, 0.008, 0.28);
-        box(seal, side * 0.874, 0.086, -1.989, 0.047, 0.039, 0.135, 0.008);
+        const lift = sculpted && side === trialSide ? frontHeight(0.874, -1.989) - 0.0845 : 0;
+        box(seal, side * 0.874, 0.086 + lift, -1.989, 0.047, 0.039, 0.135, 0.008);
+        // The plain bonnet covers these vents. The curved one dips below them.
+        if (sculpted) {continue;}
         box(steel, side * 0.61, 0.151, -1.076, 0.26, 0.013, 0.15);
         for (let i = 0; i < 6; i++) {box(seal, side * 0.61, 0.16, -1.13 + i * 0.021, 0.232, 0.009, 0.011);}
     }
 }
 
-function cabin({ box, add }: Parts, panes: Parts)
+function doorSeal(box: Parts["box"], side: number, sculpted: boolean)
+{
+    if (!sculpted || side !== trialSide)
+    {
+        box(seal, side * 0.981, -0.201, -0.05, 0.092, 0.80, 2.22);
+        return;
+    }
+    // Keep its front end under the curved wing.
+    box(seal, side * 0.981, -0.201, 0.03, 0.092, 0.80, 2.06);
+    box(seal, side * 0.981, -0.251, -1.08, 0.092, 0.70, 0.16);
+}
+
+function cabin({ box, add }: Parts, panes: Parts, sculpted: boolean)
 {
     box(spruce, 0, 0.698, 0.747, 2.04, 0.104, 3.08, 0.049, paint);
     for (let i = -3; i <= 3; i++)
@@ -141,7 +180,7 @@ function cabin({ box, add }: Parts, panes: Parts)
         box(spruce, x, 0.405, -0.851, 0.108, 0.55, 0.113, 0.018, paint, 0.35);
         box(edge, x, 0.385, -0.889, 0.12, 0.52, 0.039, 0.01, paint, 0.35);
         box(edge, x, 0.651, 0.735, 0.14, 0.049, 3.08, 0.009, paint);
-        box(seal, side * 0.981, -0.201, -0.05, 0.092, 0.80, 2.22);
+        doorSeal(box, side, sculpted);
         box(spruce, side * 1.006, 0.112, 0.653, 0.107, 0.109, 3.19, 0.018, paint);
         for (const z of [0.029, 1.06, 2.164])
         {
@@ -226,15 +265,15 @@ function tail({ box }: Parts, panes: Parts)
     box(seal, 0.45, -0.682, 2.33, 0.079, 0.065, 0.01, 0.005);
 }
 
-/** Build the optional cockpit, shell and shared road wheel for the four hub pivots. */
-export function createWagon(seed: number, cockpit: boolean, map?: DashMap)
+/** Build the optional cockpit, shell and shared road wheel for the four hub pivots. `sculpted` swaps in the trial panels. */
+export function createWagon(seed: number, cockpit: boolean, map?: DashMap, sculpted = false)
 {
     const body = new Group();
     const panels = parts();
     const panes = parts();
-    chassis(panels);
-    nose(panels);
-    cabin(panels, panes);
+    chassis(panels, sculpted);
+    nose(panels, sculpted);
+    cabin(panels, panes, sculpted);
     if (!cockpit) {panels.box(seal, 0, 0.12, -0.83, 1.92, 0.086, 0.32, 0.036);}
     tail(panels, panes);
     const cabinDetail = cockpit ? wagonCockpit(map) : undefined;

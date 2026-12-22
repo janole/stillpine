@@ -80,7 +80,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
 {
     const wantsModel = kind === "offroad" && !settings.off.includes("model");
     const model = wantsModel
-        ? await import("./wagon.ts").then(module => module.createWagon(settings.seed, !settings.off.includes("cockpit"), map)).catch((error: unknown) =>
+        ? await import("./wagon.ts").then(module => module.createWagon(settings.seed, !settings.off.includes("cockpit"), map, settings.on.includes("bodywork"))).catch((error: unknown) =>
         {
             console.warn(opening ? "Walking without the 4×4" : "Using vehicle outline", error);
             return undefined;
