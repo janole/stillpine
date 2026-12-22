@@ -72,15 +72,21 @@ function telemetry(state: DrivingFrame)
     ].join("\n");
 }
 
-/** Load only the requested model. A missing chunk leaves the tuning rig usable. */
-export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings, map?: DashMap): Promise<Layer>
+/**
+ * Load only the requested model. A missing chunk leaves the tuning rig usable for a named vehicle.
+ * The opening walk goes without one instead, and shows telemetry only with `?on=telemetry`.
+ */
+export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings, opening: boolean, map?: DashMap): Promise<Layer | undefined>
 {
-    const model = kind === "offroad" && !settings.off.includes("model")
+    const wantsModel = kind === "offroad" && !settings.off.includes("model");
+    const model = wantsModel
         ? await import("./wagon.ts").then(module => module.createWagon(settings.seed, !settings.off.includes("cockpit"), map)).catch((error: unknown) =>
         {
-            console.warn("Using vehicle outline", error);
+            console.warn(opening ? "Walking without the 4×4" : "Using vehicle outline", error);
             return undefined;
         }) : undefined;
+    if (opening && wantsModel && !model) {return undefined;}
+    const wantsTelemetry = !settings.off.includes("telemetry") && (!opening || settings.on.includes("telemetry"));
     return {
         name: "vehicle",
         add: ({ scene, ground }) =>
@@ -99,7 +105,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
             // A failed physics start must leave the ground untouched too.
             let shade: ((frame: Group, state: DrivingFrame) => void) | undefined;
             scene.add(frame);
-            const display = settings.off.includes("telemetry") ? undefined : document.createElement("pre");
+            const display = wantsTelemetry ? document.createElement("pre") : undefined;
             if (display)
             {
                 display.id = "telemetry";

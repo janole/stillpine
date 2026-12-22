@@ -2,6 +2,7 @@ import { Euler, Vector3 } from "three/webgpu";
 
 import type { Physics } from "./physics.ts";
 import { wagonRecovery } from "./recovery.ts";
+import type { Settings } from "./settings.ts";
 import type { Terrain } from "./terrain.ts";
 import type { DriverInput, VehicleKind, VehicleState } from "./vehicle.ts";
 import { createVehicle, released, vehicles } from "./vehicle.ts";
@@ -15,10 +16,23 @@ export const driveDuration = 14;
 type Camera = "chase" | "cockpit";
 type Tilt = Pick<VehicleState, "pitch" | "roll">;
 
-/** Validate the opt-in vehicle and leave the normal walk alone on an unknown name. */
+/** Validate a vehicle's name and leave the walk alone on an unknown one. */
 export function vehicleKind(name: string | null): VehicleKind | undefined
 {
     return name && Object.hasOwn(vehicles, name) ? name as VehicleKind : undefined;
+}
+
+/**
+ * The vehicle in the scene. An address that names none gets the 4×4 on the opening walk (`opening`),
+ * but not at a named view or on the scripted walk, whose pictures and timings compare across builds.
+ */
+export function chooseVehicle(search: string, { view, route, off }: Pick<Settings, "view" | "route" | "off">): { kind: VehicleKind; opening: boolean } | undefined
+{
+    if (off.includes("vehicle")) {return undefined;}
+    const name = new URLSearchParams(search).get("vehicle");
+    if (name === null) {return view || route ? undefined : { kind: "offroad", opening: true };}
+    const kind = vehicleKind(name);
+    return kind && { kind, opening: false };
 }
 
 function scripted(terrain: Terrain, pose: Pose, speed: number, time: number): DriverInput
@@ -52,12 +66,12 @@ export function exitPose(terrain: Terrain, trunks: readonly Trunk[], at: Pose, k
     return undefined;
 }
 
-/** A single nearby vehicle and the transitions between parked, manual and replay. */
-export function createDriving(physics: Physics, terrain: Terrain, trunks: readonly Trunk[], kind: VehicleKind)
+/** A single vehicle and the transitions between parked, manual and replay. Replays and road recovery use the road's start wherever it is `parked`. */
+export function createDriving(physics: Physics, terrain: Terrain, trunks: readonly Trunk[], kind: VehicleKind, parked?: Pose)
 {
     const start = { ...terrain.roadPoint(terrain.walk.start + 3.5), pitch: 0 };
     const recovery = kind === "offroad" ? wagonRecovery(terrain, trunks, start) : undefined;
-    let vehicle = createVehicle(physics, terrain, kind, start);
+    let vehicle = createVehicle(physics, terrain, kind, parked ?? start);
     // Settle on the actual colliders before the first parked frame.
     for (let i = 0; i < 30; i++) {physics.step();}
     vehicle.park(true);
