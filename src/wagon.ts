@@ -22,7 +22,7 @@ const front = wagon.axleMidpoint - wagon.wheelbase / 2;
 const rear = front + wagon.wheelbase;
 type Parts = ReturnType<typeof parts>;
 
-function shellMaterial(seed: number, coated: boolean, light: Daylight["sky"])
+function shellMaterial(seed: number, coated: boolean, light: Daylight["sky"], highlight: number)
 {
     const finish = attribute("finish", "float");
     const p = positionLocal;
@@ -34,7 +34,7 @@ function shellMaterial(seed: number, coated: boolean, light: Daylight["sky"])
     const enamel = smoothstep(0.4, 0.6, finish).oneMinus();
     // Lamps are smoother than any painted panel and keep their plain sheen.
     const painted = enamel.mul(smoothstep(0.29, 0.36, finish));
-    const coating = coated ? clearCoat(painted, dust, light) : undefined;
+    const coating = coated ? clearCoat(painted, dust, light, highlight) : undefined;
     const material = coating?.material ?? new MeshStandardNodeMaterial();
     material.colorNode = mix(attribute("color", "vec3"), color(0xa08c72), dust.mul(enamel));
     // Under the coat, the enamel itself scatters the sun more widely.
@@ -284,8 +284,8 @@ function tail({ box }: Parts, panes: Parts)
     box(seal, 0.45, -0.682, 2.33, 0.079, 0.065, 0.01, 0.005);
 }
 
-/** Build the optional cockpit, shell and shared road wheel for the four hub pivots. `sculpted` swaps in the curved panels, `coated` the clear-coated paint, and the paint and glass mirror `sky`. */
-export function createWagon(seed: number, cockpit: boolean, map?: DashMap, { sculpted = false, coated = false, sky = daylights.overcast.sky } = {})
+/** Build the optional cockpit, shell and shared road wheel for the four hub pivots. `sculpted` swaps in the curved panels, `coated` the clear-coated paint, the paint and glass mirror `sky`, and `highlight` scales the sun's on the paint. */
+export function createWagon(seed: number, cockpit: boolean, map?: DashMap, { sculpted = false, coated = false, sky = daylights.overcast.sky, highlight = 1 } = {})
 {
     const body = new Group();
     const panels = parts();
@@ -298,7 +298,7 @@ export function createWagon(seed: number, cockpit: boolean, map?: DashMap, { scu
     const cabinDetail = cockpit ? wagonCockpit(map) : undefined;
     const windows = panes.mesh(glazing(sky));
     windows.castShadow = false;
-    body.add(panels.mesh(shellMaterial(seed, coated, sky)), windows);
+    body.add(panels.mesh(shellMaterial(seed, coated, sky, highlight)), windows);
     if (cabinDetail) {body.add(cabinDetail.interior);}
     return {
         body,

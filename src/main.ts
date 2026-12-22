@@ -257,7 +257,7 @@ try
     const cover: TileCover[] = [];
     const { daylight } = settings;
     const { mist } = daylight;
-    const air = mist ? mistyAir({ ...daylight, mist }, terrain.waterLevel, view.camera, settings.shafts) : plainAir(daylight);
+    const air = mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts) : plainAir(daylight);
     const context = { cover, tiles, scans: scans?.sets, palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, air, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
     const stand: Trunk[] = trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunks = active.includes(treesLayer) ? stand : [];

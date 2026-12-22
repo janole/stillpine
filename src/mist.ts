@@ -1,10 +1,11 @@
-import { cameraPosition, dot, float, Fn, max, mix, mx_fractal_noise_float, positionWorld, pow, screenUV, smoothstep, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
+import { cameraPosition, dot, float, Fn, If, max, mix, mx_fractal_noise_float, positionWorld, pow, screenUV, smoothstep, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
 import type { Camera, Node, NodeFrame, Texture } from "three/webgpu";
 import { DataTexture, LinearFilter, RepeatWrapping } from "three/webgpu";
 
 import type { Daylight, MistConditions } from "./daylight.ts";
 import { tiledNoise } from "./noise.ts";
 import type { Air } from "./sky.ts";
+import type { Terrain } from "./terrain.ts";
 import { horizon } from "./world-tile.ts";
 
 // Morning air: a clear sky seen through mist that thins with height. Its layers, a thin haze, the
@@ -17,19 +18,26 @@ import { horizon } from "./world-tile.ts";
 // with the camera. The sunlit share of the glow comes from the shafts (shafts.ts), or is one
 // constant without them.
 
+// Metres along a line of sight that share one reading of the patches, and where it is taken.
+const stretches: readonly { end?: number; at: number }[] = [
+    { end: 22, at: 11 },
+    { end: 60, at: 40 },
+    { at: 90 },
+];
+
 /** Where the shaft pass leaves the sunlit share of the mist up to each distance in metres, one per channel. */
 export const shaftSlices = [8, 20, 45, 95] as const;
 
 /** What the shaft pass needs to know of the mist, and where to put its result. */
 export interface ShaftMist
 {
-    /** Relative density of the mist at a world position. */
-    density: (point: Node<"vec3">) => Node<"float">;
+    /** Extinction per metre at a world position, `distance` from the eye. */
+    density: (point: Node<"vec3">, distance: Node<"float">) => Node<"float">;
     show: (map: Texture) => void;
 }
 
-/** The air of a condition with mist, thickest at `level`, the lake's surface. `camera` is the walker's; any other view is the lake's mirror. */
-export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }, level: number, camera: Camera, beams: boolean): Air & { shafts: ShaftMist }
+/** The air of a condition with mist, thickest at the lake's surface. `camera` is the walker's; any other view is the lake's mirror. */
+export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }, { waterLevel: level, lake }: Terrain, camera: Camera, beams: boolean): Air & { shafts: ShaftMist }
 {
     const clock = uniform(0);
     const towardsSun = vec3(...sun.direction);
@@ -46,36 +54,44 @@ export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }
         return slow.mul(0.65).add(quick.mul(0.35)).sub(0.5).mul(2.6 * mist.patches).add(1).max(0.08);
     };
 
-    // The mean of e^(−(y − level) / depth) between two heights, from its integral. Below the lake's
-    // surface the density stays level, for the hollows; the bank on the lake falls off there again.
-    const column = (y: Node<"float">, depth: number, hollows: boolean) =>
+    const ground = (xz: Node<"vec2">) =>
+        mix(mist.overLake, 1, smoothstep(0.75, 1.15, xz.sub(vec2(lake.x, lake.z)).length().div(lake.radius))).mul(mist.ground);
+
+    // The integral of e^(−(y − level) / depth) over height, from the lake's surface up. Below it the
+    // density stays level, for the hollows; the bank on the lake falls off there again.
+    const column = (y: Node<"float">, depth: number, hollows = true) =>
     {
         const h = y.sub(level);
         const above = h.abs().div(depth).negate().exp().oneMinus().mul(depth);
         return h.greaterThan(0).select(above, hollows ? h : above.negate());
-    };
-    const mean = (from: Node<"float">, to: Node<"float">, depth: number, hollows = true) =>
-    {
-        const rise = to.sub(from);
-        const flat = rise.abs().lessThan(0.05);
-        const middle = from.add(to).mul(0.5).sub(level);
-        const falling = (hollows ? middle.max(0) : middle.abs()).div(depth).negate().exp();
-        return flat.select(falling, column(to, depth, hollows).sub(column(from, depth, hollows)).div(flat.select(1, rise)));
     };
 
     /** Share of the light lost on the way from the eye, or from the water in the mirror, to a point `distance` from the eye. */
     const amount = (ray: Node<"vec3">, distance: Node<"float">) =>
     {
         const skipped = mirrored.mul(float(level).sub(cameraPosition.y).div(ray.y.max(1e-4))).min(distance);
-        const from = cameraPosition.add(ray.mul(skipped));
-        const path = distance.sub(skipped);
-        const to = from.y.add(ray.y.mul(path));
-        const reach = path.min(110);
-        const at = (share: number) => patches(from.xz.add(ray.xz.mul(reach.mul(share))));
-        const drifting = at(0.18).add(at(0.5)).add(at(0.85)).div(3);
-        const low = mean(from.y, to, mist.groundDepth).mul(mist.ground).add(mean(from.y, to, mist.lakeDepth, false).mul(mist.lake));
-        const thickness = mean(from.y, to, mist.airDepth).mul(mist.air).add(low.mul(drifting));
-        return thickness.mul(path).mul(path.div(path.add(mist.clear))).negate().exp().oneMinus();
+        const from = cameraPosition.add(ray.mul(skipped)).toVar();
+        const path = distance.sub(skipped).toVar();
+        // Never quite level, so that a difference in height always tells the length of the way.
+        const climb = ray.y.lessThan(0).select(ray.y.min(-3e-4), ray.y.max(3e-4)).toVar();
+        // The mist up to each end of a stretch, before the patches: the ground mist and the lake's bank.
+        const upTo = (length: Node<"float"> | number) =>
+        {
+            const y = from.y.add(climb.mul(length)).toVar();
+            return vec2(column(y, mist.groundDepth), column(y, mist.lakeDepth, false)).div(climb).toVar();
+        };
+        const ends = [upTo(0), ...stretches.map(({ end }) => upTo(end === undefined ? path : path.min(end)))];
+        // The ground mist adds up over stretches with one patch reading each. Neither moves with
+        // the surface, so a farther one always lies behind more mist.
+        const low = stretches.map(({ at }, i) =>
+        {
+            const here = from.xz.add(ray.xz.mul(at)).toVar();
+            const passed = (ends[i + 1] as Node<"vec2">).sub(ends[i] as Node<"vec2">);
+            return passed.x.mul(ground(here)).add(passed.y.mul(mist.lake)).mul(patches(here));
+        }).reduce((sum, part) => sum.add(part));
+        const high = column(from.y.add(climb.mul(path)), mist.airDepth).sub(column(from.y, mist.airDepth)).div(climb);
+        const thickness = high.mul(mist.air).add(low);
+        return thickness.mul(path.div(path.add(mist.clear))).negate().exp().oneMinus();
     };
 
     /** The mist's own light along a ray, with `lit` of the sun reaching it. */
@@ -110,7 +126,7 @@ export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }
         const nearer = mix(share.x, share.y, smoothstep(a, b, distance));
         const farther = mix(share.z, share.w, smoothstep(c, d, distance));
         const seen = mix(nearer, farther, smoothstep(b, c, distance));
-        return mix(seen, mist.lit, mirrored);
+        return mix(mix(mist.lit, seen, mist.shafts), mist.lit, mirrored);
     };
 
     const skyColour = Fn(([direction]: [Node<"vec3">]) =>
@@ -127,12 +143,15 @@ export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }
             const distance = toSurface.length().toVar();
             const ray = toSurface.div(distance).toVar();
             const share = amount(ray, distance);
-            return vec4(scattered(ray, lit(distance)), share);
+            const haze = vec4(scattered(ray, lit(distance)), share).toVar();
+            // Only the far rim needs the sky's own colour behind the mist.
+            If(distance.greaterThan(horizon - 35), () =>
+            {
+                haze.assign(mix(haze, vec4(skyColour(ray), 1), smoothstep(horizon - 35, horizon, distance)));
+            });
+            return haze;
         })().toVar();
-        const toSurface = positionWorld.sub(cameraPosition);
-        const fade = smoothstep(horizon - 35, horizon, toSurface.length());
-        // Only the far rim needs the sky's own colour behind the mist.
-        return { colour: mix(seen.rgb, skyColour(toSurface.normalize()), fade), amount: mix(seen.a, 1, fade) };
+        return { colour: seen.rgb, amount: seen.a };
     };
 
     return {
@@ -141,12 +160,14 @@ export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }
         surfaceHaze,
         update: time => { clock.value = time; },
         shafts: {
-            density: point =>
+            density: (point, distance) =>
             {
-                const h = point.y.sub(level).max(0);
-                const layer = (depth: number, strength: number) => h.div(depth).negate().exp().mul(strength);
-                const drifting = layer(mist.groundDepth, mist.ground).add(layer(mist.lakeDepth, mist.lake));
-                return layer(mist.airDepth, mist.air).add(drifting.mul(patches(point.xz)));
+                const h = point.y.sub(level);
+                const layer = (depth: number, strength: Node<"float"> | number, height = h.max(0)) => height.div(depth).negate().exp().mul(strength);
+                const drifting = layer(mist.groundDepth, ground(point.xz)).add(layer(mist.lakeDepth, mist.lake, h.abs()));
+                // The stretch before the eye that stays nearly clear, as in `amount`.
+                const past = distance.div(distance.add(mist.clear));
+                return layer(mist.airDepth, mist.air).add(drifting.mul(patches(point.xz))).mul(past.mul(past.oneMinus().add(1)));
             },
             show: result => { map.value = result; },
         },

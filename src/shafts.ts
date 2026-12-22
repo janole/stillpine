@@ -15,8 +15,8 @@ import type { View } from "./renderer.ts";
 // with each other, and the forest stands still, so nothing trails. A 4 × 4 ordered offset along the
 // ray turns the gaps between steps into a pattern that the second pass averages away exactly.
 
-const steps = 32;
-const height = 270;
+const steps = 20;
+const height = 216;
 
 /** Adds the passes that light the mist. `maps` lists the shadow maps, nearest first, once they exist. */
 export function addShafts(mist: ShaftMist, camera: PerspectiveCamera, maps: () => readonly LightShadow[], addScreenPass: View["addScreenPass"]): void
@@ -25,7 +25,7 @@ export function addShafts(mist: ShaftMist, camera: PerspectiveCamera, maps: () =
     const world = uniform(new Matrix4());
     const lens = uniform(new Vector2());
     let raw: Texture | undefined;
-    addScreenPass({
+    const drawn = addScreenPass({
         height,
         node: () =>
         {
@@ -41,6 +41,11 @@ export function addShafts(mist: ShaftMist, camera: PerspectiveCamera, maps: () =
         },
         ready: result => { raw = result; },
     });
+    if (!drawn)
+    {
+        console.warn("Drawing the mist without sunbeams: this device has no float render targets.");
+        return;
+    }
     addScreenPass({ height, node: () => raw && average(raw), ready: mist.show });
 }
 
@@ -65,7 +70,7 @@ function march(mist: ShaftMist, eye: Node<"vec3">, world: Node<"mat4">, lens: No
             const stride = after.sub(before);
             const distance = before.add(stride.mul(offset));
             const point = eye.add(ray.mul(distance)).toVar();
-            const thickness = mist.density(point).mul(stride).toVar();
+            const thickness = mist.density(point, distance).mul(stride).toVar();
             // What reaches the eye from here, dimmed by the mist in between.
             const weight = passed.negate().exp().mul(thickness);
             // Each map answers inside its own box, the nearest map first. The farthest lights the rest.

@@ -17,6 +17,8 @@ export interface MistConditions
     ground: number;
     /** Extinction of the shallow bank lying on the water, on top of the ground mist. */
     lake: number;
+    /** Share of the ground mist left over open water, so the lake shows from the road above it. */
+    overLake: number;
     /** Metres of height over which each of them thins to a third. */
     airDepth: number;
     groundDepth: number;
@@ -34,6 +36,17 @@ export interface MistConditions
     tight: number;
     /** Share of the mist in sunlight under the trees, where no shafts are drawn. */
     lit: number;
+    /** How far the shafts move that share up or down, as a fraction. */
+    shafts: number;
+}
+
+/** Leaves under a low sun. */
+export interface LeafConditions
+{
+    /** How far their shading leans towards the sun. */
+    lean: number;
+    /** Share of the sunlight that passes through to the far side. */
+    transmission: number;
 }
 
 /** One lighting condition: sky, haze, sun, fill and exposure. */
@@ -64,8 +77,10 @@ export interface Daylight
      * low over flat ground also needs its lookups lifted off the surface by `lift` texels of each map.
      */
     shadows: { reach: number; penumbra: number; lift?: number };
-    /** How far leaves turn their shading towards the sun, so light from behind shows through them. */
-    translucency?: number;
+    /** Leaves the sun shines through; without it they only reflect. */
+    leaves?: LeafConditions;
+    /** Strength of the sun's highlight on car paint, 1 unless given. The mirrored surroundings keep theirs. */
+    paintHighlight?: number;
 }
 
 /**
@@ -105,11 +120,12 @@ const morning: Daylight = {
     haze: { distance: 180, max: 0.97 },
     mist: {
         air: 0.0065,
-        ground: 0.04,
-        lake: 0.022,
+        ground: 0.034,
+        lake: 0.035,
+        overLake: 0,
         airDepth: 26,
-        groundDepth: 4.5,
-        lakeDepth: 1.6,
+        groundDepth: 4,
+        lakeDepth: 1,
         clear: 7,
         patches: 0.7,
         towards: [0.58, 0.56, 0.52],
@@ -118,12 +134,14 @@ const morning: Daylight = {
         wide: 1.5,
         tight: 2.6,
         lit: 0.5,
+        shafts: 0.78,
     },
     sun: { direction: fromBearing(-0.66, 11.5), colour: [1, 0.76, 0.5], intensity: 11 },
-    fill: { sky: [0.6, 0.72, 0.88], ground: [0.32, 0.29, 0.24], intensity: 3 },
+    fill: { sky: [0.6, 0.72, 0.88], ground: [0.32, 0.29, 0.24], intensity: 3.2 },
     exposure: 0.95,
     shadows: { reach: 120, penumbra: 2.5, lift: 3.5 },
-    translucency: 0.55,
+    leaves: { lean: 0.55, transmission: 0.75 },
+    paintHighlight: 0.04,
 };
 
 /** The conditions `?light=` chooses from. */

@@ -79,7 +79,7 @@ function telemetry(state: DrivingFrame)
 export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings, opening: boolean, map?: DashMap): Promise<Layer | undefined>
 {
     const wantsModel = kind === "offroad" && !settings.off.includes("model");
-    const finish = { sculpted: !settings.off.includes("bodywork"), coated: !settings.off.includes("paint"), sky: settings.daylight.sky };
+    const finish = { sculpted: !settings.off.includes("bodywork"), coated: !settings.off.includes("paint"), sky: settings.daylight.sky, highlight: settings.daylight.paintHighlight };
     const model = wantsModel
         ? await import("./wagon.ts").then(module => module.createWagon(settings.seed, !settings.off.includes("cockpit"), map, finish)).catch((error: unknown) =>
         {

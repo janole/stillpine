@@ -26,6 +26,16 @@ test("the address chooses the condition and anything unknown is the overcast", (
     for (const name of [null, "", "overcast", "noon", "toString"]) {assert.equal(readDaylight(name), overcast);}
 });
 
+test("the overcast asks for none of the morning's materials", () =>
+{
+    for (const key of ["mist", "leaves", "paintHighlight"])
+    {
+        assert.equal(overcast[key], undefined);
+        assert.ok(morning[key], key);
+    }
+    assert.equal(overcast.shadows.lift, undefined);
+});
+
 test("the morning sun is a unit vector 8 to 15° up", () =>
 {
     assert.ok(Math.abs(Math.hypot(...morning.sun.direction) - 1) < 1e-12);

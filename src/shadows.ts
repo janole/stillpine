@@ -77,9 +77,15 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
         // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- three's nodes are typed apart from their classes.
         shadow.shadowNode = cascades;
         // The cascades are cut from the camera's frustum, so they follow a resize.
-        let aspect = camera.aspect;
+        let { aspect, fov } = camera;
         const follow = () =>
         {
+            // The overcast keeps the cascades of its first field of view, and its frames with them.
+            if ((camera.aspect !== aspect || lift && camera.fov !== fov) && cascades.camera)
+            {
+                ({ aspect, fov } = camera);
+                cascades.updateFrustums();
+            }
             // Both views use the same maps. Refresh once per scene update.
             for (const light of cascades.lights)
             {
@@ -90,11 +96,6 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
                     const { left, right } = light.shadow.camera;
                     if (lift) {light.shadow.normalBias = lift * (right - left) / mapSize;}
                 }
-            }
-            if (camera.aspect !== aspect && cascades.camera)
-            {
-                aspect = camera.aspect;
-                cascades.updateFrustums();
             }
         };
         return { follow, maps: () => cascades.lights.flatMap(({ shadow: map }) => map ?? []) };

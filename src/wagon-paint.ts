@@ -22,13 +22,14 @@ function surroundings(ray: Node<"vec3">, soften: Node<"float">, light: Daylight[
     return mix(forest, sky, smoothstep(crowns.sub(soften), crowns.add(soften), ray.y));
 }
 
-/** Clear-coated material and the light it mirrors. `painted` masks the enamel, `dust` (0 to about 0.6) dulls and blurs its reflections, and `light` is the sky above. */
-export function clearCoat(painted: Node<"float">, dust: Node<"float">, light: Daylight["sky"])
+/** Clear-coated material and the light it mirrors. `painted` masks the enamel, `dust` (0 to about 0.6) dulls and blurs its reflections, `light` is the sky above and `highlight` scales the sun's. */
+export function clearCoat(painted: Node<"float">, dust: Node<"float">, light: Daylight["sky"], highlight = 1)
 {
     const material = new MeshPhysicalNodeMaterial();
     const worn = dust.mul(1.7).min(1);
     const coat = painted.mul(worn.mul(0.85).oneMinus());
-    material.clearcoatNode = coat;
+    material.clearcoatNode = highlight === 1 ? coat : coat.mul(highlight);
+    if (highlight !== 1) {material.specularIntensityNode = mix(float(1), float(highlight), painted);}
     // Only the sun's highlight depends on this. A smoother coat burns the bonnet's fold to a white stripe.
     material.clearcoatRoughnessNode = mix(float(0.52), float(0.7), worn);
     const view = cameraPosition.sub(positionWorld).normalize();

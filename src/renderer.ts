@@ -37,8 +37,8 @@ export interface View
     addMirror: (surface: Mesh, regions: Box3[]) => Mirror | undefined;
     /** Capture linear colour and depth before a transparent draw when supported. */
     sceneCopy: () => SceneCopy | undefined;
-    /** Draws a node over the whole view into a small linear texture before every frame. */
-    addScreenPass: (pass: ScreenPass) => void;
+    /** Draws a node over the whole view into a small linear texture before every frame. False when the device can't. */
+    addScreenPass: (pass: ScreenPass) => boolean;
     /** Transcodes and uploads the optional material library for the active device. */
     preloadScans: () => Promise<Scans>;
     /** Draws the scene once from the camera. */
@@ -139,7 +139,11 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             reflect = pass.draw;
             return pass;
         },
-        addScreenPass: pass => { if (supportsFloat) {passes.push(screenPass(renderer, camera, pass));} },
+        addScreenPass: pass =>
+        {
+            if (supportsFloat) {passes.push(screenPass(renderer, camera, pass));}
+            return Boolean(supportsFloat);
+        },
         sceneCopy: () => supportsFloat ? sceneCopy() : undefined,
         preloadScans: async () =>
         {

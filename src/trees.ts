@@ -18,13 +18,14 @@ export const treesLayer: Layer = {
     name: "trees",
     add: context =>
     {
+        const { daylight } = context.settings;
         context.solids.push(...trunkSolids(context.trees, context.terrain.height));
         const stands = new Set<ReturnType<typeof stand>>();
         for (const birch of [false, true])
         {
             const map = barkTexture(birch);
             const wood = new MeshStandardNodeMaterial({ map, bumpMap: map, bumpScale: birch ? 0.002 : 0.012, vertexColors: true, roughness: 0.94 });
-            const leaves = leafMaterial({ map: sprayTexture(birch), vertexColors: true, side: DoubleSide, alphaTest: 0.32 }, context.settings.daylight);
+            const leaves = leafMaterial({ map: sprayTexture(birch), vertexColors: true, side: DoubleSide, alphaTest: 0.32 }, daylight.sun, daylight.leaves);
             // Linear multipliers on the seeded sprays. Retain the lighter birch tips.
             const tint = birch ? new Color(0.58, 0.62, 1.65) : new Color(0.52, 0.61, 1.39);
             context.palette.tint(leaves.color, birch ? "birch" : "pine", new Color(), tint);

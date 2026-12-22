@@ -95,8 +95,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure.
 - `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it, as an `Air` that a condition with mist replaces.
 - `src/mist.ts` - the morning's `Air`: a clear sky behind height mist with drifting patches, worked out per surface in closed form.
-- `src/shafts.ts` - beams in the mist: a 270-line march through the sun's shadow maps before the frame, off with `?shafts=off`.
-- `src/foliage.ts` - leaf material, lit from behind when a condition asks for it.
+- `src/shafts.ts` - beams in the mist: a 216-line march through the sun's shadow maps before the frame, off with `?shafts=off`.
+- `src/foliage.ts` - leaf material that lets sunlight through to its far side when a condition asks for it.
 - `src/shadows.ts` - cascaded, single or no sun shadows, chosen on the switchboard (`?fx=shadows:`).
 - `src/probes.ts` - opt-in stone, bark and soil calibration set in sun and shade.
 
