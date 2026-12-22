@@ -78,9 +78,9 @@ function sculptedPanels({ box, add }: Parts)
     {
         box(seal, side * 0.89, 0.025, -1.6165, 0.24, 0.05, 1.211);
         // Behind the seam at the nose, a few millimetres under the skin. Painted, so the seam looks no bolder than the door's.
-        box(edge, side * 0.975, -0.197, -2.2185, 0.16, 0.494, 0.008, 0, paint);
+        box(edge, side * 0.975, -0.197, -2.2205, 0.16, 0.494, 0.012, 0, paint);
         // Below the corner post, between the rear opening and the bumper.
-        box(seal, side * 0.98, -0.503, 2.124, 0.15, 0.125, 0.05);
+        box(seal, side * 0.98, -0.4975, 2.124, 0.15, 0.136, 0.05);
     }
 }
 

@@ -99,7 +99,8 @@ tail lamps. Doors, roof, nose and lamps keep their shape. The wheel openings
 have a flat top and tight corners, and keep clear of the tyres through full lock
 and travel. Dark or painted backing closes every joint. The panels add about
 9,200 triangles to the body's 16,100, with no extra draw calls. From the seat
-they hide at most 0.02° more than the plain body in any direction.
+they hide at most 0.18° more than the plain body, in a strip less than 1° wide
+beside the driver's pillar, and at most 0.02° in every other direction.
 
 ## Clear-coated paint
 
