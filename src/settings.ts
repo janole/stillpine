@@ -1,3 +1,5 @@
+import type { Daylight } from "./daylight.ts";
+import { readDaylight } from "./daylight.ts";
 import type { GaitFeel } from "./gait.ts";
 import { defaultFeel, feelScales, feelSwitches } from "./gait.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
@@ -23,7 +25,8 @@ import { readWater, waterSearch } from "./water.ts";
 // while standing still, and `?pixels=1.5` caps the drawing resolution below two device pixels per
 // CSS pixel (the panel switches these three). `?vehicle=` names what to drive (driving.ts reads it);
 // without it the 4×4 stands beside the road, except at a named view or on the scripted walk.
-// Pure, for the Node tests.
+// `?light=morning` swaps the overcast for a low sun and mist (daylight.ts), and `?shafts=off` leaves
+// out its beams. Pure, for the Node tests.
 
 /** How free walking moves: a Jolt character, or gliding over the sampler. */
 export type WalkerMode = "physics" | "simple";
@@ -77,6 +80,10 @@ export interface Settings
     on: string[];
     /** Shadow-map edge in texels, per cascade. */
     shadowMapSize: number;
+    /** The lighting condition, fixed at startup. */
+    daylight: Daylight;
+    /** Whether beams of sunlight show in the mist. */
+    shafts: boolean;
     gpuTiming: boolean;
     /** Device pixels per CSS pixel, overriding the screen's; at most two. */
     pixelRatio: number | undefined;
@@ -111,6 +118,7 @@ export function readSettings(search: string): Settings
     const seed = Number.parseInt(query.get("seed") ?? "", 10);
     const view = query.get("view") ?? "";
     const time = Number.parseFloat(query.get("t") ?? "");
+    const daylight = readDaylight(query.get("light"));
     const mapSize = Number.parseInt(query.get("shadowmap") ?? "", 10);
     return {
         seed: Number.isSafeInteger(seed) ? seed : 1,
@@ -121,12 +129,14 @@ export function readSettings(search: string): Settings
         off: (query.get("off") ?? "").split(",").filter(Boolean),
         on: (query.get("on") ?? "").split(",").filter(Boolean),
         shadowMapSize: shadowMapSizes.includes(mapSize) ? mapSize : 2048,
+        daylight,
+        shafts: query.get("shafts") !== "off",
         gpuTiming: query.has("gputime"),
         pixelRatio: readPixelRatio(query.get("dpr")),
         walker: query.get("walker") === "simple" ? "simple" : "physics",
         walk: readFeel(query.get("walk"), query.get("bob")),
         forest: forestColour(Number(query.get("warmth")), Number(query.get("greens")), query.get("season")),
-        water: readWater(query.get("water")),
+        water: readWater(query.get("water"), daylight.sky),
         ...readLens(query),
         idle: query.get("idle") !== "off",
         fps: readInRange(query.get("fps"), fpsRange),

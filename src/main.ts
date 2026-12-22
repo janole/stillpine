@@ -20,6 +20,7 @@ import { lakebedLayer } from "./lakebed.ts";
 import type { Layer, LayerUpdate } from "./layer.ts";
 import { activeLayers } from "./layer.ts";
 import { lightLayer } from "./light.ts";
+import { mistyAir } from "./mist.ts";
 import { createPalette } from "./palette.ts";
 import { attachPanel } from "./panel.ts";
 import type { Physics, Probe } from "./physics.ts";
@@ -34,6 +35,7 @@ import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames 
 import type { Scans } from "./scans.ts";
 import type { ForestColour } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
+import { plainAir } from "./sky.ts";
 import type { Solid } from "./solids.ts";
 import { attachSound } from "./sound.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
@@ -253,7 +255,10 @@ try
     const palette = createPalette(fx, settings.forest);
     const tiles: TileLayer[] = [];
     const cover: TileCover[] = [];
-    const context = { cover, tiles, scans: scans?.sets, palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
+    const { daylight } = settings;
+    const { mist } = daylight;
+    const air = mist ? mistyAir({ ...daylight, mist }, terrain.waterLevel, view.camera, settings.shafts) : plainAir(daylight);
+    const context = { cover, tiles, scans: scans?.sets, palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, air, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
     const stand: Trunk[] = trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunks = active.includes(treesLayer) ? stand : [];
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);

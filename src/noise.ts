@@ -82,3 +82,29 @@ export function smoothstep(edge0: number, edge1: number, x: number): number
     const t = Math.min(Math.max((x - edge0) / (edge1 - edge0), 0), 1);
     return t * t * (3 - 2 * t);
 }
+
+/** Soft noise that repeats seamlessly, as `size`² RGBA bytes around a mean of one half. */
+export function tiledNoise(seed: number, size: number): Uint8Array<ArrayBuffer>
+{
+    const noise = createNoise2(seed);
+    const cells = 6;
+    const value = (x: number, y: number): number => noise(x, y) + 0.5 * noise(2 * x + 31.7, 2 * y) + 0.25 * noise(4 * x, 4 * y + 17.3);
+    const pixels = new Uint8Array(4 * size * size);
+    for (let j = 0; j < size; j++)
+    {
+        for (let i = 0; i < size; i++)
+        {
+            const u = i / size;
+            const v = j / size;
+            const x = u * cells;
+            const y = v * cells;
+            // Blend four copies a period apart, keeping the variance even across the tile.
+            const weights = [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v];
+            const copies = [value(x, y), value(x - cells, y), value(x, y - cells), value(x - cells, y - cells)];
+            const sum = copies.reduce((total, copy, k) => total + copy * (weights[k] ?? 0), 0);
+            const level = 0.5 + 0.42 * sum / Math.hypot(...weights);
+            pixels.fill(Math.round(255 * Math.min(1, Math.max(0, level))), 4 * (i + j * size), 4 * (i + j * size) + 4);
+        }
+    }
+    return pixels;
+}

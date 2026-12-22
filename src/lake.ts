@@ -3,7 +3,7 @@ import type { BufferGeometry, Node } from "three/webgpu";
 import { Box3, Color, Float32BufferAttribute, IcosahedronGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
-import { sunDirection } from "./daylight.ts";
+import type { Vec3 } from "./daylight.ts";
 import { disturbanceSlopes } from "./disturbance-slopes.ts";
 import { prescribeDisturbances } from "./disturbances.ts";
 import { foamCover } from "./foam-cover.ts";
@@ -14,7 +14,7 @@ import { refractedWater } from "./refraction.ts";
 import type { Mirror, SceneCopy } from "./renderer.ts";
 import { fineRipples } from "./ripples.ts";
 import { bendWeight } from "./shoaling.ts";
-import { surfaceHaze } from "./sky.ts";
+import type { Air } from "./sky.ts";
 import { originalWaves, waveAmplitudes, waveModes, windHeading } from "./spectrum.ts";
 import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
@@ -29,7 +29,7 @@ import { horizon } from "./world-tile.ts";
 /** Wind-ruffled sky reflection over dark water. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, terrain, water, settings, ground, views, addMirror, sceneCopy, reedCover, pads }) =>
+    add: ({ scene, terrain, water, settings, ground, views, addMirror, sceneCopy, reedCover, pads, air }) =>
     {
         const clock = uniform(0);
         const material = new MeshBasicNodeMaterial();
@@ -49,7 +49,7 @@ export const lakeLayer: Layer = {
             if (ground) {ground.material.colorNode = wetBed(ground.material.colorNode, water.meanLevel, settings.water);}
         }
         const disturbances = lakeDisturbances(water, views.shore, settings.water);
-        material.colorNode = waterColour(clock, settings.water, terrain, mirror, !settings.off.includes("light"), reedCover, pads, disturbances?.slope, foam, transmission);
+        material.colorNode = waterColour(clock, settings.water, terrain, mirror, settings.off.includes("light") ? undefined : air, settings.daylight.sun.direction, reedCover, pads, disturbances?.slope, foam, transmission);
         scene.add(mesh, ...lakeStones(rocks, terrain.seed, settings.water, transmission ? water.meanLevel : undefined));
         const marker = settings.on.includes("float") ? new Mesh(new IcosahedronGeometry(0.06, 2),
             new MeshBasicNodeMaterial({ color: 0xff7518 })) : undefined;
@@ -125,7 +125,7 @@ function wetRegions(geometry: BufferGeometry, origin: Vector3)
     return [...regions.values()].map(box => box.expandByVector(new Vector3(1, 0.1, 1)));
 }
 
-function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terrain, mirror: Mirror | undefined, light: boolean, reedCover: LayerContext["reedCover"], pads: LayerContext["pads"], disturbance: Node<"vec2"> | undefined, foam: ReturnType<typeof foamCover>, transmission?: { depth: Node<"float"> } | { screen: SceneCopy })
+function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terrain, mirror: Mirror | undefined, air: Air | undefined, sunDirection: Vec3, reedCover: LayerContext["reedCover"], pads: LayerContext["pads"], disturbance: Node<"vec2"> | undefined, foam: ReturnType<typeof foamCover>, transmission?: { depth: Node<"float"> } | { screen: SceneCopy })
 {
     const strength = uniform(water.wind).onFrameUpdate(() => water.wind);
     const sun = uniform(water.sunVisibility).onFrameUpdate(() => water.sunVisibility);
@@ -151,19 +151,20 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
     const cloud = gradient.add(sky("glow").mul(glow));
 
     const skyWeight = reflectedSkyWeight(ray, detail?.variance, reedCover);
-    const scene = mirror ? reflectedScene(mirror, incident, ray, cloud, detail?.variance ?? float(0)) : undefined;
+    const mirrored = mirror ? reflectedScene(mirror, incident, ray, cloud, detail?.variance ?? float(0)) : undefined;
+    const scene = mirrored && air?.beyondWater ? hazedBody(mirrored, true, air) : mirrored;
     const cosine = dot(incident.negate(), normal).clamp();
     const reflected = scene ?? cloud.mul(skyWeight);
     const { cover, transparent } = surfaceCover(pads, reflected, cosine, foam?.coverage(compression),
-        Boolean(mirror || (transmission && "screen" in transmission)), light);
+        Boolean(mirror || (transmission && "screen" in transmission)), air);
     if (transmission)
     {
         const scatter = water.preset === "clear" ? color(0x102e32).rgb : color(0x201408).rgb;
         if ("depth" in transmission)
         {
-            return transparent(throughWater(water, transmission.depth, cosine, reflected, hazedBody(scatter, Boolean(mirror), light)));
+            return transparent(throughWater(water, transmission.depth, cosine, reflected, hazedBody(scatter, Boolean(mirror), air)));
         }
-        const haze = light ? surfaceHaze() : undefined;
+        const haze = air?.surfaceHaze();
         const fogged = (c: Node<"vec3">) => haze ? mix(c, haze.colour, haze.amount) : c;
         return cover(refractedWater(transmission.screen, water, incident, normal, cosine, scene ?? fogged(reflected), fogged(scatter)));
     }
@@ -179,7 +180,7 @@ function waterColour(clock: Node<"float">, water: WaterConditions, terrain: Terr
     const attenuation = vec3(...overcast.tint).sub(tint.mul(clarity)).mul(3).exp();
     const body = color(0x1d3435).rgb.mul(attenuation);
     if (!scene) {return cover(mix(body, cloud, reflection));}
-    return cover(mix(hazedBody(body, true, light), scene, fresnel.mul(contrast).mul(open)));
+    return cover(mix(hazedBody(body, true, air), scene, fresnel.mul(contrast).mul(open)));
 }
 
 function surfaceNormal(terrain: Terrain, water: WaterConditions, clock: Node<"float">, gust: Node<"float">, strength: Node<"float">, open: Node<"float">, pads: LayerContext["pads"], disturbance?: Node<"vec2">)
@@ -201,9 +202,9 @@ function surfaceNormal(terrain: Terrain, water: WaterConditions, clock: Node<"fl
 }
 
 // Floating leaves cover the froth. Blend both in premultiplied space for the transparent bed.
-function surfaceCover(pads: LayerContext["pads"], reflected: Node<"vec3">, cosine: Node<"float">, bubbles: Node<"float"> | undefined, manualFog: boolean, light: boolean)
+function surfaceCover(pads: LayerContext["pads"], reflected: Node<"vec3">, cosine: Node<"float">, bubbles: Node<"float"> | undefined, manualFog: boolean, air: Air | undefined)
 {
-    const white = bubbles ? hazedBody(color(0xdce6dd).rgb, manualFog, light) : undefined;
+    const white = bubbles ? hazedBody(color(0xdce6dd).rgb, manualFog, air) : undefined;
     const leaf = pads ? mix(pads.colour, reflected, cosine.oneMinus().pow(5).mul(0.48).add(0.045)) : undefined;
     function cover(base: Node<"vec3">)
     {
@@ -231,11 +232,11 @@ function reflectedSkyWeight(ray: Node<"vec3">, variance?: Node<"float">, reedCov
     return reedCover ? weight.mul(reedCover(ray).oneMinus()) : weight;
 }
 
-// The mirror already sees haze over the entire reflected path.
-function hazedBody(body: Node<"vec3">, manualFog: boolean, light: boolean)
+// The mirror already sees haze over the entire reflected path, unless the air says otherwise.
+function hazedBody(body: Node<"vec3">, manualFog: boolean, air: Air | undefined)
 {
-    if (!manualFog || !light) {return body;}
-    const haze = surfaceHaze();
+    if (!manualFog || !air) {return body;}
+    const haze = air.surfaceHaze();
     return mix(body, haze.colour, haze.amount);
 }
 

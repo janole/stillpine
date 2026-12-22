@@ -1,6 +1,7 @@
 import type { BufferGeometry } from "three/webgpu";
 import { Color, DoubleSide, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
+import { leafMaterial } from "./foliage.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { trunkSolids } from "./solids.ts";
 import type { TreeSpot } from "./tree-placement.ts";
@@ -23,7 +24,7 @@ export const treesLayer: Layer = {
         {
             const map = barkTexture(birch);
             const wood = new MeshStandardNodeMaterial({ map, bumpMap: map, bumpScale: birch ? 0.002 : 0.012, vertexColors: true, roughness: 0.94 });
-            const leaves = new MeshStandardNodeMaterial({ map: sprayTexture(birch), vertexColors: true, side: DoubleSide, alphaTest: 0.32, roughness: 0.95 });
+            const leaves = leafMaterial({ map: sprayTexture(birch), vertexColors: true, side: DoubleSide, alphaTest: 0.32 }, context.settings.daylight);
             // Linear multipliers on the seeded sprays. Retain the lighter birch tips.
             const tint = birch ? new Color(0.58, 0.62, 1.65) : new Color(0.52, 0.61, 1.39);
             context.palette.tint(leaves.color, birch ? "birch" : "pine", new Color(), tint);
@@ -76,7 +77,7 @@ export const treesLayer: Layer = {
 
 function stand({ scene, palette }: LayerContext, spots: TreeSpot[], birch: boolean, young: boolean,
     full: ReturnType<typeof treeShape>, simple: ReturnType<typeof treeShape>, wood: MeshStandardNodeMaterial,
-    leaves: MeshStandardNodeMaterial, ground: LayerContext["terrain"]["height"])
+    leaves: ReturnType<typeof leafMaterial>, ground: LayerContext["terrain"]["height"])
 {
     const { height, radius } = dimensions(birch, young);
     const trees = spots.map(spot =>
@@ -90,7 +91,7 @@ function stand({ scene, palette }: LayerContext, spots: TreeSpot[], birch: boole
         return { x, z, matrix, tint, phase: turn / (2 * Math.PI), jitter: 8 * Math.sin(turn), near: undefined as boolean | undefined };
     });
 
-    function batch(geometry: BufferGeometry, material: MeshStandardNodeMaterial)
+    function batch(geometry: BufferGeometry, material: MeshStandardNodeMaterial | ReturnType<typeof leafMaterial>)
     {
         const mesh = new InstancedMesh(geometry, material, spots.length);
         mesh.castShadow = mesh.receiveShadow = true;

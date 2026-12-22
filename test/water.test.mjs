@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { daylight } from "../src/daylight.ts";
+import { daylights } from "../src/daylight.ts";
 import { readSettings, viewSearch } from "../src/settings.ts";
 import { overcast, readWater, recommended, setWaterTechnique, waterSearch, waterTechniqueNames, waterTechniques } from "../src/water.ts";
 
@@ -10,7 +10,8 @@ const original = readWater("water:001");
 test("the recommended lake leaves stone trials, foam and test drops off", () =>
 {
     const water = readWater(null);
-    assert.equal(water.sky, daylight.sky);
+    assert.equal(water.sky, daylights.overcast.sky);
+    assert.equal(readSettings("?light=morning").water.sky, daylights.morning.sky);
     assert.equal(water.sunVisibility, 0);
     assert.equal(water.wind, 1);
     assert.equal(water.clarity, 1);
