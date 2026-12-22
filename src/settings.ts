@@ -31,7 +31,9 @@ export type WalkerMode = "physics" | "simple";
 const shadowMapSizes = [512, 1024, 2048, 4096];
 
 /** Vertical field of view in degrees, unless the address or the panel asks for another. */
-export const defaultFov = 75;
+export const defaultFov = { fov: 75, chaseFov: 75, cockpitFov: 55 } as const;
+/** The settings slider follows the active camera. Only the wagon has separate driving lenses. */
+export type Lens = keyof typeof defaultFov;
 /** The fields of view and eye heights the address and the panel accept. */
 export const fovRange = { min: 30, max: 90 } as const;
 export const eyeRange = { min: 1, max: 2 } as const;
@@ -84,6 +86,9 @@ export interface Settings
     forest: ForestColour;
     /** Vertical field of view in degrees. */
     fov: number;
+    /** Independent vertical fields of view for the 4×4. */
+    chaseFov: number;
+    cockpitFov: number;
     /** Eye height above the feet in metres. */
     eye: number;
     /** Whether the page draws less, then stops, while the window is unfocused or hidden. */
@@ -97,7 +102,7 @@ export interface Settings
 }
 
 /** The settings the panel changes while walking. */
-export type ViewSettings = Pick<Settings, "fov" | "eye" | "walk" | "forest" | "water" | "fps" | "rest" | "pixels">;
+export type ViewSettings = Pick<Settings, Lens | "eye" | "walk" | "forest" | "water" | "fps" | "rest" | "pixels">;
 
 /** Reads the settings, falling back to seed 1 at the start pose, with 2048² shadow maps and the physics walker, for anything missing or invalid. */
 export function readSettings(search: string): Settings
@@ -131,21 +136,28 @@ export function readSettings(search: string): Settings
 }
 
 /** `?fov=` and `?eye=` within their ranges, or the defaults. */
-function readLens(query: URLSearchParams): Pick<Settings, "fov" | "eye">
+function readLens(query: URLSearchParams): Pick<Settings, Lens | "eye">
 {
+    // Older links with an explicit field of view set it for every camera.
+    const shared = readInRange(query.get("fov"), fovRange);
     return {
-        fov: readInRange(query.get("fov"), fovRange) ?? defaultFov,
+        fov: shared ?? defaultFov.fov,
+        chaseFov: readInRange(query.get("chaseFov"), fovRange) ?? shared ?? defaultFov.chaseFov,
+        cockpitFov: readInRange(query.get("cockpitFov"), fovRange) ?? shared ?? defaultFov.cockpitFov,
         eye: readInRange(query.get("eye"), eyeRange) ?? eyeHeight,
     };
 }
 
 /** The query string with the view settings written in place of any given, defaults left out and everything else kept. */
-export function viewSearch(search: string, { fov, eye, walk, forest, water, fps, rest, pixels }: ViewSettings): string
+export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, walk, forest, water, fps, rest, pixels }: ViewSettings): string
 {
     const query = new URLSearchParams(search);
-    for (const name of ["season", "warmth", "greens", "fov", "eye", "walk", "water", "bob", "fps", "rest", "pixels"]) {query.delete(name);}
+    for (const name of ["season", "warmth", "greens", "fov", "chaseFov", "cockpitFov", "eye", "walk", "water", "bob", "fps", "rest", "pixels"]) {query.delete(name);}
     writeDrawing(query, { fps, rest, pixels });
-    if (fov !== defaultFov) {query.set("fov", String(fov));}
+    const shared = fov !== defaultFov.fov ? fov : undefined;
+    if (shared !== undefined) {query.set("fov", String(shared));}
+    if (chaseFov !== (shared ?? defaultFov.chaseFov)) {query.set("chaseFov", String(chaseFov));}
+    if (cockpitFov !== (shared ?? defaultFov.cockpitFov)) {query.set("cockpitFov", String(cockpitFov));}
     if (eye !== eyeHeight) {query.set("eye", String(eye));}
     for (const name of ["season", "warmth", "greens"] as const)
     {

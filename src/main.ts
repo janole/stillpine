@@ -3,7 +3,7 @@ import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
 import { physicsWalker } from "./character.ts";
 import { attachControls } from "./controls.ts";
-import { chooseVehicle, createDriving, driveDuration, driverCamera } from "./driving.ts";
+import { cameraLens, chooseVehicle, createDriving, driveDuration, driverCamera } from "./driving.ts";
 import { fishLayer } from "./fish.ts";
 import { floorLayer } from "./floor.ts";
 import type { FxState, Preset } from "./fx.ts";
@@ -136,8 +136,8 @@ interface CheckHandle
     drawCalls: () => number;
     /** The camera's pose and eye position, and whether it follows the route. */
     pose: () => Pose & { y: number; mode: "free" | "route" | "drive" };
-    /** Where the camera is and how it is turned, the head's motion included; angles in radians. */
-    camera: () => { position: [number, number, number]; pitch: number; yaw: number; roll: number };
+    /** Where the camera is and how it is turned, including head motion. Rotation in radians, vertical field of view in degrees. */
+    camera: () => { position: [number, number, number]; pitch: number; yaw: number; roll: number; fov: number };
     /** How free walking moves: the walker asked for, or `simple` if physics failed. */
     walker: "simple" | "physics";
     /** Fixed-step telemetry, and a fresh scripted run starting at the requested second. */
@@ -371,11 +371,10 @@ try
         help.classList.toggle("hidden", locked);
         panel.classList.toggle("hidden", locked);
     });
-    const setForestColour = attachPanel(panel, settings, () =>
+    const { setForestColour, setLens } = attachPanel(panel, settings, () =>
     {
         palette.set(settings.forest);
         sound.update();
-        view.setFieldOfView(settings.fov);
         view.setPixelLimit(settings.pixels);
         history.replaceState(history.state, "", `${location.pathname}${viewSearch(location.search, settings)}${location.hash}`);
     }, () => { location.replace(`${location.pathname}${viewSearch(location.search, settings)}${location.hash}`); });
@@ -395,6 +394,9 @@ try
                 : near ? "E drive the " + vehicleName + " · WASD walk · Click to look around" : walkingHelp;
             if (help.textContent !== text) {help.textContent = text;}
         }
+        const lens = cameraLens(vehicle);
+        setLens(lens);
+        view.setFieldOfView(settings[lens]);
         const { eye: [x, y, z], roll, look } = current(vehicle);
         stream.update(x, z, fx.band("undergrowth").far ?? 22);
         view.camera.position.set(x, y, z);
@@ -421,7 +423,7 @@ try
         camera: () =>
         {
             const { position, rotation } = view.camera;
-            return { position: [position.x, position.y, position.z], pitch: rotation.x, yaw: rotation.y, roll: rotation.z };
+            return { position: [position.x, position.y, position.z], pitch: rotation.x, yaw: rotation.y, roll: rotation.z, fov: view.camera.fov };
         },
         walker: walkerName,
         drawing: () => (halted ? "halt" : drawMode(awaySince, performance.now() / 1000, settings.rest ? stillSince : undefined)),

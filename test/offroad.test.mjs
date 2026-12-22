@@ -154,9 +154,25 @@ function ride(t, height, controls = () => released)
         assert.equal(rigid.look.pitch, frame.pitch - 0.06);
         assert.equal(rigid.roll, frame.roll);
         assert.ok(frame.wheels.every(w => w.surface !== "air"));
-        return { ...frame, gaze: steady.look.pitch + 0.06, bank: steady.roll };
+        return { ...frame, eye: steady.eye, gaze: steady.look.pitch + 0.06, bank: steady.roll };
     });
 }
+
+test("the eye and chassis travel where the cockpit looks on level gravel", t =>
+{
+    const frames = ride(t, flat.height);
+    for (const i of [30, 60, 90])
+    {
+        const a = frames[i - 1];
+        const b = frames[i + 1];
+        const centre = Math.atan2(a.x - b.x, a.z - b.z);
+        const eye = Math.atan2(a.eye[0] - b.eye[0], a.eye[2] - b.eye[2]);
+        for (const heading of [centre, eye])
+        {
+            assert.ok(Math.abs(wrapAngle(heading - frames[i].yaw)) < Math.PI / 18000);
+        }
+    }
+});
 
 test("a 12 cm bump compresses the springs and settles after a single rebound", t =>
 {

@@ -2,7 +2,7 @@ import { Euler, Vector3 } from "three/webgpu";
 
 import type { Physics } from "./physics.ts";
 import { wagonRecovery } from "./recovery.ts";
-import type { Settings } from "./settings.ts";
+import type { Lens, Settings } from "./settings.ts";
 import type { Terrain } from "./terrain.ts";
 import type { DriverInput, VehicleKind, VehicleState } from "./vehicle.ts";
 import { createVehicle, released, vehicles } from "./vehicle.ts";
@@ -260,6 +260,13 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
 
 /** Interpolated pose shared by the outline, overlay and driver cameras. */
 export type DrivingFrame = ReturnType<ReturnType<typeof createDriving>["frame"]>;
+
+/** Use the walking lens for parked vehicles and for vehicles without their own lenses. */
+export function cameraLens(state?: Pick<DrivingFrame, "occupied" | "kind" | "camera">): Lens
+{
+    if (!state?.occupied || state.kind !== "offroad") {return "fov";}
+    return state.camera === "cockpit" ? "cockpitFov" : "chaseFov";
+}
 
 // Keep at least half the immediate tilt and limit how far the dashboard can move.
 function steady(angle: number, reference: number)

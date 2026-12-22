@@ -81,9 +81,12 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `roll`, `spring` and `surge` scale the head's motion the same way. The
   scripted walk never bobs, so its frames stay comparable.
 - **Camera.** `stillpine.camera()` reports the camera's position and its
-  pitch, yaw and roll with the head's motion included. `?fov=` sets the
-  vertical field of view in degrees (30–90, default 75) and `?eye=` the eye
-  height in metres (1–2, default 1.75).
+  pitch, yaw and roll in radians with the head's motion included, and `fov`
+  in vertical degrees. The 4×4 cockpit defaults to 55°, all other views to
+  75°. An explicit `?fov=` sets all views (30–90). Override the 4×4 with
+  `&cockpitFov=` and `&chaseFov=`. The slider changes the active view and
+  keeps each choice in the address. `?eye=` sets walking eye height in
+  metres (1–2, default 1.75).
 - **Techniques.** `stillpine.fx()` reports the technique switchboard (preset,
   each technique's option, band edges and any WebGL 2 fallback) and
   `stillpine.setFx("trunks:simple")` switches techniques, live where it can
