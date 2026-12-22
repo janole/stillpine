@@ -2,7 +2,7 @@ import { BufferGeometry, Vector3 } from "three/webgpu";
 
 // Trims panels out of one implicit surface. Normals come from the surface itself rather than
 // the triangles, so a highlight runs on across the gap between two panels. The rolled edge and
-// its flange follow the idea of `panel` in car_core.py from rallybench-film (see wagon-front.ts).
+// its flange follow the idea of `panel` in car_core.py from rallybench-film (see wagon-body.ts).
 
 /** Signed distance near the skin in metres, negative inside. */
 export type Surface = (x: number, y: number, z: number) => number;
@@ -104,7 +104,7 @@ export function panelMesh(surface: Surface)
      * It follows the normal unless `inwards` gives one direction, which a tight fold in the edge needs.
      * Flanges that face another panel go to the recess, so the gap can be drawn dark.
      */
-    const roll = (radius: number, flange: (point: Vector3, outward: Vector3) => { depth: number; open?: boolean; inwards?: Vector3 }) =>
+    const roll = (edge: (point: Vector3, outward: Vector3) => { radius: number; depth: number; open?: boolean; inwards?: Vector3 }) =>
     {
         const { edges, sides } = openEdges();
         const rings = new Map<number, number[]>();
@@ -115,10 +115,10 @@ export function panelMesh(surface: Surface)
             const point = at(points, i);
             const normal = at(normals, i);
             const outward = first.clone().add(second).normalize();
+            const { radius, depth, open, inwards } = edge(point, outward);
             // Keep the gap's width through a corner.
             const reach = radius * Math.min(1.45, 1 / Math.max(0.1, outward.dot(first)));
             const ring = [i];
-            const { depth, open, inwards } = flange(point, outward);
             const turn = (angle: number, offset: Vector3) =>
             {
                 const place = point.clone().addScaledVector(outward, reach * Math.sin(angle)).addScaledVector(normal, -radius * (1 - Math.cos(angle))).add(offset);

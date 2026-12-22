@@ -6,10 +6,12 @@ import { Box3, DoubleSide, Mesh, MeshBasicNodeMaterial, Raycaster, Triangle, Vec
 import { wagon } from "../src/car.ts";
 import { defaultFov } from "../src/settings.ts";
 import { createWagon } from "../src/wagon.ts";
-import { wagonFront } from "../src/wagon-front.ts";
+import { wagonPanels } from "../src/wagon-body.ts";
 
 const { body, wheel } = createWagon(1, false);
 const sculpted = createWagon(1, false, undefined, { sculpted: true }).body;
+const { bonnet, quarters } = wagonPanels();
+const axles = [-1, 1].map(end => wagon.axleMidpoint + end * wagon.wheelbase / 2);
 
 test("tyre and lugs fit the cylinder used for contacts", () =>
 {
@@ -87,12 +89,11 @@ test("the sculpted panels keep the wagon's outline and the view over the bonnet"
     assert.deepEqual(size(sculpted), size(body));
     const positions = Array.from(sculpted.children[0].geometry.getAttribute("position").array);
     assert.ok(positions.every(Number.isFinite));
-    const { bonnet, wing } = wagonFront(-1);
-    const skins = [bonnet, wing].map(({ skin }) => new Mesh(skin));
+    const skins = [bonnet, ...quarters.map(({ wing }) => wing)].map(({ skin }) => new Mesh(skin));
     for (const { geometry } of skins)
     {
         const box = new Box3().setFromBufferAttribute(geometry.getAttribute("position"));
-        assert.ok(box.min.x >= -wagon.width / 2 && box.min.z >= -wagon.length / 2);
+        assert.ok(box.min.x >= -wagon.width / 2 && box.max.x <= wagon.width / 2 && box.min.z >= -wagon.length / 2);
     }
     // Look forward and down across the bonnet. The curved one must never hide more road.
     const eye = new Vector3(...wagon.eye);
@@ -142,44 +143,57 @@ test("the sculpted front hides no verge or road beside and beyond it", () =>
     }
 });
 
-test("dark backing closes every joint around the sculpted panels", () =>
+for (const [side, name] of [[-1, "driver's"], [1, "passenger's"]])
+{
+    test(`dark backing closes every joint on the ${name} side`, () => closesJoints(side));
+}
+
+function closesJoints(side)
 {
     const shell = sculpted.children[0];
     const first = (from, direction) => new Raycaster(new Vector3(...from), new Vector3(...direction)).intersectObject(shell)[0]?.point;
-    // Down through the joint behind the nose, out to the start of the rounded shoulder.
-    for (let x = -1.045; x <= -0.8; x += 0.005)
+    const depth = (y, z) => side * (first([side * 1.6, y, z], [-side, 0, 0])?.x ?? 0);
+    // Down through the joint behind the nose, out to the side of the car.
+    for (let x = 0.8; x <= 1.0525; x += 0.0025)
     {
         for (const z of [-2.2185, -2.2175, -2.217])
         {
-            assert.ok(first([x, 1, z], [0, -1, 0])?.y > 0, `nose ${x} ${z}`);
+            assert.ok(first([side * x, 1, z], [0, -1, 0])?.y > 0, `nose ${x} ${z}`);
         }
     }
-    // Down along the shut line between the bonnet and the wing.
-    for (let z = -2.262; z <= -1.03; z += 0.004)
+    // Down along the shut line between the bonnet and the wing, up to the windscreen.
+    for (let z = -2.262; z <= -1.01; z += 0.004)
     {
-        assert.ok(first([-0.803, 1, z], [0, -1, 0])?.y > 0, `shut line ${z}`);
+        assert.ok(first([side * 0.803, 1, z], [0, -1, 0])?.y > 0, `shut line ${z}`);
     }
-    // Inwards through the joints at the nose and the door.
-    for (let y = -0.55; y <= 0.15; y += 0.01)
+    // Inwards through the joints at the nose, both ends of the doors and the rear corner.
+    for (let y = -0.55; y <= 0.158; y += 0.004)
     {
-        assert.ok(first([-1.6, y, -1.1275], [1, 0, 0])?.x < -0.95, `door ${y}`);
-        if (y < 0.05) {assert.ok(first([-1.6, y, -2.2185], [1, 0, 0])?.x < -0.95, `nose side ${y}`);}
-    }
-    // Outwards from the wheel's middle, the liner must take over before the wing's lip ends.
-    const { wing, liner } = wagonFront(-1);
-    const arch = [wing.skin, wing.recess, liner].map(geometry => new Mesh(geometry, new MeshBasicNodeMaterial({ side: DoubleSide })));
-    for (let x = -1.055; x <= -0.6; x += 0.0025)
-    {
-        for (let degrees = 0; degrees <= 180; degrees += 3)
+        for (const [joint, z] of [["front door", -1.1275], ["rear door", 1.0265], ["corner", 2.1055]])
         {
-            const angle = degrees * Math.PI / 180;
-            const ray = new Raycaster(new Vector3(x, -0.29, -1.7), new Vector3(0, Math.sin(angle), Math.cos(angle)), 0, 0.72);
-            assert.ok(ray.intersectObjects(arch).length > 0, `arch ${x} ${degrees}°`);
+            assert.ok(depth(y, z) > 0.95, `${joint} ${y}`);
+        }
+        // The bumper takes over below the nose.
+        if (y > -0.44 && y < 0.05) {assert.ok(depth(y, -2.2185) > 0.95, `nose side ${y}`);}
+    }
+    // Outwards from the wheel's middle, the liner must take over before the panel's lip ends.
+    for (const [i, hub] of axles.entries())
+    {
+        const { wing, liner } = quarters[i * 2 + (side + 1) / 2];
+        const arch = [wing.skin, wing.recess, liner].map(geometry => new Mesh(geometry, new MeshBasicNodeMaterial({ side: DoubleSide })));
+        for (let x = 0.6; x <= 1.055; x += 0.0025)
+        {
+            for (let degrees = 0; degrees <= 180; degrees += 3)
+            {
+                const angle = degrees * Math.PI / 180;
+                const ray = new Raycaster(new Vector3(side * x, -0.29, hub), new Vector3(0, Math.sin(angle), Math.cos(angle)), 0, 0.72);
+                assert.ok(ray.intersectObjects(arch).length > 0, `arch ${hub} ${x} ${degrees}°`);
+            }
         }
     }
-});
+}
 
-test("the trial paint changes the material alone", () =>
+test("the paint changes the material alone", () =>
 {
     const [plain, coated] = [body, createWagon(1, false, undefined, { coated: true }).body].map(({ children }) => children[0]);
     assert.ok(coated.material.isMeshPhysicalNodeMaterial && !plain.material.isMeshPhysicalNodeMaterial);
@@ -188,8 +202,7 @@ test("the trial paint changes the material alone", () =>
 
 test("each sculpted panel closes on itself with outward normals", () =>
 {
-    const { bonnet, wing } = wagonFront(-1);
-    for (const { skin, recess } of [bonnet, wing])
+    for (const { skin, recess } of [bonnet, ...quarters.map(({ wing }) => wing)])
     {
         const points = skin.getAttribute("position");
         const normals = skin.getAttribute("normal");
@@ -219,15 +232,17 @@ test("each sculpted panel closes on itself with outward normals", () =>
     }
 });
 
-test("the wheel liner faces the tyre", () =>
+test("each wheel liner faces its tyre", () =>
 {
-    const { liner } = wagonFront(-1);
-    const hub = new Vector3(-0.8, -0.3, wagon.axleMidpoint - wagon.wheelbase / 2);
-    const corner = i => new Vector3().fromBufferAttribute(liner.getAttribute("position"), liner.index.getX(i));
-    for (let i = 0; i < liner.index.count; i += 3)
+    for (const [i, { liner }] of quarters.entries())
     {
-        const face = new Triangle(corner(i), corner(i + 1), corner(i + 2));
-        assert.ok(face.getNormal(new Vector3()).dot(hub.clone().sub(face.a)) > 0);
+        const hub = new Vector3(i % 2 === 0 ? -0.8 : 0.8, -0.3, axles[Math.floor(i / 2)]);
+        const corner = i => new Vector3().fromBufferAttribute(liner.getAttribute("position"), liner.index.getX(i));
+        for (let i = 0; i < liner.index.count; i += 3)
+        {
+            const face = new Triangle(corner(i), corner(i + 1), corner(i + 2));
+            assert.ok(face.getNormal(new Vector3()).dot(hub.clone().sub(face.a)) > 0);
+        }
     }
 });
 

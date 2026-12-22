@@ -4,7 +4,7 @@ import { MeshPhysicalNodeMaterial } from "three/webgpu";
 
 import { daylight } from "./daylight.ts";
 
-// Trial paint behind `?on=paint`: a worn clear coat that mirrors a procedural treeline. The scene has no
+// Paint behind `?on=paint`: a worn clear coat that mirrors a procedural treeline. The scene has no
 // environment map, and a treeline in the shader needs no texture, no extra pass and no second code path.
 
 /** Overcast sky above ragged crowns, dark forest under them and road below, along the mirrored view. */
@@ -22,21 +22,21 @@ function surroundings(ray: Node<"vec3">, soften: Node<"float">)
     return mix(forest, sky, smoothstep(crowns.sub(soften), crowns.add(soften), ray.y));
 }
 
-/** Clear-coated material. `painted` masks the enamel, and `dust` (0 to about 0.6) dulls and blurs its reflections. */
+/** Clear-coated material and the light it mirrors. `painted` masks the enamel, and `dust` (0 to about 0.6) dulls and blurs its reflections. */
 export function clearCoat(painted: Node<"float">, dust: Node<"float">)
 {
     const material = new MeshPhysicalNodeMaterial();
     const worn = dust.mul(1.7).min(1);
     const coat = painted.mul(worn.mul(0.85).oneMinus());
     material.clearcoatNode = coat;
-    material.clearcoatRoughnessNode = mix(float(0.34), float(0.7), worn);
+    // Only the sun's highlight depends on this. A smoother coat burns the bonnet's fold to a white stripe.
+    material.clearcoatRoughnessNode = mix(float(0.52), float(0.7), worn);
     const view = cameraPosition.sub(positionWorld).normalize();
     // A rough coat never reaches a mirror's full strength at the edge.
-    const fresnel = normalWorld.dot(view).clamp(0, 1).oneMinus().pow(5).mul(0.42).add(0.045);
+    const fresnel = normalWorld.dot(view).clamp(0, 1).oneMinus().pow(5).mul(0.36).add(0.045);
     const ray = reflect(view.negate(), normalWorld);
-    const mirrored = surroundings(ray, mix(float(0.13), float(0.4), worn)).mul(fresnel).mul(coat);
+    const mirrored = surroundings(ray, mix(float(0.18), float(0.4), worn)).mul(fresnel).mul(coat);
     // The even part of the plain paint's sky sheen, which keeps the same spruce in the shade.
-    const sheen = color(...daylight.sky.zenith).mul(painted).mul(0.026);
-    material.emissiveNode = mirrored.add(sheen);
-    return material;
+    const sheen = color(...daylight.sky.zenith).mul(coat).mul(0.015);
+    return { material, gleam: mirrored.add(sheen) };
 }
