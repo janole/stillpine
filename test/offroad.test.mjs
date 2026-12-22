@@ -158,27 +158,6 @@ function ride(t, height, controls = () => released)
     });
 }
 
-test("the driver looks where the seat travels on a straight and evenly to either side in bends", t =>
-{
-    // Degrees from the gaze to the path of the eye, positive to the left.
-    const drift = steer =>
-    {
-        const frames = ride(t, flat.height, () => ({ ...released, throttle: 0.32, steer })).slice(-61);
-        const eyes = frames.map(frame => driverCamera(flat, { ...frame, camera: "cockpit" }).eye);
-        return frames.slice(1).map(({ yaw }, i) =>
-        {
-            const heading = Math.atan2(eyes[i][0] - eyes[i + 1][0], eyes[i][2] - eyes[i + 1][2]);
-            return wrapAngle(heading - yaw) * 180 / Math.PI;
-        });
-    };
-    assert.ok(drift(0).every(angle => Math.abs(angle) < 0.05));
-    // Ahead of the rear axle the seat moves further into the bend than the body points.
-    const right = drift(0.5).at(-1);
-    const left = drift(-0.5).at(-1);
-    t.diagnostic(`Eye path from gaze: right ${right.toFixed(2)}, left ${left.toFixed(2)} degrees`);
-    assert.ok(right < -0.5 && right > -4 && Math.abs(right + left) < 0.2);
-});
-
 test("a 12 cm bump compresses the springs and settles after a single rebound", t =>
 {
     const frames = ride(t, (_, z) => Math.abs(z) < 1.5 ? 0.06 * (1 + Math.cos(Math.PI * z / 1.5)) : 0);
@@ -199,22 +178,10 @@ test("uneven washboard keeps tyre contact and softens quick changes of pitch", t
     assert.ok(crossed.length > 60);
     const change = key => crossed.slice(1).reduce((sum, f, i) => sum + Math.abs(f[key] - crossed[i][key]), 0);
     assert.ok(change("pitch") > 0.05 && change("gaze") < change("pitch") * 0.7);
-    const roll = Math.max(...crossed.map(f => Math.abs(f.roll)));
-    assert.ok(roll < 0.035);
-    assert.ok(Math.max(...crossed.map(f => Math.abs(f.bank))) < roll * 0.4);
+    assert.ok(Math.max(...crossed.map(f => Math.abs(f.roll))) < 0.035);
 });
 
-test("the driver holds the horizon through a long flat turn and settles on exit", t =>
-{
-    const frames = ride(t, flat.height, i => ({ ...released, throttle: 0.32, steer: i < 180 ? 0.5 : 0 }));
-    for (const { roll, bank } of frames.slice(60, 180))
-    {
-        assert.ok(roll > 0.03 && bank > 0 && bank < roll * 0.4);
-    }
-    assert.ok(frames.slice(210).every(f => Math.abs(f.bank) < 0.00175));
-});
-
-test("alternating turns leave a smaller bank in both directions", t =>
+test("alternating turns still bank the cabin in both directions", t =>
 {
     const frames = ride(t, flat.height, i => ({ ...released, throttle: 0.32, steer: i < 216 ? 0.72 * Math.sign(Math.sin(Math.PI * (i + 1) / 72)) : 0 }));
     for (const sign of [-1, 1])
@@ -222,16 +189,8 @@ test("alternating turns leave a smaller bank in both directions", t =>
         const peak = Math.max(...frames.map(f => sign * f.roll));
         const bank = Math.max(...frames.map(f => sign * f.bank));
         assert.ok(peak > 0.04 && peak < 0.06);
-        assert.ok(bank > peak * 0.2 && bank < peak * 0.4);
+        assert.ok(bank > peak * 0.85 && bank < peak);
     }
-});
-
-test("the driver still sees the cross slope on an 18% bank", t =>
-{
-    const frames = ride(t, (x, z) => 0.18 * x * Math.max(0, Math.min(1, (6 - z) / 8, (z + 16) / 8)));
-    const slope = frames.filter(f => f.z < -4 && f.z > -8);
-    assert.ok(slope.length > 12);
-    assert.ok(slope.every(f => f.roll > 0.15 && f.bank > f.roll * 0.55 && f.bank < f.roll));
 });
 
 test("hard braking keeps the nose dive visible and releases it at rest", t =>

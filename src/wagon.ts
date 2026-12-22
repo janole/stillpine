@@ -62,9 +62,6 @@ function chassis({ box, add }: Parts)
     box(steel, 0, -0.42, -0.05, 2.01, 0.45, 2.21, 0.03);
     box(edge, 0, 0.035, -1.57, 2.13, 0.099, 1.36, 0.032, paint);
     box(spruce, 0, 0.102, -1.56, 1.68, 0.09, 1.29, 0.036, paint, -0.042);
-    // Low pressings along each seat's sightline point at the vanishing point,
-    // so the bonnet's offset from the outboard eye does not read as a turn.
-    for (const side of [-1, 1]) {box(spruce, side * wagon.eye[0], 0.152, -1.56, 0.05, 0.02, 1.25, 0.008, paint, -0.042);}
     box(steel, 0, -0.21, -1.56, 1.03, 0.56, 1.34);
     box(steel, 0, 0.002, 1.61, 2.06, 0.032, 1.18);
     box(seal, 0, 0.021, 1.615, 1.84, 0.016, 1.17);
@@ -195,8 +192,7 @@ function cabin({ box, add }: Parts, panes: Parts)
             box(steel, seat, 0.393, z + 0.29, 0.21, 0.11, 0.043);
             box(0x706a60, seat, 0.482, z + 0.3, 0.33, 0.19, 0.17, 0.048);
         }
-        // Park the wipers level. A slope down to the right looks like a right turn.
-        add(new BoxGeometry(0.66, 0.018, 0.015).rotateX(0.35).translate(side * 0.444, 0.233, -0.939), seal);
+        add(new BoxGeometry(0.66, 0.018, 0.015).rotateZ(-0.09).rotateX(0.35).translate(side * 0.444, 0.233, -0.939), seal);
     }
 }
 

@@ -107,21 +107,10 @@ makes three turns lock to lock, following the interpolated front hub.
 The fixed seat and physical dials mean zooming in to 30° frames the
 road above the gauges. The glass reflects the sky from outside only.
 
-The eye moves with the seat. A 150 ms reference softens quick jolts by up
-to 2° per axis. The driver follows sustained pitch when climbing or braking,
-but counters about three quarters of a small roll toward level. This extra
-correction eases up to a 4° limit so steep side slopes still look steep.
-Use `&off=stabilization` for a rigid view of the same drive.
-
-The camera, body and eye all travel straight ahead on a level straight, within
-0.01°. From the outboard seat the far edge of the bonnet still centres about
-19° to the right, as in any wide left-hand-drive car. Moving the eye to the
-centreline removes that offset, while a narrower lens or window leaves it.
-Level wipers, visors centred on each seat and a low bonnet pressing along each
-sightline keep it from reading as a turn. The left pressing, the amber mark
-on the centred wheel and the end of a straight road line up. In a bend the
-seat, ahead of the rear axle, travels up to about 4° further into the turn
-than the body points. That is the same to either side.
+The eye moves with the seat. The driver takes half of a sudden change
+in pitch or roll immediately and follows the rest over time, with at most
+2° of correction per axis. Sustained slopes and the direction of travel
+remain visible. Use `&off=stabilization` for a rigid view of the same drive.
 
 The map screen stands on the dash between the wheel rim and the gear window,
 0.168 m wide and turned about 26° to the driver. Its top stays below the far
