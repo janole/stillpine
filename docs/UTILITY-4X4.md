@@ -107,10 +107,11 @@ makes three turns lock to lock, following the interpolated front hub.
 The fixed seat and physical dials mean zooming in to 30° frames the
 road above the gauges. The glass reflects the sky from outside only.
 
-The eye moves with the seat. The driver takes half of a sudden change
-in pitch or roll immediately and follows the rest over time, with at most
-2° of correction per axis. Sustained slopes and the direction of travel
-remain visible. Use `&off=stabilization` for a rigid view of the same drive.
+The eye moves with the seat. A 150 ms reference softens quick jolts by up
+to 2° per axis. The driver follows sustained pitch when climbing or braking,
+but counters about three quarters of a small roll toward level. This extra
+correction eases up to a 4° limit so steep side slopes still look steep.
+Use `&off=stabilization` for a rigid view of the same drive.
 
 Use `&off=cockpit` for the basic cabin with the same eye and exterior.
 Use `&off=telemetry` to check the instruments alone. Compare two seconds
