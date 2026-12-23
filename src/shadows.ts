@@ -34,14 +34,14 @@ export function shadowMode(option: string): ShadowMode
 /** Repositions the shadows for a new eye position; returns nothing to do when there are none. */
 export type ShadowUpdate = (eye: Vec3) => void;
 
-/** Sets the sun up to cast shadows the requested way. The sun must already be in the scene. `maps` lists the shadow maps, nearest first, once a frame has been drawn. */
-export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mode: ShadowMode, mapSize: number, daylight: Daylight): { follow: ShadowUpdate; maps: () => readonly LightShadow[] }
+/** Sets the sun up to cast shadows the requested way. The sun must already be in the scene. `maps` lists the shadow maps, nearest first, once a frame has been drawn; disposing the sun frees the rest. */
+export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mode: ShadowMode, mapSize: number, daylight: Daylight): { follow: ShadowUpdate; maps: () => readonly LightShadow[]; dispose: () => void }
 {
     const sunDirection = daylight.sun.direction;
     const { reach, penumbra, lift } = daylight.shadows;
     sun.position.set(...scaled(sunDirection, sunDistance));
     sun.target.position.set(0, 0, 0);
-    if (mode === "off") {return { follow: () => undefined, maps: () => [] };}
+    if (mode === "off") {return { follow: () => undefined, maps: () => [], dispose: () => undefined };}
 
     sun.castShadow = true;
     const { shadow } = sun;
@@ -98,7 +98,12 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
                 }
             }
         };
-        return { follow, maps: () => cascades.lights.flatMap(({ shadow: map }) => map ?? []) };
+        // three.js leaves the cascades' own maps behind when the sun is disposed.
+        const dispose = () =>
+        {
+            for (const node of (cascades as unknown as { _shadowNodes: { dispose: () => void }[] })._shadowNodes) {node.dispose();}
+        };
+        return { follow, maps: () => cascades.lights.flatMap(({ shadow: map }) => map ?? []), dispose };
     }
 
     shadow.autoUpdate = false;
@@ -117,7 +122,7 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
         sun.target.position.set(...centre);
         sun.position.set(...scaled(sunDirection, sunDistance, centre));
     };
-    return { follow, maps: () => [shadow] };
+    return { follow, maps: () => [shadow], dispose: () => undefined };
 }
 
 // Nine even taps instead of three's five scattered ones, whose grain shows as a weave where a low

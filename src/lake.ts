@@ -29,7 +29,7 @@ import { horizon } from "./world-tile.ts";
 /** Wind-ruffled sky reflection over dark water. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, terrain, water, settings, ground, views, addMirror, sceneCopy, reedCover, pads, air }) =>
+    add: ({ scene, terrain, water, settings, ground, views, addMirror, sceneCopy, reedCover, pads, conditions }) =>
     {
         const clock = uniform(0);
         const material = new MeshBasicNodeMaterial();
@@ -49,7 +49,12 @@ export const lakeLayer: Layer = {
             if (ground) {ground.material.colorNode = wetBed(ground.material.colorNode, water.meanLevel, settings.water);}
         }
         const disturbances = lakeDisturbances(water, views.shore, settings.water);
-        material.colorNode = waterColour(clock, settings.water, terrain, mirror, settings.off.includes("light") ? undefined : air, settings.daylight.sun.direction, reedCover, pads, disturbances?.slope, foam, transmission);
+        conditions.watch(({ daylight, air }) =>
+        {
+            settings.water.sky = daylight.sky;
+            material.colorNode = waterColour(clock, settings.water, terrain, mirror, settings.off.includes("light") ? undefined : air, daylight.sun.direction, reedCover, pads, disturbances?.slope, foam, transmission);
+            material.needsUpdate = true;
+        });
         scene.add(mesh, ...lakeStones(rocks, terrain.seed, settings.water, transmission ? water.meanLevel : undefined));
         const marker = settings.on.includes("float") ? new Mesh(new IcosahedronGeometry(0.06, 2),
             new MeshBasicNodeMaterial({ color: 0xff7518 })) : undefined;

@@ -1,7 +1,7 @@
 // The lighting conditions as plain numbers, shared by the sky, the haze, the lights, the shadows,
-// the water and the paint so they agree. The address chooses one at startup (`?light=morning`) and
-// the settings carry it to every reader; a new condition is another entry in `daylights`. Colours
-// are linear RGB, so intensities multiply them directly. Pure, for the Node tests.
+// the water and the paint so they agree. The address (`?light=morning`) and the button on the page
+// choose one, and conditions.ts carries it to every reader; a new condition is another entry in
+// `daylights`. Colours are linear RGB, so intensities multiply them directly. Pure, for the Node tests.
 
 /** Linear RGB, 0 to 1 per channel before intensity. */
 export type Rgb = readonly [number, number, number];
@@ -150,9 +150,9 @@ export const daylights = { overcast, morning } as const;
 export type DaylightName = keyof typeof daylights;
 
 /** Reads `?light=`; anything unknown is the overcast. */
-export function readDaylight(name: string | null): Daylight
+export function readDaylight(name: string | null): DaylightName
 {
-    return name && Object.hasOwn(daylights, name) ? daylights[name as DaylightName] : overcast;
+    return name && Object.hasOwn(daylights, name) ? name as DaylightName : "overcast";
 }
 
 /** The sun's elevation above the horizon in degrees. */

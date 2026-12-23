@@ -18,9 +18,8 @@ const boardHeight = 4;
 export const probesLayer: Layer = {
     name: "probes",
     optIn: true,
-    add: ({ scene, terrain, settings }) =>
+    add: ({ scene, terrain, conditions }) =>
     {
-        const sunDirection = settings.daylight.sun.direction;
         const { x, z, yaw } = terrain.roadPoint(along);
         const right = [Math.cos(yaw), -Math.sin(yaw)] as const;
         const forward = [-Math.sin(yaw), -Math.cos(yaw)] as const;
@@ -31,9 +30,12 @@ export const probesLayer: Layer = {
 
         // The board floats towards the sun from the shaded set, so its shadow falls right on it.
         const [sx, sz] = at(-1, 0);
-        const lift = boardHeight / sunDirection[1];
         const board = new Mesh(new BoxGeometry(3, 0.05, 3), new MeshStandardNodeMaterial({ color: 0x202020, roughness: 1 }));
-        board.position.set(sx + sunDirection[0] * lift, terrain.height(sx, sz) + boardHeight, sz + sunDirection[2] * lift);
+        conditions.watch(({ daylight: { sun: { direction } } }) =>
+        {
+            const lift = boardHeight / direction[1];
+            board.position.set(sx + direction[0] * lift, terrain.height(sx, sz) + boardHeight, sz + direction[2] * lift);
+        });
         board.castShadow = true;
         scene.add(board);
         return undefined;

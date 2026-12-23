@@ -29,7 +29,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/vehicle-parts.ts` - batches the rigid parts of a body or wheel into one coloured mesh.
 - `src/panel-mesh.ts` - trims body panels out of one implicit surface, with normals from that surface and rolled edges.
 - `src/wagon-body.ts` - curved bonnet and the panels around all four wheels of the 4×4, drawn unless `?off=bodywork` is set.
-- `src/wagon-paint.ts` - clear coat for the 4×4 with a procedural forest and sky reflection, drawn unless `?off=paint` is set.
+- `src/wagon-paint.ts` - clear coat for the 4×4 with a procedural forest and sky reflection, shared with the glass and misty in the morning, drawn unless `?off=paint` is set.
 - `src/running-gear.ts` - tread, steel wheels and moving contact shade on the terrain.
 - `src/instruments.ts` - printed dial textures, pivoting needles and a gear display updated on shifts.
 - `src/wagon-cockpit.ts` - utility cabin trim, instrument placement and steering column driven by the front wheel angle.
@@ -92,7 +92,9 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 ## Daylight
 
 - `src/daylight.ts` - the lighting conditions as numbers, the overcast by default and `?light=morning`, and texel snapping for shadow boxes. Add a condition to `daylights`; every reader takes the chosen one.
-- `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure.
+- `src/conditions.ts` - the condition in force and its air. Layers build what depends on it in `watch`, so it can change without a reload.
+- `src/light-button.ts` - the button beside the settings that offers the next condition.
+- `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure, replaced together when the condition changes.
 - `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it, as an `Air` that a condition with mist replaces.
 - `src/mist.ts` - the morning's `Air`: a clear sky behind height mist with drifting patches, worked out per surface in closed form.
 - `src/shafts.ts` - beams in the mist: a 216-line march through the sun's shadow maps before the frame, off with `?shafts=off`.

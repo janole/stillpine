@@ -79,7 +79,7 @@ function telemetry(state: DrivingFrame)
 export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings, opening: boolean, map?: DashMap): Promise<Layer | undefined>
 {
     const wantsModel = kind === "offroad" && !settings.off.includes("model");
-    const finish = { sculpted: !settings.off.includes("bodywork"), coated: !settings.off.includes("paint"), sky: settings.daylight.sky, highlight: settings.daylight.paintHighlight };
+    const finish = { sculpted: !settings.off.includes("bodywork"), coated: !settings.off.includes("paint") };
     const model = wantsModel
         ? await import("./wagon.ts").then(module => module.createWagon(settings.seed, !settings.off.includes("cockpit"), map, finish)).catch((error: unknown) =>
         {
@@ -90,7 +90,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
     const wantsTelemetry = !settings.off.includes("telemetry") && (!opening || settings.on.includes("telemetry"));
     return {
         name: "vehicle",
-        add: ({ scene, ground }) =>
+        add: ({ scene, ground, conditions }) =>
         {
             const frame = new Group();
             const hubs = Array.from({ length: 4 }, () => new Group());
@@ -101,6 +101,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
             if (model)
             {
                 frame.add(model.body);
+                conditions.watch(({ daylight }) => { model.reflect(daylight); });
                 for (const hub of hubs) {hub.add(model.wheel.clone());}
             }
             // A failed physics start must leave the ground untouched too.

@@ -33,7 +33,8 @@ export interface ShaftMist
 {
     /** Extinction per metre at a world position, `distance` from the eye. */
     density: (point: Node<"vec3">, distance: Node<"float">) => Node<"float">;
-    show: (map: Texture) => void;
+    /** Without a map, the even light from before the first pass. */
+    show: (map?: Texture) => void;
 }
 
 /** The air of a condition with mist, thickest at the lake's surface. `camera` is the walker's; any other view is the lake's mirror. */
@@ -117,7 +118,8 @@ export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }
         return dome.mul(streaks).add(vec3(...sky.glow).mul(glow));
     };
 
-    const map = texture(emptyMap());
+    const empty = emptyMap();
+    const map = texture(empty);
     const lit = (distance: Node<"float">): Node<"float"> =>
     {
         if (!beams) {return float(mist.lit);}
@@ -169,7 +171,7 @@ export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }
                 const past = distance.div(distance.add(mist.clear));
                 return layer(mist.airDepth, mist.air).add(drifting.mul(patches(point.xz))).mul(past.mul(past.oneMinus().add(1)));
             },
-            show: result => { map.value = result; },
+            show: (result = empty) => { map.value = result; },
         },
     };
 }

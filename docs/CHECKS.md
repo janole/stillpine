@@ -68,9 +68,11 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
 
 - **Lighting.** `?on=probes` adds a light stone, bark and dark soil in sun and
   in shade ahead of the `bend` view.
-- **Condition.** `?light=morning` swaps the overcast for a low sun with mist,
-  fixed at load. Add `&shafts=off` to leave out the beams, for comparing the
-  picture and the GPU time.
+- **Condition.** `?light=morning` swaps the overcast for a low sun with mist.
+  `stillpine.setLight("morning")` or `("overcast")` changes it in place, as the
+  button beside the settings does, and `stillpine.light()` names it. The next
+  frame compiles the new shaders. Add `&shafts=off` to leave out the beams, for
+  comparing the picture and the GPU time.
 - **Physics.** `stillpine.physics` reports Jolt's `loadMs`, the `waitMs` the
   page spent waiting for it, the world's `buildMs`, and `stepTime()` (CPU time
   per 60 Hz step over the last 600 steps). `physics.drop(x, z)` drops a 20 cm

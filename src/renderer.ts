@@ -37,8 +37,8 @@ export interface View
     addMirror: (surface: Mesh, regions: Box3[]) => Mirror | undefined;
     /** Capture linear colour and depth before a transparent draw when supported. */
     sceneCopy: () => SceneCopy | undefined;
-    /** Draws a node over the whole view into a small linear texture before every frame. False when the device can't. */
-    addScreenPass: (pass: ScreenPass) => boolean;
+    /** Draws a node over the whole view into a small linear texture before every frame, until disposed. Nothing when the device can't. */
+    addScreenPass: (pass: ScreenPass) => { dispose: () => void } | undefined;
     /** Transcodes and uploads the optional material library for the active device. */
     preloadScans: () => Promise<Scans>;
     /** Draws the scene once from the camera. */
@@ -98,7 +98,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
 
     camera.coordinateSystem = renderer.coordinateSystem;
     let reflect: (() => void) | undefined;
-    const passes: (() => void)[] = [];
+    const passes = new Set<ReturnType<typeof screenPass>>();
     let pixelLimit: number | undefined;
     const resize = (): void =>
     {
@@ -141,8 +141,16 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
         },
         addScreenPass: pass =>
         {
-            if (supportsFloat) {passes.push(screenPass(renderer, camera, pass));}
-            return Boolean(supportsFloat);
+            if (!supportsFloat) {return undefined;}
+            const added = screenPass(renderer, camera, pass);
+            passes.add(added);
+            return {
+                dispose: () =>
+                {
+                    passes.delete(added);
+                    added.dispose();
+                },
+            };
         },
         sceneCopy: () => supportsFloat ? sceneCopy() : undefined,
         preloadScans: async () =>
@@ -155,8 +163,8 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
         draw: () =>
         {
             const before = renderer.info.render.drawCalls;
-            if (passes.length > 0) {camera.updateMatrixWorld();}
-            for (const pass of passes) {pass();}
+            if (passes.size > 0) {camera.updateMatrixWorld();}
+            for (const pass of passes) {pass.draw();}
             reflect?.();
             renderer.render(scene, camera);
             calls = renderer.info.render.drawCalls - before;
@@ -251,7 +259,7 @@ function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { heigh
 {
     const target = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
     let quad: QuadMesh | undefined;
-    return () =>
+    const draw = () =>
     {
         target.setSize(Math.max(1, Math.round(height * camera.aspect)), height);
         const first = !quad;
@@ -269,6 +277,12 @@ function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { heigh
         renderer.setRenderTarget(null);
         if (first) {ready(target.texture);}
     };
+    const dispose = () =>
+    {
+        (quad?.material as NodeMaterial | undefined)?.dispose();
+        target.dispose();
+    };
+    return { draw, dispose };
 }
 
 /** Project world rays into the opaque scene captured immediately before this draw. */

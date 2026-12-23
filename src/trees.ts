@@ -1,6 +1,7 @@
 import type { BufferGeometry } from "three/webgpu";
 import { Color, DoubleSide, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
+import type { Condition } from "./conditions.ts";
 import { leafMaterial } from "./foliage.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { trunkSolids } from "./solids.ts";
@@ -18,17 +19,13 @@ export const treesLayer: Layer = {
     name: "trees",
     add: context =>
     {
-        const { daylight } = context.settings;
         context.solids.push(...trunkSolids(context.trees, context.terrain.height));
         const stands = new Set<ReturnType<typeof stand>>();
         for (const birch of [false, true])
         {
             const map = barkTexture(birch);
             const wood = new MeshStandardNodeMaterial({ map, bumpMap: map, bumpScale: birch ? 0.002 : 0.012, vertexColors: true, roughness: 0.94 });
-            const leaves = leafMaterial({ map: sprayTexture(birch), vertexColors: true, side: DoubleSide, alphaTest: 0.32 }, daylight.sun, daylight.leaves);
-            // Linear multipliers on the seeded sprays. Retain the lighter birch tips.
-            const tint = birch ? new Color(0.58, 0.62, 1.65) : new Color(0.52, 0.61, 1.39);
-            context.palette.tint(leaves.color, birch ? "birch" : "pine", new Color(), tint);
+            const foliage = crownLeaves(context, birch);
             for (const young of [false, true])
             {
                 const spots = context.trees.filter(tree => (tree.kind === "birch") === birch && tree.young === young);
@@ -40,7 +37,7 @@ export const treesLayer: Layer = {
                     const full = treeShape(birch, young, seed, true);
                     const simple = treeShape(birch, young, seed, false);
                     const build = (trees: TreeSpot[], height: LayerContext["terrain"]["height"]) =>
-                        stand(context, trees, birch, young, full, simple, wood, leaves, height);
+                        stand(context, trees, birch, young, full, simple, wood, foliage, height);
                     stands.add(build(group, context.terrain.height));
                     context.tiles.push(({ tile, grid, trees }) =>
                     {
@@ -76,9 +73,40 @@ export const treesLayer: Layer = {
     },
 };
 
+type Leaves = ReturnType<typeof leafMaterial>;
+
+/** Keeps the crowns in the leaves of the lighting condition. Undress a crown before disposing it. */
+function crownLeaves({ conditions, palette }: LayerContext, birch: boolean)
+{
+    const look = { map: sprayTexture(birch), vertexColors: true, side: DoubleSide, alphaTest: 0.32 };
+    // Linear multipliers on the seeded sprays. Retain the lighter birch tips.
+    const tint = birch ? new Color(0.58, 0.62, 1.65) : new Color(0.52, 0.61, 1.39);
+    const made = new Map<string, Leaves>();
+    const leavesFor = ({ name, daylight }: Condition): Leaves =>
+    {
+        const known = made.get(name);
+        if (known) {return known;}
+        const leaves = leafMaterial(look, daylight.sun, daylight.leaves);
+        palette.tint(leaves.color, birch ? "birch" : "pine", new Color(), tint);
+        made.set(name, leaves);
+        return leaves;
+    };
+    const crowns = new Set<InstancedMesh>();
+    conditions.watch(condition =>
+    {
+        const leaves = leavesFor(condition);
+        for (const crown of crowns) {crown.material = leaves;}
+    });
+    return {
+        current: () => leavesFor(conditions.current()),
+        dress: (crown: InstancedMesh) => { crowns.add(crown); },
+        undress: (crown: InstancedMesh) => { crowns.delete(crown); },
+    };
+}
+
 function stand({ scene, palette }: LayerContext, spots: TreeSpot[], birch: boolean, young: boolean,
     full: ReturnType<typeof treeShape>, simple: ReturnType<typeof treeShape>, wood: MeshStandardNodeMaterial,
-    leaves: ReturnType<typeof leafMaterial>, ground: LayerContext["terrain"]["height"])
+    foliage: ReturnType<typeof crownLeaves>, ground: LayerContext["terrain"]["height"])
 {
     const { height, radius } = dimensions(birch, young);
     const trees = spots.map(spot =>
@@ -92,7 +120,7 @@ function stand({ scene, palette }: LayerContext, spots: TreeSpot[], birch: boole
         return { x, z, matrix, tint, phase: turn / (2 * Math.PI), jitter: 8 * Math.sin(turn), near: undefined as boolean | undefined };
     });
 
-    function batch(geometry: BufferGeometry, material: MeshStandardNodeMaterial | ReturnType<typeof leafMaterial>)
+    function batch(geometry: BufferGeometry, material: MeshStandardNodeMaterial | Leaves)
     {
         const mesh = new InstancedMesh(geometry, material, spots.length);
         mesh.castShadow = mesh.receiveShadow = true;
@@ -117,7 +145,8 @@ function stand({ scene, palette }: LayerContext, spots: TreeSpot[], birch: boole
     }
 
     let unwatch: (() => void) | undefined;
-    const canopy = batch(full.foliage, leaves);
+    const canopy = batch(full.foliage, foliage.current());
+    foliage.dress(canopy.mesh);
     canopy.pack();
     if (birch)
     {
@@ -166,6 +195,7 @@ function stand({ scene, palette }: LayerContext, spots: TreeSpot[], birch: boole
     return { update, dispose: () =>
     {
         unwatch?.();
+        foliage.undress(canopy.mesh);
         for (const { mesh } of [near, far, canopy])
         {
             scene.remove(mesh);

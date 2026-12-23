@@ -1,5 +1,5 @@
-import type { Daylight } from "./daylight.ts";
-import { readDaylight } from "./daylight.ts";
+import type { DaylightName } from "./daylight.ts";
+import { daylights, readDaylight } from "./daylight.ts";
 import type { GaitFeel } from "./gait.ts";
 import { defaultFeel, feelScales, feelSwitches } from "./gait.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
@@ -80,8 +80,8 @@ export interface Settings
     on: string[];
     /** Shadow-map edge in texels, per cascade. */
     shadowMapSize: number;
-    /** The lighting condition, fixed at startup. */
-    daylight: Daylight;
+    /** The lighting condition, which the button on the page changes. */
+    light: DaylightName;
     /** Whether beams of sunlight show in the mist. */
     shafts: boolean;
     gpuTiming: boolean;
@@ -109,7 +109,7 @@ export interface Settings
 }
 
 /** The settings the panel changes while walking. */
-export type ViewSettings = Pick<Settings, Lens | "eye" | "walk" | "forest" | "water" | "fps" | "rest" | "pixels">;
+export type ViewSettings = Pick<Settings, Lens | "eye" | "walk" | "forest" | "water" | "fps" | "rest" | "pixels" | "light">;
 
 /** Reads the settings, falling back to seed 1 at the start pose, with 2048² shadow maps and the physics walker, for anything missing or invalid. */
 export function readSettings(search: string): Settings
@@ -118,7 +118,7 @@ export function readSettings(search: string): Settings
     const seed = Number.parseInt(query.get("seed") ?? "", 10);
     const view = query.get("view") ?? "";
     const time = Number.parseFloat(query.get("t") ?? "");
-    const daylight = readDaylight(query.get("light"));
+    const light = readDaylight(query.get("light"));
     const mapSize = Number.parseInt(query.get("shadowmap") ?? "", 10);
     return {
         seed: Number.isSafeInteger(seed) ? seed : 1,
@@ -129,14 +129,14 @@ export function readSettings(search: string): Settings
         off: (query.get("off") ?? "").split(",").filter(Boolean),
         on: (query.get("on") ?? "").split(",").filter(Boolean),
         shadowMapSize: shadowMapSizes.includes(mapSize) ? mapSize : 2048,
-        daylight,
+        light,
         shafts: query.get("shafts") !== "off",
         gpuTiming: query.has("gputime"),
         pixelRatio: readPixelRatio(query.get("dpr")),
         walker: query.get("walker") === "simple" ? "simple" : "physics",
         walk: readFeel(query.get("walk"), query.get("bob")),
         forest: forestColour(Number(query.get("warmth")), Number(query.get("greens")), query.get("season")),
-        water: readWater(query.get("water"), daylight.sky),
+        water: readWater(query.get("water"), daylights[light].sky),
         ...readLens(query),
         idle: query.get("idle") !== "off",
         fps: readInRange(query.get("fps"), fpsRange),
@@ -159,10 +159,11 @@ function readLens(query: URLSearchParams): Pick<Settings, Lens | "eye">
 }
 
 /** The query string with the view settings written in place of any given, defaults left out and everything else kept. */
-export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, walk, forest, water, fps, rest, pixels }: ViewSettings): string
+export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, walk, forest, water, fps, rest, pixels, light }: ViewSettings): string
 {
     const query = new URLSearchParams(search);
-    for (const name of ["season", "warmth", "greens", "fov", "chaseFov", "cockpitFov", "eye", "walk", "water", "bob", "fps", "rest", "pixels"]) {query.delete(name);}
+    for (const name of ["season", "warmth", "greens", "fov", "chaseFov", "cockpitFov", "eye", "walk", "water", "bob", "fps", "rest", "pixels", "light"]) {query.delete(name);}
+    if (light !== "overcast") {query.set("light", light);}
     writeDrawing(query, { fps, rest, pixels });
     const shared = fov !== defaultFov.fov ? fov : undefined;
     if (shared !== undefined) {query.set("fov", String(shared));}

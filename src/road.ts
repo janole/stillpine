@@ -1,4 +1,4 @@
-import { attribute, cameraPosition, color, dot, mix, mx_noise_float, normalWorld, positionGeometry, positionWorld, smoothstep, texture, transformNormalToView, vec3 } from "three/tsl";
+import { attribute, cameraPosition, color, dot, mix, mx_noise_float, normalWorld, positionGeometry, positionWorld, smoothstep, texture, transformNormalToView, uniform, vec3 } from "three/tsl";
 import { Color, DataTexture, IcosahedronGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, Object3D, RepeatWrapping } from "three/webgpu";
 
 import { gravelPixels, placeStones, stoneRotation } from "./gravel.ts";
@@ -10,7 +10,7 @@ import { roadStoneSolids } from "./solids.ts";
 /** Gravel, wheel tracks and loose stones on the shared ground. */
 export const roadLayer: Layer = {
     name: "road",
-    add: ({ scene, terrain, ground, solids, settings }) =>
+    add: ({ scene, terrain, ground, solids, conditions }) =>
     {
         if (!ground) {return undefined;}
         const surface = attribute("surface", "vec4");
@@ -44,7 +44,9 @@ export const roadLayer: Layer = {
         // The procedural sky is a backdrop, so supply its grazing reflection in wet pockets.
         const view = cameraPosition.sub(positionWorld).normalize();
         const grazing = dot(view, normal).clamp(0, 1).oneMinus().pow(4);
-        ground.material.emissiveNode = vec3(...settings.daylight.sky.horizon).mul(grazing).mul(wet.pow(2)).mul(0.13);
+        const sky = uniform(new Color());
+        conditions.watch(({ daylight }) => { sky.value.setRGB(...daylight.sky.horizon); });
+        ground.material.emissiveNode = sky.rgb.mul(grazing).mul(wet.pow(2)).mul(0.13);
         const stones = placeStones(terrain, ground.meshHeight);
         scene.add(stoneMesh(stones, map));
         solids.push(...roadStoneSolids(stones));

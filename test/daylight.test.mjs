@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { createConditions } from "../src/conditions.ts";
 import { daylights, readDaylight, snapToTexels, sunElevation } from "../src/daylight.ts";
 import { activeLayers } from "../src/layer.ts";
 import { tiledNoise } from "../src/noise.ts";
+import { readSettings, viewSearch } from "../src/settings.ts";
 
 // The sun stands where the shadows were tuned for, the shadow box moves only in whole texels, and
 // the layer switches leave in exactly the layers asked for.
@@ -22,8 +24,35 @@ test("the sun is a unit vector about 40° up", () =>
 
 test("the address chooses the condition and anything unknown is the overcast", () =>
 {
-    assert.equal(readDaylight("morning"), morning);
-    for (const name of [null, "", "overcast", "noon", "toString"]) {assert.equal(readDaylight(name), overcast);}
+    assert.equal(readDaylight("morning"), "morning");
+    for (const name of [null, "", "overcast", "noon", "toString"]) {assert.equal(readDaylight(name), "overcast");}
+});
+
+test("a change of condition reaches every watcher in order, and each air is made once", () =>
+{
+    const airs = [];
+    const conditions = createConditions("overcast", daylight =>
+    {
+        airs.push(daylight);
+        return { daylight };
+    });
+    const seen = [];
+    for (const layer of ["light", "lake"]) {conditions.watch(({ name, air }) => { seen.push(`${layer} ${name} ${String(air.daylight === daylights[name])}`); });}
+    assert.deepEqual(seen, ["light overcast true", "lake overcast true"]);
+    conditions.choose("overcast");
+    assert.equal(seen.length, 2);
+    conditions.choose("morning");
+    assert.deepEqual(seen.slice(2), ["light morning true", "lake morning true"]);
+    assert.equal(conditions.current().daylight, morning);
+    conditions.choose("overcast");
+    assert.deepEqual(airs, [overcast, morning]);
+});
+
+test("the address keeps the morning and leaves the overcast out", () =>
+{
+    const settings = readSettings("?view=lake");
+    assert.equal(viewSearch("?view=lake", { ...settings, light: "morning" }), "?view=lake&light=morning");
+    assert.equal(viewSearch("?view=lake&light=morning", settings), "?view=lake");
 });
 
 test("the overcast asks for none of the morning's materials", () =>
