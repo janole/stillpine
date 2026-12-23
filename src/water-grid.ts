@@ -1,6 +1,7 @@
 import { PlaneGeometry, Ray, Vector3 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
+import type { Lake } from "./lakes.ts";
 import { smoothstep } from "./noise.ts";
 import { namedViews } from "./route.ts";
 import type { ShoreField } from "./shoaling.ts";
@@ -36,9 +37,9 @@ function spacing(axis: Float32Array, i: number)
 }
 
 /** Shared triangle buffer for drawing and vertical contact rays, in lake-local metres. */
-export function waterGrid(terrain: Terrain, water: WaterConditions, field?: ShoreField)
+export function waterGrid(terrain: Terrain, lake: Lake, water: WaterConditions, field?: ShoreField)
 {
-    const { lake, seed } = terrain;
+    const { seed } = terrain;
     const { shore } = namedViews(terrain);
     const extent = lake.radius + 21;
     const xs = axis(shore.x - lake.x - 5 * Math.sin(shore.yaw), extent);
@@ -72,7 +73,7 @@ export function waterGrid(terrain: Terrain, water: WaterConditions, field?: Shor
             const wx = lake.x + x;
             const wz = lake.z + z;
             rest.setXY(index, wx, wz);
-            const distance = -terrain.shore(wx, wz);
+            const distance = -lake.shore(wx, wz);
             bank[index] = distance;
             const step = Math.max(spacing(xs, i), spacing(zs, j));
             // Reject wavelengths below three cells and admit them fully at five.
@@ -207,7 +208,7 @@ export function waterGrid(terrain: Terrain, water: WaterConditions, field?: Shor
     function contact(x: number, z: number, time: number)
     {
         update(time);
-        return triangleContact(geometry, xs, zs, x - lake.x, z - lake.z, terrain.waterLevel);
+        return triangleContact(geometry, xs, zs, x - lake.x, z - lake.z, lake.level);
     }
     return { geometry, bank, update, contact };
 }

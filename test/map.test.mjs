@@ -30,12 +30,14 @@ test("the lake outlines follow the waterline and the drop for each seed and lake
     for (const [seed, bed] of [[1, "shelf"], [1, "001"], [7, "shelf"], [42, "shelf"]])
     {
         const terrain = createTerrain(seed, bed);
-        const { shore, deep } = surveyWorld(terrain, 16);
+        const { lakes } = surveyWorld(terrain, 16);
+        assert.equal(lakes.length, 1);
+        const { shore: [shore], deep: [deep] } = lakes[0];
         for (let i = 0; i < shore.length; i += 2)
         {
             near(terrain.shore(shore[i], shore[i + 1]), 0, 1e-3);
             assert.ok(terrain.shore(deep[i], deep[i + 1]) < -1);
-            assert.ok(terrain.waterLevel - terrain.height(deep[i], deep[i + 1]) >= 1.19);
+            assert.ok(terrain.home.level - terrain.height(deep[i], deep[i + 1]) >= 1.19);
         }
     }
 });

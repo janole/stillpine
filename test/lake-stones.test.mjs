@@ -11,7 +11,7 @@ import { createWaterSampler } from "../src/water-sampler.ts";
 const terrain = createTerrain(1, "shelf");
 const water = createWaterSampler(terrain, readWater(null));
 const shore = shoreRocks(terrain, water);
-const shelf = placeLakebed(terrain, [], terrain.height, water.fetch).stones;
+const shelf = placeLakebed(terrain, [], terrain.height, water).stones;
 
 function transforms(meshes)
 {
@@ -32,7 +32,7 @@ test("stone trials preserve placement and the normals trial preserves every vert
 {
     for (const rocks of [shore, shelf])
     {
-        const build = mode => lakeStones(rocks, 1, readWater(mode), terrain.waterLevel);
+        const build = mode => lakeStones(rocks, 1, readWater(mode), terrain.home.level);
         const original = build("water:001");
         const normals = build("stones:normals");
         assert.equal(original.length, 1);

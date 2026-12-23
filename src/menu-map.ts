@@ -1,7 +1,7 @@
 import { createPen } from "./hud-pen.ts";
 import type { Look } from "./looks.ts";
 import type { LineTheme, mapPainter } from "./map-paint.ts";
-import { lakeName, roadName, traceArrow } from "./map-paint.ts";
+import { roadName, traceArrow } from "./map-paint.ts";
 import type { MapView } from "./map-view.ts";
 import { toCanvas } from "./map-view.ts";
 import { button, element } from "./menu-rows.ts";
@@ -48,7 +48,7 @@ export function createMapPanel(terrain: Terrain, painter: ReturnType<typeof mapP
 {
     const canvas = element("canvas");
     canvas.role = "img";
-    canvas.ariaLabel = "All roads and the lake, with where you are";
+    canvas.ariaLabel = "All roads and lakes, with where you are";
     const context = canvas.getContext("2d");
     if (!context) {throw new Error("Cannot draw the menu's map.");}
     const full = button("Zoom and pan", openFull);
@@ -82,8 +82,11 @@ export function createMapPanel(terrain: Terrain, painter: ReturnType<typeof mapP
             const right = x > width * 0.75;
             pen.text(roadName(name), right ? x - 8 : x + 8, y - 6, 15, name === here ? "main" : "ink", { align: right ? "right" : "left", strong: false });
         }
-        const [lakeX, lakeY] = toCanvas(view, terrain.lake.x, terrain.lake.z);
-        pen.text(lakeName, lakeX + 26, lakeY + 5, 15, "water", { align: "left", strong: false });
+        for (const lake of terrain.lakes)
+        {
+            const [x, y] = toCanvas(view, lake.x, lake.z);
+            pen.text(lake.name, x + 26, y + 5, 15, "water", { align: "left", strong: false });
+        }
         if (parked)
         {
             const [x, y] = toCanvas(view, parked.x, parked.z);

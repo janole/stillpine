@@ -28,7 +28,7 @@ test("rooted stands repeat in sheltered shallows and clear stones and the approa
         const water = createWaterSampler(terrain);
         const approach = namedViews(terrain).shore;
         const stones = [...shoreRocks(terrain, water)];
-        if (bed === "shelf") {stones.push(...placeLakebed(terrain, [], terrain.height, water.fetch).stones);}
+        if (bed === "shelf") {stones.push(...placeLakebed(terrain, [], terrain.height, water).stones);}
         const place = sampler => placeReeds(terrain, sampler, terrain.height, approach, stones);
         const plants = place(water);
         assert.deepEqual(place(water), plants);

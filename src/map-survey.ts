@@ -1,20 +1,30 @@
+import type { Lake, Outline } from "./lakes.ts";
+import { radiusAlong } from "./lakes.ts";
 import { createNoise2, createRandom, smoothstep } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
 
 // The base map, sampled once from the terrain: shaded relief with forest, clear-cuts and bog as
-// pixels, and the lake as two outlines that stay sharp at any zoom. Pure, for the worker and the
+// pixels, and each lake as outlines that stay sharp at any zoom. Pure, for the worker and the
 // Node tests. The roads are drawn over it from the network's own links.
 
-/** The base map and the lake's outlines. */
+/** Closed rings as x, z pairs in metres: around a lake, then around each island. */
+type Rings = Float32Array<ArrayBuffer>[];
+
+/** A lake's waterline and where the bed drops away. */
+interface LakeOutlines
+{
+    shore: Rings;
+    deep: Rings;
+}
+
+/** The base map and the outlines of the lakes. */
 export interface Survey
 {
     /** Pixels per edge. */
     size: number;
     /** RGBA rows from north to south, west to east. */
     pixels: Uint8ClampedArray<ArrayBuffer>;
-    /** Closed outlines as x, z pairs in metres: the waterline and where the bed drops away. */
-    shore: Float32Array<ArrayBuffer>;
-    deep: Float32Array<ArrayBuffer>;
+    lakes: LakeOutlines[];
     /** Milliseconds taken to sample it. */
     buildMs: number;
 }
@@ -24,44 +34,46 @@ const felled = [229, 219, 178] as const;
 const marsh = [178, 199, 184] as const;
 const reeds = [116, 156, 158] as const;
 
-/** Points around the lake. */
+/** Points around a lake or an island. */
 const outlinePoints = 360;
 
-/** The direction from the lake's middle to point `i`, and how far off the waterline is, where the shore distance is exact. */
-function bankAt({ lake, shore }: Terrain, i: number): [x: number, z: number, radius: number]
+/** The point at `distance(radius, x, z)` metres on every bearing (x, z) from an outline's middle. */
+function ring(outline: Outline, distance = (radius: number, _x: number, _z: number) => radius): Float32Array<ArrayBuffer>
 {
-    const x = Math.cos(i * 2 * Math.PI / outlinePoints);
-    const z = Math.sin(i * 2 * Math.PI / outlinePoints);
-    return [x, z, lake.radius - shore(lake.x + lake.radius * x, lake.z + lake.radius * z)];
-}
-
-/** The waterline alone, as x, z pairs in metres; quick enough for the main thread. */
-export function shoreline(terrain: Terrain): Float32Array<ArrayBuffer>
-{
-    const { lake } = terrain;
     const points = new Float32Array(outlinePoints * 2);
     for (let i = 0; i < outlinePoints; i++)
     {
-        const [x, z, radius] = bankAt(terrain, i);
-        points.set([lake.x + radius * x, lake.z + radius * z], i * 2);
+        const x = Math.cos(i * 2 * Math.PI / outlinePoints);
+        const z = Math.sin(i * 2 * Math.PI / outlinePoints);
+        const at = distance(radiusAlong(outline, x, z), x, z);
+        points.set([outline.x + at * x, outline.z + at * z], i * 2);
     }
     return points;
 }
 
-/** The waterline, and where the bed drops away on the way in from it. */
-function lakeOutlines(terrain: Terrain)
+/** A lake's waterline alone; quick enough for the main thread. */
+export function shoreline({ bank, islands }: Lake): Rings
 {
-    const { lake, waterLevel } = terrain;
-    const shore = shoreline(terrain);
-    const deep = new Float32Array(outlinePoints * 2);
-    for (let i = 0; i < outlinePoints; i++)
+    return [bank, ...islands].map(outline => ring(outline));
+}
+
+/** The waterline, and where the bed drops away on the way in from the bank and out from the islands. */
+function lakeOutlines({ height }: Terrain, lake: Lake): LakeOutlines
+{
+    const drop = 1.2;
+    const depth = (x: number, z: number) => lake.level - height(x, z);
+    const inwards = (radius: number, x: number, z: number) =>
     {
-        const [x, z, radius] = bankAt(terrain, i);
-        let inner = radius;
-        while (inner > 1 && waterLevel - terrain.height(lake.x + inner * x, lake.z + inner * z) < 1.2) {inner -= 0.25;}
-        deep.set([lake.x + inner * x, lake.z + inner * z], i * 2);
-    }
-    return { shore, deep };
+        while (radius > 1 && depth(lake.x + radius * x, lake.z + radius * z) < drop) {radius -= 0.25;}
+        return radius;
+    };
+    const outwards = (island: Outline) => ring(island, (radius, x, z) =>
+    {
+        const farthest = radius + 30;
+        while (radius < farthest && depth(island.x + radius * x, island.z + radius * z) < drop) {radius += 0.25;}
+        return radius;
+    });
+    return { shore: shoreline(lake), deep: [ring(lake.bank, inwards), ...lake.islands.map(outwards)] };
 }
 
 /** Sample the whole world for the terrain's seed and lakebed, at two metres per pixel by default. */
@@ -105,6 +117,6 @@ export function surveyWorld(terrain: Terrain, size = 1024): Survey
             pixels[(j * size + i) * 4 + 3] = 255;
         }
     }
-    const outlines = lakeOutlines(terrain);
-    return { size, pixels, ...outlines, buildMs: performance.now() - start };
+    const lakes = terrain.lakes.map(lake => lakeOutlines(terrain, lake));
+    return { size, pixels, lakes, buildMs: performance.now() - start };
 }

@@ -38,8 +38,8 @@ export function lakeSightlines(terrain: Terrain): Sightline[]
     const bend = terrain.roadPoint(34);
     const end = terrain.roadPoint(terrain.walk.end);
     return [
-        { from: bend, to: terrain.lake, width: 2.5, spread: 0.12 },
-        { from: end, to: terrain.lake, width: 3, spread: 0.2 },
+        { from: bend, to: terrain.home, width: 2.5, spread: 0.12 },
+        { from: end, to: terrain.home, width: 3, spread: 0.2 },
     ];
 }
 

@@ -12,7 +12,7 @@ import { createWaterSampler } from "../src/water-sampler.ts";
 test("fetch ends at the first headland and swaps sides when the breeze reverses", () =>
 {
     const fetch = windFetch({
-        lake: { x: 0, z: 0, radius: 10 },
+        x: 0, z: 0, radius: 10,
         shore: (x, z) => Math.max(Math.hypot(x, z) - 10, 1 - Math.abs(x)),
     });
     assert.ok(Math.abs(fetch(3, 0, 0) - 2) <= 0.25);
@@ -86,7 +86,7 @@ test("a wind turn refreshes exposure at frozen time without moving the phase fie
 
 test("the bed profile controls travel independently of distance and fetch", () =>
 {
-    const shallow = { ...terrain, height: (a, b) => (terrain.waterLevel + terrain.height(a, b)) / 2 };
+    const shallow = { ...terrain, height: (a, b) => (terrain.home.level + terrain.height(a, b)) / 2 };
     const grid = (basin, shore) => createWaterSampler(basin, readWater(`water:001,displacement:mesh,shore:${shore}`)).grid;
     assert.equal(grid(terrain, "fade").geometry.attributes.shoreField, undefined);
     assert.deepEqual(probe(grid(terrain, "fetch")), probe(grid(shallow, "fetch")));

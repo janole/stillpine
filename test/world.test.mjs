@@ -49,20 +49,20 @@ test("the wet link wades across the southern shelf and the test sites stay open"
     for (const seed of [1, 2, 99])
     {
         const world = createTerrain(seed, "shelf");
-        const { x, z } = world.lake;
+        const { x, z } = world.home;
         const ford = z + 47.25;
         for (const rock of shoreRocks(world, createWaterSampler(world)))
         {
             assert.ok(world.roadAt(rock.x, rock.z).edge > rock.radius);
         }
-        assert.ok(Math.abs(world.waterLevel - world.height(x, ford) - 0.3) < 1e-6);
+        assert.ok(Math.abs(world.home.level - world.height(x, ford) - 0.3) < 1e-6);
         for (let i = -22; i <= 22; i++)
         {
             assert.equal(world.roadAt(x + i, ford).condition, "wet");
-            assert.ok(world.waterLevel - world.height(x + i, ford) <= 0.301);
+            assert.ok(world.home.level - world.height(x + i, ford) <= 0.301);
         }
-        assert.ok(world.height(x - 22, ford) > world.waterLevel);
-        assert.ok(world.height(x + 22, ford) > world.waterLevel);
+        assert.ok(world.height(x - 22, ford) > world.home.level);
+        assert.ok(world.height(x + 22, ford) > world.home.level);
         assert.ok(world.bog(295, 350) > 0.95);
         assert.ok(world.height(-420, -88) - world.height(-420, -128) > 21);
     }

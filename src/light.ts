@@ -45,7 +45,7 @@ function illuminate({ scene, camera, setLook, addScreenPass, settings, fx }: Lay
         update: ({ eye, time }) =>
         {
             shadows.follow(eye);
-            air.update?.(time);
+            air.update?.(time, eye);
         },
         dispose: () =>
         {

@@ -1,13 +1,16 @@
 import type { PlaneGeometry } from "three/webgpu";
 import { BufferAttribute } from "three/webgpu";
 
+import type { Lake } from "./lakes.ts";
 import { smoothstep } from "./noise.ts";
 import { windHeading } from "./spectrum.ts";
 import type { Terrain } from "./terrain.ts";
 
+type Basin = Pick<Lake, "x" | "z" | "radius" | "shore">;
+
 // Sweep half-metre rows downwind. A headland resets the open run even when
 // the same ray crosses water again. Interpolate between rays at inlet edges.
-function fetchMap({ lake, shore }: Terrain, bearing: number)
+function fetchMap(lake: Basin, bearing: number)
 {
     const dx = Math.cos(bearing);
     const dz = Math.sin(bearing);
@@ -21,7 +24,7 @@ function fetchMap({ lake, shore }: Terrain, bearing: number)
         for (let i = 0; i < size; i++)
         {
             const u = (i - half) / 2;
-            const bank = shore(lake.x + dx * u - dz * v, lake.z + dz * u + dx * v);
+            const bank = lake.shore(lake.x + dx * u - dz * v, lake.z + dz * u + dx * v);
             run = bank >= 0 ? 0 : run + 0.5;
             metres[j * size + i] = Math.max(0, run - 0.25);
         }
@@ -40,7 +43,7 @@ function fetchMap({ lake, shore }: Terrain, bearing: number)
 }
 
 /** Open water upwind in metres. Only the heading changes the map. */
-export function windFetch(terrain: Terrain)
+export function windFetch(lake: Basin)
 {
     let bearing = Number.NaN;
     let lookup: ReturnType<typeof fetchMap>;
@@ -49,7 +52,7 @@ export function windFetch(terrain: Terrain)
         if (heading !== bearing)
         {
             bearing = heading;
-            lookup = fetchMap(terrain, heading);
+            lookup = fetchMap(lake, heading);
         }
         return lookup(x, z);
     };
@@ -73,9 +76,8 @@ export function shelf(depth: number)
 }
 
 /** Bake gain, travel and its x/z gradient on the same triangles used for contacts. */
-export function shoreField(terrain: Terrain, fetch: ReturnType<typeof windFetch>, shoal: boolean)
+export function shoreField({ height }: Terrain, lake: Lake, fetch: ReturnType<typeof windFetch>, shoal: boolean)
 {
-    const { lake, waterLevel } = terrain;
     return (geometry: PlaneGeometry, bank: Float32Array) =>
     {
         const position = geometry.getAttribute("position");
@@ -92,7 +94,7 @@ export function shoreField(terrain: Terrain, fetch: ReturnType<typeof windFetch>
             const distance = bank[i] ?? 0;
             if (shoal)
             {
-                const depth = distance > 0 ? Math.max(0, waterLevel - terrain.height(lake.x + position.getX(i), lake.z + position.getZ(i))) : 0;
+                const depth = distance > 0 ? Math.max(0, lake.level - height(lake.x + position.getX(i), lake.z + position.getZ(i))) : 0;
                 const { gain, advance } = shelf(depth);
                 damping[i] = gain * smoothstep(0, 0.6, distance);
                 data.setY(i, advance);

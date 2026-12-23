@@ -22,33 +22,33 @@ export const lakebedLayer: Layer = {
         const gravel = settings.water.gravel ?? "off";
         if (!ground || (!shelf && gravel === "off")) {return undefined;}
         const { geometry, material, meshHeight } = ground;
-        bakeExposure(geometry, terrain, water, gravel !== "off");
+        bakeExposure(geometry, water, gravel !== "off");
         const wet = settings.water.shallows === "alpha" && !settings.off.includes("lake");
-        const level = wet ? terrain.waterLevel : undefined;
-        if (shelf) {dressShelf(material, terrain.seed, terrain.waterLevel);}
+        const level = wet ? water.meanLevel : undefined;
+        if (shelf) {dressShelf(material, terrain.seed, water.meanLevel);}
         if (gravel !== "off")
         {
             const size = 256;
-            dressBank(ground, terrain.waterLevel, filteredTile(gravelPixels(terrain.seed, size, "height"), size));
+            dressBank(ground, water.meanLevel, filteredTile(gravelPixels(terrain.seed, size, "height"), size));
             if (gravel === "pebbles")
             {
                 scene.add(...lakeStones(shorePebbles(terrain, water, meshHeight), terrain.seed, settings.water, level));
             }
         }
         if (!shelf) {return undefined;}
-        const { stones, logs } = placeLakebed(terrain, trees, meshHeight, water.fetch);
+        const { stones, logs } = placeLakebed(terrain, trees, meshHeight, water);
         context.bedStones = stones;
         const wood = logMesh(logs);
         if (wet)
         {
-            wood.material.colorNode = wetBed(color(wood.material.color).rgb, terrain.waterLevel, settings.water);
+            wood.material.colorNode = wetBed(color(wood.material.color).rgb, water.meanLevel, settings.water);
         }
         scene.add(...lakeStones(stones, terrain.seed, settings.water, level), wood);
         return undefined;
     },
 };
 
-function bakeExposure(geometry: BufferGeometry, terrain: LayerContext["terrain"], water: LayerContext["water"], includeBank: boolean)
+function bakeExposure(geometry: BufferGeometry, water: LayerContext["water"], includeBank: boolean)
 {
     const positions = geometry.getAttribute("position");
     const surface = geometry.getAttribute("surface");
@@ -58,11 +58,11 @@ function bakeExposure(geometry: BufferGeometry, terrain: LayerContext["terrain"]
         const shore = surface.getW(i);
         if (includeBank && shore < 5 && shore > -1)
         {
-            exposure[i] = bankExposure(terrain, water.fetch, positions.getX(i), positions.getZ(i), shore);
+            exposure[i] = bankExposure(water, positions.getX(i), positions.getZ(i), shore);
         }
-        else if (positions.getY(i) < terrain.waterLevel)
+        else if (positions.getY(i) < water.meanLevel)
         {
-            exposure[i] = Math.min(1, water.fetch(positions.getX(i), positions.getZ(i)) / terrain.lake.radius);
+            exposure[i] = Math.min(1, water.fetch(positions.getX(i), positions.getZ(i)) / water.lake.radius);
         }
     }
     geometry.setAttribute("exposure", new Float32BufferAttribute(exposure, 1));

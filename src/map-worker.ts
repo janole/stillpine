@@ -6,5 +6,5 @@ import { createTerrain } from "./terrain.ts";
 addEventListener("message", (event: MessageEvent<{ seed: number; bed: BedProfile }>) =>
 {
     const survey = surveyWorld(createTerrain(event.data.seed, event.data.bed));
-    postMessage(survey, { transfer: [survey.pixels.buffer, survey.shore.buffer, survey.deep.buffer] });
+    postMessage(survey, { transfer: [survey.pixels, ...survey.lakes.flatMap(({ shore, deep }) => [...shore, ...deep])].map(({ buffer }) => buffer) });
 });

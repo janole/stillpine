@@ -2,6 +2,7 @@ import { dot, float, mix, positionWorld, smoothstep, texture, uniform, vec2, vec
 import type { Node } from "three/webgpu";
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat } from "three/webgpu";
 
+import type { Lake } from "./lakes.ts";
 import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
 
@@ -9,7 +10,7 @@ import type { WaterConditions } from "./water.ts";
 const samplesPerMetre = 4;
 
 /** Heights below mean level on a quarter-metre grid centred on the lake. */
-export function bedMap({ lake, waterLevel }: Terrain, height: Terrain["height"])
+export function bedMap(lake: Lake, height: Terrain["height"])
 {
     const extent = lake.radius + 20;
     const size = extent * 2 * samplesPerMetre + 1;
@@ -19,7 +20,7 @@ export function bedMap({ lake, waterLevel }: Terrain, height: Terrain["height"])
         for (let i = 0; i < size; i++)
         {
             const bed = height(lake.x - extent + i / samplesPerMetre, lake.z - extent + j / samplesPerMetre);
-            data[j * size + i] = DataUtils.toHalfFloat(waterLevel - bed);
+            data[j * size + i] = DataUtils.toHalfFloat(lake.level - bed);
         }
     }
     const map = new DataTexture(data, size, size, RedFormat, HalfFloatType);
@@ -29,12 +30,11 @@ export function bedMap({ lake, waterLevel }: Terrain, height: Terrain["height"])
 }
 
 /** Depth in metres at the displaced surface, independent of water tessellation. */
-export function opticalDepth(terrain: Terrain, height: Terrain["height"])
+export function opticalDepth(lake: Lake, height: Terrain["height"])
 {
-    const { lake, waterLevel } = terrain;
-    const map = bedMap(terrain, height);
+    const map = bedMap(lake, height);
     const uv = positionWorld.xz.sub(vec2(lake.x, lake.z)).mul(samplesPerMetre / map.image.width).add(0.5);
-    return texture(map, uv).r.add(positionWorld.y.sub(waterLevel)).max(0);
+    return texture(map, uv).r.add(positionWorld.y.sub(lake.level)).max(0);
 }
 
 export const waterIndex = 1.333;

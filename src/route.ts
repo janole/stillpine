@@ -59,8 +59,8 @@ export function namedViews(terrain: Terrain): Record<ViewName, Pose>
         bend: { ...bend, yaw: towards(bend, beside(terrain, 34, 0)), pitch: -0.05 },
         verge: { ...verge, yaw: wrapAngle(terrain.roadPoint(12).yaw - 1.25), pitch: -0.85 },
         grove: { ...grove, yaw: wrapAngle(terrain.roadPoint(8).yaw + 1.2), pitch: 0.02 },
-        lake: { ...lake, yaw: towards(lake, terrain.lake), pitch: -0.08 },
-        shore: { ...shore, yaw: towards(shore, terrain.lake), pitch: shorePitch },
+        lake: { ...lake, yaw: towards(lake, terrain.home), pitch: -0.08 },
+        shore: { ...shore, yaw: towards(shore, terrain.home), pitch: shorePitch },
     };
 }
 
@@ -111,7 +111,7 @@ function trapezoid(t: number): number
 function bank(terrain: Terrain): { x: number; z: number }
 {
     const from = terrain.roadPoint(terrain.walk.end);
-    const at = (u: number) => ({ x: from.x + (terrain.lake.x - from.x) * u, z: from.z + (terrain.lake.z - from.z) * u });
+    const at = (u: number) => ({ x: from.x + (terrain.home.x - from.x) * u, z: from.z + (terrain.home.z - from.z) * u });
     // The road end is on land and the centre under water, so bisect for the stand-off distance.
     let dry = 0;
     let wet = 1;
