@@ -2,6 +2,10 @@ import type { DaylightName } from "./daylight.ts";
 import { daylights, readDaylight } from "./daylight.ts";
 import type { GaitFeel } from "./gait.ts";
 import { defaultFeel, feelScales, feelSwitches } from "./gait.ts";
+import type { HudMode } from "./hud-modes.ts";
+import { readMode } from "./hud-modes.ts";
+import type { LookName } from "./looks.ts";
+import { defaultLook, readLook } from "./looks.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName } from "./route.ts";
 import { eyeHeight } from "./walker.ts";
@@ -26,7 +30,8 @@ import { readWater, waterSearch } from "./water.ts";
 // CSS pixel (the panel switches these three). `?vehicle=` names what to drive (driving.ts reads it);
 // without it the 4×4 stands beside the road, except at a named view or on the scripted walk.
 // `?light=morning` swaps the overcast for a low sun and mist (daylight.ts), and `?shafts=off` leaves
-// out its beams. Pure, for the Node tests.
+// out its beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
+// or `off` how much of it shows; the H key writes that one. Pure, for the Node tests.
 
 /** How free walking moves: a Jolt character, or gliding over the sampler. */
 export type WalkerMode = "physics" | "simple";
@@ -84,6 +89,9 @@ export interface Settings
     light: DaylightName;
     /** Whether beams of sunlight show in the mist. */
     shafts: boolean;
+    /** How the HUD looks and how much of it shows. */
+    look: LookName;
+    hud: HudMode;
     gpuTiming: boolean;
     /** Device pixels per CSS pixel, overriding the screen's; at most two. */
     pixelRatio: number | undefined;
@@ -109,7 +117,7 @@ export interface Settings
 }
 
 /** The settings the panel changes while walking. */
-export type ViewSettings = Pick<Settings, Lens | "eye" | "walk" | "forest" | "water" | "fps" | "rest" | "pixels" | "light">;
+export type ViewSettings = Pick<Settings, Lens | "eye" | "walk" | "forest" | "water" | "fps" | "rest" | "pixels" | "light" | "look" | "hud">;
 
 /** Reads the settings, falling back to seed 1 at the start pose, with 2048² shadow maps and the physics walker, for anything missing or invalid. */
 export function readSettings(search: string): Settings
@@ -131,6 +139,8 @@ export function readSettings(search: string): Settings
         shadowMapSize: shadowMapSizes.includes(mapSize) ? mapSize : 2048,
         light,
         shafts: query.get("shafts") !== "off",
+        look: readLook(query.get("look")),
+        hud: readMode(query.get("hud")),
         gpuTiming: query.has("gputime"),
         pixelRatio: readPixelRatio(query.get("dpr")),
         walker: query.get("walker") === "simple" ? "simple" : "physics",
@@ -159,11 +169,13 @@ function readLens(query: URLSearchParams): Pick<Settings, Lens | "eye">
 }
 
 /** The query string with the view settings written in place of any given, defaults left out and everything else kept. */
-export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, walk, forest, water, fps, rest, pixels, light }: ViewSettings): string
+export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, walk, forest, water, fps, rest, pixels, light, look, hud }: ViewSettings): string
 {
     const query = new URLSearchParams(search);
-    for (const name of ["season", "warmth", "greens", "fov", "chaseFov", "cockpitFov", "eye", "walk", "water", "bob", "fps", "rest", "pixels", "light"]) {query.delete(name);}
+    for (const name of ["season", "warmth", "greens", "fov", "chaseFov", "cockpitFov", "eye", "walk", "water", "bob", "fps", "rest", "pixels", "light", "look", "hud"]) {query.delete(name);}
     if (light !== "overcast") {query.set("light", light);}
+    if (look !== defaultLook) {query.set("look", look);}
+    if (hud !== "full") {query.set("hud", hud);}
     writeDrawing(query, { fps, rest, pixels });
     const shared = fov !== defaultFov.fov ? fov : undefined;
     if (shared !== undefined) {query.set("fov", String(shared));}

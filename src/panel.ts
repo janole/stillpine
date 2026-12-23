@@ -1,4 +1,5 @@
 import { defaultFeel, feelScales, feelSwitches } from "./gait.ts";
+import { defaultLook, lookNames, looks, readLook } from "./looks.ts";
 import type { ForestColour, Lens, ViewSettings } from "./settings.ts";
 import { defaultFov, forestColour, limitedFps, limitedPixels, seasons } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
@@ -27,7 +28,7 @@ const lakeLabels: Record<WaterTechnique, [string, Record<string, string>]> = {
 
 
 // The settings panel in the page's `#settings` <details>, collapsed until opened: field of view,
-// eye height, lake wind and clarity, the lake's techniques (each change rebuilds the scene), a slider for each part of the head's motion, feel and sound switches and three ways to draw less, applied while
+// eye height, lake wind and clarity, the lake's techniques (each change rebuilds the scene), the HUD's look, a slider for each part of the head's motion, feel and sound switches and three ways to draw less, applied while
 // walking. It changes the settings object in place, so the walkers holding its `walk` see the
 // change on their next step, and calls `onChange` for what lives elsewhere (the projection, the
 // address).
@@ -59,6 +60,9 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     const season = root.querySelector<HTMLSelectElement>("select[name=season]");
     if (!season) {throw new Error("The settings panel needs a season selector.");}
     for (const name of seasons) {season.add(new Option(name.charAt(0).toUpperCase() + name.slice(1), name));}
+    const look = root.querySelector<HTMLSelectElement>("select[name=look]");
+    if (!look) {throw new Error("The settings panel needs a HUD look selector.");}
+    for (const name of lookNames) {look.add(new Option(looks[name].title, name));}
     const warmth = input("warmth");
     const greens = input("greens");
     const compare = root.querySelector<HTMLButtonElement>("button[name=compare]");
@@ -73,6 +77,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
 
     const show = (): void =>
     {
+        look.value = settings.look;
         season.value = settings.forest.season ?? "";
         warmth.value = String(settings.forest.warmth);
         greens.value = String(settings.forest.greens);
@@ -127,6 +132,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
             onRebuild();
             return;
         }
+        settings.look = readLook(look.value);
         if (event.target === fov) {settings[lens] = fov.valueAsNumber;}
         settings.eye = eye.valueAsNumber;
         for (const { name, slider } of scales) {settings.walk[name] = slider.valueAsNumber;}
@@ -148,6 +154,7 @@ export function attachPanel(root: HTMLElement, settings: ViewSettings, onChange:
     {
         saved = undefined;
         settings.forest = forestColour(0, 0);
+        settings.look = defaultLook;
         Object.assign(settings, defaultFov);
         settings.eye = eyeHeight;
         Object.assign(settings.walk, defaultFeel());

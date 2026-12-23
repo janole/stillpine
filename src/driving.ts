@@ -215,7 +215,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
         const seconds = (physics.steps() + blend) * physics.stepSeconds;
         return {
             ...state, camera, occupied, scripted: ticks !== undefined, reference,
-            dimensions: vehicles[kind], run, running, seconds, throttle: input.throttle,
+            dimensions: vehicles[kind], run, running, seconds, throttle: input.throttle, handbrake: input.handbrake,
         };
     };
     return {

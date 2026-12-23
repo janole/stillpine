@@ -20,6 +20,15 @@
     transcoder by Binomial LLC (https://github.com/BinomialLLC/basis_universal)
     ships under Apache 2.0, reproduced in basis-license.txt.
 
+    The HUD's typefaces are Latin subsets of these, each under the SIL Open Font
+    License 1.1, reproduced in the file named beside it:
+    Barlow Semi Condensed, Copyright 2017 The Barlow Project Authors
+    (https://github.com/jpt/barlow), barlow-license.txt
+    Overpass, Copyright 2021 The Overpass Project Authors
+    (https://github.com/RedHatOfficial/Overpass), overpass-license.txt
+    Saira, Copyright 2020 The Saira Project Authors
+    (https://github.com/Omnibus-Type/Saira), saira-license.txt
+
     Water absorption, scattering and wet-bed coefficients from Sierra Water
     by rehan (https://patch.gg/rehan/sierra-water, 263fa89, MIT License).
     No Sierra code or artwork is bundled.
@@ -120,12 +129,14 @@
 <body>
     <main>
         <canvas aria-describedby="status" aria-label="Stillpine forest view">Stillpine requires WebGPU or WebGL 2.</canvas>
+        <canvas id="hud" class="hud" aria-hidden="true" hidden></canvas>
         <div id="corner" class="corner">
             <details id="settings" class="settings">
                 <summary>Settings</summary>
                 <form>
                     <label>Field of view <output></output><input type="range" name="fov" min="30" max="90" step="1"></label>
                     <label>Eye height <output></output><input type="range" name="eye" min="1" max="2" step="0.01"></label>
+                    <label class="choice">HUD look <select name="look"></select></label>
                     <fieldset>
                         <legend>Forest colour</legend>
                         <label class="choice">Season <select name="season"><option value="">Current</option></select></label>

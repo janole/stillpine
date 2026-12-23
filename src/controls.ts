@@ -3,8 +3,8 @@ import type { WalkInput } from "./walker.ts";
 
 // Keyboard and mouse for the walk: W and S or the up and down arrows walk, A and D step sideways,
 // the left and right arrows turn, Shift runs (so Shift with up and left runs round a left curve), the mouse looks
-// while the pointer is locked to the canvas (a click locks it, Escape releases it), R resets and M mutes. Losing
-// focus drops every held key, so the walker never keeps going on its own. Keys typed into a form
+// while the pointer is locked to the canvas (a click locks it, Escape releases it), R resets, M mutes and
+// H changes the HUD. Losing focus drops every held key, so the walker never keeps going on its own. Keys typed into a form
 // control (the settings panel) are its own, and a click on the canvas takes the focus back.
 
 const lookSensitivity = 0.0022;
@@ -31,7 +31,7 @@ const turnRightKeys = new Set(["ArrowRight"]);
 const runKeys = new Set(["ShiftLeft", "ShiftRight"]);
 
 /** Only the occupied wagon defers reset until a tap or hold is known. */
-export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolean) => void, onMute: () => void, onVehicleKey: (key: "KeyE" | "KeyN" | "KeyV") => void, canRecover: () => boolean): Controls
+export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolean) => void, onMute: () => void, onKey: (key: "KeyE" | "KeyH" | "KeyN" | "KeyV") => void, canRecover: () => boolean): Controls
 {
     const held = new Set<string>();
     let yaw = 0;
@@ -71,9 +71,9 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolea
             }, 750);
             return;
         }
-        if (event.code === "KeyE" || event.code === "KeyN" || event.code === "KeyV")
+        if (event.code === "KeyE" || event.code === "KeyH" || event.code === "KeyN" || event.code === "KeyV")
         {
-            onVehicleKey(event.code);
+            onKey(event.code);
             return;
         }
         held.add(event.code);

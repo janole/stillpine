@@ -13,7 +13,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/scans.ts` - optional [CC0 scan library](SCANS.md), map packing and transcoded texture sizes.
 - `src/idle.ts` - frame pacing: 30 fps while the window is unfocused or hidden (and, if asked, while standing still), stopping after a few seconds away, and the 60 fps limit.
 - `src/backend.ts` - which backend to ask for and the start failure message.
-- `src/settings.ts` - seed, view, route, time, layers, lighting condition, shadow-map size and pixel ratio from the address.
+- `src/settings.ts` - seed, view, route, time, layers, lighting condition, HUD look and mode, shadow-map size and pixel ratio from the address.
 - `src/fx.ts` - the technique switchboard: options, presets, distance bands, WebGL 2 fallbacks, hold to compare, and the `?preset=` / `?fx=` / `?band=` address.
 - `src/palette.ts` - live seasonal colours and slider gains shared by the terrain, ground cover, crowns and lake plants.
 - `src/techniques.ts` - every technique on the switchboard, listed once.
@@ -40,6 +40,35 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/map-view.ts` - canvas to world positions, label spacing and the scale bar.
 - `src/wagon-sound.ts` - seeded diesel pulses, gear whine, tyre noise, suspension thumps and a trunk strike inferred from sudden speed loss near the chassis. Loaded on the first click in a 4×4 scene unless `&off=vehicle-audio` is set.
 - `src/wagon.ts` - on-demand utility 4×4 body, cabin and glass. See [the fit and reference](UTILITY-4X4.md).
+
+## HUD
+
+One 2D canvas (`#hud`) over the picture and under the page's controls. Each thing
+on it is a `HudPart` (`src/hud-part.ts`) in its own module, listed once in `parts`
+in `src/hud.ts`. To add one, export a part and add it to that list:
+
+- `create` builds it from the terrain and returns its `origin` in the window, the
+  `box` it stays inside, `read` and `draw`. Lengths are HUD units: one CSS pixel
+  in a 1600 × 900 window, scaling with the window.
+- `read` runs every frame and returns what to show as text, or undefined to hide.
+  `hud.ts` redraws the part only when that text, its place or the look changes,
+  wiping only its box, so parts must not overlap. It also fades and sways them.
+- `draw` uses the pen and its colour roles, so all three looks work without
+  naming one. What a part needs beyond `HudFrame` is added there and passed in
+  from `main.ts`.
+- `?off=<name>` leaves a part out, `?off=hud` everything.
+
+The pen, canvas, modes and motion know nothing about Stillpine and can be copied
+to another game.
+
+- `src/hud.ts` - lists the parts, decides which pages have a HUD, and redraws what changed.
+- `src/hud-part.ts` - the contract for a part.
+- `src/hud-instruments.ts` - revs, speed, gear and the handbrake, reverse and slip marks in the chase view.
+- `src/looks.ts` - the looks as data (colours, typeface, glow, tilt, lean) and loading a look's typeface from `src/fonts/`.
+- `src/hud-pen.ts` - bright lines, text and figures with a dark edge and a glow made of extra strokes.
+- `src/hud-canvas.ts` - canvas size and HUD units.
+- `src/hud-modes.ts` - full, minimal and off.
+- `src/hud-motion.ts` - the sweep at engine start, sway and fades, still under `prefers-reduced-motion` and while paused.
 
 ## World
 
@@ -118,6 +147,6 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/character.ts` - the `physics` walker: a Jolt virtual character with slope limit, step-up and trunk sliding.
 - `src/footsteps.ts` - sample the landing foot’s surface and synthesise a fresh impact and scuff.
 - `src/sound.ts` - unlock Web Audio on the first click, mix steps, wind and optional driving sounds, and muffle the forest inside the cabin.
-- `src/controls.ts` - keyboard, pointer-locked mouse look, reset and mute.
-- `src/panel.ts` - the collapsed settings panel: field of view, eye height, forest colour, a slider per part of the head's motion and feel switches, applied live and written back to the address.
+- `src/controls.ts` - keyboard, pointer-locked mouse look, reset, mute and the HUD key.
+- `src/panel.ts` - the collapsed settings panel: field of view, eye height, forest colour, HUD look, a slider per part of the head's motion and feel switches, applied live and written back to the address.
 - `src/route.ts` - start pose, named views and the scripted walk in both directions.
