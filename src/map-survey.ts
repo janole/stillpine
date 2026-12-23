@@ -24,21 +24,41 @@ const felled = [229, 219, 178] as const;
 const marsh = [178, 199, 184] as const;
 const reeds = [116, 156, 158] as const;
 
-/** Walk in from the bank along each radius, where the shore distance is exact. */
+/** Points around the lake. */
+const outlinePoints = 360;
+
+/** The direction from the lake's middle to point `i`, and how far off the waterline is, where the shore distance is exact. */
+function bankAt({ lake, shore }: Terrain, i: number): [x: number, z: number, radius: number]
+{
+    const x = Math.cos(i * 2 * Math.PI / outlinePoints);
+    const z = Math.sin(i * 2 * Math.PI / outlinePoints);
+    return [x, z, lake.radius - shore(lake.x + lake.radius * x, lake.z + lake.radius * z)];
+}
+
+/** The waterline alone, as x, z pairs in metres; quick enough for the main thread. */
+export function shoreline(terrain: Terrain): Float32Array<ArrayBuffer>
+{
+    const { lake } = terrain;
+    const points = new Float32Array(outlinePoints * 2);
+    for (let i = 0; i < outlinePoints; i++)
+    {
+        const [x, z, radius] = bankAt(terrain, i);
+        points.set([lake.x + radius * x, lake.z + radius * z], i * 2);
+    }
+    return points;
+}
+
+/** The waterline, and where the bed drops away on the way in from it. */
 function lakeOutlines(terrain: Terrain)
 {
     const { lake, waterLevel } = terrain;
-    const count = 360;
-    const shore = new Float32Array(count * 2);
-    const deep = new Float32Array(count * 2);
-    for (let i = 0; i < count; i++)
+    const shore = shoreline(terrain);
+    const deep = new Float32Array(outlinePoints * 2);
+    for (let i = 0; i < outlinePoints; i++)
     {
-        const x = Math.cos(i * 2 * Math.PI / count);
-        const z = Math.sin(i * 2 * Math.PI / count);
-        const radius = lake.radius - terrain.shore(lake.x + lake.radius * x, lake.z + lake.radius * z);
+        const [x, z, radius] = bankAt(terrain, i);
         let inner = radius;
         while (inner > 1 && waterLevel - terrain.height(lake.x + inner * x, lake.z + inner * z) < 1.2) {inner -= 0.25;}
-        shore.set([lake.x + radius * x, lake.z + radius * z], i * 2);
         deep.set([lake.x + inner * x, lake.z + inner * z], i * 2);
     }
     return { shore, deep };

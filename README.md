@@ -27,17 +27,17 @@ The utility 4×4 is parked at the roadside a few steps ahead. Walk up to it and
 press **E** to enter or exit. The main keys show for a few seconds as you get in.
 **W** accelerates, **S** brakes, **A/D** steer (or use the arrows).
 **Space** applies the handbrake and **V** switches chase and cockpit views.
-The chase view shows revs, speed and gear at the lower right, and at the top the
-road ahead with its next bend, numbered from 1 (tight) to 6 (nearly straight).
-Point the 4×4 at a side road and it follows that one. **H** cycles the
-full HUD, a minimal one and none (`?hud=minimal`, `?hud=off`), and
-**Settings → HUD look** switches between Blend, Rally sign and Hologram
-(`?look=rally`, `?look=hologram`). `?off=hud` leaves it out, as do named views,
-the scripted walk and `?vehicle=`, where `&on=hud` adds it.
+The chase view shows revs, speed and gear at the lower right, a map that turns
+with you at the lower left, and at the top the road ahead with its next bend,
+numbered from 1 (tight) to 6 (nearly straight). Point the 4×4 at a side road and
+it follows that one. **H** cycles the full HUD, a minimal one and none
+(`?hud=minimal`, `?hud=off`), and **Settings → HUD look** switches between Blend,
+Rally sign and Hologram (`?look=rally`, `?look=hologram`). `?off=hud` leaves it
+out, as do named views, the scripted walk and `?vehicle=`, where `&on=hud` adds it.
 The screen beside the 4×4's wheel follows you on a map of the whole world.
 Press **N** to open it full size, drag and scroll to look around and press
 **N** or **Escape** to drive on. The drive waits meanwhile. Add `&off=map` to
-leave the maps out.
+leave the maps out, the chase view's too.
 `?off=vehicle` leaves the 4×4 out, as do the named views and the scripted walk.
 `?vehicle=car` swaps it for the estate. `?vehicle=offroad` parks the same 4×4
 with a telemetry readout, which `&off=telemetry` hides and `?on=telemetry` adds

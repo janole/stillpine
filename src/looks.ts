@@ -1,13 +1,27 @@
 import type { PenStyle } from "./hud-pen.ts";
 
-// The HUD's three looks, as data. The parts share their layout and differ in these values; only
-// the rev display and the next bend are drawn differently per look, chosen by `revs` and `bend`. `?look=` picks one and the
-// settings change it live.
+// The HUD's three looks, as data. The parts share their layout and differ in these values; only the
+// rev display, the next bend and the map's surround are drawn differently per look, chosen by `revs`,
+// `bend` and `map`. `?look=` picks one and the settings change it live.
 //
 // The typefaces are Latin subsets made with fontTools from the google/fonts repository (ba5b6e5):
 // Barlow Semi Condensed, Overpass and Saira, each under the SIL Open Font License 1.1 without a
 // reserved font name. The licences ship as barlow-, overpass- and saira-license.txt. A look's
 // typeface loads the first time it is chosen.
+
+/** What sets a look's round map apart, beyond the colours and the tilt. */
+export interface MapLook
+{
+    /** The dark ground under the lines. */
+    ground: string;
+    /** Whether the map ends in a lit rim with the road's name glowing below, or just fades out above a road sign. */
+    rim: boolean;
+    /** Whether distance rings surround the vehicle. */
+    rings: boolean;
+    /** Line widths of the roads and of the one being driven. */
+    roadWidth: number;
+    hereWidth: number;
+}
 
 /** One look of the HUD. */
 export interface Look extends PenStyle
@@ -16,6 +30,7 @@ export interface Look extends PenStyle
     title: string;
     /** How the revs are drawn: a broad segmented arc, a fine arc with a needle, or a ruled scale. */
     revs: "segments" | "fine" | "ruled";
+    map: MapLook;
     /** How the next bend is shown: a bright arrow and number, or a road sign. */
     bend: "light" | "sign";
     /** The share of its height that a round map keeps, lying back in this look. */
@@ -36,6 +51,7 @@ export const looks = {
         strong: 600,
         plain: 500,
         revs: "segments",
+        map: { ground: "rgb(12 20 16 / 58%)", rim: true, rings: false, roadWidth: 3.2, hereWidth: 5 },
         bend: "light",
         tilt: 0.74,
         lean: 0.045,
@@ -51,6 +67,7 @@ export const looks = {
         strong: 800,
         plain: 600,
         revs: "ruled",
+        map: { ground: "rgb(12 20 16 / 58%)", rim: false, rings: false, roadWidth: 6, hereWidth: 7 },
         bend: "sign",
         tilt: 1,
         lean: 0,
@@ -67,6 +84,7 @@ export const looks = {
         strong: 500,
         plain: 300,
         revs: "fine",
+        map: { ground: "rgb(5 40 52 / 58%)", rim: true, rings: true, roadWidth: 3.2, hereWidth: 5 },
         bend: "light",
         tilt: 0.56,
         lean: 0.1,
