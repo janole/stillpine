@@ -8,7 +8,7 @@ import type { Layer } from "./layer.ts";
 import type { Clump } from "./reed-placement.ts";
 import { placeReeds } from "./reed-placement.ts";
 import { kinds, reedAtlas, variants } from "./reed-textures.ts";
-import type { Terrain } from "./terrain.ts";
+import type { Circle } from "./terrain.ts";
 import { wetBed } from "./water-optics.ts";
 
 /** Rooted shoreline fans. Keep the two crossed faces nearby and a single silhouette across the lake. */
@@ -21,7 +21,7 @@ export const reedsLayer: Layer = {
         if (!mode || mode === "off") {return undefined;}
         const rocks = [...shoreRocks(terrain, water), ...(context.bedStones ?? [])];
         const plants = placeReeds(terrain, water, ground?.meshHeight ?? terrain.height, views.shore, rocks);
-        if (settings.water.reflection !== "planar" && !settings.off.includes("lake")) {context.reedCover = cover(terrain, plants);}
+        if (settings.water.reflection !== "planar" && !settings.off.includes("lake")) {context.reedCover = cover(water.lake, plants);}
 
         const clock = uniform(0);
         const strength = uniform(settings.water.wind).onFrameUpdate(() => settings.water.wind);
@@ -49,7 +49,7 @@ export const reedsLayer: Layer = {
         }
         const batches = [...cells.values()].map(cell =>
         {
-            const mesh = cards(cell, terrain, material);
+            const mesh = cards(cell, water.lake, material);
             scene.add(mesh);
             return mesh;
         });
@@ -69,7 +69,7 @@ export const reedsLayer: Layer = {
     },
 };
 
-function cards(cell: Clump[], { lake }: Terrain, material: MeshBasicNodeMaterial)
+function cards(cell: Clump[], lake: Circle, material: MeshBasicNodeMaterial)
 {
     const plane = new PlaneGeometry(1, 1, 1, 4).translate(0, 0.5, 0);
     const mesh = new InstancedMesh(plane, material, cell.length * 2);
@@ -97,7 +97,7 @@ function cards(cell: Clump[], { lake }: Terrain, material: MeshBasicNodeMaterial
 
 // Half-metre density field. Probe the reflected ray at mid-stem and
 // soften the shadow at grazing angles where that estimate is least local.
-function cover({ lake }: Terrain, plants: Clump[])
+function cover(lake: Circle, plants: Clump[])
 {
     const size = 4 * (lake.radius + 20);
     const data = new Uint8Array(size * size);

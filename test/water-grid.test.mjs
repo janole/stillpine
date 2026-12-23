@@ -56,8 +56,8 @@ for (const [waves, shore, bed] of comparisons)
         const water = createWaterSampler(terrain, conditions);
         const { geometry } = water.grid;
         const probes = [0.8, 1, 1.1, 3.17, 5, 6.023, 9.02, 9.18, 9.4, 10.1, 16].map(d => ({
-            x: x - d * Math.sin(yaw) - terrain.lake.x,
-            z: z - d * Math.cos(yaw) - terrain.lake.z,
+            x: x - d * Math.sin(yaw) - terrain.home.x,
+            z: z - d * Math.cos(yaw) - terrain.home.z,
         }));
         const errors = [];
         const heights = [];
@@ -68,10 +68,10 @@ for (const [waves, shore, bed] of comparisons)
             const expected = triangles(geometry, probes);
             for (const [i, point] of probes.entries())
             {
-                const hit = water.surface(terrain.lake.x + point.x, terrain.lake.z + point.z, time);
+                const hit = water.surface(terrain.home.x + point.x, terrain.home.z + point.z, time);
                 assert.ok(hit.normal[1] > 0);
                 assert.ok(Math.abs(Math.hypot(...hit.normal) - 1) < 1e-10);
-                const error = 100 * Math.abs(hit.height - terrain.waterLevel - expected[i]);
+                const error = 100 * Math.abs(hit.height - terrain.home.level - expected[i]);
                 assert.ok(error < 1e-6);
                 errors.push(error);
                 if (i === 4) {heights.push(hit.height);}
@@ -83,7 +83,7 @@ for (const [waves, shore, bed] of comparisons)
         t.diagnostic(`cm median ${errors[Math.floor(errors.length / 2)]}, max ${errors.at(-1)}, marker span ${span}`);
         assert.ok(span > 0.1);
         const marker = probes[4];
-        const sample = () => water.surface(terrain.lake.x + marker.x, terrain.lake.z + marker.z, 0).height;
+        const sample = () => water.surface(terrain.home.x + marker.x, terrain.home.z + marker.z, 0).height;
         assert.equal(sample(), heights[0]);
         conditions.wind = 0;
         assert.equal(sample(), water.meanLevel);

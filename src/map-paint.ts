@@ -16,9 +16,6 @@ const roadNames: Record<string, string> = {
     cut: "Hakkuutie", marsh: "Suotie", climb: "Mäkitie", ford: "Kahluutie", ridge: "Harjutie",
 };
 
-/** What the maps call the lake. */
-export const lakeName = "Hopealampi";
-
 /** What the maps call a link. */
 export function roadName(link: string): string
 {
@@ -86,11 +83,16 @@ export function strokeRoad(pen: Pen, path: Path2D, condition: Condition, width: 
     pen.setLineDash([]);
 }
 
-function outline(points: Float32Array): Path2D
+/** Closed rings as one path. Filled by the even-odd rule, a lake's islands stay open. */
+function outline(rings: readonly Float32Array[]): Path2D
 {
     const path = new Path2D();
-    for (let i = 0; i < points.length; i += 2) {path.lineTo(points[i] ?? 0, points[i + 1] ?? 0);}
-    path.closePath();
+    for (const points of rings)
+    {
+        path.moveTo(points[0] ?? 0, points[1] ?? 0);
+        for (let i = 2; i < points.length; i += 2) {path.lineTo(points[i] ?? 0, points[i + 1] ?? 0);}
+        path.closePath();
+    }
     return path;
 }
 
@@ -101,7 +103,7 @@ function baseMap(survey: Survey)
     image.width = survey.size;
     image.height = survey.size;
     image.getContext("2d")?.putImageData(new ImageData(survey.pixels, survey.size, survey.size), 0, 0);
-    return { image, shore: outline(survey.shore), deep: outline(survey.deep) };
+    return { image, shore: outline(survey.lakes.flatMap(({ shore }) => shore)), deep: outline(survey.lakes.flatMap(({ deep }) => deep)) };
 }
 
 /** An upright label with a pale halo. */
@@ -145,7 +147,7 @@ function paintArrow(pen: Pen, x: number, y: number, turn: number, size: number):
 /** Draw maps of one world. Until the survey arrives the roads stand on plain forest. */
 export function mapPainter(terrain: Terrain)
 {
-    const { bounds, lake } = terrain;
+    const { bounds, home } = terrain;
     const roads = terrain.links.map(link =>
     {
         const path = new Path2D();
@@ -153,8 +155,8 @@ export function mapPainter(terrain: Terrain)
         return { ...link, line: path };
     });
     const places = [
-        { x: lake.x, z: lake.z, text: lakeName, colour: "#235a7c" },
-        { x: lake.x, z: lake.z + 60, text: "Ford", colour: "#235a7c" },
+        ...terrain.lakes.map(({ x, z, name }) => ({ x, z, text: name, colour: "#235a7c" })),
+        { x: home.x, z: home.z + 60, text: "Ford", colour: "#235a7c" },
         { x: 295, z: 330, text: "Kurkisuo", colour: "#2f6361" },
         { x: -455, z: -150, text: "Länsiaukea", colour: "#6a5a27" },
         { x: 560, z: -470, text: "Palokangas", colour: "#6a5a27" },
@@ -174,9 +176,9 @@ export function mapPainter(terrain: Terrain)
         {
             pen.drawImage(base.image, bounds.x - bounds.radius, bounds.z - bounds.radius, edge, edge);
             pen.fillStyle = "#a5d2e4";
-            pen.fill(base.shore);
+            pen.fill(base.shore, "evenodd");
             pen.fillStyle = "#79b6d3";
-            pen.fill(base.deep);
+            pen.fill(base.deep, "evenodd");
             pen.strokeStyle = "#4685a6";
             pen.lineWidth = 1.25 * unit;
             pen.stroke(base.shore);
@@ -265,10 +267,10 @@ export function mapPainter(terrain: Terrain)
             labels(pen, view, width, height, size, at);
             paintArrow(pen, ...at, view.turn - wagon.yaw, size * 0.85);
         },
-        /** Draw the lake and the roads as bright lines on a cleared canvas, with the link called `here` picked out. The theme's units are `ratio` pixels. */
+        /** Draw the lakes and the roads as bright lines on a cleared canvas, with the link called `here` picked out. The theme's units are `ratio` pixels. */
         paintLines: (pen: Pen, view: MapView, theme: LineTheme, ratio: number, here?: string) =>
         {
-            bank ??= outline(shoreline(terrain));
+            bank ??= outline(terrain.lakes.flatMap(shoreline));
             const unit = ratio / view.scale;
             const stroke = (path: Path2D, colour: string, width: number, alpha: number) =>
             {
@@ -287,7 +289,7 @@ export function mapPainter(terrain: Terrain)
             pen.lineJoin = "round";
             pen.globalAlpha = 0.3;
             pen.fillStyle = theme.water;
-            pen.fill(bank);
+            pen.fill(bank, "evenodd");
             stroke(bank, theme.water, 2, 1);
             stroke(network, "#050a08", theme.roadWidth + 5.5, 0.55);
             if (theme.glow) {stroke(network, theme.glow, 17, 0.17);}

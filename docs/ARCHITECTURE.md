@@ -36,8 +36,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/wagon-cockpit.ts` - utility cabin trim, instrument placement and steering column driven by the front wheel angle.
 - `src/world-map.ts` - the 4×4's maps, loaded only with it: starts the survey when someone comes near, and the full map's dialog behind **N** with pan, zoom, road key and the dashboard's orientation. `?off=map` leaves both maps out.
 - `src/dash-map.ts` - the dashboard screen's canvas, heading up or north up, repainted at most 15 times a second while the wagon moves and the cockpit is in view.
-- `src/map-paint.ts` - the drawing the maps share: base, lake, roads by condition, invented names, arrow, scale and north, and the lake and roads as bright lines for the HUD.
-- `src/map-survey.ts` - samples the terrain into a 1024² shaded base map and two lake outlines, in `src/map-worker.ts`.
+- `src/map-paint.ts` - the drawing the maps share: base, lakes, roads by condition, invented names, arrow, scale and north, and the lakes and roads as bright lines for the HUD.
+- `src/map-survey.ts` - samples the terrain into a 1024² shaded base map and each lake's outlines, in `src/map-worker.ts`.
 - `src/map-view.ts` - canvas to world positions, label spacing and the scale bar.
 - `src/wagon-sound.ts` - seeded diesel pulses, gear whine, tyre noise, suspension thumps and a trunk strike inferred from sudden speed loss near the chassis. Loaded on the first click in a 4×4 scene unless `&off=vehicle-audio` is set.
 - `src/wagon.ts` - on-demand utility 4×4 body, cabin and glass. See [the fit and reference](UTILITY-4X4.md).
@@ -65,7 +65,7 @@ to another game.
 - `src/hud.ts` - lists the parts, decides which pages have a HUD, and redraws what changed.
 - `src/hud-part.ts` - the contract for a part.
 - `src/hud-instruments.ts` - revs, speed, gear and the handbrake, reverse and slip marks in the chase view.
-- `src/hud-map.ts` - the round map in the chase view: roads and lake on a sheet that is repainted seldom and turned under the vehicle each frame.
+- `src/hud-map.ts` - the round map in the chase view: roads and lakes on a sheet that is repainted seldom and turned under the vehicle each frame.
 - `src/hud-road-ahead.ts` - the shape of the next 210 m of road, its side roads and the next bend's number, direction and distance at the top centre of the chase view.
 - `src/road-ahead.ts` - follows the road under the vehicle in the direction it points: through links that join, straight on at junctions unless it turns towards another road, held against flicker.
 - `src/road-graph.ts` - the links split where they meet, as ways between junctions.
@@ -87,13 +87,14 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/menu.ts` - the shell: entries, panels, keys, focus, opening and closing, and the button that keeps out of posed pictures. It knows nothing about Stillpine and can be copied to another game.
 - `src/menu-rows.ts` - slider, choice, switch and action rows.
 - `src/menu-settings.ts` - the settings in five tabs, applied live and written back to the address. A player's setting goes here; a technique to compare goes on the switchboard.
-- `src/menu-map.ts` - the world's roads and lake as bright lines, and the way to the full map.
+- `src/menu-map.ts` - the world's roads and lakes as bright lines, and the way to the full map.
 - `src/menu-pages.ts` - the controls and the credits.
 
 ## World
 
 - `src/noise.ts` - seeded PRNG, 2D gradient noise and a tiling noise image.
-- `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance.
+- `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance, answered for the nearest lake.
+- `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, and the level the mist takes between them.
 - `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and nearest segment index.
 - `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
 - `src/world-worker.ts` - transfers the next tiles from a background sampler.
@@ -130,7 +131,7 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/foam.ts` - local spray and a two-second history of up to 64 spreading patches, carried by the current at release. Strong wind drives wash at exposed rocks.
 - `src/foam-cover.ts` - filtered bubbles and breaking spectrum crests under floating leaves. Compare `?view=shore&water=disturbances:wakes,foam:history,wind:0&t=1.5&pause` with `foam:local` or `foam:off` (default).
 - `src/disturbance-slopes.ts` - filtered rings and trailing wakes for the lake normal, clipped at the bank.
-- `src/water-sampler.ts` - mean level, bed, depth, bank distance, fetch and flow from the terrain, plus contact height and normal at scene time.
+- `src/water-sampler.ts` - mean level, bed, depth, bank distance, fetch and flow for one lake, plus contact height and normal at scene time.
 - `src/shoaling.ts` - `shore:fade` keeps the distance fade, `shore:fetch` adds upwind shelter and `shore:shoal` also bends long waves and damps them by depth on the shared grid.
 - `src/spectrum.ts` - seeded Gerstner modes weighted by a JONSWAP spectrum with the lake radius as fetch. Wind 0–1.5 maps to 0–6 m/s towards the shared breeze (+x towards +z).
 - `src/wave-noise.ts` - CPU equivalent of three.js MaterialX 2D noise (MIT) for crest bending and gusts.

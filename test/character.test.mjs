@@ -147,7 +147,7 @@ test("the bank's steep face is too steep to climb and the character slides back"
 
 test("the character stops at the waterline", () =>
 {
-    const { lake } = terrain;
+    const { home: lake } = terrain;
     const walker = physicsWalker(physics, terrain, { x: lake.x - lake.radius - 25, z: lake.z, yaw: -Math.PI / 2, pitch: 0 }, instant);
     walk(walker, 60, { ...forward, run: true });
     const shore = terrain.shore(walker.pose().x, walker.pose().z);

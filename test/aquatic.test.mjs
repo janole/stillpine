@@ -27,7 +27,7 @@ test("aquatic comparisons supply missing bed and optics and survive slider edits
 
 const terrain = createTerrain(1, "shelf");
 const water = createWaterSampler(terrain);
-const stones = [...shoreRocks(terrain, water), ...placeLakebed(terrain, [], terrain.height, water.fetch).stones];
+const stones = [...shoreRocks(terrain, water), ...placeLakebed(terrain, [], terrain.height, water).stones];
 const approach = namedViews(terrain).shore;
 
 test("sparse plants repeat a subset of full colonies, rooted below the surface in their own zones", () =>

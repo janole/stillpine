@@ -22,8 +22,8 @@ export interface Air
     surfaceHaze: () => { colour: Node<"vec3">; amount: Node<"float"> };
     /** Set where the lake's mirror holds only the haze beyond the water, not the haze in front of it. */
     beyondWater?: boolean;
-    /** Moves the air on to a time in seconds. */
-    update?: (time: number) => void;
+    /** Moves the air on to a time in seconds, seen from `eye`. */
+    update?: (time: number, eye: readonly [number, number, number]) => void;
 }
 
 /** The air of a condition without mist. */

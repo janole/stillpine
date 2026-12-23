@@ -79,7 +79,7 @@ test("the bank on the inside of the bend rises above the road", () =>
 
 test("the ground meets the water at the shoreline and the road stays dry", () =>
 {
-    const { lake, waterLevel } = terrain;
+    const { home: lake } = terrain;
     for (let angle = 0; angle < 2 * Math.PI; angle += Math.PI / 8)
     {
         // Walk in from outside the lake along a ray until the shore distance changes sign.
@@ -94,9 +94,9 @@ test("the ground meets the water at the shoreline and the road stays dry", () =>
         }
         const x = lake.x + Math.cos(angle) * outer;
         const z = lake.z + Math.sin(angle) * outer;
-        close(terrain.height(x, z), waterLevel, 1e-3, `waterline height at ${angle.toFixed(2)} rad`);
-        assert.ok(terrain.height(x + Math.cos(angle), z + Math.sin(angle)) > waterLevel, "land above the water");
-        assert.ok(terrain.height(x - Math.cos(angle), z - Math.sin(angle)) < waterLevel, "lake bed below the water");
+        close(terrain.height(x, z), lake.level, 1e-3, `waterline height at ${angle.toFixed(2)} rad`);
+        assert.ok(terrain.height(x + Math.cos(angle), z + Math.sin(angle)) > lake.level, "land above the water");
+        assert.ok(terrain.height(x - Math.cos(angle), z - Math.sin(angle)) < lake.level, "lake bed below the water");
     }
     for (let along = terrain.road.start; along <= terrain.road.end; along += 1)
     {

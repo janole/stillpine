@@ -1,3 +1,5 @@
+import type { Lake, LakeSpec } from "./lakes.ts";
+import { basinHeight, basinReach, createLake, furtherLakes, levelBelow, nearestLake } from "./lakes.ts";
 import { createNoise2, fbm, smoothstep } from "./noise.ts";
 import type { Alignment, RoadLink } from "./roads.ts";
 import { roadNetwork } from "./roads.ts";
@@ -52,7 +54,7 @@ export type BedProfile = "001" | "shelf";
 /** The terrain sampler shared by every layer. */
 export interface Terrain
 {
-    /** Radial width of the littoral shelf, in metres. */
+    /** Radial width of the nearest lake's littoral shelf, in metres. */
     shelfWidth: (x: number, z: number) => number;
     seed: number;
     /** Half the drivable width of the road. */
@@ -61,10 +63,12 @@ export interface Terrain
     walk: { start: number; end: number };
     /** The road's length, measured from its first point. */
     road: { start: number; end: number };
-    /** Height of the lake surface. */
-    waterLevel: number;
-    /** The lake's nominal outline (the shoreline wobbles around it). */
-    lake: Circle;
+    /** Every lake, starting with `home`. */
+    lakes: readonly Lake[];
+    /** The lake at the end of the walk. */
+    home: Lake;
+    /** The nearest lake, which `shore`, `height` and the other samplers answer for. */
+    lakeAt: (x: number, z: number) => Lake;
     /** The clearing on the outside of the bend, kept free of trees. */
     clearing: Circle;
     /** The high resolution walk and lake, kept resident inside the streamed world. */
@@ -120,12 +124,14 @@ const roadBehind = 25;
 const step = 0.5;
 const roadHalfWidth = 2.2;
 
-/** Builds the sampler for a seed. */
-export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
+// How far from its middle the ridge and the ford shape the ground around the lake at the walk.
+const homeReach = 210;
+
+/** Builds the sampler for a seed, with `further` lakes besides the one at the end of the walk. */
+export function createTerrain(seed: number, bed: BedProfile = "001", further: readonly LakeSpec[] = furtherLakes): Terrain
 {
     const relief = createNoise2(seed);
     const detail = createNoise2(seed + 101);
-    const outline = createNoise2(seed + 202);
     const wear = createNoise2(seed + 303);
 
     const points = traceCentreline();
@@ -176,41 +182,21 @@ export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
     const lakeView = roadPoint(50);
     const forwardX = -Math.sin(lakeView.yaw);
     const forwardZ = -Math.cos(lakeView.yaw);
-    const lake: Circle = { x: lakeView.x + forwardX * 76 - forwardZ * 36, z: lakeView.z + forwardZ * 76 + forwardX * 36, radius: 48 };
-    const waterLevel = roadHeight(50) - 4.5;
+    const home = createLake({
+        name: "Hopealampi",
+        x: lakeView.x + forwardX * 76 - forwardZ * 36,
+        z: lakeView.z + forwardZ * 76 + forwardX * 36,
+        radius: 48,
+        level: roadHeight(50) - 4.5,
+        seed: 202,
+        ford: true,
+    }, seed, bed, relief);
 
-    const fordZ = lake.z + 47.25;
+    const fordZ = home.z + 47.25;
     const { links, nearest } = roadNetwork(points, roadStart, fordZ);
     const bog = (x: number, z: number) => smoothstep(1, 0.45, Math.hypot((x - 295) / 58, (z - 360) / 42) + detail(x / 11, z / 11) * 0.1);
     const clearCut = (x: number, z: number) => bog(x, z) > 0.08 ||
         Math.hypot(x + 420, z + 108) < 87 || Math.hypot(x - 560, z + 420) < 100;
-
-    const shore = (x: number, z: number): number =>
-    {
-        const angle = Math.atan2(z - lake.z, x - lake.x);
-        // Noise around a circle in the angle's sine and cosine, so the outline closes on itself.
-        const wobble = fbm(outline, 3 + Math.cos(angle) * 1.6, 3 + Math.sin(angle) * 1.6, 3) * 9;
-        const inlets = fbm(outline, Math.cos(angle) * 7, Math.sin(angle) * 7, 3) * 5;
-        return Math.hypot(x - lake.x, z - lake.z) - lake.radius - (wobble + inlets) * smoothstep(0.82, 0.68, Math.sin(angle));
-    };
-
-    // Sample along a circle so each radial profile has one shelf width, even deep in the basin.
-    const shelfWidth = (x: number, z: number) =>
-    {
-        const angle = Math.atan2(z - lake.z, x - lake.x);
-        return 4 + 6 * smoothstep(-0.55, 0.55, outline(17 + 4 * Math.cos(angle), 4 * Math.sin(angle)));
-    };
-
-    const bedDepth = (x: number, z: number, distance: number) =>
-    {
-        // Keep the original waterline and first submerged steps. Ease out onto the shelf.
-        if (bed === "001" || distance <= 0.75) {return Math.min(3, distance * 0.4);}
-        const width = shelfWidth(x, z);
-        const t = Math.min(1, (distance - 0.75) / (width - 0.75));
-        const shallow = 0.3 + 0.8 * t * (2 - t);
-        const deep = 8 + 2 * relief(x / 23, z / 23);
-        return shallow + (deep - shallow) * smoothstep(width, width + 11, distance);
-    };
 
     const bend = roadPoint(26);
     const clearing: Circle = { x: bend.x - Math.cos(bend.yaw) * 14, z: bend.z + Math.sin(bend.yaw) * 14, radius: 8 };
@@ -246,28 +232,42 @@ export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
         return local + (country - local) * outer;
     };
 
-    const groundHeight = (x: number, z: number, road: RoadSample, toShore: number): number =>
+    const lakes = [home, ...further.map(spec =>
+        createLake({ ...spec, level: spec.level ?? levelBelow(spec, (x, z) => landHeight(x, z, roadAt(x, z))) }, seed, bed, relief))];
+    checkSpacing(lakes, home);
+    const lakeAt = (x: number, z: number) => nearestLake(home, lakes, x, z);
+
+    // The ridge, the ford and the slope below the walk belong to this lake alone.
+    const homeHeight = (x: number, z: number, landAt: number, toShore: number, road: RoadSample): number =>
     {
-        if (toShore < 0) {return waterLevel - bedDepth(x, z, -toShore);}
-        const above = Math.max(landHeight(x, z, road) - waterLevel, 0.6);
+        const { level } = home;
+        const above = Math.max(landAt - level, 0.6);
         // Let the near slope fall away beyond the shoulder. Across the water the same
         // ground carries the stand up a ridge, closing the gaps below the crowns.
-        const near = smoothstep(4, 12, road.distance) * smoothstep(lake.x, lake.x - 30, x);
+        const near = smoothstep(4, 12, road.distance) * smoothstep(home.x, home.x - 30, x);
         const t = 1 - Math.min(toShore / (20 + 16 * near), 1);
-        const ridge = smoothstep(lake.x, lake.x + 42, x) * smoothstep(0, 38, toShore);
-        const ridgeEnd = smoothstep(210, 105, Math.hypot(x - lake.x, z - lake.z));
+        const ridge = smoothstep(home.x, home.x + 42, x) * smoothstep(0, 38, toShore);
+        const ridgeEnd = smoothstep(homeReach, 105, Math.hypot(x - home.x, z - home.z));
         const land = above * (1 - t * t) + ridge * ridgeEnd * smoothstep(55, -10, z) * (15 + 8 * relief(x / 39, z / 53));
         // A gravel causeway grazes the southern shelf. Grade its approaches into
         // the bank on both sides, meeting the same zero depth as the lake.
-        const ford = smoothstep(80, 32, Math.abs(x - lake.x)) * smoothstep(65, 10, Math.abs(z - fordZ)) * smoothstep(-28, 0, z);
-        return waterLevel + land + (0.14 * toShore - land) * ford;
+        const ford = smoothstep(80, 32, Math.abs(x - home.x)) * smoothstep(65, 10, Math.abs(z - fordZ)) * smoothstep(-28, 0, z);
+        return level + land + (0.14 * toShore - land) * ford;
+    };
+
+    const groundHeight = (x: number, z: number, road: RoadSample, lake: Lake, toShore: number): number =>
+    {
+        if (toShore < 0) {return lake.level - lake.bedDepth(x, z, -toShore);}
+        const land = landHeight(x, z, road);
+        return lake === home ? homeHeight(x, z, land, toShore, road) : basinHeight(lake.level, toShore, land, road.offset);
     };
 
     const surface = (x: number, z: number) =>
     {
         const road = roadAt(x, z);
-        const toShore = shore(x, z);
-        return { road, shore: toShore, height: groundHeight(x, z, road, toShore) };
+        const lake = lakeAt(x, z);
+        const shore = lake.shore(x, z);
+        return { road, shore, height: groundHeight(x, z, road, lake, shore) };
     };
     const height = (x: number, z: number): number => surface(x, z).height;
 
@@ -282,12 +282,13 @@ export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
 
     return {
         seed,
-        shelfWidth,
+        shelfWidth: (x, z) => lakeAt(x, z).shelfWidth(x, z),
         roadHalfWidth,
         walk: { start: 0, end: 50 },
         road: { start: roadStart, end: roadEnd },
-        waterLevel,
-        lake,
+        lakes,
+        home,
+        lakeAt,
         clearing,
         core: { x: 40, z: -40, radius: 170 },
         bounds: { x: 0, z: 0, radius: 1024 },
@@ -296,11 +297,26 @@ export function createTerrain(seed: number, bed: BedProfile = "001"): Terrain
         roadPoint,
         links,
         roadAt,
-        shore,
+        shore: (x, z) => lakeAt(x, z).shore(x, z),
         surface,
         height,
         normal,
     };
+}
+
+/** The ground would step where the nearest lake changes if two of them shaped it there. */
+function checkSpacing(lakes: readonly Lake[], home: Lake): void
+{
+    const reach = (lake: Lake) => lake === home ? homeReach : basinReach(lake);
+    for (const [i, a] of lakes.entries())
+    {
+        for (const b of lakes.slice(i + 1))
+        {
+            // Halfway between the two banks lies the change.
+            const half = (Math.hypot(a.x - b.x, a.z - b.z) - a.radius - b.radius) / 2;
+            if (half < Math.max(reach(a) - a.radius, reach(b) - b.radius)) {throw new Error(`${a.name} and ${b.name} are too close together.`);}
+        }
+    }
 }
 
 /** A gentle grade down towards the lake with one shallow rise and dip. */

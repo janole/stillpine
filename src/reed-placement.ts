@@ -16,9 +16,10 @@ export interface Clump
 }
 
 /** Patchy margins on the lee side, with a clear lane out from the end of the walk. */
-export function placeReeds({ seed, lake, roadAt }: Terrain, water: WaterSampler, height: Terrain["height"], approach: Pose,
+export function placeReeds({ seed, roadAt }: Terrain, water: WaterSampler, height: Terrain["height"], approach: Pose,
     stones: readonly { x: number; z: number; radius: number }[])
 {
+    const { lake } = water;
     const random = createRandom(seed + 831);
     const beds = createNoise2(seed + 832);
     const plants: Clump[] = [];

@@ -110,7 +110,7 @@ test("the wagon traverses the side slope without rolling over", t =>
 test("all four tyres wade the ford and regain wet gravel", t =>
 {
     // Drive 55 cm lakeward of the road centre so even the outboard pair gets wet.
-    const { x, z } = terrain.lake;
+    const { x, z } = terrain.home;
     const ford = setup(t, terrain, x - 24, z + 46.7, -Math.PI / 2);
     const wet = new Set();
     for (let i = 0; i < 600 && ford.wagon.pose().x < x + 24; i++)

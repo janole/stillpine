@@ -21,30 +21,30 @@ export interface WaterSample
     flow: [number, number];
 }
 
-/** Shared lake queries, with a cheap shoreline lookup for the water grid. */
-export function createWaterSampler(terrain: Terrain, conditions?: WaterConditions)
+/** Shared queries of one lake's moving water, with a cheap shoreline lookup. `sample` and the still surface also answer beside the other lakes. */
+export function createWaterSampler(terrain: Terrain, conditions?: WaterConditions, lake = terrain.home)
 {
-    const { waterLevel: meanLevel, shore, surface: ground } = terrain;
-    const fetch = windFetch(terrain);
+    const fetch = windFetch(lake);
     const field = conditions?.shore === "fetch" || conditions?.shore === "shoal"
-        ? shoreField(terrain, fetch, conditions.shore === "shoal") : undefined;
-    const grid = conditions?.displacement === "mesh" ? waterGrid(terrain, conditions, field) : undefined;
+        ? shoreField(terrain, lake, fetch, conditions.shore === "shoal") : undefined;
+    const grid = conditions?.displacement === "mesh" ? waterGrid(terrain, lake, conditions, field) : undefined;
     function sample(x: number, z: number): WaterSample
     {
-        const { height: bed, shore: bankDistance } = ground(x, z);
+        const { height: bed, shore: bankDistance } = terrain.surface(x, z);
+        const meanLevel = terrain.lakeAt(x, z).level;
         // Reconstructing the bank in world coordinates can put it a few ulps underwater.
         const difference = meanLevel - bed;
-        const depth = difference > 1e-12 ? difference : 0;
+        const depth = bankDistance < 0 && difference > 1e-12 ? difference : 0;
         return { wet: depth > 0, meanLevel, bed, depth, bankDistance, flow: [0, 0] };
     }
 
     function surface(x: number, z: number, time: number)
     {
-        return grid?.contact(x, z, time) ?? { height: meanLevel, normal: [0, 1, 0] as const };
+        return grid?.contact(x, z, time) ?? { height: terrain.lakeAt(x, z).level, normal: [0, 1, 0] as const };
     }
 
     const disturbances = conditions?.disturbances && conditions.disturbances !== "off" ? createDisturbances(sample) : undefined;
-    return { disturbances, meanLevel, bankDistance: shore, fetch, field, sample, surface, grid };
+    return { lake, disturbances, meanLevel: lake.level, bankDistance: lake.shore, fetch, field, sample, surface, grid };
 }
 
 /** Mean water columns and instantaneous contact surfaces shared by scene layers. */

@@ -1,7 +1,7 @@
 import type { HudFrame, HudPart } from "./hud-part.ts";
 import type { Pen, Role } from "./hud-pen.ts";
 import type { Look } from "./looks.ts";
-import { lakeName, mapPainter, roadName, traceArrow } from "./map-paint.ts";
+import { mapPainter, roadName, traceArrow } from "./map-paint.ts";
 import type { MapView } from "./map-view.ts";
 import { labelSpots, toCanvas } from "./map-view.ts";
 import type { Terrain } from "./terrain.ts";
@@ -243,7 +243,7 @@ export const mapPart: HudPart = {
     create: ({ terrain }) =>
     {
         const names: Named[] = [
-            { text: lakeName, role: "water", spots: [terrain.lake] },
+            ...terrain.lakes.map((lake): Named => ({ text: lake.name, role: "water", spots: [lake] })),
             ...terrain.links.map(({ name, path }): Named => ({ text: roadName(name), role: "ink", spots: labelSpots(path, 20), link: name })),
         ];
         const follow = createRoadWatch(terrain);

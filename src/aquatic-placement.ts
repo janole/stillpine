@@ -1,3 +1,4 @@
+import { radiusAlong } from "./lakes.ts";
 import { createNoise2, createRandom } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
@@ -26,11 +27,11 @@ export function rootedPlants(terrain: Terrain, water: WaterSampler, height: Terr
     const random = createRandom(terrain.seed + 851);
     const patch = createNoise2(terrain.seed + 852);
     const roots: Root[] = [];
-    const { lake } = terrain;
+    const { lake } = water;
     for (let i = 0; i < 540; i++)
     {
         const angle = random() * Math.PI * 2;
-        const bank = lake.radius - water.bankDistance(lake.x + lake.radius * Math.cos(angle), lake.z + lake.radius * Math.sin(angle));
+        const bank = radiusAlong(lake.bank, Math.cos(angle), Math.sin(angle));
         const radius = bank - random() * 11;
         const cx = lake.x + radius * Math.cos(angle);
         const cz = lake.z + radius * Math.sin(angle);

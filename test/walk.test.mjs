@@ -36,7 +36,7 @@ test("the walker can step several metres off the road and back", () =>
 
 test("the walker stops at the waterline", () =>
 {
-    const { lake } = terrain;
+    const { home: lake } = terrain;
     let pose = { x: lake.x - lake.radius - 25, z: lake.z, yaw: -Math.PI / 2, pitch: 0 };
     assert.ok(canStand(terrain, pose.x, pose.z));
     for (let i = 0; i < 60 * 60; i++) {pose = stepPose(terrain, pose, { ...forward, run: true }, 1 / 60);}
@@ -170,12 +170,12 @@ test("the bank hides the lake centre at the start and reveals it through the ben
     const seesWater = (pose, offset) =>
     {
         const [x, y, z] = eyePosition(terrain, pose);
-        const dx = terrain.lake.x - x;
-        const dz = terrain.lake.z - z;
+        const dx = terrain.home.x - x;
+        const dz = terrain.home.z - z;
         const range = Math.hypot(dx, dz);
         for (let d = 0.5; d < range + offset; d += 0.5)
         {
-            const ray = y + (terrain.waterLevel - y) * d / (range + offset);
+            const ray = y + (terrain.home.level - y) * d / (range + offset);
             if (terrain.height(x + dx * d / range, z + dz * d / range) >= ray) {return false;}
         }
         return true;

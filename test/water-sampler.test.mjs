@@ -11,14 +11,14 @@ test("the mean water column follows each seeded bank from land to the deep floor
     {
         const terrain = createTerrain(seed);
         const water = createWaterSampler(terrain);
-        const { x, z, radius } = terrain.lake;
+        const { x, z, radius } = terrain.home;
         // On this bearing the outline varies only with the seed.
         const bank = x + radius - terrain.shore(x + radius, z);
         for (const [offset, depth] of [[2, 0], [0, 0], [-1, 0.4], [-10, 3]])
         {
             const point = bank + offset;
             const column = water.sample(point, z);
-            assert.equal(column.meanLevel, terrain.waterLevel);
+            assert.equal(column.meanLevel, terrain.home.level);
             assert.equal(column.bed, terrain.height(point, z));
             assert.equal(column.bankDistance, water.bankDistance(point, z));
             assert.ok(Math.abs(column.bankDistance - offset) < 1e-10);
@@ -37,9 +37,9 @@ test("shading ripples leave floating contacts level through time and replay", ()
 {
     const terrain = createTerrain(1);
     const water = createWaterSampler(terrain);
-    const { x, z } = terrain.lake;
+    const { x, z } = terrain.home;
     for (const time of [0, 1.25, 30, 0])
     {
-        assert.deepEqual(water.surface(x, z, time), { height: terrain.waterLevel, normal: [0, 1, 0] });
+        assert.deepEqual(water.surface(x, z, time), { height: terrain.home.level, normal: [0, 1, 0] });
     }
 });

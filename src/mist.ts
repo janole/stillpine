@@ -1,8 +1,10 @@
 import { cameraPosition, dot, float, Fn, If, max, mix, mx_fractal_noise_float, positionWorld, pow, screenUV, smoothstep, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
 import type { Camera, Node, NodeFrame, Texture } from "three/webgpu";
-import { DataTexture, LinearFilter, RepeatWrapping } from "three/webgpu";
+import { DataTexture, LinearFilter, RepeatWrapping, Vector2 } from "three/webgpu";
 
 import type { Daylight, MistConditions } from "./daylight.ts";
+import type { Lake } from "./lakes.ts";
+import { mistLevel } from "./lakes.ts";
 import { tiledNoise } from "./noise.ts";
 import type { Air } from "./sky.ts";
 import type { Terrain } from "./terrain.ts";
@@ -37,10 +39,16 @@ export interface ShaftMist
     show: (map?: Texture) => void;
 }
 
-/** The air of a condition with mist, thickest at the lake's surface. `camera` is the walker's; any other view is the lake's mirror. */
-export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }, { waterLevel: level, lake }: Terrain, camera: Camera, beams: boolean): Air & { shafts: ShaftMist }
+/** The air of a condition with mist, thickest at the surface of the lake near the walker. `camera` is the walker's; any other view is the lake's mirror. */
+export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }, { lakes, home, lakeAt }: Terrain, camera: Camera, beams: boolean): Air & { shafts: ShaftMist }
 {
     const clock = uniform(0);
+    // The nearest lake changes only where both are lost in the haze. The mist's level glides instead.
+    const level = uniform(home.level);
+    const surface = uniform(home.level);
+    const middle = uniform(new Vector2(home.x, home.z));
+    const radius = uniform(home.radius);
+    let near: Lake = home;
     const towardsSun = vec3(...sun.direction);
     const patchMap = noiseMap();
     // The mirror's eye is under the lake, so its mist begins at the surface. The water adds the
@@ -56,7 +64,7 @@ export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }
     };
 
     const ground = (xz: Node<"vec2">) =>
-        mix(mist.overLake, 1, smoothstep(0.75, 1.15, xz.sub(vec2(lake.x, lake.z)).length().div(lake.radius))).mul(mist.ground);
+        mix(mist.overLake, 1, smoothstep(0.75, 1.15, xz.sub(middle).length().div(radius))).mul(mist.ground);
 
     // The integral of e^(−(y − level) / depth) over height, from the lake's surface up. Below it the
     // density stays level, for the hollows; the bank on the lake falls off there again.
@@ -70,7 +78,7 @@ export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }
     /** Share of the light lost on the way from the eye, or from the water in the mirror, to a point `distance` from the eye. */
     const amount = (ray: Node<"vec3">, distance: Node<"float">) =>
     {
-        const skipped = mirrored.mul(float(level).sub(cameraPosition.y).div(ray.y.max(1e-4))).min(distance);
+        const skipped = mirrored.mul(surface.sub(cameraPosition.y).div(ray.y.max(1e-4))).min(distance);
         const from = cameraPosition.add(ray.mul(skipped)).toVar();
         const path = distance.sub(skipped).toVar();
         // Never quite level, so that a difference in height always tells the length of the way.
@@ -160,7 +168,17 @@ export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }
         beyondWater: true,
         skyColour,
         surfaceHaze,
-        update: time => { clock.value = time; },
+        update: (time, [x, , z]) =>
+        {
+            clock.value = time;
+            level.value = mistLevel(lakes, x, z);
+            const lake = lakeAt(x, z);
+            if (lake === near) {return;}
+            near = lake;
+            surface.value = lake.level;
+            middle.value.set(lake.x, lake.z);
+            radius.value = lake.radius;
+        },
         shafts: {
             density: (point, distance) =>
             {

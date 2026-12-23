@@ -26,7 +26,7 @@ test("seeded shelves keep the bank and descend to a deep floor around the basin"
     {
         const original = createTerrain(seed);
         const terrain = createTerrain(seed, "shelf");
-        const { lake, shore, shelfWidth } = terrain;
+        const { home: lake, shore, shelfWidth } = terrain;
         const { sample } = createWaterSampler(terrain);
         const widths = [];
         for (let i = 0; i < 128; i++)
@@ -58,8 +58,8 @@ test("stones and bank timber repeat and meet the submerged triangles", () =>
     const terrain = createTerrain(1, "shelf");
     const { meshHeight } = groundGrid(terrain);
     const trees = placeTrees(terrain, [], lakeSightlines(terrain));
-    const fetch = windFetch(terrain);
-    const place = () => placeLakebed(terrain, trees, meshHeight, fetch);
+    const fetch = windFetch(terrain.home);
+    const place = () => placeLakebed(terrain, trees, meshHeight, { lake: terrain.home, fetch });
     const { stones, logs } = place();
     assert.deepEqual(place(), { stones, logs });
     assert.ok(stones.some(s => s.radius > 0.4));
@@ -67,14 +67,14 @@ test("stones and bank timber repeat and meet the submerged triangles", () =>
     for (const { x, y, z, radius } of stones)
     {
         assert.equal(y, meshHeight(x, z));
-        assert.ok(y + radius < terrain.waterLevel);
+        assert.ok(y + radius < terrain.home.level);
     }
     for (const { start, end, radius } of logs)
     {
         for (const { x, y, z } of [start, end])
         {
             assert.equal(y, meshHeight(x, z));
-            assert.ok(y + 2 * radius < terrain.waterLevel);
+            assert.ok(y + 2 * radius < terrain.home.level);
         }
     }
 });
@@ -93,8 +93,8 @@ test("shore chips keep the gravel brightness and slopes and pack relief in place
 test("dry deposits inherit the exposure of the first metre offshore", () =>
 {
     const terrain = createTerrain(1, "shelf");
-    const { lake, shore } = terrain;
-    const fetch = windFetch(terrain);
+    const { home: lake, shore } = terrain;
+    const fetch = windFetch(terrain.home);
     const exposures = [];
     for (let i = 0; i < 32; i++)
     {
@@ -106,7 +106,7 @@ test("dry deposits inherit the exposure of the first metre offshore", () =>
         exposures.push(open);
         for (const d of [-0.5, 0, 1.8])
         {
-            assert.ok(Math.abs(bankExposure(terrain, fetch, ...at(d), d) - open) < 1e-8);
+            assert.ok(Math.abs(bankExposure({ lake, fetch }, ...at(d), d) - open) < 1e-8);
         }
     }
     assert.ok(Math.max(...exposures) > 0.9 && Math.min(...exposures) < 0.1);
@@ -129,7 +129,7 @@ test("pebbles stay embedded across the waterline and off the causeway on both pr
             const ground = meshHeight(x, z);
             assert.ok(y < ground && y + 0.3 * radius > ground);
             assert.ok(terrain.roadAt(x, z).edge > radius);
-            depths.push(terrain.waterLevel - ground);
+            depths.push(terrain.home.level - ground);
         }
         assert.ok(depths.some(d => d < -0.1));
         assert.ok(depths.some(d => Math.abs(d) < 0.02));
