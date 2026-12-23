@@ -2,7 +2,11 @@ import { aquaticLayer } from "./aquatic.ts";
 import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
 import { physicsWalker } from "./character.ts";
+import type { Condition } from "./conditions.ts";
+import { createConditions } from "./conditions.ts";
 import { attachControls } from "./controls.ts";
+import type { Daylight, DaylightName } from "./daylight.ts";
+import { daylights } from "./daylight.ts";
 import { cameraLens, chooseVehicle, createDriving, driveDuration, driverCamera } from "./driving.ts";
 import { fishLayer } from "./fish.ts";
 import { floorLayer } from "./floor.ts";
@@ -20,6 +24,7 @@ import { lakebedLayer } from "./lakebed.ts";
 import type { Layer, LayerUpdate } from "./layer.ts";
 import { activeLayers } from "./layer.ts";
 import { lightLayer } from "./light.ts";
+import { attachLightButton } from "./light-button.ts";
 import { mistyAir } from "./mist.ts";
 import { createPalette } from "./palette.ts";
 import { attachPanel } from "./panel.ts";
@@ -66,7 +71,7 @@ import type { WorldMap } from "./world-map.ts";
 // whose physics fails still draws, without the parked 4×4 of the opening walk. The settings panel
 // changes the field of view, eye height and walk feel live and keeps the address in step, so a
 // copied link reproduces them; the switchboard (fx.ts, its panel behind Tab) does the same for the
-// techniques in techniques.ts.
+// techniques in techniques.ts. The button beside the panel changes the light in place.
 
 /** Frame-time statistics over a scripted walk. */
 interface FrameStats
@@ -173,6 +178,9 @@ interface CheckHandle
     physics?: PhysicsCheck;
     /** Tile counts, latest build and attach costs and estimated streamed buffer capacity. */
     stream: ReturnType<typeof streamWorld>["stats"];
+    /** The lighting condition, and changing it as the button does. The next frame drawn shows it. */
+    light: () => DaylightName;
+    setLight: (name: DaylightName) => void;
     /** The technique switchboard: the preset, and each technique's option and band edges. */
     fx: () => FxState;
     /** Live material adjustments, independent of graphics quality. */
@@ -198,7 +206,9 @@ const status = document.querySelector("#status");
 const help = document.querySelector("#help");
 const panel = document.querySelector<HTMLElement>("#settings");
 const fxRoot = document.querySelector<HTMLElement>("#fx");
-if (!canvas || !status || !help || !panel || !fxRoot) {throw new Error("Stillpine needs its <canvas>, #status, #help, #settings and #fx in the page.");}
+const corner = document.querySelector("#corner");
+const lightButton = document.querySelector<HTMLButtonElement>("#light");
+if (!canvas || !status || !help || !panel || !fxRoot || !corner || !lightButton) {throw new Error("Stillpine needs its <canvas>, #status, #help, #corner, #settings, #light and #fx in the page.");}
 
 const request = requestedBackend(location.search);
 const settings = readSettings(location.search);
@@ -255,10 +265,13 @@ try
     const palette = createPalette(fx, settings.forest);
     const tiles: TileLayer[] = [];
     const cover: TileCover[] = [];
-    const { daylight } = settings;
-    const { mist } = daylight;
-    const air = mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts) : plainAir(daylight);
-    const context = { cover, tiles, scans: scans?.sets, palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, air, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
+    const makeAir = (daylight: Daylight): Condition["air"] =>
+    {
+        const { mist } = daylight;
+        return mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts) : plainAir(daylight);
+    };
+    const conditions = createConditions(settings.light, makeAir);
+    const context = { cover, tiles, scans: scans?.sets, palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
     const stand: Trunk[] = trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunks = active.includes(treesLayer) ? stand : [];
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
@@ -290,6 +303,8 @@ try
     // When the walker last started standing still, for the panel's 30 fps at rest.
     let stillSince: number | undefined;
     let halted = false;
+    // Runs once, after the next frame the loop draws.
+    let onDrawn: (() => void) | undefined;
 
     const free = (at: Pose): void =>
     {
@@ -341,9 +356,12 @@ try
     };
     const vehicleName = kind === "offroad" ? "4×4" : kind ?? "";
     const walkingHelp = help.textContent + (driving ? ` · E beside the ${vehicleName} to drive` : "");
+    let muted = false;
+    const showStatus = (): void => { status.textContent = muted ? `${backendLabel} · Muted` : backendLabel; };
     const controls = attachControls(canvas, reset, () =>
     {
-        status.textContent = sound.mute() ? `${backendLabel} · Muted` : backendLabel;
+        muted = sound.mute();
+        showStatus();
     }, key =>
     {
         if (!driving) {return;}
@@ -374,14 +392,42 @@ try
     {
         const locked = document.pointerLockElement === canvas;
         help.classList.toggle("hidden", locked);
-        panel.classList.toggle("hidden", locked);
+        corner.classList.toggle("hidden", locked);
     });
+    const keepAddress = (): void =>
+    {
+        history.replaceState(history.state, "", `${location.pathname}${viewSearch(location.search, settings)}${location.hash}`);
+    };
+    const setLight = (name: DaylightName): void =>
+    {
+        if (!Object.hasOwn(daylights, name)) {throw new Error(`No light called "${name}".`);}
+        settings.light = name;
+        conditions.choose(name);
+        lightChoice.show(name);
+        keepAddress();
+    };
+    const lightChoice = attachLightButton(lightButton, name =>
+    {
+        // The first frame in the new light holds the page while its shaders compile, so say so before it.
+        status.textContent = "Changing the light…";
+        lightButton.disabled = true;
+        setTimeout(() =>
+        {
+            setLight(name);
+            onDrawn = () =>
+            {
+                lightButton.disabled = false;
+                showStatus();
+            };
+        }, 50);
+    });
+    lightChoice.show(settings.light);
     const { setForestColour, setLens } = attachPanel(panel, settings, () =>
     {
         palette.set(settings.forest);
         sound.update();
         view.setPixelLimit(settings.pixels);
-        history.replaceState(history.state, "", `${location.pathname}${viewSearch(location.search, settings)}${location.hash}`);
+        keepAddress();
     }, () => { location.replace(`${location.pathname}${viewSearch(location.search, settings)}${location.hash}`); });
 
     const placeCamera = (): void =>
@@ -471,6 +517,8 @@ try
             const at = (q: number): number => times[Math.min(times.length - 1, Math.floor(q * times.length))] ?? Number.NaN;
             return { backend: view.backend, width: canvas.width, height: canvas.height, frames, medianMs: at(0.5), p95Ms: at(0.95) };
         },
+        light: () => conditions.current().name,
+        setLight,
         fx: fx.state,
         forestColour: () => ({ ...settings.forest }),
         setForestColour,
@@ -564,6 +612,8 @@ try
         view.draw();
         if (handle.frames === 0) {handle.loadMs = Math.round(performance.now());}
         handle.frames += 1;
+        onDrawn?.();
+        onDrawn = undefined;
     };
     view.loop(tick);
     if (settings.idle)
@@ -583,7 +633,8 @@ try
             }
         });
     }
-    status.textContent = backendLabel;
+    showStatus();
+    lightButton.hidden = false;
     status.classList.add("backend");
 }
 catch (error)

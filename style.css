@@ -44,13 +44,19 @@ canvas {
 .instructions > .hidden {
     display: none;
 }
-.settings {
+.corner {
     position: fixed;
     top: 8px;
     left: 8px;
-    max-width: 260px;
-    max-height: calc(100% - 16px);
-    overflow-y: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+}
+.corner.hidden {
+    display: none;
+}
+.settings,
+.light {
     color: #e8eee6;
     font:
         500 clamp(11px, 1.6vmin, 14px)/1.4 system-ui,
@@ -58,8 +64,22 @@ canvas {
     background: rgb(15 20 17 / 80%);
     opacity: 0.75;
 }
+.settings {
+    max-width: 260px;
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+}
+.light {
+    padding: 2px 10px;
+    border: 0;
+    border-radius: 0;
+    white-space: nowrap;
+    cursor: pointer;
+}
 .settings[open],
-.settings:hover {
+.settings:hover,
+.light:hover,
+.light:focus-visible {
     opacity: 1;
 }
 .settings > summary {
@@ -110,9 +130,6 @@ canvas {
 .settings button {
     justify-self: start;
     font: inherit;
-}
-.settings.hidden {
-    display: none;
 }
 .fx {
     position: fixed;

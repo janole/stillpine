@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { Box3, DoubleSide, Mesh, MeshBasicNodeMaterial, Raycaster, Scene, Triangle, Vector3 } from "three/webgpu";
 
 import { wagon } from "../src/car.ts";
+import { createConditions } from "../src/conditions.ts";
 import { defaultFov, readSettings } from "../src/settings.ts";
 import { createVehicleLayer } from "../src/vehicle-layer.ts";
 import { createWagon } from "../src/wagon.ts";
@@ -202,8 +203,9 @@ test("the 4×4 comes with curved bodywork and coated paint unless the address le
     for (const [off, shell, coated] of [["", sculpted, true], [",bodywork", body, true], [",paint", sculpted, false], [",bodywork,paint", body, false]])
     {
         const scene = new Scene();
+        const conditions = createConditions("morning", () => ({}));
         const layer = await createVehicleLayer("offroad", readSettings(`?off=cockpit,telemetry${off}`), false);
-        layer.add({ scene });
+        layer.add({ scene, conditions });
         // The four hubs come first.
         const drawn = scene.children[0].children.at(-1);
         assert.equal(vertices(drawn), vertices(shell), off);

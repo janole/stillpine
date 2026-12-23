@@ -72,6 +72,8 @@ bends the bed, a shelf of sand, stones and logs, reeds, underwater plants and fi
 single techniques back on (`?water=water:001,waves:spectrum`). `disturbances:rings` and `wakes` add
 scripted test drops in the shore view; foam (`foam:local` or `history`) is still under review.
 Inspect the sand, stones and logs with `?view=shore&off=lake`.
+The button beside **Settings** changes the light between the overcast and a misty
+morning where you stand, on foot or at the wheel, and `?light=morning` opens in it.
 Leave the road wherever
 you like: you walk as a body over the ground, step onto stones, slide around
 tree trunks and back down slopes too steep to climb, and the lake's edge stops

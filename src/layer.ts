@@ -1,14 +1,13 @@
 import type { BufferGeometry, MeshStandardNodeMaterial, Node, PerspectiveCamera, Scene } from "three/webgpu";
 
+import type { Conditions } from "./conditions.ts";
 import type { DrivingFrame } from "./driving.ts";
 import type { Board } from "./fx.ts";
-import type { ShaftMist } from "./mist.ts";
 import type { createPalette } from "./palette.ts";
 import type { Look, View } from "./renderer.ts";
 import type { ViewName } from "./route.ts";
 import type { Scans } from "./scans.ts";
 import type { Settings } from "./settings.ts";
-import type { Air } from "./sky.ts";
 import type { Solid } from "./solids.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import type { Terrain } from "./terrain.ts";
@@ -30,8 +29,8 @@ export interface LayerContext
     addMirror: View["addMirror"];
     /** Draws into a small texture before every frame; only the light layer is expected to call it. */
     addScreenPass: View["addScreenPass"];
-    /** The sky and the haze or mist, for the light layer and materials that apply it themselves. */
-    air: Air & { shafts?: ShaftMist };
+    /** The lighting condition with its sky and haze or mist. What depends on it belongs in `watch`. */
+    conditions: Conditions;
     sceneCopy: View["sceneCopy"];
     scans?: Scans["sets"];
     terrain: Terrain;

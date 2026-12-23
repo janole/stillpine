@@ -18,8 +18,8 @@ import type { View } from "./renderer.ts";
 const steps = 20;
 const height = 216;
 
-/** Adds the passes that light the mist. `maps` lists the shadow maps, nearest first, once they exist. */
-export function addShafts(mist: ShaftMist, camera: PerspectiveCamera, maps: () => readonly LightShadow[], addScreenPass: View["addScreenPass"]): void
+/** Adds the passes that light the mist, until disposed. `maps` lists the shadow maps, nearest first, once they exist. */
+export function addShafts(mist: ShaftMist, camera: PerspectiveCamera, maps: () => readonly LightShadow[], addScreenPass: View["addScreenPass"]): { dispose: () => void } | undefined
 {
     const eye = uniform(new Vector3());
     const world = uniform(new Matrix4());
@@ -44,9 +44,17 @@ export function addShafts(mist: ShaftMist, camera: PerspectiveCamera, maps: () =
     if (!drawn)
     {
         console.warn("Drawing the mist without sunbeams: this device has no float render targets.");
-        return;
+        return undefined;
     }
-    addScreenPass({ height, node: () => raw && average(raw), ready: mist.show });
+    const averaged = addScreenPass({ height, node: () => raw && average(raw), ready: mist.show });
+    return {
+        dispose: () =>
+        {
+            mist.show();
+            averaged?.dispose();
+            drawn.dispose();
+        },
+    };
 }
 
 function march(mist: ShaftMist, eye: Node<"vec3">, world: Node<"mat4">, lens: Node<"vec2">, shadows: readonly LightShadow[])
