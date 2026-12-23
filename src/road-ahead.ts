@@ -162,8 +162,7 @@ export function createRoadFollower(links: readonly RoadLink[])
     const start = (at: Point, way: Way, turn?: Way): ReturnType<typeof createRoute> =>
     {
         const next = createRoute(way, turn);
-        next.extend(picking);
-        next.extend((next.passed[0]?.place ?? next.length()) + ready);
+        next.extend(next.length() + ready);
         // Only on its first way: a route can come past the same place again.
         place = next.nearest(at, 0, next.passed[0]?.place ?? next.length()).place;
         called = 0;
