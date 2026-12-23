@@ -109,6 +109,9 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   page, unless `?on=hud` is set. `?look=rally` or `hologram` and
   `?hud=minimal` or `off` choose what it draws. A paused page draws it at rest,
   without sweep or sway.
+- **Key prompts.** `stillpine.keyPrompts()` reports what shows at the bottom
+  centre: `list`, `entry` (the main keys after getting in), `enter` (E beside
+  the vehicle) or undefined. Without the HUD only a list asked for with K shows.
 - **Settings panel.** `#settings` (`src/panel.ts`) changes these live and
   writes them back to the address; collapse it, or use the address, for
   comparison frames.

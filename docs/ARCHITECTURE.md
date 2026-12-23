@@ -65,10 +65,15 @@ to another game.
 - `src/hud-part.ts` - the contract for a part.
 - `src/hud-instruments.ts` - revs, speed, gear and the handbrake, reverse and slip marks in the chase view.
 - `src/hud-map.ts` - the round map in the chase view: roads and lake on a sheet that is repainted seldom and turned under the vehicle each frame.
+- `src/hud-road-ahead.ts` - the shape of the next 210 m of road, its side roads and the next bend's number, direction and distance at the top centre of the chase view.
+- `src/road-ahead.ts` - follows the road under the vehicle in the direction it points: through links that join, straight on at junctions unless it turns towards another road, held against flicker.
+- `src/road-graph.ts` - the links split where they meet, as ways between junctions.
+- `src/bends.ts` - rounds the links' corners and numbers the bends, 1 tight to 6 nearly straight.
 - `src/looks.ts` - the looks as data (colours, typeface, glow, map, tilt, lean) and loading a look's typeface from `src/fonts/`.
 - `src/hud-pen.ts` - bright lines, text and figures with a dark edge and a glow made of extra strokes.
 - `src/hud-canvas.ts` - canvas size and HUD units.
 - `src/hud-modes.ts` - full, minimal and off.
+- `src/key-prompts.ts` - the controls as key caps at the bottom centre: when each prompt shows, and the lists behind **K**. HTML in the HUD's look, not a part, so screen readers get them and pages without a HUD can ask for them.
 - `src/hud-motion.ts` - the sweep at engine start, sway and fades, still under `prefers-reduced-motion` and while paused.
 
 ## World
@@ -148,6 +153,6 @@ to another game.
 - `src/character.ts` - the `physics` walker: a Jolt virtual character with slope limit, step-up and trunk sliding.
 - `src/footsteps.ts` - sample the landing foot’s surface and synthesise a fresh impact and scuff.
 - `src/sound.ts` - unlock Web Audio on the first click, mix steps, wind and optional driving sounds, and muffle the forest inside the cabin.
-- `src/controls.ts` - keyboard, pointer-locked mouse look, reset, mute and the HUD key.
+- `src/controls.ts` - keyboard, pointer-locked mouse look, reset, mute and the keys for the HUD and the list of controls.
 - `src/panel.ts` - the collapsed settings panel: field of view, eye height, forest colour, HUD look, a slider per part of the head's motion and feel switches, applied live and written back to the address.
 - `src/route.ts` - start pose, named views and the scripted walk in both directions.

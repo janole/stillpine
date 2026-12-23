@@ -1,8 +1,8 @@
 import type { PenStyle } from "./hud-pen.ts";
 
-// The HUD's three looks, as data. The parts share their layout and differ in these values; the rev
-// display and the map's surround are drawn differently per look, chosen by `revs` and `map`. `?look=` picks one and the
-// settings change it live.
+// The HUD's three looks, as data. The parts share their layout and differ in these values; only the
+// rev display, the next bend and the map's surround are drawn differently per look, chosen by `revs`,
+// `bend` and `map`. `?look=` picks one and the settings change it live.
 //
 // The typefaces are Latin subsets made with fontTools from the google/fonts repository (ba5b6e5):
 // Barlow Semi Condensed, Overpass and Saira, each under the SIL Open Font License 1.1 without a
@@ -31,6 +31,8 @@ export interface Look extends PenStyle
     /** How the revs are drawn: a broad segmented arc, a fine arc with a needle, or a ruled scale. */
     revs: "segments" | "fine" | "ruled";
     map: MapLook;
+    /** How the next bend is shown: a bright arrow and number, or a road sign. */
+    bend: "light" | "sign";
     /** The share of its height that a round map keeps, lying back in this look. */
     tilt: number;
     /** How far instruments shear towards the middle of the screen. */
@@ -50,6 +52,7 @@ export const looks = {
         plain: 500,
         revs: "segments",
         map: { ground: "rgb(12 20 16 / 58%)", rim: true, rings: false, roadWidth: 3.2, hereWidth: 5 },
+        bend: "light",
         tilt: 0.74,
         lean: 0.045,
         faces: {
@@ -65,6 +68,7 @@ export const looks = {
         plain: 600,
         revs: "ruled",
         map: { ground: "rgb(12 20 16 / 58%)", rim: false, rings: false, roadWidth: 6, hereWidth: 7 },
+        bend: "sign",
         tilt: 1,
         lean: 0,
         faces: {
@@ -81,6 +85,7 @@ export const looks = {
         plain: 300,
         revs: "fine",
         map: { ground: "rgb(5 40 52 / 58%)", rim: true, rings: true, roadWidth: 3.2, hereWidth: 5 },
+        bend: "light",
         tilt: 0.56,
         lean: 0.1,
         faces: {
@@ -102,13 +107,18 @@ export function readLook(name: string | null | undefined): LookName
     return lookNames.find(look => look === name) ?? defaultLook;
 }
 
-/** Loads the look's typeface into the page, for the HUD and any HTML that names its family. */
+/** Typefaces asked for so far, by family. */
+const loading = new Map<string, Promise<unknown>>();
+
+/** Loads the look's typeface into the page once, for the HUD and any HTML that names its family. */
 export async function loadFace({ family, faces }: Look): Promise<void>
 {
-    await Promise.all(Object.entries(faces).map(async ([weight, url]) =>
+    const face = loading.get(family) ?? Promise.all(Object.entries(faces).map(async ([weight, url]) =>
     {
         const face = new FontFace(family, `url("${url}")`, { weight });
         await face.load();
         document.fonts.add(face);
     }));
+    loading.set(family, face);
+    await face;
 }
