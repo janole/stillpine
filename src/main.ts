@@ -21,6 +21,7 @@ import { nextMode } from "./hud-modes.ts";
 import type { DrawMode } from "./idle.ts";
 import { drawMode, frameDue, watchAttention } from "./idle.ts";
 import { loadJolt, sampleGround } from "./jolt.ts";
+import { attachKeyPrompts } from "./key-prompts.ts";
 import { lakeLayer } from "./lake.ts";
 import { lakebedLayer } from "./lakebed.ts";
 import type { Layer, LayerUpdate } from "./layer.ts";
@@ -154,6 +155,8 @@ interface CheckHandle
     drive?: (seconds?: number) => void;
     /** The HUD's look, mode and parts, with what each shows and its cost; absent on a page without one. */
     hud?: Pick<ReturnType<typeof createHud>, "state" | "resetCounts">;
+    /** Which key prompt shows, if any. */
+    keyPrompts: ReturnType<typeof attachKeyPrompts>["state"];
     /** What the dashboard and full maps last drew, and the base map's build time. */
     map?: WorldMap["state"];
     driveDuration: number;
@@ -208,12 +211,13 @@ declare global
 const canvas = document.querySelector("canvas");
 const hudCanvas = document.querySelector<HTMLCanvasElement>("#hud");
 const status = document.querySelector("#status");
-const help = document.querySelector("#help");
+const keysRoot = document.querySelector<HTMLElement>("#keys");
+const keysButton = document.querySelector<HTMLButtonElement>("#controls");
 const panel = document.querySelector<HTMLElement>("#settings");
 const fxRoot = document.querySelector<HTMLElement>("#fx");
 const corner = document.querySelector("#corner");
 const lightButton = document.querySelector<HTMLButtonElement>("#light");
-if (!canvas || !hudCanvas || !status || !help || !panel || !fxRoot || !corner || !lightButton) {throw new Error("Stillpine needs its <canvas>, #hud, #status, #help, #corner, #settings, #light and #fx in the page.");}
+if (!canvas || !hudCanvas || !status || !keysRoot || !keysButton || !panel || !fxRoot || !corner || !lightButton) {throw new Error("Stillpine needs its <canvas>, #hud, #status, #keys, #controls, #corner, #settings, #light and #fx in the page.");}
 
 const request = requestedBackend(location.search);
 const settings = readSettings(location.search);
@@ -362,7 +366,7 @@ try
         else {free(startPose(terrain));}
     };
     const vehicleName = kind === "offroad" ? "4×4" : kind ?? "";
-    const walkingHelp = help.textContent + (driving ? ` · E beside the ${vehicleName} to drive` : "");
+    const keyPrompts = attachKeyPrompts(keysRoot, keysButton, { vehicle: driving && vehicleName, offroad: kind === "offroad", map: !!worldMap, hud: !!hud });
     let muted = false;
     const showStatus = (): void => { status.textContent = muted ? `${backendLabel} · Muted` : backendLabel; };
     const controls = attachControls(canvas, reset, () =>
@@ -376,6 +380,11 @@ try
             if (!hud) {return;}
             settings.hud = nextMode(settings.hud);
             keepAddress();
+            return;
+        }
+        if (key === "KeyK")
+        {
+            keyPrompts.toggle();
             return;
         }
         if (!driving) {return;}
@@ -405,7 +414,6 @@ try
     document.addEventListener("pointerlockchange", () =>
     {
         const locked = document.pointerLockElement === canvas;
-        help.classList.toggle("hidden", locked);
         corner.classList.toggle("hidden", locked);
     });
     const keepAddress = (): void =>
@@ -448,17 +456,11 @@ try
     const placeFrame = (step = 0): void =>
     {
         const vehicle = driving?.frame();
-        if (driving && vehicle)
+        const near = !!driving && !vehicle?.occupied && driving.nearby(mode === "route" ? pose : walker.pose());
+        if (vehicle)
         {
             sound.vehicle(vehicle, paused);
-            const near = driving.nearby(mode === "route" ? pose : walker.pose());
             if (vehicle.occupied || near) {worldMap?.prepare();}
-            const driveHelp = vehicle.kind === "offroad"
-                ? "W/↑ forward · S/↓ brake, hold to reverse · A D steer · Space handbrake · V view · R recover, hold for road · " + (worldMap ? "N map · " : "") + "E exit"
-                : "W gas · S brake · A D steer · Space handbrake · V view · R reset · E exit";
-            const text = vehicle.occupied ? driveHelp + (hud ? " · H HUD" : "")
-                : near ? "E drive the " + vehicleName + " · WASD walk · Click to look around" : walkingHelp;
-            if (help.textContent !== text) {help.textContent = text;}
         }
         const lens = cameraLens(vehicle);
         setLens(lens);
@@ -468,7 +470,9 @@ try
         view.camera.position.set(x, y, z);
         view.camera.rotation.set(look.pitch, look.yaw, roll, "YXZ");
         for (const update of updates) {update({ eye: [x, y, z], time: clock, vehicle });}
-        hud?.update({ vehicle, step, paused, scripted: mode === "route" || !!vehicle?.scripted });
+        const scripted = mode === "route" || !!vehicle?.scripted;
+        hud?.update({ vehicle, step, paused, scripted });
+        keyPrompts.update({ near, driving: !!vehicle?.occupied, scripted, mode: hud ? settings.hud : "off", step }, settings.look);
     };
 
     const handle: CheckHandle = {
@@ -505,6 +509,7 @@ try
         driveDuration,
         vehicle: driving?.state,
         hud: hud && { state: hud.state, resetCounts: hud.resetCounts },
+        keyPrompts: keyPrompts.state,
         map: worldMap?.state,
         drive: driving ? (seconds = 0) =>
         {

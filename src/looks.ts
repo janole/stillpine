@@ -89,13 +89,18 @@ export function readLook(name: string | null | undefined): LookName
     return lookNames.find(look => look === name) ?? defaultLook;
 }
 
-/** Loads the look's typeface into the page, for the HUD and any HTML that names its family. */
+/** Typefaces asked for so far, by family. */
+const loading = new Map<string, Promise<unknown>>();
+
+/** Loads the look's typeface into the page once, for the HUD and any HTML that names its family. */
 export async function loadFace({ family, faces }: Look): Promise<void>
 {
-    await Promise.all(Object.entries(faces).map(async ([weight, url]) =>
+    const face = loading.get(family) ?? Promise.all(Object.entries(faces).map(async ([weight, url]) =>
     {
         const face = new FontFace(family, `url("${url}")`, { weight });
         await face.load();
         document.fonts.add(face);
     }));
+    loading.set(family, face);
+    await face;
 }

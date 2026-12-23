@@ -24,7 +24,7 @@ break in the cloud.
 ## Drive
 
 The utility 4×4 is parked at the roadside a few steps ahead. Walk up to it and
-press **E** to enter or exit.
+press **E** to enter or exit. The main keys show for a few seconds as you get in.
 **W** accelerates, **S** brakes, **A/D** steer (or use the arrows).
 **Space** applies the handbrake and **V** switches chase and cockpit views.
 The chase view shows revs, speed and gear at the lower right. **H** cycles the
@@ -52,6 +52,10 @@ again to move. In other vehicles **R** rights the vehicle in place. Try `?vehicl
 14-second run around the bend. Driving input takes over.
 
 ## Walk
+
+The keys show for a few seconds at the start. Press **K**, or **Controls** at the
+top left, to list them again and to put them away, on foot or at the wheel.
+Named views, scripted runs, `?vehicle=` and `?hud=off` show them only then.
 
 Click the view to look around with the mouse. Escape releases it. The first
 click starts sound. Press **M** to mute or unmute. Switch footsteps and forest
