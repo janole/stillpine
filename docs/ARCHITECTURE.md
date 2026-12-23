@@ -68,6 +68,7 @@ to another game.
 - `src/hud-pen.ts` - bright lines, text and figures with a dark edge and a glow made of extra strokes.
 - `src/hud-canvas.ts` - canvas size and HUD units.
 - `src/hud-modes.ts` - full, minimal and off.
+- `src/key-prompts.ts` - the controls as key caps at the bottom centre: when each prompt shows, and the lists behind **K**. HTML in the HUD's look, not a part, so screen readers get them and pages without a HUD can ask for them.
 - `src/hud-motion.ts` - the sweep at engine start, sway and fades, still under `prefers-reduced-motion` and while paused.
 
 ## World
@@ -147,6 +148,6 @@ to another game.
 - `src/character.ts` - the `physics` walker: a Jolt virtual character with slope limit, step-up and trunk sliding.
 - `src/footsteps.ts` - sample the landing foot’s surface and synthesise a fresh impact and scuff.
 - `src/sound.ts` - unlock Web Audio on the first click, mix steps, wind and optional driving sounds, and muffle the forest inside the cabin.
-- `src/controls.ts` - keyboard, pointer-locked mouse look, reset, mute and the HUD key.
+- `src/controls.ts` - keyboard, pointer-locked mouse look, reset, mute and the keys for the HUD and the list of controls.
 - `src/panel.ts` - the collapsed settings panel: field of view, eye height, forest colour, HUD look, a slider per part of the head's motion and feel switches, applied live and written back to the address.
 - `src/route.ts` - start pose, named views and the scripted walk in both directions.
