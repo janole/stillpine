@@ -18,6 +18,8 @@ export interface MapLook
     rim: boolean;
     /** Whether distance rings surround the vehicle. */
     rings: boolean;
+    /** Whether names on it take the strong weight, where the plain one is too thin at their size. */
+    strongNames: boolean;
     /** Line widths of the roads and of the one being driven. */
     roadWidth: number;
     hereWidth: number;
@@ -51,7 +53,7 @@ export const looks = {
         strong: 600,
         plain: 500,
         revs: "segments",
-        map: { ground: "rgb(12 20 16 / 58%)", rim: true, rings: false, roadWidth: 3.2, hereWidth: 5 },
+        map: { ground: "rgb(12 20 16 / 58%)", rim: true, rings: false, strongNames: false, roadWidth: 3.2, hereWidth: 5 },
         bend: "light",
         tilt: 0.74,
         lean: 0.045,
@@ -67,7 +69,7 @@ export const looks = {
         strong: 800,
         plain: 600,
         revs: "ruled",
-        map: { ground: "rgb(12 20 16 / 58%)", rim: false, rings: false, roadWidth: 6, hereWidth: 7 },
+        map: { ground: "rgb(12 20 16 / 58%)", rim: false, rings: false, strongNames: false, roadWidth: 6, hereWidth: 7 },
         bend: "sign",
         tilt: 1,
         lean: 0,
@@ -84,7 +86,7 @@ export const looks = {
         strong: 500,
         plain: 300,
         revs: "fine",
-        map: { ground: "rgb(5 40 52 / 58%)", rim: true, rings: true, roadWidth: 3.2, hereWidth: 5 },
+        map: { ground: "rgb(5 40 52 / 58%)", rim: true, rings: true, strongNames: true, roadWidth: 3.2, hereWidth: 5 },
         bend: "light",
         tilt: 0.56,
         lean: 0.1,
