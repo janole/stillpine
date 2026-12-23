@@ -1,7 +1,7 @@
 import type { PenStyle } from "./hud-pen.ts";
 
 // The HUD's three looks, as data. The parts share their layout and differ in these values; only
-// the rev display is drawn differently per look, chosen by `revs`. `?look=` picks one and the
+// the rev display and the next bend are drawn differently per look, chosen by `revs` and `bend`. `?look=` picks one and the
 // settings change it live.
 //
 // The typefaces are Latin subsets made with fontTools from the google/fonts repository (ba5b6e5):
@@ -16,6 +16,8 @@ export interface Look extends PenStyle
     title: string;
     /** How the revs are drawn: a broad segmented arc, a fine arc with a needle, or a ruled scale. */
     revs: "segments" | "fine" | "ruled";
+    /** How the next bend is shown: a bright arrow and number, or a road sign. */
+    bend: "light" | "sign";
     /** The share of its height that a round map keeps, lying back in this look. */
     tilt: number;
     /** How far instruments shear towards the middle of the screen. */
@@ -34,6 +36,7 @@ export const looks = {
         strong: 600,
         plain: 500,
         revs: "segments",
+        bend: "light",
         tilt: 0.74,
         lean: 0.045,
         faces: {
@@ -48,6 +51,7 @@ export const looks = {
         strong: 800,
         plain: 600,
         revs: "ruled",
+        bend: "sign",
         tilt: 1,
         lean: 0,
         faces: {
@@ -63,6 +67,7 @@ export const looks = {
         strong: 500,
         plain: 300,
         revs: "fine",
+        bend: "light",
         tilt: 0.56,
         lean: 0.1,
         faces: {

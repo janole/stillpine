@@ -6,6 +6,7 @@ import type { HudMode } from "./hud-modes.ts";
 import { createMotion, stepFade } from "./hud-motion.ts";
 import type { HudContext, HudDrawing, HudFrame, HudPart } from "./hud-part.ts";
 import { createPen } from "./hud-pen.ts";
+import { roadAheadPart } from "./hud-road-ahead.ts";
 import type { LookName } from "./looks.ts";
 import { loadFace, looks } from "./looks.ts";
 import type { Settings } from "./settings.ts";
@@ -16,7 +17,7 @@ import type { Settings } from "./settings.ts";
 // settings each frame, so changing them there is all it takes.
 
 /** Everything on the HUD. */
-const parts: readonly HudPart[] = [instrumentsPart];
+const parts: readonly HudPart[] = [instrumentsPart, roadAheadPart];
 
 /** What main.ts tells the HUD each frame. */
 export interface HudInput
