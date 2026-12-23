@@ -107,6 +107,20 @@ export function readLook(name: string | null | undefined): LookName
     return lookNames.find(look => look === name) ?? defaultLook;
 }
 
+/**
+ * Dresses the HTML inside `root` in a look: custom properties for its colours and typeface, and its
+ * name in `data-look`. Resolves once the typeface is in, or could not be loaded.
+ */
+export async function wearLook(root: HTMLElement, name: LookName): Promise<void>
+{
+    const look: Look = looks[name];
+    const { colours, glow, family, strong, plain } = look;
+    const values = { ...colours, glow: glow ?? "transparent", face: `"${family}"`, strong: String(strong), plain: String(plain) };
+    for (const [key, value] of Object.entries(values)) {root.style.setProperty(`--${key}`, value);}
+    root.dataset.look = name;
+    await loadFace(look).catch((error: unknown) => { console.warn(`Showing the page without ${family}`, error); });
+}
+
 /** Typefaces asked for so far, by family. */
 const loading = new Map<string, Promise<unknown>>();
 

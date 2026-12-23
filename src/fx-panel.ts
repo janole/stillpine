@@ -85,7 +85,7 @@ export function attachFxPanel(root: HTMLElement, board: Board, hooks: FxPanelHoo
     head.textContent = "Tab closes · [ ] pick · hold C to compare";
     const presetLabel = document.createElement("label");
     presetLabel.append("Preset ", preset);
-    root.replaceChildren(head, presetLabel, gpu, table);
+    root.prepend(head, presetLabel, gpu, table);
 
     const show = (): void =>
     {

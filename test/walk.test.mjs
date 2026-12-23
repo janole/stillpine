@@ -139,9 +139,9 @@ test("walking into a trunk slides around it and never passes through", () =>
 
 test("the address selects seed, view, route, time and layers", () =>
 {
-    assert.deepEqual(readSettings(""), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadowMapSize: 2048, light: "overcast", shafts: true, look: "blend", hud: "full", gpuTiming: false, pixelRatio: undefined, walker: "physics", forest: { warmth: 0, greens: 0 }, water: readWater(null), walk: { footsteps: true, ambience: true, momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 }, fov: 75, chaseFov: 75, cockpitFov: 55, eye: 1.75, idle: true, fps: undefined, rest: false, pixels: undefined });
+    assert.deepEqual(readSettings(""), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadowMapSize: 2048, light: "overcast", shafts: true, look: "blend", hud: "full", hudMap: true, hudSize: 100, gpuTiming: false, pixelRatio: undefined, walker: "physics", forest: { warmth: 0, greens: 0 }, water: readWater(null), walk: { footsteps: true, ambience: true, momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 }, fov: 75, chaseFov: 75, cockpitFov: 55, eye: 1.75, idle: true, fps: undefined, rest: false, pixels: undefined });
     assert.deepEqual(readSettings("?seed=7&view=grove&route&t=12.5&pause&off=trees,lake&on=probes&shadows=single&shadowmap=1024&gputime&dpr=1.5&renderer=webgl"),
-        { seed: 7, view: "grove", route: "down", time: 12.5, paused: true, off: ["trees", "lake"], on: ["probes"], shadowMapSize: 1024, light: "overcast", shafts: true, look: "blend", hud: "full", gpuTiming: true, pixelRatio: 1.5, walker: "physics", forest: { warmth: 0, greens: 0 }, water: readWater(null), walk: { footsteps: true, ambience: true, momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 }, fov: 75, chaseFov: 75, cockpitFov: 55, eye: 1.75, idle: true, fps: undefined, rest: false, pixels: undefined });
+        { seed: 7, view: "grove", route: "down", time: 12.5, paused: true, off: ["trees", "lake"], on: ["probes"], shadowMapSize: 1024, light: "overcast", shafts: true, look: "blend", hud: "full", hudMap: true, hudSize: 100, gpuTiming: true, pixelRatio: 1.5, walker: "physics", forest: { warmth: 0, greens: 0 }, water: readWater(null), walk: { footsteps: true, ambience: true, momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 }, fov: 75, chaseFov: 75, cockpitFov: 55, eye: 1.75, idle: true, fps: undefined, rest: false, pixels: undefined });
     assert.deepEqual(readSettings("?walk=momentum:off,bob:0.5,ease:off").walk, { footsteps: true, ambience: true, momentum: false, bob: 0.5, ease: false, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 });
     assert.deepEqual(readSettings("?walk=anchor:0.5,nod:off,roll:2,spring:0,surge:x").walk, { footsteps: true, ambience: true, momentum: true, bob: 1, ease: true, anchor: 0.5, nod: 0, roll: 2, spring: 0, surge: 1 });
     assert.equal(readSettings("?walk=bob:off").walk.bob, 0);
@@ -159,7 +159,10 @@ test("the address selects seed, view, route, time and layers", () =>
     assert.equal(readSettings("?fps=1000").fps, undefined);
     assert.equal(readSettings("?route=back").route, "back");
     assert.equal(readSettings("?dpr=3").pixelRatio, undefined);
-    assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon&shadows=soft&shadowmap=3000&dpr=0"), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadowMapSize: 2048, light: "overcast", shafts: true, look: "blend", hud: "full", gpuTiming: false, pixelRatio: undefined, walker: "physics", forest: { warmth: 0, greens: 0 }, water: readWater(null), walk: { footsteps: true, ambience: true, momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 }, fov: 75, chaseFov: 75, cockpitFov: 55, eye: 1.75, idle: true, fps: undefined, rest: false, pixels: undefined });
+    assert.equal(readSettings("?hudmap=off").hudMap, false);
+    assert.equal(readSettings("?hudsize=80").hudSize, 80);
+    assert.equal(readSettings("?hudsize=140").hudSize, 100, "too large for the parts to stay apart");
+    assert.deepEqual(readSettings("?seed=x&view=nowhere&t=soon&shadows=soft&shadowmap=3000&dpr=0"), { seed: 1, view: undefined, route: undefined, time: 0, paused: false, off: [], on: [], shadowMapSize: 2048, light: "overcast", shafts: true, look: "blend", hud: "full", hudMap: true, hudSize: 100, gpuTiming: false, pixelRatio: undefined, walker: "physics", forest: { warmth: 0, greens: 0 }, water: readWater(null), walk: { footsteps: true, ambience: true, momentum: true, bob: 1, ease: true, anchor: 1, nod: 0.7, roll: 0.5, spring: 0.5, surge: 1 }, fov: 75, chaseFov: 75, cockpitFov: 55, eye: 1.75, idle: true, fps: undefined, rest: false, pixels: undefined });
 });
 
 test("the bank hides the lake centre at the start and reveals it through the bend", () =>
@@ -190,7 +193,7 @@ test("the field of view and eye height read from the address within their ranges
     assert.equal(readSettings("?eye=3").eye, 1.75);
 });
 
-test("the panel's settings write back to the address, defaults left out and the rest kept", () =>
+test("the menu's settings write back to the address, defaults left out and the rest kept", () =>
 {
     const defaults = readSettings("");
     assert.equal(viewSearch("?view=bend&fov=50&bob=2", defaults), "?view=bend");

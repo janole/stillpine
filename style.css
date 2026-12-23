@@ -11,6 +11,7 @@ canvas {
     display: block;
     width: 100%;
     height: 100%;
+    outline: none;
 }
 .hud {
     position: absolute;
@@ -148,93 +149,6 @@ canvas {
     padding: 8px 14px;
     background: rgb(90 20 15 / 90%);
 }
-.corner {
-    position: fixed;
-    top: 8px;
-    left: 8px;
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-}
-.corner.hidden {
-    display: none;
-}
-.settings,
-.light {
-    color: #e8eee6;
-    font:
-        500 clamp(11px, 1.6vmin, 14px)/1.4 system-ui,
-        sans-serif;
-    background: rgb(15 20 17 / 80%);
-    opacity: 0.75;
-}
-.settings {
-    max-width: 260px;
-    max-height: calc(100vh - 16px);
-    overflow-y: auto;
-}
-.light {
-    padding: 2px 10px;
-    border: 0;
-    border-radius: 0;
-    white-space: nowrap;
-    cursor: pointer;
-}
-.settings[open],
-.settings:hover,
-.light:hover,
-.light:focus-visible {
-    opacity: 1;
-}
-.settings > summary {
-    padding: 2px 10px;
-    cursor: pointer;
-    user-select: none;
-}
-.settings > form {
-    display: grid;
-    gap: 8px;
-    padding: 4px 10px 10px;
-}
-.settings label {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    column-gap: 8px;
-}
-.settings label > input[type="range"] {
-    grid-column: 1 / -1;
-    width: 100%;
-    accent-color: #9cc28a;
-}
-.settings label.switch {
-    display: flex;
-    gap: 6px;
-}
-.settings .forest-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-}
-.settings fieldset {
-    display: grid;
-    gap: 4px;
-    margin: 0;
-    padding: 4px 6px 6px;
-    border: 1px solid rgb(232 238 230 / 25%);
-}
-.settings select {
-    font: inherit;
-    max-width: 130px;
-}
-.settings output {
-    font-variant-numeric: tabular-nums;
-    opacity: 0.8;
-}
-.settings button {
-    justify-self: start;
-    font: inherit;
-}
 .fx {
     position: fixed;
     top: 40px;
@@ -292,6 +206,19 @@ canvas {
 }
 .fx label {
     white-space: nowrap;
+}
+.fx details {
+    margin-top: 6px;
+}
+.fx details tr {
+    cursor: auto;
+}
+.fx summary {
+    cursor: pointer;
+}
+.fx button {
+    margin-top: 4px;
+    font: inherit;
 }
 .fx .note {
     font-variant-numeric: tabular-nums;

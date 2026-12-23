@@ -58,3 +58,25 @@ test("one recovery per R gesture, with fresh pedal presses required afterwards",
     key("KeyR");
     assert.deepEqual(resets, [false, true, false]);
 });
+
+test("Escape asks for the menu once and is not a held key", t =>
+{
+    globalThis.window = new EventTarget();
+    globalThis.document = new EventTarget();
+    globalThis.HTMLElement = class {};
+    t.after(() =>
+    {
+        delete globalThis.window;
+        delete globalThis.document;
+        delete globalThis.HTMLElement;
+    });
+    const asked = [];
+    const controls = attachControls(new EventTarget(), () => {}, () => {}, key => asked.push(key), () => false);
+    const press = repeat => Object.assign(new Event("keydown", { cancelable: true }), { code: "Escape", repeat });
+    const first = press(false);
+    window.dispatchEvent(first);
+    window.dispatchEvent(press(true));
+    assert.deepEqual(asked, ["Escape"]);
+    assert.ok(first.defaultPrevented, "the same press would close the menu it opened");
+    assert.deepEqual(controls.drive(), released);
+});

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { wantsHud } from "../src/hud.ts";
+import { isPosed, wantsHud } from "../src/hud.ts";
 import { hudSize } from "../src/hud-canvas.ts";
 import { instrumentsPart, slipping, steadySpeed } from "../src/hud-instruments.ts";
 import { createRoadWatch, mapPart, placeLabels, reachAt, sheetCovers } from "../src/hud-map.ts";
@@ -38,12 +38,31 @@ test("views, the scripted walk and named vehicles go without the HUD unless aske
     assert.ok(!wants("?off=hud"));
 });
 
+test("posed pages keep the menu button out of their pictures", () =>
+{
+    const posed = search => isPosed(search, readSettings(search));
+    for (const search of ["?view=bend", "?route", "?vehicle=offroad"]) {assert.ok(posed(search), search);}
+    for (const search of ["", "?light=morning", "?off=hud"]) {assert.ok(!posed(search), search);}
+});
+
+test("the HUD's map and size survive the address", () =>
+{
+    const settings = { ...readSettings(""), hudMap: false, hudSize: 80 };
+    const search = viewSearch("?seed=7", settings);
+    assert.equal(readSettings(search).seed, 7);
+    assert.equal(readSettings(search).hudMap, false);
+    assert.equal(readSettings(search).hudSize, 80);
+    assert.equal(viewSearch(search, readSettings("")), "?seed=7");
+});
+
 test("HUD units scale with the window", () =>
 {
     assert.deepEqual(hudSize(1600, 900, 3), { width: 1600, height: 900, unit: 1, ratio: 2 });
     assert.equal(hudSize(3200, 1800, 1).unit, 2);
     assert.equal(hudSize(1600, 720, 1).unit, 0.8);
     assert.equal(hudSize(320, 240, 1).unit, 0.5);
+    assert.equal(hudSize(1600, 900, 1, 1.2).unit, 1.2);
+    assert.equal(hudSize(1600, 720, 1, 0.5).unit, 0.4);
 });
 
 test("instruments sweep in, lean away from braking and cornering, and stay put when still", () =>

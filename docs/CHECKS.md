@@ -25,7 +25,7 @@ drops to 30 fps and stops drawing after 5 s (`stillpine.drawing()` says which);
 focus, a click or a key wakes it. Add `?idle=off` to keep it drawing at full
 rate for timings.
 
-- `?fps=60` (the panel's "Limit to 60 fps") caps the frame rate, which
+- `?fps=60` ("Limit to 60 fps" in the menu) caps the frame rate, which
   otherwise follows the display.
 - `?rest` ("30 fps while standing still") draws at 30 fps after a second
   without walking or looking.
@@ -70,7 +70,7 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   in shade ahead of the `bend` view.
 - **Condition.** `?light=morning` swaps the overcast for a low sun with mist.
   `stillpine.setLight("morning")` or `("overcast")` changes it in place, as the
-  button beside the settings does, and `stillpine.light()` names it. The next
+  menu does, and `stillpine.light()` names it. The next
   frame compiles the new shaders. Add `&shafts=off` to leave out the beams, for
   comparing the picture and the GPU time.
 - **Physics.** `stillpine.physics` reports Jolt's `loadMs`, the `waitMs` the
@@ -107,11 +107,15 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   frame since `resetCounts()`. Named views, the scripted walk and drive and
   `?vehicle=` go without the HUD, and `stillpine.hud` is then missing on such a
   page, unless `?on=hud` is set. `?look=rally` or `hologram` and
-  `?hud=minimal` or `off` choose what it draws. A paused page draws it at rest,
+  `?hud=minimal` or `off` choose what it draws, `?hudmap=off` hides its map and
+  `?hudsize=` (70–120) scales it. A paused page draws it at rest,
   without sweep or sway.
 - **Key prompts.** `stillpine.keyPrompts()` reports what shows at the bottom
   centre: `list`, `entry` (the main keys after getting in), `enter` (E beside
   the vehicle) or undefined. Without the HUD only a list asked for with K shows.
-- **Settings panel.** `#settings` (`src/panel.ts`) changes these live and
-  writes them back to the address; collapse it, or use the address, for
-  comparison frames.
+- **Menu.** `stillpine.menu()` reports whether it is open, at which entry, and
+  whether it has made way for the picture. Its settings (`src/menu-settings.ts`)
+  apply live and go back to the address. Nothing steps while it is open, and
+  frames are drawn only for 0.3 s after a change, so close it before timing or
+  waiting for frames. Named views, scripted runs and `?vehicle=` hide its button
+  until the mouse moves.

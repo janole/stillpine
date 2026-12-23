@@ -2,9 +2,9 @@
 // window left visible behind another app would otherwise keep the GPU at full tilt: once the page
 // loses focus or is hidden it draws at 30 fps, which keeps the grass and the lake moving smoothly
 // (their slowest waves take seconds), and after a few seconds away it stops drawing altogether.
-// Focus, a click or a key brings it back at once. With the panel's "30 fps while standing still",
+// Focus, a click or a key brings it back at once. With the menu's "30 fps while standing still",
 // standing still for a second draws at the same 30 fps, back to full on the next step or look. `?idle=off` keeps drawing at full rate, for
-// timings. The same pacing serves the panel's frame-rate limit (`?fps=60`). Pure, apart from `watchAttention`, for the Node tests.
+// timings. The same pacing serves the menu's frame-rate limit (`?fps=60`). Pure, apart from `watchAttention`, for the Node tests.
 
 /** The idle numbers, in seconds and frames per second. */
 export const idleTable = {
@@ -12,7 +12,7 @@ export const idleTable = {
     awayRate: 30,
     /** Away this long, the page stops drawing until it is looked at again. */
     haltAfter: 5,
-    /** With the panel's switch on, standing still this long draws at the away rate: long enough for the head to settle. */
+    /** With the menu's switch on, standing still this long draws at the away rate: long enough for the head to settle. */
     restAfter: 1,
 } as const;
 

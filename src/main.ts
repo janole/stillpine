@@ -16,23 +16,30 @@ import { attachFxPanel } from "./fx-panel.ts";
 import { stepBob, stillBob } from "./gait.ts";
 import { groundLayer } from "./ground.ts";
 import { headPose, stepHead, stillHead } from "./head.ts";
-import { createHud, wantsHud } from "./hud.ts";
+import { createHud, isPosed, wantsHud } from "./hud.ts";
 import { nextMode } from "./hud-modes.ts";
 import type { DrawMode } from "./idle.ts";
 import { drawMode, frameDue, watchAttention } from "./idle.ts";
 import { loadJolt, sampleGround } from "./jolt.ts";
 import { attachKeyPrompts } from "./key-prompts.ts";
 import { lakeLayer } from "./lake.ts";
+import { attachLakeSwitches } from "./lake-switches.ts";
 import { lakebedLayer } from "./lakebed.ts";
 import type { Layer, LayerUpdate } from "./layer.ts";
 import { activeLayers } from "./layer.ts";
 import { lightLayer } from "./light.ts";
-import { attachLightButton } from "./light-button.ts";
+import type { LookName } from "./looks.ts";
+import { looks, wearLook } from "./looks.ts";
+import type { MenuEntry } from "./menu.ts";
+import { createMenu, showOnMove } from "./menu.ts";
+import { createMapPanel } from "./menu-map.ts";
+import { controlsPanel, creditsPanel } from "./menu-pages.ts";
+import { createSettingsPanel } from "./menu-settings.ts";
 import { mistyAir } from "./mist.ts";
 import { createPalette } from "./palette.ts";
-import { attachPanel } from "./panel.ts";
 import type { Physics, Probe } from "./physics.ts";
 import { createPhysics } from "./physics.ts";
+import { recapture } from "./pointer-lock.ts";
 import { probesLayer } from "./probes.ts";
 import { roadsidePose } from "./recovery.ts";
 import { reedsLayer } from "./reeds.ts";
@@ -41,7 +48,7 @@ import { roadLayer } from "./road.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "./route.ts";
 import type { Scans } from "./scans.ts";
-import type { ForestColour } from "./settings.ts";
+import type { ForestColour, Lens } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
 import { plainAir } from "./sky.ts";
 import type { Solid } from "./solids.ts";
@@ -71,10 +78,10 @@ import type { WorldMap } from "./world-map.ts";
 // walk sets the pose directly in both, so its frames compare across walkers.
 // Jolt loads and a worker samples its ground alongside the renderer and the layers; the world is
 // built from the colliders the layers added and steps at its fixed rate on the scene clock. A page
-// whose physics fails still draws, without the parked 4×4 of the opening walk. The settings panel
-// changes the field of view, eye height and walk feel live and keeps the address in step, so a
-// copied link reproduces them; the switchboard (fx.ts, its panel behind Tab) does the same for the
-// techniques in techniques.ts. The button beside the panel changes the light in place.
+// whose physics fails still draws, without the parked 4×4 of the opening walk. The menu
+// behind Escape (menu.ts) holds the game while it is open and draws a frame only when a setting
+// changes the picture. It keeps the address in step, so a copied link reproduces the settings; the
+// switchboard (fx.ts, its panel behind Tab) does the same for the techniques in techniques.ts.
 
 /** Frame-time statistics over a scripted walk. */
 interface FrameStats
@@ -157,6 +164,8 @@ interface CheckHandle
     hud?: Pick<ReturnType<typeof createHud>, "state" | "resetCounts">;
     /** Which key prompt shows, if any. */
     keyPrompts: ReturnType<typeof attachKeyPrompts>["state"];
+    /** Whether the menu is open, at which entry, and whether it has made way for the picture. */
+    menu: ReturnType<typeof createMenu>["state"];
     /** What the dashboard and full maps last drew, and the base map's build time. */
     map?: WorldMap["state"];
     driveDuration: number;
@@ -185,7 +194,7 @@ interface CheckHandle
     physics?: PhysicsCheck;
     /** Tile counts, latest build and attach costs and estimated streamed buffer capacity. */
     stream: ReturnType<typeof streamWorld>["stats"];
-    /** The lighting condition, and changing it as the button does. The next frame drawn shows it. */
+    /** The lighting condition, and changing it as the menu does. The next frame drawn shows it. */
     light: () => DaylightName;
     setLight: (name: DaylightName) => void;
     /** The technique switchboard: the preset, and each technique's option and band edges. */
@@ -212,12 +221,11 @@ const canvas = document.querySelector("canvas");
 const hudCanvas = document.querySelector<HTMLCanvasElement>("#hud");
 const status = document.querySelector("#status");
 const keysRoot = document.querySelector<HTMLElement>("#keys");
-const keysButton = document.querySelector<HTMLButtonElement>("#controls");
-const panel = document.querySelector<HTMLElement>("#settings");
+const menuRoot = document.querySelector<HTMLDialogElement>("#menu");
+const menuButton = document.querySelector<HTMLButtonElement>("#open-menu");
+const page = document.querySelector("main");
 const fxRoot = document.querySelector<HTMLElement>("#fx");
-const corner = document.querySelector("#corner");
-const lightButton = document.querySelector<HTMLButtonElement>("#light");
-if (!canvas || !hudCanvas || !status || !keysRoot || !keysButton || !panel || !fxRoot || !corner || !lightButton) {throw new Error("Stillpine needs its <canvas>, #hud, #status, #keys, #controls, #corner, #settings, #light and #fx in the page.");}
+if (!canvas || !hudCanvas || !status || !keysRoot || !menuRoot || !menuButton || !page || !fxRoot) {throw new Error("Stillpine needs its <main>, <canvas>, #hud, #status, #keys, #menu, #open-menu and #fx in the page.");}
 
 const request = requestedBackend(location.search);
 const settings = readSettings(location.search);
@@ -311,7 +319,7 @@ try
     let timing = false;
     // Away from the window, draw less and then stop; looking again restarts the loop.
     let awaySince: number | undefined;
-    // When the walker last started standing still, for the panel's 30 fps at rest.
+    // When the walker last started standing still, for 30 fps at rest.
     let stillSince: number | undefined;
     let halted = false;
     // Runs once, after the next frame the loop draws.
@@ -329,7 +337,7 @@ try
     const current = (vehicle = driving?.frame()): { pose: Pose; eye: [number, number, number]; roll: number; look: { pitch: number; yaw: number } } =>
     {
         if (vehicle?.occupied) {return driverCamera(terrain, vehicle, !settings.off.includes("stabilization"));}
-        // The walkers put the eye at the standard height; the panel may raise or lower it.
+        // The walkers put the eye at the standard height; the menu may raise or lower it.
         const lift = settings.eye - eyeHeight;
         if (mode === "route")
         {
@@ -356,6 +364,9 @@ try
         setTiming: view.setTiming,
         reload: () => { location.replace(fxAddress()); },
     });
+    const settingsAddress = (): string => `${location.pathname}${viewSearch(location.search, settings)}${location.hash}`;
+    const keepAddress = (): void => { history.replaceState(history.state, "", settingsAddress()); };
+    attachLakeSwitches(fxRoot, settings.water, () => { location.replace(settingsAddress()); });
     const sound = attachSound(terrain, settings.walk, driving && kind === "offroad" && !settings.off.includes("vehicle-audio") ? trunks : undefined);
     const backendLabel = view.backend === "webgpu" ? "WebGPU" : "WebGL 2";
     const canRecover = () => kind === "offroad" && !!driving?.occupied();
@@ -366,15 +377,20 @@ try
         else {free(startPose(terrain));}
     };
     const vehicleName = kind === "offroad" ? "4×4" : kind ?? "";
-    const keyPrompts = attachKeyPrompts(keysRoot, keysButton, { vehicle: driving && vehicleName, offroad: kind === "offroad", map: !!worldMap, hud: !!hud });
-    let muted = false;
-    const showStatus = (): void => { status.textContent = muted ? `${backendLabel} · Muted` : backendLabel; };
+    const abilities = { vehicle: driving && vehicleName, offroad: kind === "offroad", map: !!worldMap, hud: !!hud };
+    const keyPrompts = attachKeyPrompts(keysRoot, abilities);
+    const showStatus = (): void => { status.textContent = sound.muted() ? `${backendLabel} · Muted` : backendLabel; };
     const controls = attachControls(canvas, reset, () =>
     {
-        muted = sound.mute();
+        sound.setMuted(!sound.muted());
         showStatus();
     }, key =>
     {
+        if (key === "Escape")
+        {
+            openMenu();
+            return;
+        }
         if (key === "KeyH")
         {
             if (!hud) {return;}
@@ -411,59 +427,138 @@ try
         }
         else if (driving.enter(mode === "route" ? pose : walker.pose())) {mode = "free";}
     }, canRecover);
-    document.addEventListener("pointerlockchange", () =>
-    {
-        const locked = document.pointerLockElement === canvas;
-        corner.classList.toggle("hidden", locked);
-    });
-    const keepAddress = (): void =>
-    {
-        history.replaceState(history.state, "", `${location.pathname}${viewSearch(location.search, settings)}${location.hash}`);
-    };
+
+    // Behind the menu the picture stands still, so it is only drawn for a moment after a change.
+    let drawUntil = 0;
+    const redraw = (): void => { drawUntil = performance.now() / 1000 + 0.3; };
+    window.addEventListener("resize", redraw);
     const setLight = (name: DaylightName): void =>
     {
         if (!Object.hasOwn(daylights, name)) {throw new Error(`No light called "${name}".`);}
         settings.light = name;
         conditions.choose(name);
-        lightChoice.show(name);
+        redraw();
+        menu.refresh();
         keepAddress();
     };
-    const lightChoice = attachLightButton(lightButton, name =>
+    let worn: LookName | undefined;
+    const wear = (): void =>
     {
-        // The first frame in the new light holds the page while its shaders compile, so say so before it.
-        status.textContent = "Changing the light…";
-        lightButton.disabled = true;
-        setTimeout(() =>
+        if (worn === settings.look) {return;}
+        worn = settings.look;
+        // Whatever was drawn or measured in the fallback typeface is drawn again.
+        void wearLook(page, worn).then(() =>
         {
-            setLight(name);
-            onDrawn = () =>
+            redraw();
+            menu.refresh();
+        });
+    };
+    const lensNow = (): Lens => cameraLens(driving?.frame());
+    const settingsPanel = createSettingsPanel(settings, {
+        offroad: !!driving && kind === "offroad",
+        hud: !!hud,
+        map: !settings.off.includes("map"),
+        lens: lensNow,
+        hudInView: () =>
+        {
+            const vehicle = driving?.frame();
+            return !!hud && !!vehicle?.occupied && vehicle.camera === "chase";
+        },
+        apply: () =>
+        {
+            palette.set(settings.forest);
+            sound.update();
+            view.setPixelLimit(settings.pixels);
+            wear();
+            redraw();
+            keepAddress();
+        },
+        setLight: name => new Promise(resolve =>
+        {
+            // The first frame in the new light holds the page while its shaders compile, so say so before it.
+            settings.light = name;
+            settingsPanel.say("Changing the light…");
+            setTimeout(() =>
             {
-                lightButton.disabled = false;
-                showStatus();
-            };
-        }, 50);
+                setLight(settings.light);
+                onDrawn = () =>
+                {
+                    settingsPanel.say("");
+                    resolve();
+                };
+            }, 50);
+        }),
+        muted: sound.muted,
+        setMuted: next =>
+        {
+            sound.setMuted(next);
+            showStatus();
+        },
     });
-    lightChoice.show(settings.light);
-    const { setForestColour, setLens } = attachPanel(panel, settings, () =>
+    const you = (): Pose => mode === "route" ? pose : walker.pose();
+    const mapPanel = worldMap && driving ? createMapPanel(terrain, worldMap.painter, () =>
     {
-        palette.set(settings.forest);
-        sound.update();
-        view.setPixelLimit(settings.pixels);
-        keepAddress();
-    }, () => { location.replace(`${location.pathname}${viewSearch(location.search, settings)}${location.hash}`); });
+        const vehicle = driving.frame();
+        return { look: looks[settings.look], you: vehicle.occupied ? vehicle : you(), parked: vehicle.occupied ? undefined : vehicle };
+    }, () =>
+    {
+        worldMap.prepare();
+        worldMap.toggle(driving.frame());
+    }) : undefined;
+    const entries: MenuEntry[] = [
+        { id: "continue", title: "Continue", act: () => { menu.close(); } },
+        ...mapPanel ? [{ id: "map", title: "Map", panel: mapPanel.panel, show: mapPanel.draw }] : [],
+        { id: "settings", title: "Settings", panel: settingsPanel.panel, show: settingsPanel.refresh },
+        { id: "controls", title: "Controls", panel: controlsPanel(abilities) },
+        { id: "credits", title: "Credits", panel: creditsPanel() },
+    ];
+    // Whether the mouse was looking around, so closing the menu captures it again.
+    let looking = false;
+    let resumeLooking = false;
+    const menu = createMenu(menuRoot, entries, "settings", {
+        opened: () =>
+        {
+            resumeLooking = looking;
+            if (document.pointerLockElement) {document.exitPointerLock();}
+            controls.release();
+            sound.hold(true);
+            page.classList.add("paused");
+            // The dialog returns the focus here, so the keys go back to walking and driving.
+            canvas.focus({ preventScroll: true });
+        },
+        closed: () =>
+        {
+            sound.hold(false);
+            page.classList.remove("paused");
+            if (resumeLooking) {void recapture(canvas);}
+        },
+    });
+    const openMenu = (): void => { menu.open(); };
+    menuButton.addEventListener("click", openMenu);
+    if (isPosed(location.search, settings)) {showOnMove(menuButton);}
+    document.addEventListener("pointerlockchange", () =>
+    {
+        const locked = document.pointerLockElement === canvas;
+        menuButton.classList.toggle("hidden", locked);
+        // The browser keeps the Escape that releases the mouse to itself. Switching windows and the
+        // full map release it too, and must not open the menu.
+        if (!locked && looking && document.hasFocus() && !worldMap?.isOpen()) {openMenu();}
+        looking = locked;
+    });
+    wear();
 
     /** Poses everything for the next frame, `step` seconds after the last. */
     const placeFrame = (step = 0): void =>
     {
+        const held = paused || menu.isOpen();
         const vehicle = driving?.frame();
         const near = !!driving && !vehicle?.occupied && driving.nearby(mode === "route" ? pose : walker.pose());
         if (vehicle)
         {
-            sound.vehicle(vehicle, paused);
+            sound.vehicle(vehicle, held);
             if (vehicle.occupied || near) {worldMap?.prepare();}
         }
         const lens = cameraLens(vehicle);
-        setLens(lens);
         view.setFieldOfView(settings[lens]);
         const { eye: [x, y, z], roll, look } = current(vehicle);
         stream.update(x, z, fx.band("undergrowth").far ?? 22);
@@ -471,8 +566,8 @@ try
         view.camera.rotation.set(look.pitch, look.yaw, roll, "YXZ");
         for (const update of updates) {update({ eye: [x, y, z], time: clock, vehicle });}
         const scripted = mode === "route" || !!vehicle?.scripted;
-        hud?.update({ vehicle, step, paused, scripted });
-        keyPrompts.update({ near, driving: !!vehicle?.occupied, scripted, mode: hud ? settings.hud : "off", step }, settings.look);
+        hud?.update({ vehicle, step, paused: held, scripted });
+        keyPrompts.update({ near, driving: !!vehicle?.occupied, scripted, mode: hud ? settings.hud : "off", step });
     };
 
     const handle: CheckHandle = {
@@ -510,6 +605,7 @@ try
         vehicle: driving?.state,
         hud: hud && { state: hud.state, resetCounts: hud.resetCounts },
         keyPrompts: keyPrompts.state,
+        menu: menu.state,
         map: worldMap?.state,
         drive: driving ? (seconds = 0) =>
         {
@@ -543,7 +639,7 @@ try
         setLight,
         fx: fx.state,
         forestColour: () => ({ ...settings.forest }),
-        setForestColour,
+        setForestColour: settingsPanel.setForestColour,
         setFx: changes =>
         {
             const pairs = typeof changes === "string" ? changes.split(",").filter(Boolean).map(pair => pair.split(":")) : Object.entries(changes);
@@ -620,16 +716,18 @@ try
         const delta = last === undefined ? 0 : seconds - last;
         last = seconds;
         if (delta > 0) {frameTimes?.push(delta * 1000);}
-        // The full map covers the view, so the drive waits underneath it undrawn.
-        if (worldMap?.isOpen())
+        // The game waits behind the menu and the full map, and nothing under the full map shows.
+        const covered = !!worldMap?.isOpen();
+        const waiting = covered || menu.isOpen();
+        if (waiting)
         {
             controls.release();
             controls.takeLook();
             if (driving) {sound.vehicle(driving.frame(), true);}
-            return;
+            if (covered || seconds > drawUntil) {return;}
         }
-        const step = Math.min(delta, 0.1);
-        move(step, seconds);
+        const step = waiting ? 0 : Math.min(delta, 0.1);
+        if (!waiting) {move(step, seconds);}
         placeFrame(step);
         view.draw();
         if (handle.frames === 0) {handle.loadMs = Math.round(performance.now());}
@@ -656,7 +754,7 @@ try
         });
     }
     showStatus();
-    lightButton.hidden = false;
+    menuButton.hidden = false;
     status.classList.add("backend");
 }
 catch (error)

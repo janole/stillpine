@@ -31,11 +31,12 @@ The chase view shows revs, speed and gear at the lower right, a map that turns
 with you at the lower left, and at the top the road ahead with its next bend,
 numbered from 1 (tight) to 6 (nearly straight). Point the 4×4 at a side road and
 it follows that one. **H** cycles the full HUD, a minimal one and none
-(`?hud=minimal`, `?hud=off`), and **Settings → HUD look** switches between Blend,
-Rally sign and Hologram (`?look=rally`, `?look=hologram`). `?off=hud` leaves it
-out, as do named views, the scripted walk and `?vehicle=`, where `&on=hud` adds it.
+(`?hud=minimal`, `?hud=off`). The menu's **Settings → HUD** switches between the
+looks Blend, Rally sign and Hologram (`?look=rally`, `?look=hologram`), hides the
+map (`?hudmap=off`) and scales it all (`?hudsize=80`, 70 to 120 percent).
+`?off=hud` leaves the HUD out, as do named views, the scripted walk and `?vehicle=`, where `&on=hud` adds it.
 The screen beside the 4×4's wheel follows you on a map of the whole world.
-Press **N** to open it full size, drag and scroll to look around and press
+Press **N**, or **Zoom and pan** on the menu's map, to open it full size, drag and scroll to look around and press
 **N** or **Escape** to drive on. The drive waits meanwhile. Add `&off=map` to
 leave the maps out, the chase view's too.
 `?off=vehicle` leaves the 4×4 out, as do the named views and the scripted walk.
@@ -53,37 +54,52 @@ clear spot or hold it for 0.75 seconds to return to the road. Press the pedals
 again to move. In other vehicles **R** rights the vehicle in place. Try `?vehicle=car&drive` for a
 14-second run around the bend. Driving input takes over.
 
+## Menu
+
+**Escape**, or **Menu** at the top left, pauses the walk or the drive with its
+sound and opens the menu: the map, the settings, the controls and the credits.
+Arrow keys, Enter and Tab reach everything in it, and **Escape** or **Continue**
+goes back to where you were. It wears the HUD's look. While you change something
+you can see, the menu makes way for the picture.
+
+**Settings** has five tabs. **Picture** has the light, the lake's wind and clarity,
+the forest's colour and ways to draw less (60 fps, 30 fps standing still, 1.5
+pixels per point). **Walking** has the field of view, eye height, each part of the
+head's motion and the feel switches. **Driving** has the fields of view in the
+4×4, **Sound** the mute, footsteps and forest, and **HUD** its look, amount, map
+and size. The address keeps in step, so a copied link opens the same view
+(`?fov=50&eye=1.7&bob=0.5&walk=momentum:off,roll:off,spring:0.5`), and
+**Defaults** puts everything back. On pages with a fixed view the **Menu** button
+stays away until the mouse moves.
+
 ## Walk
 
-The keys show for a few seconds at the start. Press **K**, or **Controls** at the
-top left, to list them again and to put them away, on foot or at the wheel.
+The keys show for a few seconds at the start. Press **K** to list them again and
+to put them away, on foot or at the wheel. The menu lists them all under **Controls**.
 Named views, scripted runs, `?vehicle=` and `?hud=off` show them only then.
 
-Click the view to look around with the mouse. Escape releases it. The first
+Click the view to look around with the mouse. Escape releases it and opens the
+menu. The first
 click starts sound. Press **M** to mute or unmute. Switch footsteps and forest
-ambience independently in Settings or with `?walk=footsteps:off,ambience:off`.
+ambience independently under **Settings → Sound** or with `?walk=footsteps:off,ambience:off`.
 
 W and S or
 the up and down arrows walk, A and D step sideways, the left and right arrows
 turn, Shift runs, R returns to the start. A body
 takes a moment to get going, stop and turn, and the head moves like a walker's:
 it rises and falls on a spring with each step, holds its gaze on a point ahead,
-nods, rolls, leans into turns and surges a little within each stride. The
-**Settings** panel at the top left, collapsed until opened, changes the field
-of view, eye height, lake wind and clarity, each part of the head's motion, the feel switches and
-ways to draw less (60 fps, 30 fps standing still, 1.5 pixels per point) while you walk, and keeps the address in step, so a copied link opens the same view
-(`?fov=50&eye=1.7&bob=0.5&walk=momentum:off,roll:off,spring:0.5`).
+nods, rolls, leans into turns and surges a little within each stride.
 The lake starts with every water technique on except foam: seeded wind waves on a moving
 mesh, drifting gusts, shelter and shoaling, a mirror of the scene, see-through brown water that
-bends the bed, a shelf of sand, stones and logs, reeds, underwater plants and fish. The panel's
-**Lake** group switches each one and reloads the page; the address writes only what differs, so
+bends the bed, a shelf of sand, stones and logs, reeds, underwater plants and fish. The
+**Lake** group behind Tab switches each one and reloads the page; the address writes only what differs, so
 `?view=shore&water=reflection:sky,reeds:off` compares the sky reflection without reeds, and
 `?water=wind:0.6,clarity:1.2` sets lighter wind and stronger light absorption.
 `?water=water:001` starts from the original overcast lake instead, and pairs after it switch
 single techniques back on (`?water=water:001,waves:spectrum`). `disturbances:rings` and `wakes` add
 scripted test drops in the shore view; foam (`foam:local` or `history`) is still under review.
 Inspect the sand, stones and logs with `?view=shore&off=lake`.
-The button beside **Settings** changes the light between the overcast and a misty
+**Settings → Picture → Light** changes between the overcast and a misty
 morning where you stand, on foot or at the wheel, and `?light=morning` opens in it.
 Leave the road wherever
 you like: you walk as a body over the ground, step onto stones, slide around
@@ -107,7 +123,7 @@ draws it the cheaper way for as long as the key is held. The address keeps up:
 `?band=trunks:near30` moves a band's edge in metres. `?shadows=single` still works.
 `?fx=palette:001` restores the original green forest. Pick Forest palette and hold C
 to compare it with the default duff at the same pose.
-Under **Settings → Forest colour**, keep **Current** or pick spring, summer,
+Under **Settings → Picture → Forest colour**, keep **Current** or pick spring, summer,
 autumn or winter. Adjust warmth and green intensity on top of any season
 (`?season=autumn&warmth=60&greens=65`). **Compare** shows the unchanged palette,
 **Restore** brings back your edits and **Reset** clears the season and both sliders.

@@ -18,6 +18,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/palette.ts` - live seasonal colours and slider gains shared by the terrain, ground cover, crowns and lake plants.
 - `src/techniques.ts` - every technique on the switchboard, listed once.
 - `src/fx-panel.ts` - the switchboard's panel behind Tab, with live GPU time and the hold-to-compare key.
+- `src/lake-switches.ts` - the lake's techniques in that panel, which reload the page.
 
 ## Driving
 
@@ -49,7 +50,7 @@ in `src/hud.ts`. To add one, export a part and add it to that list:
 
 - `create` builds it from the terrain and returns its `origin` in the window, the
   `box` it stays inside, `read` and `draw`. Lengths are HUD units: one CSS pixel
-  in a 1600 × 900 window, scaling with the window.
+  in a 1600 × 900 window, scaling with the window and `?hudsize=`.
 - `read` runs every frame and returns what to show as text, or undefined to hide.
   `hud.ts` redraws the part only when that text, its place or the look changes,
   wiping only its box, so parts must not overlap. It also fades and sways them.
@@ -69,12 +70,25 @@ to another game.
 - `src/road-ahead.ts` - follows the road under the vehicle in the direction it points: through links that join, straight on at junctions unless it turns towards another road, held against flicker.
 - `src/road-graph.ts` - the links split where they meet, as ways between junctions.
 - `src/bends.ts` - rounds the links' corners and numbers the bends, 1 tight to 6 nearly straight.
-- `src/looks.ts` - the looks as data (colours, typeface, glow, map, tilt, lean) and loading a look's typeface from `src/fonts/`.
+- `src/looks.ts` - the looks as data (colours, typeface, glow, map, tilt, lean) and loading a look's typeface from `src/fonts/`. `wearLook` hands them to the page's HTML as CSS properties.
 - `src/hud-pen.ts` - bright lines, text and figures with a dark edge and a glow made of extra strokes.
 - `src/hud-canvas.ts` - canvas size and HUD units.
 - `src/hud-modes.ts` - full, minimal and off.
-- `src/key-prompts.ts` - the controls as key caps at the bottom centre: when each prompt shows, and the lists behind **K**. HTML in the HUD's look, not a part, so screen readers get them and pages without a HUD can ask for them.
+- `src/key-prompts.ts` - the controls as key caps at the bottom centre: when each prompt shows, and the lists behind **K**, which the menu shows too. HTML in the HUD's look, not a part, so screen readers get them and pages without a HUD can ask for them.
 - `src/hud-motion.ts` - the sweep at engine start, sway and fades, still under `prefers-reduced-motion` and while paused.
+
+## Menu
+
+A modal `<dialog>` with real buttons, radios and sliders, in the HUD's look
+(`menu.css`). While it is open, `main.ts` steps nothing, holds the sound and draws
+only for a moment after a change. A row that changes the picture dispatches
+`picture`, and the menu fades to that row alone until the change has been seen.
+
+- `src/menu.ts` - the shell: entries, panels, keys, focus, opening and closing, and the button that keeps out of posed pictures. It knows nothing about Stillpine and can be copied to another game.
+- `src/menu-rows.ts` - slider, choice, switch and action rows.
+- `src/menu-settings.ts` - the settings in five tabs, applied live and written back to the address. A player's setting goes here; a technique to compare goes on the switchboard.
+- `src/menu-map.ts` - the world's roads and lake as bright lines, and the way to the full map.
+- `src/menu-pages.ts` - the controls and the credits.
 
 ## World
 
@@ -128,7 +142,6 @@ to another game.
 
 - `src/daylight.ts` - the lighting conditions as numbers, the overcast by default and `?light=morning`, and texel snapping for shadow boxes. Add a condition to `daylights`; every reader takes the chosen one.
 - `src/conditions.ts` - the condition in force and its air. Layers build what depends on it in `watch`, so it can change without a reload.
-- `src/light-button.ts` - the button beside the settings that offers the next condition.
 - `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure, replaced together when the condition changes.
 - `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it, as an `Air` that a condition with mist replaces.
 - `src/mist.ts` - the morning's `Air`: a clear sky behind height mist with drifting patches, worked out per surface in closed form.
@@ -153,6 +166,6 @@ to another game.
 - `src/character.ts` - the `physics` walker: a Jolt virtual character with slope limit, step-up and trunk sliding.
 - `src/footsteps.ts` - sample the landing foot’s surface and synthesise a fresh impact and scuff.
 - `src/sound.ts` - unlock Web Audio on the first click, mix steps, wind and optional driving sounds, and muffle the forest inside the cabin.
-- `src/controls.ts` - keyboard, pointer-locked mouse look, reset, mute and the keys for the HUD and the list of controls.
-- `src/panel.ts` - the collapsed settings panel: field of view, eye height, forest colour, HUD look, a slider per part of the head's motion and feel switches, applied live and written back to the address.
+- `src/controls.ts` - keyboard, pointer-locked mouse look, reset, mute and the keys for the HUD, the list of controls and the menu.
+- `src/pointer-lock.ts` - captures the mouse, and again after the menu, where browsers refuse for about a second.
 - `src/route.ts` - start pose, named views and the scripted walk in both directions.

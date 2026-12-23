@@ -19,13 +19,14 @@ export function attachSound(terrain: Terrain, feel: GaitFeel, trunks?: readonly 
     let drive: ReturnType<typeof wagonSound> | undefined;
     let inside = false;
     let muted = false;
+    let held = false;
     let away = false;
 
     const update = (): void =>
     {
         if (!mix) {return;}
         const { context, master, wind, steps } = mix;
-        master.gain.setTargetAtTime(muted || away ? 0 : 1, context.currentTime, 0.012);
+        master.gain.setTargetAtTime(muted || away || held ? 0 : 1, context.currentTime, 0.012);
         wind.gain.setTargetAtTime(feel.ambience ? 0.024 : 0, context.currentTime, 0.15);
         steps.gain.setTargetAtTime(feel.footsteps ? 1 : 0, context.currentTime, 0.012);
     };
@@ -83,11 +84,17 @@ export function attachSound(terrain: Terrain, feel: GaitFeel, trunks?: readonly 
                 drive = undefined;
             }
         },
-        mute: () =>
+        muted: () => muted,
+        setMuted: (next: boolean) =>
         {
-            muted = !muted;
+            muted = next;
             update();
-            return muted;
+        },
+        /** Silence while the game waits behind the menu. */
+        hold: (next: boolean) =>
+        {
+            held = next;
+            update();
         },
         land: (pose: Pose, bob: Bob) =>
         {

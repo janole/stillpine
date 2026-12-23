@@ -1,11 +1,13 @@
+import { capture } from "./pointer-lock.ts";
 import type { DriverInput } from "./vehicle.ts";
 import type { WalkInput } from "./walker.ts";
 
 // Keyboard and mouse for the walk: W and S or the up and down arrows walk, A and D step sideways,
-// the left and right arrows turn, Shift runs (so Shift with up and left runs round a left curve), the mouse looks
-// while the pointer is locked to the canvas (a click locks it, Escape releases it), R resets, M mutes and
-// H changes the HUD, K lists the keys. Losing focus drops every held key, so the walker never keeps going on its own. Keys typed into a form
-// control (the settings panel) are its own, and a click on the canvas takes the focus back.
+// the left and right arrows turn, Shift runs (so Shift with up and left runs round a left curve),
+// the mouse looks while the pointer is locked to the canvas (a click locks it, Escape releases it),
+// R resets, M mutes, H changes the HUD, K lists the keys and Escape opens the menu. Losing focus
+// drops every held key, so the walker never keeps going on its own. Keys typed into a form control
+// (the switchboard, the menu) are its own, and a click on the canvas takes the focus back.
 
 const lookSensitivity = 0.0022;
 
@@ -31,7 +33,7 @@ const turnRightKeys = new Set(["ArrowRight"]);
 const runKeys = new Set(["ShiftLeft", "ShiftRight"]);
 
 /** Only the occupied wagon defers reset until a tap or hold is known. */
-export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolean) => void, onMute: () => void, onKey: (key: "KeyE" | "KeyH" | "KeyK" | "KeyN" | "KeyV") => void, canRecover: () => boolean): Controls
+export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolean) => void, onMute: () => void, onKey: (key: "Escape" | "KeyE" | "KeyH" | "KeyK" | "KeyN" | "KeyV") => void, canRecover: () => boolean): Controls
 {
     const held = new Set<string>();
     let yaw = 0;
@@ -71,6 +73,13 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolea
             }, 750);
             return;
         }
+        if (event.code === "Escape")
+        {
+            // Or the same press would close the menu it opens.
+            event.preventDefault();
+            onKey("Escape");
+            return;
+        }
         if (event.code === "KeyE" || event.code === "KeyH" || event.code === "KeyK" || event.code === "KeyN" || event.code === "KeyV")
         {
             onKey(event.code);
@@ -94,7 +103,7 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolea
     canvas.addEventListener("click", () =>
     {
         if (document.activeElement instanceof HTMLElement) {document.activeElement.blur();}
-        if (document.pointerLockElement !== canvas) {void canvas.requestPointerLock();}
+        void capture(canvas);
     });
     document.addEventListener("mousemove", event =>
     {

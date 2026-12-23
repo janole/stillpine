@@ -48,7 +48,8 @@ const absorption = {
 } as const;
 
 export const waterControls = ["wind", "clarity"] as const;
-const limits = { wind: 1.5, clarity: 2 };
+/** The most each control can be set to. */
+export const waterLimits = { wind: 1.5, clarity: 2 };
 
 /** Each technique and its options, in the order the address and the panel list them. `preset` is `tint:` in the address. */
 export const waterTechniques = {
@@ -137,13 +138,13 @@ function readTechnique(water: WaterConditions, name?: string, raw?: string)
     if (option) {(water as unknown as Record<string, string>)[technique] = option;}
 }
 
-function readScale(water: WaterConditions, name: keyof typeof limits, raw?: string)
+function readScale(water: WaterConditions, name: keyof typeof waterLimits, raw?: string)
 {
     const scale = Number(raw);
-    if (raw?.trim() && scale >= 0 && scale <= limits[name]) {water[name] = scale;}
+    if (raw?.trim() && scale >= 0 && scale <= waterLimits[name]) {water[name] = scale;}
 }
 
-/** Keep the comparison selected when the panel changes or resets its sliders, writing only what differs from its starting lake. */
+/** Keep the comparison selected when the menu changes or resets its sliders, writing only what differs from its starting lake. */
 export function waterSearch(water: WaterConditions): string
 {
     const base = baseOf(water);
