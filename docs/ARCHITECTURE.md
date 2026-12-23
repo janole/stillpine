@@ -64,6 +64,10 @@ to another game.
 - `src/hud.ts` - lists the parts, decides which pages have a HUD, and redraws what changed.
 - `src/hud-part.ts` - the contract for a part.
 - `src/hud-instruments.ts` - revs, speed, gear and the handbrake, reverse and slip marks in the chase view.
+- `src/hud-road-ahead.ts` - the shape of the next 210 m of road, its side roads and the next bend's number, direction and distance at the top centre of the chase view.
+- `src/road-ahead.ts` - follows the road under the vehicle in the direction it points: through links that join, straight on at junctions unless it turns towards another road, held against flicker.
+- `src/road-graph.ts` - the links split where they meet, as ways between junctions.
+- `src/bends.ts` - rounds the links' corners and numbers the bends, 1 tight to 6 nearly straight.
 - `src/looks.ts` - the looks as data (colours, typeface, glow, tilt, lean) and loading a look's typeface from `src/fonts/`.
 - `src/hud-pen.ts` - bright lines, text and figures with a dark edge and a glow made of extra strokes.
 - `src/hud-canvas.ts` - canvas size and HUD units.
