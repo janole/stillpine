@@ -9,11 +9,11 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 
 - `src/main.ts` - lists the layers, runs the camera modes and the check handle.
 - `src/layer.ts` - the layer contract and the `?on=` / `?off=` switches.
-- `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize, pixel ratio, optional horizontal mirror and scene colour and depth copies.
+- `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize, pixel ratio, optional horizontal mirror, scene colour and depth copies, and small screen passes before the frame.
 - `src/scans.ts` - optional [CC0 scan library](SCANS.md), map packing and transcoded texture sizes.
 - `src/idle.ts` - frame pacing: 30 fps while the window is unfocused or hidden (and, if asked, while standing still), stopping after a few seconds away, and the 60 fps limit.
 - `src/backend.ts` - which backend to ask for and the start failure message.
-- `src/settings.ts` - seed, view, route, time, layers, shadow-map size and pixel ratio from the address.
+- `src/settings.ts` - seed, view, route, time, layers, lighting condition, shadow-map size and pixel ratio from the address.
 - `src/fx.ts` - the technique switchboard: options, presets, distance bands, WebGL 2 fallbacks, hold to compare, and the `?preset=` / `?fx=` / `?band=` address.
 - `src/palette.ts` - live seasonal colours and slider gains shared by the terrain, ground cover, crowns and lake plants.
 - `src/techniques.ts` - every technique on the switchboard, listed once.
@@ -43,7 +43,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 
 ## World
 
-- `src/noise.ts` - seeded PRNG and 2D gradient noise.
+- `src/noise.ts` - seeded PRNG, 2D gradient noise and a tiling noise image.
 - `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance.
 - `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and nearest segment index.
 - `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
@@ -91,9 +91,12 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 
 ## Daylight
 
-- `src/daylight.ts` - the lighting condition as numbers, and texel snapping for shadow boxes.
+- `src/daylight.ts` - the lighting conditions as numbers, the overcast by default and `?light=morning`, and texel snapping for shadow boxes. Add a condition to `daylights`; every reader takes the chosen one.
 - `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure.
-- `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it.
+- `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it, as an `Air` that a condition with mist replaces.
+- `src/mist.ts` - the morning's `Air`: a clear sky behind height mist with drifting patches, worked out per surface in closed form.
+- `src/shafts.ts` - beams in the mist: a 216-line march through the sun's shadow maps before the frame, off with `?shafts=off`.
+- `src/foliage.ts` - leaf material that lets sunlight through to its far side when a condition asks for it.
 - `src/shadows.ts` - cascaded, single or no sun shadows, chosen on the switchboard (`?fx=shadows:`).
 - `src/probes.ts` - opt-in stone, bark and soil calibration set in sun and shade.
 

@@ -1,5 +1,5 @@
-import type { Rgb } from "./daylight.ts";
-import { daylight } from "./daylight.ts";
+import type { Daylight, Rgb } from "./daylight.ts";
+import { daylights } from "./daylight.ts";
 import type { BedProfile } from "./terrain.ts";
 
 /** Live surface and optical inputs. Tint is linear RGB absorption per metre. */
@@ -27,7 +27,7 @@ export interface WaterConditions
     /** Extinction multiplier. Larger values absorb more light. */
     clarity: number;
     tint: Rgb;
-    sky: Pick<typeof daylight.sky, "horizon" | "zenith" | "glow">;
+    sky: Pick<Daylight["sky"], "horizon" | "zenith" | "glow">;
     sunVisibility: number;
 }
 
@@ -36,7 +36,7 @@ export const overcast: Readonly<WaterConditions> = {
     wind: 1,
     clarity: 1,
     tint: [0.4, 0.15, 0.12],
-    sky: daylight.sky,
+    sky: daylights.overcast.sky,
     sunVisibility: 0,
 };
 
@@ -95,11 +95,11 @@ export const recommended: Readonly<Partial<Record<WaterTechnique, string>>> = {
 };
 
 /** Read the water controls independently, ignoring malformed or out-of-range values. `water:001` starts from the original lake instead of the recommended one. */
-export function readWater(value: string | null): WaterConditions
+export function readWater(value: string | null, sky = overcast.sky): WaterConditions
 {
     const pairs = (value ?? "").split(",");
     const original = pairs.includes("water:001");
-    const water: WaterConditions = original ? { ...overcast, original } : { ...overcast, ...recommended } as WaterConditions;
+    const water: WaterConditions = original ? { ...overcast, sky, original } : { ...overcast, sky, ...recommended } as WaterConditions;
     for (const pair of pairs)
     {
         const parts = pair.split(":");

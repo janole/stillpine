@@ -1,13 +1,14 @@
 import { CSMShadowNode } from "three/addons/csm/CSMShadowNode.js";
-import type { DirectionalLight, PerspectiveCamera } from "three/webgpu";
+import { float, texture, vec2 } from "three/tsl";
+import type { DepthTexture, DirectionalLight, LightShadow, Node, PerspectiveCamera } from "three/webgpu";
 
-import type { Vec3 } from "./daylight.ts";
-import { daylight, snapToTexels, sunDirection } from "./daylight.ts";
+import type { Daylight, Vec3 } from "./daylight.ts";
+import { snapToTexels } from "./daylight.ts";
 
 // How the sun casts shadows, with each setup behind the same small function so their cost can be
 // compared with `?fx=shadows:` (or the older `?shadows=`):
 //
-// - `cascades` (the default): three maps split along the view out to 160 m, fading into each
+// - `cascades` (the default): three maps split along the view as far as the daylight asks, fading into each
 //   other, so the verge at one's feet gets centimetre texels and far trunks still stand in their
 //   shade. three.js's CSMShadowNode (MIT, from the three.js addons) places them and snaps each to
 //   its texel grid.
@@ -18,7 +19,6 @@ import { daylight, snapToTexels, sunDirection } from "./daylight.ts";
 // Both kinds of map are filtered with three.js's PCF, widened to a soft penumbra; the biases keep
 // trunks from shadowing themselves without lifting their shadows off the ground.
 
-const cascadeReach = 160;
 const singleReach = 40;
 const sunDistance = 200;
 
@@ -34,24 +34,32 @@ export function shadowMode(option: string): ShadowMode
 /** Repositions the shadows for a new eye position; returns nothing to do when there are none. */
 export type ShadowUpdate = (eye: Vec3) => void;
 
-/** Sets the sun up to cast shadows the requested way. The sun must already be in the scene. */
-export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mode: ShadowMode, mapSize: number): ShadowUpdate
+/** Sets the sun up to cast shadows the requested way. The sun must already be in the scene. `maps` lists the shadow maps, nearest first, once a frame has been drawn. */
+export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mode: ShadowMode, mapSize: number, daylight: Daylight): { follow: ShadowUpdate; maps: () => readonly LightShadow[] }
 {
+    const sunDirection = daylight.sun.direction;
+    const { reach, penumbra, lift } = daylight.shadows;
     sun.position.set(...scaled(sunDirection, sunDistance));
     sun.target.position.set(0, 0, 0);
-    if (mode === "off") {return () => undefined;}
+    if (mode === "off") {return { follow: () => undefined, maps: () => [] };}
 
     sun.castShadow = true;
     const { shadow } = sun;
     shadow.mapSize.set(mapSize, mapSize);
-    shadow.radius = daylight.penumbra;
+    shadow.radius = penumbra;
     shadow.bias = -0.0003;
     shadow.normalBias = 0.03;
+
+    const smooth = (map?: LightShadow): void =>
+    {
+        if (lift && map) {(map as LightShadow & { filterNode?: unknown }).filterNode = evenFilter(penumbra, mapSize);}
+    };
+    smooth(shadow);
 
     if (mode === "cascades")
     {
         shadow.camera.near = 1;
-        shadow.camera.far = 2 * sunDistance + cascadeReach;
+        shadow.camera.far = 2 * sunDistance + reach;
         // Three initializes the cascades from the first render, which can be
         // the oblique mirror. Always fit them to the walking camera.
         class WalkCascades extends CSMShadowNode
@@ -60,16 +68,24 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
             {
                 this.camera = camera;
                 super.updateFrustums();
+                // The cascades' own shadows are clones, which leave the filter behind.
+                for (const light of this.lights) {smooth(light.shadow);}
             }
         }
-        const cascades = new WalkCascades(sun, { cascades: 3, maxFar: cascadeReach, mode: "practical", lightMargin: sunDistance });
+        const cascades = new WalkCascades(sun, { cascades: 3, maxFar: reach, mode: "practical", lightMargin: sunDistance });
         cascades.fade = true;
         // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment -- three's nodes are typed apart from their classes.
         shadow.shadowNode = cascades;
         // The cascades are cut from the camera's frustum, so they follow a resize.
-        let aspect = camera.aspect;
-        return () =>
+        let { aspect, fov } = camera;
+        const follow = () =>
         {
+            // The overcast keeps the cascades of its first field of view, and its frames with them.
+            if ((camera.aspect !== aspect || lift && camera.fov !== fov) && cascades.camera)
+            {
+                ({ aspect, fov } = camera);
+                cascades.updateFrustums();
+            }
             // Both views use the same maps. Refresh once per scene update.
             for (const light of cascades.lights)
             {
@@ -77,14 +93,12 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
                 {
                     light.shadow.autoUpdate = false;
                     light.shadow.needsUpdate = true;
+                    const { left, right } = light.shadow.camera;
+                    if (lift) {light.shadow.normalBias = lift * (right - left) / mapSize;}
                 }
             }
-            if (camera.aspect !== aspect && cascades.camera)
-            {
-                aspect = camera.aspect;
-                cascades.updateFrustums();
-            }
         };
+        return { follow, maps: () => cascades.lights.flatMap(({ shadow: map }) => map ?? []) };
     }
 
     shadow.autoUpdate = false;
@@ -95,12 +109,27 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
     box.far = 2 * sunDistance;
     box.updateProjectionMatrix();
     const texel = 2 * singleReach / mapSize;
-    return eye =>
+    if (lift) {shadow.normalBias = lift * texel;}
+    const follow = (eye: Vec3) =>
     {
         shadow.needsUpdate = true;
-        const centre = snapToTexels(eye, texel);
+        const centre = snapToTexels(eye, texel, sunDirection);
         sun.target.position.set(...centre);
         sun.position.set(...scaled(sunDirection, sunDistance, centre));
+    };
+    return { follow, maps: () => [shadow] };
+}
+
+// Nine even taps instead of three's five scattered ones, whose grain shows as a weave where a low
+// sun draws each texel out over the ground.
+function evenFilter(radius: number, mapSize: number)
+{
+    const step = radius * 0.6 / mapSize;
+    return ({ depthTexture, shadowCoord }: { depthTexture: DepthTexture; shadowCoord: Node<"vec3"> }) =>
+    {
+        const taps = [-1, 0, 1].flatMap(x => [-1, 0, 1].map(y =>
+            texture(depthTexture, shadowCoord.xy.add(vec2(x * step, y * step))).compare(shadowCoord.z).r.mul((2 - Math.abs(x)) * (2 - Math.abs(y)) / 16)));
+        return taps.reduce<Node<"float">>((sum, tap) => sum.add(tap), float(0));
     };
 }
 

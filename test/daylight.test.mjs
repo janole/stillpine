@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { snapToTexels, sunDirection, sunElevation } from "../src/daylight.ts";
+import { daylights, readDaylight, snapToTexels, sunElevation } from "../src/daylight.ts";
 import { activeLayers } from "../src/layer.ts";
+import { tiledNoise } from "../src/noise.ts";
 
 // The sun stands where the shadows were tuned for, the shadow box moves only in whole texels, and
 // the layer switches leave in exactly the layers asked for.
 
+const { overcast, morning } = daylights;
+const sunDirection = overcast.sun.direction;
 const texel = 0.04;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -14,14 +17,57 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 test("the sun is a unit vector about 40° up", () =>
 {
     assert.ok(Math.abs(Math.hypot(...sunDirection) - 1) < 1e-12);
-    assert.ok(sunElevation() > 35 && sunElevation() < 45, `elevation ${String(sunElevation())}`);
+    assert.ok(sunElevation(overcast) > 35 && sunElevation(overcast) < 45, `elevation ${String(sunElevation(overcast))}`);
+});
+
+test("the address chooses the condition and anything unknown is the overcast", () =>
+{
+    assert.equal(readDaylight("morning"), morning);
+    for (const name of [null, "", "overcast", "noon", "toString"]) {assert.equal(readDaylight(name), overcast);}
+});
+
+test("the overcast asks for none of the morning's materials", () =>
+{
+    for (const key of ["mist", "leaves", "paintHighlight"])
+    {
+        assert.equal(overcast[key], undefined);
+        assert.ok(morning[key], key);
+    }
+    assert.equal(overcast.shadows.lift, undefined);
+});
+
+test("the morning sun is a unit vector 8 to 15° up", () =>
+{
+    assert.ok(Math.abs(Math.hypot(...morning.sun.direction) - 1) < 1e-12);
+    assert.ok(sunElevation(morning) > 8 && sunElevation(morning) < 15, `elevation ${String(sunElevation(morning))}`);
+});
+
+test("the mist's noise averages one half and repeats without a seam", () =>
+{
+    const size = 64;
+    const pixels = tiledNoise(7, size);
+    const at = (i, j) => pixels[4 * (i + j * size)];
+    let sum = 0;
+    let inside = 0;
+    let seam = 0;
+    for (let j = 0; j < size; j++)
+    {
+        for (let i = 0; i < size; i++)
+        {
+            sum += at(i, j);
+            if (i > 0) {inside = Math.max(inside, Math.abs(at(i, j) - at(i - 1, j)));}
+        }
+        seam = Math.max(seam, Math.abs(at(0, j) - at(size - 1, j)));
+    }
+    assert.ok(Math.abs(sum / size / size / 255 - 0.5) < 0.1);
+    assert.ok(seam <= inside, `seam ${String(seam)}, inside ${String(inside)}`);
 });
 
 test("snapping keeps the distance along the sun and moves less than a texel across it", () =>
 {
     for (const point of [[0, 1.65, 0], [12.3, 4.1, -27.9], [-80.01, 0.5, 33.333]])
     {
-        const snapped = snapToTexels(point, texel);
+        const snapped = snapToTexels(point, texel, sunDirection);
         const offset = sub(snapped, point);
         assert.ok(Math.abs(dot(offset, sunDirection)) < 1e-9);
         assert.ok(Math.hypot(...offset) <= texel * Math.SQRT1_2 + 1e-9);
@@ -30,14 +76,14 @@ test("snapping keeps the distance along the sun and moves less than a texel acro
 
 test("small steps keep the snapped centre, and it only ever moves by whole texels", () =>
 {
-    const start = snapToTexels([3, 2, -5], texel);
-    const nudged = snapToTexels([start[0] + texel * 0.1, start[1], start[2] - texel * 0.1], texel);
+    const start = snapToTexels([3, 2, -5], texel, sunDirection);
+    const nudged = snapToTexels([start[0] + texel * 0.1, start[1], start[2] - texel * 0.1], texel, sunDirection);
     const shift = sub(nudged, start);
     // Only the distance along the sun follows the nudge; across it the centre stays put.
     assert.ok(Math.hypot(...sub(shift, sunDirection.map(v => v * dot(shift, sunDirection)))) < 1e-9);
     for (let step = 0; step < 200; step++)
     {
-        const moved = snapToTexels([3 + step * 0.013, 2, -5 - step * 0.007], texel);
+        const moved = snapToTexels([3 + step * 0.013, 2, -5 - step * 0.007], texel, sunDirection);
         const across = sub(sub(moved, start), sunDirection.map(v => v * dot(sub(moved, start), sunDirection)));
         const right = [sunDirection[2], 0, -sunDirection[0]].map(v => v / Math.hypot(sunDirection[0], sunDirection[2]));
         const texelsRight = dot(across, right) / texel;

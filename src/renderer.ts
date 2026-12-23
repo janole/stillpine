@@ -1,6 +1,6 @@
 import { cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, cameraWorldMatrix, getScreenPosition, getViewPosition, screenUV, texture, vec4, viewportDepthTexture, viewportSharedTexture } from "three/tsl";
 import type { Box3, Mesh, Node, Texture, ToneMapping } from "three/webgpu";
-import { Frustum, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
+import { Frustum, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, PerspectiveCamera, Plane, QuadMesh, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
 
 import type { Backend, BackendRequest } from "./backend.ts";
 import type { Scans } from "./scans.ts";
@@ -37,6 +37,8 @@ export interface View
     addMirror: (surface: Mesh, regions: Box3[]) => Mirror | undefined;
     /** Capture linear colour and depth before a transparent draw when supported. */
     sceneCopy: () => SceneCopy | undefined;
+    /** Draws a node over the whole view into a small linear texture before every frame. False when the device can't. */
+    addScreenPass: (pass: ScreenPass) => boolean;
     /** Transcodes and uploads the optional material library for the active device. */
     preloadScans: () => Promise<Scans>;
     /** Draws the scene once from the camera. */
@@ -51,6 +53,18 @@ export interface View
     setTiming: (on: boolean) => void;
     /** Calls `frame` before every display refresh with the time in seconds since the page loaded; `null` stops the loop. */
     loop: (frame: ((seconds: number) => void) | null) => void;
+}
+
+/** A full-view pass, `height` pixels high at the view's shape. */
+export interface ScreenPass
+{
+    height: number;
+    /** Builds what to draw, asked again before each frame until it has everything it reads. */
+    node: () => Node<"vec4"> | undefined;
+    /** Runs before each draw, with the camera placed. */
+    update?: () => void;
+    /** Receives the result's texture once it has been drawn. */
+    ready: (result: Texture) => void;
 }
 
 /** How the view is started: GPU timestamp queries throughout, a fixed pixel ratio instead of the screen's, and the vertical field of view in degrees. */
@@ -84,6 +98,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
 
     camera.coordinateSystem = renderer.coordinateSystem;
     let reflect: (() => void) | undefined;
+    const passes: (() => void)[] = [];
     let pixelLimit: number | undefined;
     const resize = (): void =>
     {
@@ -124,6 +139,11 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             reflect = pass.draw;
             return pass;
         },
+        addScreenPass: pass =>
+        {
+            if (supportsFloat) {passes.push(screenPass(renderer, camera, pass));}
+            return Boolean(supportsFloat);
+        },
         sceneCopy: () => supportsFloat ? sceneCopy() : undefined,
         preloadScans: async () =>
         {
@@ -135,6 +155,8 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
         draw: () =>
         {
             const before = renderer.info.render.drawCalls;
+            if (passes.length > 0) {camera.updateMatrixWorld();}
+            for (const pass of passes) {pass();}
             reflect?.();
             renderer.render(scene, camera);
             calls = renderer.info.render.drawCalls - before;
@@ -223,6 +245,30 @@ function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveC
         }
     };
     return { texture: target.texture, projection, draw };
+}
+
+function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { height, node, update, ready }: ScreenPass)
+{
+    const target = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
+    let quad: QuadMesh | undefined;
+    return () =>
+    {
+        target.setSize(Math.max(1, Math.round(height * camera.aspect)), height);
+        const first = !quad;
+        if (!quad)
+        {
+            const drawn = node();
+            if (!drawn) {return;}
+            const material = new NodeMaterial();
+            material.fragmentNode = drawn;
+            quad = new QuadMesh(material);
+        }
+        update?.();
+        renderer.setRenderTarget(target);
+        quad.render(renderer);
+        renderer.setRenderTarget(null);
+        if (first) {ready(target.texture);}
+    };
 }
 
 /** Project world rays into the opaque scene captured immediately before this draw. */

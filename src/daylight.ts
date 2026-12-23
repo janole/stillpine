@@ -1,8 +1,7 @@
-// The one lighting condition of the spike as plain numbers, shared by the sky, the haze, the
-// lights and the shadows so they agree: a bright overcast with a soft break in the cloud behind
-// the walker's left shoulder at the start. Colours are linear RGB, so intensities multiply them
-// directly. Sun and fill are balanced so sunlit ground gets about twice the light of ground in
-// shade: soft, but the canopy's shadows still read. Pure, for the Node tests.
+// The lighting conditions as plain numbers, shared by the sky, the haze, the lights, the shadows,
+// the water and the paint so they agree. The address chooses one at startup (`?light=morning`) and
+// the settings carry it to every reader; a new condition is another entry in `daylights`. Colours
+// are linear RGB, so intensities multiply them directly. Pure, for the Node tests.
 
 /** Linear RGB, 0 to 1 per channel before intensity. */
 export type Rgb = readonly [number, number, number];
@@ -10,38 +9,156 @@ export type Rgb = readonly [number, number, number];
 /** A direction or position in metres. */
 export type Vec3 = readonly [number, number, number];
 
-/** Unit vector towards the sun: from the left and behind at the start, about 40° up. */
-export const sunDirection: Vec3 = normalize([-0.45, 0.66, 0.6]);
+/** Mist that thins with height, lit by the sky and by the sun shining through it. */
+export interface MistConditions
+{
+    /** Extinction per metre at the height of the lake's surface: the thin haze throughout and the ground mist. */
+    air: number;
+    ground: number;
+    /** Extinction of the shallow bank lying on the water, on top of the ground mist. */
+    lake: number;
+    /** Share of the ground mist left over open water, so the lake shows from the road above it. */
+    overLake: number;
+    /** Metres of height over which each of them thins to a third. */
+    airDepth: number;
+    groundDepth: number;
+    lakeDepth: number;
+    /** Metres in front of the eye that stay nearly clear, so the nearest trunks keep their contrast. */
+    clear: number;
+    /** How far the drifting patches thicken and thin the ground mist, as a fraction. */
+    patches: number;
+    /** Light the mist scatters from the sky, looking towards the sun's side and away from it. */
+    towards: Rgb;
+    away: Rgb;
+    /** Sunlight it scatters: a wide glow and a tighter one around the sun. */
+    glow: Rgb;
+    wide: number;
+    tight: number;
+    /** Share of the mist in sunlight under the trees, where no shafts are drawn. */
+    lit: number;
+    /** How far the shafts move that share up or down, as a fraction. */
+    shafts: number;
+}
 
-/** The lighting condition: sky, haze, sun, fill and exposure. */
-export const daylight = {
-    /** Overcast cloud straight up, the horizon band and the brighter cloud around the break. */
+/** Leaves under a low sun. */
+export interface LeafConditions
+{
+    /** How far their shading leans towards the sun. */
+    lean: number;
+    /** Share of the sunlight that passes through to the far side. */
+    transmission: number;
+}
+
+/** One lighting condition: sky, haze, sun, fill and exposure. */
+export interface Daylight
+{
     sky: {
-        zenith: [0.56, 0.62, 0.68] as Rgb,
-        horizon: [0.96, 0.98, 0.98] as Rgb,
+        /** Straight up, the horizon band and the light around the sun, added on top. */
+        zenith: Rgb;
+        horizon: Rgb;
         /** Below the horizon the sky dome shows haze over far forest. */
-        ground: [0.45, 0.48, 0.47] as Rgb,
-        /** The warm, thinner cloud around the sun; added on top of the overcast. */
-        glow: [0.7, 0.58, 0.42] as Rgb,
+        ground: Rgb;
+        glow: Rgb;
         /** How much the cloud texture brightens or darkens the dome, as a fraction. */
+        texture: number;
+    };
+    /** How plain haze closes in: 1 − e^(−(d / distance)²), up to `max` at the world's edge. */
+    haze: { distance: number; max: number };
+    /** Replaces the plain haze. */
+    mist?: MistConditions;
+    /** `direction` is the unit vector towards the sun. */
+    sun: { direction: Vec3; colour: Rgb; intensity: number };
+    /** Sky fill from above and dark bounce from the forest floor. */
+    fill: { sky: Rgb; ground: Rgb; intensity: number };
+    /** Fixed exposure for Neutral tone mapping, so the image never adapts while walking. */
+    exposure: number;
+    /**
+     * How far the shadows reach in metres and their softness in texels of the nearest map. A sun
+     * low over flat ground also needs its lookups lifted off the surface by `lift` texels of each map.
+     */
+    shadows: { reach: number; penumbra: number; lift?: number };
+    /** Leaves the sun shines through; without it they only reflect. */
+    leaves?: LeafConditions;
+    /** Strength of the sun's highlight on car paint, 1 unless given. The mirrored surroundings keep theirs. */
+    paintHighlight?: number;
+}
+
+/**
+ * A bright overcast with a soft break in the cloud behind the walker's left shoulder at the start,
+ * about 40° up. Sun and fill are balanced so sunlit ground gets about twice the light of ground in
+ * shade: soft, but the canopy's shadows still read.
+ */
+const overcast: Daylight = {
+    sky: {
+        zenith: [0.56, 0.62, 0.68],
+        horizon: [0.96, 0.98, 0.98],
+        ground: [0.45, 0.48, 0.47],
+        glow: [0.7, 0.58, 0.42],
         texture: 0.2,
     },
-    /** How the haze closes in: 1 − e^(−(d / distance)²), up to `max` at the world's edge. */
     haze: { distance: 180, max: 0.97 },
-    /** The soft sun through the break. */
-    sun: { colour: [1, 0.9, 0.76] as Rgb, intensity: 3.5 },
-    /** Sky fill from above and dark bounce from the forest floor. */
-    fill: { sky: [0.62, 0.68, 0.74] as Rgb, ground: [0.3, 0.29, 0.24] as Rgb, intensity: 3.3 },
-    /** Fixed exposure for Neutral tone mapping, so the image never adapts while walking. */
+    sun: { direction: normalize([-0.45, 0.66, 0.6]), colour: [1, 0.9, 0.76], intensity: 3.5 },
+    fill: { sky: [0.62, 0.68, 0.74], ground: [0.3, 0.29, 0.24], intensity: 3.3 },
     exposure: 0.82,
-    /** Shadow softness in texels of the nearest map: the break is a soft source, not a point. */
-    penumbra: 3.5,
-} as const;
+    // The break is a soft source, not a point.
+    shadows: { reach: 160, penumbra: 3.5 },
+};
+
+/**
+ * Shortly after sunrise: a low sun ahead and to the right of the start, over the inside of the
+ * bend, so the walk and the drive into the bend look partly towards it and the shadows cross the
+ * road. It clears the bank beside the road by a few degrees.
+ */
+const morning: Daylight = {
+    sky: {
+        zenith: [0.28, 0.46, 0.7],
+        horizon: [0.86, 0.84, 0.78],
+        ground: [0.5, 0.52, 0.52],
+        glow: [1, 0.76, 0.48],
+        texture: 0.08,
+    },
+    haze: { distance: 180, max: 0.97 },
+    mist: {
+        air: 0.0065,
+        ground: 0.034,
+        lake: 0.035,
+        overLake: 0,
+        airDepth: 26,
+        groundDepth: 4,
+        lakeDepth: 1,
+        clear: 7,
+        patches: 0.7,
+        towards: [0.58, 0.56, 0.52],
+        away: [0.38, 0.47, 0.56],
+        glow: [1, 0.77, 0.48],
+        wide: 1.5,
+        tight: 2.6,
+        lit: 0.5,
+        shafts: 0.78,
+    },
+    sun: { direction: fromBearing(-0.66, 11.5), colour: [1, 0.76, 0.5], intensity: 11 },
+    fill: { sky: [0.6, 0.72, 0.88], ground: [0.32, 0.29, 0.24], intensity: 3.2 },
+    exposure: 0.95,
+    shadows: { reach: 120, penumbra: 2.5, lift: 3.5 },
+    leaves: { lean: 0.55, transmission: 0.75 },
+    paintHighlight: 0.04,
+};
+
+/** The conditions `?light=` chooses from. */
+export const daylights = { overcast, morning } as const;
+
+export type DaylightName = keyof typeof daylights;
+
+/** Reads `?light=`; anything unknown is the overcast. */
+export function readDaylight(name: string | null): Daylight
+{
+    return name && Object.hasOwn(daylights, name) ? daylights[name as DaylightName] : overcast;
+}
 
 /** The sun's elevation above the horizon in degrees. */
-export function sunElevation(): number
+export function sunElevation({ sun }: Daylight): number
 {
-    return Math.asin(sunDirection[1]) * 180 / Math.PI;
+    return Math.asin(sun.direction[1]) * 180 / Math.PI;
 }
 
 /**
@@ -49,9 +166,9 @@ export function sunElevation(): number
  * along the sun. A shadow box centred on the snapped point moves by whole texels as the walker
  * moves, so its edges don't crawl.
  */
-export function snapToTexels(point: Vec3, texel: number): Vec3
+export function snapToTexels(point: Vec3, texel: number, sunDirection: Vec3): Vec3
 {
-    const [right, up] = sunBasis();
+    const [right, up] = sunBasis(sunDirection);
     const along = dot(point, sunDirection);
     const r = Math.round(dot(point, right) / texel) * texel;
     const u = Math.round(dot(point, up) / texel) * texel;
@@ -60,10 +177,17 @@ export function snapToTexels(point: Vec3, texel: number): Vec3
 }
 
 /** Two unit vectors across the sun direction, right and up as seen from the sun. */
-function sunBasis(): [Vec3, Vec3]
+export function sunBasis(sunDirection: Vec3): [Vec3, Vec3]
 {
     const right = normalize(cross([0, 1, 0], sunDirection));
     return [right, cross(sunDirection, right)];
+}
+
+// A heading as the camera's yaw, 0 along -z and positive to the left, and an elevation in degrees.
+function fromBearing(yaw: number, elevation: number): Vec3
+{
+    const up = elevation * Math.PI / 180;
+    return [-Math.sin(yaw) * Math.cos(up), Math.sin(up), -Math.cos(yaw) * Math.cos(up)];
 }
 
 function dot(a: Vec3, b: Vec3): number

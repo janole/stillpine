@@ -2,7 +2,6 @@ import { bumpMap, color, mx_noise_float, positionLocal, positionWorld, vec3 } fr
 import type { Material, Object3D, Scene } from "three/webgpu";
 import { BoxGeometry, CircleGeometry, CylinderGeometry, IcosahedronGeometry, Mesh, MeshStandardNodeMaterial } from "three/webgpu";
 
-import { sunDirection } from "./daylight.ts";
 import type { Layer } from "./layer.ts";
 import type { Terrain } from "./terrain.ts";
 
@@ -19,8 +18,9 @@ const boardHeight = 4;
 export const probesLayer: Layer = {
     name: "probes",
     optIn: true,
-    add: ({ scene, terrain }) =>
+    add: ({ scene, terrain, settings }) =>
     {
+        const sunDirection = settings.daylight.sun.direction;
         const { x, z, yaw } = terrain.roadPoint(along);
         const right = [Math.cos(yaw), -Math.sin(yaw)] as const;
         const forward = [-Math.sin(yaw), -Math.cos(yaw)] as const;
