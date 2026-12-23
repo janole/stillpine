@@ -20,6 +20,9 @@ import type { Settings } from "./settings.ts";
 /** Everything on the HUD. */
 const parts: readonly HudPart[] = [instrumentsPart, mapPart, roadAheadPart];
 
+/** How many of the latest updates `state` can give the slow ones of; a mean hides them. */
+const timesKept = 3600;
+
 /** What main.ts tells the HUD each frame. */
 export interface HudInput
 {
@@ -85,6 +88,7 @@ export function createHud(canvas: HTMLCanvasElement, context: HudContext, settin
     let current: { look: LookName; mode: HudMode; unit: number } | undefined;
     let updates = 0;
     let spent = 0;
+    const times = new Float64Array(timesKept);
     canvas.hidden = false;
 
     /** Forgets what is drawn, so every part draws again. */
@@ -157,19 +161,29 @@ export function createHud(canvas: HTMLCanvasElement, context: HudContext, settin
             entry.shown = shown ?? entry.shown;
             render(entry, frame, size);
         }
+        const took = performance.now() - started;
+        times[updates % timesKept] = took;
         updates++;
-        spent += performance.now() - started;
+        spent += took;
     };
     return {
         update,
-        /** For the checks: what each part shows, how often it was drawn, and the mean main-thread time per frame. */
-        state: () => ({
-            look: settings.look,
-            mode: settings.hud,
-            parts: Object.fromEntries(placed.map(({ part, fade, shown, draws }) => [part.name, { visible: fade > 0, shown, draws }])),
-            updates,
-            meanMs: updates ? spent / updates : 0,
-        }),
+        /** For the checks: what each part shows, how often it was drawn, and the main-thread time per frame. */
+        state: () =>
+        {
+            const sorted = times.slice(0, Math.min(updates, timesKept)).sort();
+            const at = (q: number): number => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0;
+            return {
+                look: settings.look,
+                mode: settings.hud,
+                parts: Object.fromEntries(placed.map(({ part, fade, shown, draws }) => [part.name, { visible: fade > 0, shown, draws }])),
+                updates,
+                meanMs: updates ? spent / updates : 0,
+                p95Ms: at(0.95),
+                p99Ms: at(0.99),
+                worstMs: at(1),
+            };
+        },
         /** Starts `state`'s counts afresh. */
         resetCounts: (): void =>
         {

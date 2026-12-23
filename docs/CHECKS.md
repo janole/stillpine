@@ -104,7 +104,11 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   with `stillpine.vehicle()`. No frames are drawn while the full map is open.
 - **HUD.** `stillpine.hud.state()` reports the look, the mode, what each part
   shows, how often it was drawn, and `meanMs`, the mean main-thread time per
-  frame since `resetCounts()`. Named views, the scripted walk and drive and
+  frame since `resetCounts()`, with `p95Ms`, `p99Ms` and `worstMs` over the last
+  3600 frames, in the browser's 0.1 ms clock steps. All of them grow with other
+  work on the machine, as the whole frame does. To compare looks and modes, open
+  `?vehicle=offroad&on=hud&off=telemetry&idle=off` and start the same drive with
+  `stillpine.drive()` each time. Named views, the scripted walk and drive and
   `?vehicle=` go without the HUD, and `stillpine.hud` is then missing on such a
   page, unless `?on=hud` is set. `?look=rally` or `hologram` and
   `?hud=minimal` or `off` choose what it draws, `?hudmap=off` hides its map and

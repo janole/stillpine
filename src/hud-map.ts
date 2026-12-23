@@ -67,6 +67,7 @@ export function placeLabels(names: readonly Named[], shown: readonly Label[], vi
     // Names stand a little above their place, so one just behind the vehicle would cover it.
     const taken: (readonly [number, number])[] = [[view.left, view.top + 14]];
     const labels: Label[] = [];
+    const anchor = Math.hypot(view.left, view.top);
     const claim = (label: Label, room: number): void =>
     {
         const [left, top] = toCanvas(view, label.x, label.z);
@@ -84,6 +85,8 @@ export function placeLabels(names: readonly Named[], shown: readonly Label[], vi
         let miss = named.link === undefined ? Infinity : 25;
         for (const { x, z } of named.spots)
         {
+            // Most places are far off the map, and this rules them out without turning them.
+            if ((x - view.x) ** 2 + (z - view.z) ** 2 > ((radius / 2 + miss + anchor) / view.scale) ** 2) {continue;}
             const [left, top] = toCanvas(view, x, z);
             const off = Math.abs(Math.hypot(left, top) - radius / 2);
             if (off >= miss || named.link !== undefined && top > view.top) {continue;}
@@ -284,7 +287,7 @@ export const mapPart: HudPart = {
                 for (const { named, x, z } of labels)
                 {
                     const [left, top] = toCanvas(view, x, z);
-                    pen.text(named.text, left, top * tilt - 9, 16, named.role, { strong: false });
+                    pen.text(named.text, left, top * tilt - 9, 16, named.role, { strong: look.map.strongNames });
                 }
                 drawVehicle(pen, look);
                 pen.text("N", (radius + 1) * Math.sin(view.turn), -(radius + 1) * Math.cos(view.turn) * tilt + 6, 18, "ink");
