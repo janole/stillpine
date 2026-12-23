@@ -35,7 +35,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/wagon-cockpit.ts` - utility cabin trim, instrument placement and steering column driven by the front wheel angle.
 - `src/world-map.ts` - the 4×4's maps, loaded only with it: starts the survey when someone comes near, and the full map's dialog behind **N** with pan, zoom, road key and the dashboard's orientation. `?off=map` leaves both maps out.
 - `src/dash-map.ts` - the dashboard screen's canvas, heading up or north up, repainted at most 15 times a second while the wagon moves and the cockpit is in view.
-- `src/map-paint.ts` - the drawing both maps share: base, lake, roads by condition, invented names, arrow, scale and north.
+- `src/map-paint.ts` - the drawing the maps share: base, lake, roads by condition, invented names, arrow, scale and north, and the lake and roads as bright lines for the HUD.
 - `src/map-survey.ts` - samples the terrain into a 1024² shaded base map and two lake outlines, in `src/map-worker.ts`.
 - `src/map-view.ts` - canvas to world positions, label spacing and the scale bar.
 - `src/wagon-sound.ts` - seeded diesel pulses, gear whine, tyre noise, suspension thumps and a trunk strike inferred from sudden speed loss near the chassis. Loaded on the first click in a 4×4 scene unless `&off=vehicle-audio` is set.
@@ -64,7 +64,8 @@ to another game.
 - `src/hud.ts` - lists the parts, decides which pages have a HUD, and redraws what changed.
 - `src/hud-part.ts` - the contract for a part.
 - `src/hud-instruments.ts` - revs, speed, gear and the handbrake, reverse and slip marks in the chase view.
-- `src/looks.ts` - the looks as data (colours, typeface, glow, tilt, lean) and loading a look's typeface from `src/fonts/`.
+- `src/hud-map.ts` - the round map in the chase view: roads and lake on a sheet that is repainted seldom and turned under the vehicle each frame.
+- `src/looks.ts` - the looks as data (colours, typeface, glow, map, tilt, lean) and loading a look's typeface from `src/fonts/`.
 - `src/hud-pen.ts` - bright lines, text and figures with a dark edge and a glow made of extra strokes.
 - `src/hud-canvas.ts` - canvas size and HUD units.
 - `src/hud-modes.ts` - full, minimal and off.

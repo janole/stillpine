@@ -115,6 +115,12 @@ export function createPen(context: CanvasRenderingContext2D, first: PenStyle)
         context,
         line,
         text,
+        /** How wide a text will be. */
+        measure: (value: string, size: number, strong = true): number =>
+        {
+            context.font = font(size, strong);
+            return context.measureText(value).width;
+        },
         /** Takes on another look. Also call it when the typeface has loaded, since the digits are measured. */
         restyle: (next: PenStyle): void =>
         {

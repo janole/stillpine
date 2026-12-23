@@ -2,6 +2,7 @@ import type { DrivingFrame } from "./driving.ts";
 import type { HudSize } from "./hud-canvas.ts";
 import { fitCanvas, hudSize } from "./hud-canvas.ts";
 import { instrumentsPart } from "./hud-instruments.ts";
+import { mapPart } from "./hud-map.ts";
 import type { HudMode } from "./hud-modes.ts";
 import { createMotion, stepFade } from "./hud-motion.ts";
 import type { HudContext, HudDrawing, HudFrame, HudPart } from "./hud-part.ts";
@@ -16,7 +17,7 @@ import type { Settings } from "./settings.ts";
 // settings each frame, so changing them there is all it takes.
 
 /** Everything on the HUD. */
-const parts: readonly HudPart[] = [instrumentsPart];
+const parts: readonly HudPart[] = [instrumentsPart, mapPart];
 
 /** What main.ts tells the HUD each frame. */
 export interface HudInput

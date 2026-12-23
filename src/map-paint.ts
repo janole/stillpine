@@ -1,11 +1,13 @@
 import type { Survey } from "./map-survey.ts";
+import { shoreline } from "./map-survey.ts";
 import type { MapView } from "./map-view.ts";
 import { labelSpots, scaleBar, toCanvas } from "./map-view.ts";
 import type { Condition, RoadLink } from "./roads.ts";
 import type { Terrain } from "./terrain.ts";
 
-// An original map drawing shared by the dashboard screen and the full map: the surveyed base, the
-// lake, the gravel links by condition, invented names and the wagon's arrow.
+// An original map drawing with two themes. The dashboard screen and the full map share the paper
+// one: the surveyed base, the lake, the gravel links by condition, invented names and the wagon's
+// arrow. The HUD's map (hud-map.ts) has the same lake and links as bright lines on nothing.
 
 // Finnish for how each road feels: the washboard road is named after its corrugations,
 // "nimismiehenkiharat".
@@ -13,6 +15,15 @@ const roadNames: Record<string, string> = {
     bend: "Rantatie", straight: "Pitkätie", north: "Korpitie", west: "Nimismiehentie", east: "Uratie",
     cut: "Hakkuutie", marsh: "Suotie", climb: "Mäkitie", ford: "Kahluutie", ridge: "Harjutie",
 };
+
+/** What the maps call the lake. */
+export const lakeName = "Hopealampi";
+
+/** What the maps call a link. */
+export function roadName(link: string): string
+{
+    return roadNames[link] ?? link;
+}
 
 /** Road surfaces in the order the key lists them. */
 export const conditions: readonly { condition: Condition; label: string }[] = [
@@ -38,6 +49,19 @@ export interface Sheet
     height: number;
     size: number;
     ratio: number;
+}
+
+/** Colours and line widths, in the caller's units, of the map drawn as bright lines. */
+export interface LineTheme
+{
+    road: string;
+    /** The road being driven. */
+    here: string;
+    water: string;
+    /** The colour of the light around the roads, or none. */
+    glow?: string;
+    roadWidth: number;
+    hereWidth: number;
 }
 
 /** Stroke one link in its surface style, `width` and `unit` (one pixel) in the pen's own units. */
@@ -91,6 +115,16 @@ function lettering(pen: Pen, text: string, colour: string): void
     pen.fillText(text, 0, 0);
 }
 
+/** Adds the arrow that marks the wagon, pointing up, to the path. */
+export function traceArrow(pen: Pen, size: number): void
+{
+    pen.moveTo(0, -size);
+    pen.lineTo(size * 0.72, size * 0.8);
+    pen.lineTo(0, size * 0.42);
+    pen.lineTo(-size * 0.72, size * 0.8);
+    pen.closePath();
+}
+
 /** Draw the wagon, `turn` being its clockwise angle from the top of the canvas. */
 function paintArrow(pen: Pen, x: number, y: number, turn: number, size: number): void
 {
@@ -98,11 +132,7 @@ function paintArrow(pen: Pen, x: number, y: number, turn: number, size: number):
     pen.translate(x, y);
     pen.rotate(turn);
     pen.beginPath();
-    pen.moveTo(0, -size);
-    pen.lineTo(size * 0.72, size * 0.8);
-    pen.lineTo(0, size * 0.42);
-    pen.lineTo(-size * 0.72, size * 0.8);
-    pen.closePath();
+    traceArrow(pen, size);
     pen.lineJoin = "round";
     pen.lineWidth = size * 0.42;
     pen.strokeStyle = "#ffffff";
@@ -123,7 +153,7 @@ export function mapPainter(terrain: Terrain)
         return { ...link, line: path };
     });
     const places = [
-        { x: lake.x, z: lake.z, text: "Hopealampi", colour: "#235a7c" },
+        { x: lake.x, z: lake.z, text: lakeName, colour: "#235a7c" },
         { x: lake.x, z: lake.z + 60, text: "Ford", colour: "#235a7c" },
         { x: 295, z: 330, text: "Kurkisuo", colour: "#2f6361" },
         { x: -455, z: -150, text: "Länsiaukea", colour: "#6a5a27" },
@@ -131,6 +161,8 @@ export function mapPainter(terrain: Terrain)
         { x: -340, z: -20, text: "Kotkanmäki", colour: "#4b5b36" },
     ];
     let base: ReturnType<typeof baseMap> | undefined;
+    let bank: Path2D | undefined;
+    let network: Path2D | undefined;
 
     const ground = (pen: Pen, view: MapView) =>
     {
@@ -198,7 +230,7 @@ export function mapPainter(terrain: Terrain)
         pen.font = `600 ${String(size)}px system-ui, sans-serif`;
         for (const { name, path } of roads)
         {
-            const text = roadNames[name] ?? name;
+            const text = roadName(name);
             for (const { x, z, angle } of labelSpots(path, 18 * size / view.scale))
             {
                 const [left, top] = toCanvas(view, x, z);
@@ -232,6 +264,37 @@ export function mapPainter(terrain: Terrain)
             const at = toCanvas(view, wagon.x, wagon.z);
             labels(pen, view, width, height, size, at);
             paintArrow(pen, ...at, view.turn - wagon.yaw, size * 0.85);
+        },
+        /** Draw the lake and the roads as bright lines on a cleared canvas, with the link called `here` picked out. The theme's units are `ratio` pixels. */
+        paintLines: (pen: Pen, view: MapView, theme: LineTheme, ratio: number, here?: string) =>
+        {
+            bank ??= outline(shoreline(terrain));
+            const unit = ratio / view.scale;
+            const stroke = (path: Path2D, colour: string, width: number, alpha: number) =>
+            {
+                pen.globalAlpha = alpha;
+                pen.strokeStyle = colour;
+                pen.lineWidth = width * unit;
+                pen.stroke(path);
+            };
+            // As one path, so crossing roads don't add up.
+            network ??= roads.reduce((all, { line }) => { all.addPath(line); return all; }, new Path2D());
+            pen.setTransform(1, 0, 0, 1, view.left, view.top);
+            pen.rotate(view.turn);
+            pen.scale(view.scale, view.scale);
+            pen.translate(-view.x, -view.z);
+            pen.lineCap = "round";
+            pen.lineJoin = "round";
+            pen.globalAlpha = 0.3;
+            pen.fillStyle = theme.water;
+            pen.fill(bank);
+            stroke(bank, theme.water, 2, 1);
+            stroke(network, "#050a08", theme.roadWidth + 5.5, 0.55);
+            if (theme.glow) {stroke(network, theme.glow, 17, 0.17);}
+            stroke(network, theme.road, theme.roadWidth, 0.95);
+            const driven = roads.find(({ name }) => name === here);
+            if (driven) {stroke(driven.line, theme.here, theme.hereWidth, 1);}
+            pen.globalAlpha = 1;
         },
     };
 }
