@@ -102,6 +102,13 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   within reach of the 4×4), how often the dashboard
   screen has painted, and the position, `yaw` and view it last drew, to compare
   with `stillpine.vehicle()`. No frames are drawn while the full map is open.
+- **HUD.** `stillpine.hud.state()` reports the look, the mode, what each part
+  shows, how often it was drawn, and `meanMs`, the mean main-thread time per
+  frame since `resetCounts()`. Named views, the scripted walk and drive and
+  `?vehicle=` go without the HUD, and `stillpine.hud` is then missing on such a
+  page, unless `?on=hud` is set. `?look=rally` or `hologram` and
+  `?hud=minimal` or `off` choose what it draws. A paused page draws it at rest,
+  without sweep or sway.
 - **Settings panel.** `#settings` (`src/panel.ts`) changes these live and
   writes them back to the address; collapse it, or use the address, for
   comparison frames.

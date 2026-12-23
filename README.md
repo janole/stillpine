@@ -27,6 +27,11 @@ The utility 4×4 is parked at the roadside a few steps ahead. Walk up to it and
 press **E** to enter or exit.
 **W** accelerates, **S** brakes, **A/D** steer (or use the arrows).
 **Space** applies the handbrake and **V** switches chase and cockpit views.
+The chase view shows revs, speed and gear at the lower right. **H** cycles the
+full HUD, a minimal one and none (`?hud=minimal`, `?hud=off`), and
+**Settings → HUD look** switches between Blend, Rally sign and Hologram
+(`?look=rally`, `?look=hologram`). `?off=hud` leaves it out, as do named views,
+the scripted walk and `?vehicle=`, where `&on=hud` adds it.
 The screen beside the 4×4's wheel follows you on a map of the whole world.
 Press **N** to open it full size, drag and scroll to look around and press
 **N** or **Escape** to drive on. The drive waits meanwhile. Add `&off=map` to
@@ -142,4 +147,6 @@ Third-party software: [three.js](https://github.com/mrdoob/three.js)
 [Jolt Physics](https://github.com/jrouwe/JoltPhysics)
 ([MIT](https://github.com/jrouwe/JoltPhysics.js/blob/main/LICENSE)) are bundled
 into the built page; their copyright and licence notices ship at the top of
-`dist/index.html`.
+`dist/index.html`. The HUD's typefaces, Barlow Semi Condensed, Overpass and
+Saira, ship as subsets under the
+[SIL Open Font License 1.1](public/barlow-license.txt).

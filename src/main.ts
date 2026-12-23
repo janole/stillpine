@@ -16,6 +16,8 @@ import { attachFxPanel } from "./fx-panel.ts";
 import { stepBob, stillBob } from "./gait.ts";
 import { groundLayer } from "./ground.ts";
 import { headPose, stepHead, stillHead } from "./head.ts";
+import { createHud, wantsHud } from "./hud.ts";
+import { nextMode } from "./hud-modes.ts";
 import type { DrawMode } from "./idle.ts";
 import { drawMode, frameDue, watchAttention } from "./idle.ts";
 import { loadJolt, sampleGround } from "./jolt.ts";
@@ -150,6 +152,8 @@ interface CheckHandle
     /** Fixed-step telemetry, and a fresh scripted run starting at the requested second. */
     vehicle?: ReturnType<typeof createDriving>["state"];
     drive?: (seconds?: number) => void;
+    /** The HUD's look, mode and parts, with what each shows and its cost; absent on a page without one. */
+    hud?: Pick<ReturnType<typeof createHud>, "state" | "resetCounts">;
     /** What the dashboard and full maps last drew, and the base map's build time. */
     map?: WorldMap["state"];
     driveDuration: number;
@@ -202,13 +206,14 @@ declare global
 }
 
 const canvas = document.querySelector("canvas");
+const hudCanvas = document.querySelector<HTMLCanvasElement>("#hud");
 const status = document.querySelector("#status");
 const help = document.querySelector("#help");
 const panel = document.querySelector<HTMLElement>("#settings");
 const fxRoot = document.querySelector<HTMLElement>("#fx");
 const corner = document.querySelector("#corner");
 const lightButton = document.querySelector<HTMLButtonElement>("#light");
-if (!canvas || !status || !help || !panel || !fxRoot || !corner || !lightButton) {throw new Error("Stillpine needs its <canvas>, #status, #help, #corner, #settings, #light and #fx in the page.");}
+if (!canvas || !hudCanvas || !status || !help || !panel || !fxRoot || !corner || !lightButton) {throw new Error("Stillpine needs its <canvas>, #hud, #status, #help, #corner, #settings, #light and #fx in the page.");}
 
 const request = requestedBackend(location.search);
 const settings = readSettings(location.search);
@@ -282,6 +287,8 @@ try
 
     const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? roadsidePose(terrain, stand) : undefined) : undefined;
     const stream = streamWorld(terrain, bed, tiles, cover, physics, trunks, active.includes(treesLayer));
+
+    const hud = wantsHud(location.search, settings) ? createHud(hudCanvas, { terrain }, settings) : undefined;
 
     let mode: "free" | "route" = settings.route ? "route" : "free";
     let direction: RouteDirection = settings.route ?? "down";
@@ -364,6 +371,13 @@ try
         showStatus();
     }, key =>
     {
+        if (key === "KeyH")
+        {
+            if (!hud) {return;}
+            settings.hud = nextMode(settings.hud);
+            keepAddress();
+            return;
+        }
         if (!driving) {return;}
         if (key === "KeyV")
         {
@@ -430,7 +444,8 @@ try
         keepAddress();
     }, () => { location.replace(`${location.pathname}${viewSearch(location.search, settings)}${location.hash}`); });
 
-    const placeCamera = (): void =>
+    /** Poses everything for the next frame, `step` seconds after the last. */
+    const placeFrame = (step = 0): void =>
     {
         const vehicle = driving?.frame();
         if (driving && vehicle)
@@ -441,7 +456,7 @@ try
             const driveHelp = vehicle.kind === "offroad"
                 ? "W/↑ forward · S/↓ brake, hold to reverse · A D steer · Space handbrake · V view · R recover, hold for road · " + (worldMap ? "N map · " : "") + "E exit"
                 : "W gas · S brake · A D steer · Space handbrake · V view · R reset · E exit";
-            const text = vehicle.occupied ? driveHelp
+            const text = vehicle.occupied ? driveHelp + (hud ? " · H HUD" : "")
                 : near ? "E drive the " + vehicleName + " · WASD walk · Click to look around" : walkingHelp;
             if (help.textContent !== text) {help.textContent = text;}
         }
@@ -453,6 +468,7 @@ try
         view.camera.position.set(x, y, z);
         view.camera.rotation.set(look.pitch, look.yaw, roll, "YXZ");
         for (const update of updates) {update({ eye: [x, y, z], time: clock, vehicle });}
+        hud?.update({ vehicle, step, paused, scripted: mode === "route" || !!vehicle?.scripted });
     };
 
     const handle: CheckHandle = {
@@ -465,7 +481,7 @@ try
         loadMs: 0,
         scans: scans?.stats,
         drawCalls: view.drawCalls,
-        draw: () => { placeCamera(); view.draw(); },
+        draw: () => { placeFrame(); view.draw(); },
         pose: () =>
         {
             const { pose: here, eye } = current();
@@ -488,6 +504,7 @@ try
         reset,
         driveDuration,
         vehicle: driving?.state,
+        hud: hud && { state: hud.state, resetCounts: hud.resetCounts },
         map: worldMap?.state,
         drive: driving ? (seconds = 0) =>
         {
@@ -608,7 +625,7 @@ try
         }
         const step = Math.min(delta, 0.1);
         move(step, seconds);
-        placeCamera();
+        placeFrame(step);
         view.draw();
         if (handle.frames === 0) {handle.loadMs = Math.round(performance.now());}
         handle.frames += 1;
