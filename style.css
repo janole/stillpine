@@ -20,6 +20,105 @@ canvas {
 .hud[hidden] {
     display: none;
 }
+/* Key prompts, sized like the HUD: 1em is 18 units of a 1600 × 900 window. They keep between the
+   instruments on either side. */
+.key-prompts {
+    font: var(--plain, 500) clamp(13px, min(1.125vw, 2vh), 40px)/1.35 var(--face, system-ui), system-ui, sans-serif;
+    color: var(--ink, #f8f5e8);
+    text-shadow:
+        0 0 0.2em #050a08,
+        0 0.05em 0.15em #050a08;
+    pointer-events: none;
+}
+.key-prompts > div {
+    position: absolute;
+    bottom: 1.6em;
+    left: 50%;
+    width: max-content;
+    max-width: 45vw;
+    transform: translateX(-50%);
+    opacity: 0;
+    transition: opacity 0.25s;
+}
+.key-prompts > .shown {
+    opacity: 1;
+}
+.key-prompts > div::before {
+    content: "";
+    position: absolute;
+    inset: -2.2em -3.5em;
+    z-index: -1;
+    background: radial-gradient(closest-side, rgb(6 12 10 / 62%), rgb(6 12 10 / 45%) 60%, transparent);
+}
+.key-prompts kbd {
+    display: inline-block;
+    box-sizing: border-box;
+    min-width: 1.75em;
+    padding: 0.12em 0.45em;
+    border: 1.5px solid currentColor;
+    border-radius: 4px;
+    background: rgb(0 0 0 / 35%);
+    font: inherit;
+    font-size: 0.85em;
+    line-height: 1.3;
+    text-align: center;
+}
+.key-prompts .keys {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.6em 2.4em;
+}
+.key-prompts h2 {
+    margin: 0 0 0.2em;
+    color: var(--main);
+    font-size: 1.1em;
+    font-weight: var(--strong);
+}
+.key-prompts dl {
+    margin: 0;
+}
+.key-prompts dl > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1.4em;
+    min-height: 1.85em;
+}
+.key-prompts dd {
+    display: flex;
+    gap: 0.25em;
+    margin: 0;
+}
+.key-prompts .strip {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5em 1.3em;
+}
+.key-prompts .strip > span {
+    white-space: nowrap;
+}
+.key-prompts .strip kbd {
+    margin-right: 0.3em;
+}
+.key-prompts .strip kbd:last-of-type {
+    margin-right: 0.5em;
+}
+.key-prompts .enter {
+    font-size: 1.25em;
+    font-weight: var(--strong);
+}
+.key-prompts .enter kbd {
+    margin-right: 0.55em;
+    color: var(--main);
+    box-shadow: 0 0 0.8em -0.1em var(--glow);
+}
+@media (prefers-reduced-motion: reduce) {
+    .key-prompts > div {
+        transition: none;
+    }
+}
 .instructions {
     position: absolute;
     bottom: 3%;
@@ -48,9 +147,6 @@ canvas {
 .instructions > .failure {
     padding: 8px 14px;
     background: rgb(90 20 15 / 90%);
-}
-.instructions > .hidden {
-    display: none;
 }
 .corner {
     position: fixed;
