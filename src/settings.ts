@@ -22,35 +22,40 @@ import { readWater, waterSearch } from "./water.ts";
 // step bob scaled (`off` is zero; `?bob=2` is short for `?walk=bob:2`), and the eye jumping with
 // the feet over steps; `anchor`, `nod`, `roll`, `spring` and `surge` scale the head's motion the
 // same way (`?walk=roll:off,spring:0.5`). `?fov=50` sets the camera's vertical field of view in
-// degrees and `?eye=1.7` the eye's height above the feet in metres; the settings panel changes
+// degrees and `?eye=1.7` the eye's height above the feet in metres; the menu changes
 // these live and writes them back with `viewSearch`, leaving defaults out. `?idle=off` keeps
 // drawing at full rate while the window is unfocused, instead of slowing down and stopping, and
 // `?fps=60` limits the frame rate, which otherwise follows the display, `?rest` draws at 30 fps
 // while standing still, and `?pixels=1.5` caps the drawing resolution below two device pixels per
-// CSS pixel (the panel switches these three). `?vehicle=` names what to drive (driving.ts reads it);
+// CSS pixel (the menu switches these three). `?vehicle=` names what to drive (driving.ts reads it);
 // without it the 4×4 stands beside the road, except at a named view or on the scripted walk.
 // `?light=morning` swaps the overcast for a low sun and mist (daylight.ts), and `?shafts=off` leaves
 // out its beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
-// or `off` how much of it shows; the H key writes that one. Pure, for the Node tests.
+// or `off` how much of it shows; the H key writes that one. `?hudmap=off` leaves its map out and
+// `?hudsize=90` scales it in percent. The menu (menu-settings.ts) changes all of these. Pure, for the Node tests.
 
 /** How free walking moves: a Jolt character, or gliding over the sampler. */
 export type WalkerMode = "physics" | "simple";
 
 const shadowMapSizes = [512, 1024, 2048, 4096];
 
-/** Vertical field of view in degrees, unless the address or the panel asks for another. */
+/** Vertical field of view in degrees, unless the address or the menu asks for another. */
 export const defaultFov = { fov: 75, chaseFov: 75, cockpitFov: 55 } as const;
 /** The settings slider follows the active camera. Only the wagon has separate driving lenses. */
 export type Lens = keyof typeof defaultFov;
-/** The fields of view and eye heights the address and the panel accept. */
+/** The fields of view and eye heights the address and the menu accept. */
 export const fovRange = { min: 30, max: 90 } as const;
 export const eyeRange = { min: 1, max: 2 } as const;
-/** The frame-rate limits the address accepts; the panel's switch sets `limitedFps`. */
+/** The frame-rate limits the address accepts; the menu's switch sets `limitedFps`. */
 export const fpsRange = { min: 10, max: 240 } as const;
 export const limitedFps = 60;
-/** The pixel limits the address accepts; the panel's switch sets `limitedPixels`. */
+/** The pixel limits the address accepts; the menu's switch sets `limitedPixels`. */
 export const pixelsRange = { min: 0.5, max: 2 } as const;
 export const limitedPixels = 1.5;
+
+/** The HUD's size in percent. Any larger and its parts would meet. */
+export const hudSizeRange = { min: 70, max: 120 } as const;
+export const defaultHudSize = 100;
 
 /** Omit the season for the unmodified forest palette. */
 export const seasons = ["spring", "summer", "autumn", "winter"] as const;
@@ -85,13 +90,16 @@ export interface Settings
     on: string[];
     /** Shadow-map edge in texels, per cascade. */
     shadowMapSize: number;
-    /** The lighting condition, which the button on the page changes. */
+    /** The lighting condition, which the menu changes. */
     light: DaylightName;
     /** Whether beams of sunlight show in the mist. */
     shafts: boolean;
     /** How the HUD looks and how much of it shows. */
     look: LookName;
     hud: HudMode;
+    /** Whether the map is on the HUD, and the HUD's size in percent. */
+    hudMap: boolean;
+    hudSize: number;
     gpuTiming: boolean;
     /** Device pixels per CSS pixel, overriding the screen's; at most two. */
     pixelRatio: number | undefined;
@@ -116,8 +124,8 @@ export interface Settings
     pixels: number | undefined;
 }
 
-/** The settings the panel changes while walking. */
-export type ViewSettings = Pick<Settings, Lens | "eye" | "walk" | "forest" | "water" | "fps" | "rest" | "pixels" | "light" | "look" | "hud">;
+/** The settings the menu changes in place. */
+export type ViewSettings = Pick<Settings, Lens | "eye" | "walk" | "forest" | "water" | "fps" | "rest" | "pixels" | "light" | "look" | "hud" | "hudMap" | "hudSize">;
 
 /** Reads the settings, falling back to seed 1 at the start pose, with 2048² shadow maps and the physics walker, for anything missing or invalid. */
 export function readSettings(search: string): Settings
@@ -141,6 +149,8 @@ export function readSettings(search: string): Settings
         shafts: query.get("shafts") !== "off",
         look: readLook(query.get("look")),
         hud: readMode(query.get("hud")),
+        hudMap: query.get("hudmap") !== "off",
+        hudSize: readInRange(query.get("hudsize"), hudSizeRange) ?? defaultHudSize,
         gpuTiming: query.has("gputime"),
         pixelRatio: readPixelRatio(query.get("dpr")),
         walker: query.get("walker") === "simple" ? "simple" : "physics",
@@ -169,13 +179,15 @@ function readLens(query: URLSearchParams): Pick<Settings, Lens | "eye">
 }
 
 /** The query string with the view settings written in place of any given, defaults left out and everything else kept. */
-export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, walk, forest, water, fps, rest, pixels, light, look, hud }: ViewSettings): string
+export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, walk, forest, water, fps, rest, pixels, light, look, hud, hudMap, hudSize }: ViewSettings): string
 {
     const query = new URLSearchParams(search);
-    for (const name of ["season", "warmth", "greens", "fov", "chaseFov", "cockpitFov", "eye", "walk", "water", "bob", "fps", "rest", "pixels", "light", "look", "hud"]) {query.delete(name);}
+    for (const name of ["season", "warmth", "greens", "fov", "chaseFov", "cockpitFov", "eye", "walk", "water", "bob", "fps", "rest", "pixels", "light", "look", "hud", "hudmap", "hudsize"]) {query.delete(name);}
     if (light !== "overcast") {query.set("light", light);}
     if (look !== defaultLook) {query.set("look", look);}
     if (hud !== "full") {query.set("hud", hud);}
+    if (!hudMap) {query.set("hudmap", "off");}
+    if (hudSize !== defaultHudSize) {query.set("hudsize", String(hudSize));}
     writeDrawing(query, { fps, rest, pixels });
     const shared = fov !== defaultFov.fov ? fov : undefined;
     if (shared !== undefined) {query.set("fov", String(shared));}

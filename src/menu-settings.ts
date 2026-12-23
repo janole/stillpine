@@ -1,0 +1,297 @@
+import type { DaylightName } from "./daylight.ts";
+import type { FeelScale } from "./gait.ts";
+import { defaultFeel, feelScales } from "./gait.ts";
+import { hudModes, readMode } from "./hud-modes.ts";
+import { defaultLook, lookNames, looks, readLook } from "./looks.ts";
+import type { Row, SliderSpec } from "./menu-rows.ts";
+import { actionRow, button, choiceRow, element, sliderRow, switchRow } from "./menu-rows.ts";
+import type { ForestColour, Lens, ViewSettings } from "./settings.ts";
+import { defaultFov, defaultHudSize, eyeRange, forestColour, fovRange, hudSizeRange, limitedFps, limitedPixels, seasons } from "./settings.ts";
+import { eyeHeight } from "./walker.ts";
+import { waterControls, waterLimits } from "./water.ts";
+
+// The menu's Settings: every player setting in tabs, applied while the game waits. It changes the
+// settings object in place, so the walkers holding its `walk` see the change on their next step,
+// and calls `apply` for what lives elsewhere (the projection, the address). The lake's techniques,
+// which rebuild the scene, are on the switchboard behind Tab (lake-switches.ts).
+
+/** What the page offers, which decides the settings worth showing. */
+export interface SettingsPage
+{
+    /** Whether the 4×4 with its own lenses is in the scene. */
+    offroad: boolean;
+    hud: boolean;
+    map: boolean;
+    /** The lens in use, so the field of view changes the picture on screen. */
+    lens: () => Lens;
+    /** Whether the HUD would show now if it is on. */
+    hudInView: () => boolean;
+    apply: () => void;
+    /** Changes the light; resolves once a frame shows it. */
+    setLight: (name: DaylightName) => Promise<void>;
+    muted: () => boolean;
+    setMuted: (muted: boolean) => void;
+}
+
+const feelTitles: Record<FeelScale, string> = {
+    bob: "Step travel", anchor: "Gaze held ahead", nod: "Nod", roll: "Roll and lean", spring: "Head spring", surge: "Speed change in a step",
+};
+const waterTitles = { wind: "Lake wind", clarity: "Lake darkness" };
+
+/** Builds the panel. `refresh` shows the settings again after something else changed them. */
+export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
+{
+    /** The forest's colour while Compare shows the plain one. */
+    let saved: ForestColour | undefined;
+    const always = (): boolean => true;
+    const setForest = (next: ForestColour, restore?: ForestColour): void =>
+    {
+        saved = restore;
+        settings.forest = next;
+        page.apply();
+    };
+    const tinted = (): boolean => !!settings.forest.season || !!settings.forest.warmth || !!settings.forest.greens;
+    const lensRow = (name: string, title: string, lens: () => Lens): Row => sliderRow({
+        name, title, ...fovRange, step: 1,
+        text: value => `${value.toFixed(0)}°`,
+        get: () => settings[lens()],
+        set: value =>
+        {
+            settings[lens()] = value;
+            page.apply();
+        },
+        picture: () => lens() === page.lens(),
+    });
+    const forestRow = (name: "warmth" | "greens", title: string): Row => sliderRow({
+        name, title, min: -100, max: 100, step: 1, text: String,
+        get: () => settings.forest[name],
+        set: value => { setForest({ ...settings.forest, [name]: value }); },
+        picture: always,
+    });
+    const waterRow = (name: typeof waterControls[number]): Row => sliderRow({
+        name, title: waterTitles[name], min: 0, max: waterLimits[name], step: 0.01,
+        text: value => `${value.toFixed(2)}×`,
+        get: () => settings.water[name],
+        set: value =>
+        {
+            settings.water[name] = value;
+            page.apply();
+        },
+        picture: always,
+    });
+    /** A row for a value that lives directly in the settings. */
+    const slider = (name: "eye" | "hudSize", spec: Pick<SliderSpec, "title" | "min" | "max" | "step" | "text" | "picture">): Row => sliderRow({
+        ...spec, name,
+        get: () => settings[name],
+        set: value =>
+        {
+            settings[name] = value;
+            page.apply();
+        },
+    });
+    const feelSwitch = (name: "momentum" | "ease" | "footsteps" | "ambience", title: string): Row => switchRow({
+        name, title,
+        get: () => settings.walk[name],
+        set: value =>
+        {
+            settings.walk[name] = value;
+            page.apply();
+        },
+    });
+    // Switching a limit on picks its usual value; one from the address stays while it is on.
+    const limitRow = (name: "fps" | "pixels", title: string, usual: number, picture?: () => boolean): Row => switchRow({
+        name, title, picture,
+        get: () => settings[name] !== undefined,
+        set: value =>
+        {
+            settings[name] = value ? settings[name] ?? usual : undefined;
+            page.apply();
+        },
+    });
+
+    const pages: Record<string, (Row | string)[]> = {
+        Picture: [
+            choiceRow({ name: "light", title: "Light", options: [["morning", "Misty morning"], ["overcast", "Overcast"]], get: () => settings.light, set: value => page.setLight(value as DaylightName), picture: always }),
+            lensRow("fov", "Field of view", page.lens),
+            "Forest",
+            choiceRow({
+                name: "season", title: "Season", options: [["", "Current"], ...seasons.map(name => [name, name.charAt(0).toUpperCase() + name.slice(1)] as const)],
+                get: () => settings.forest.season ?? "",
+                set: value => { setForest(forestColour(settings.forest.warmth, settings.forest.greens, value)); },
+                picture: always,
+            }),
+            forestRow("warmth", "Forest warmth"),
+            forestRow("greens", "Green intensity"),
+            actionRow("Forest colour", [
+                { name: "lively", label: () => "Warm & lively", act: () => { setForest(forestColour(60, 65, settings.forest.season)); }, picture: true },
+                {
+                    name: "compare", label: () => saved ? "Restore" : "Compare", enabled: () => !!saved || tinted(), picture: true,
+                    act: () =>
+                    {
+                        if (saved) {setForest(saved);}
+                        else if (tinted()) {setForest(forestColour(0, 0), settings.forest);}
+                    },
+                },
+                { name: "resetForest", label: () => "Reset", act: () => { setForest(forestColour(0, 0)); }, picture: true },
+            ]),
+            "Lake",
+            ...waterControls.map(waterRow),
+            "Drawing",
+            limitRow("fps", "Limit to 60 fps", limitedFps),
+            switchRow({
+                name: "rest", title: "30 fps standing still",
+                get: () => settings.rest,
+                set: value =>
+                {
+                    settings.rest = value;
+                    page.apply();
+                },
+            }),
+            limitRow("pixels", "At most 1.5 pixels per point", limitedPixels, always),
+        ],
+        Walking: [
+            slider("eye", { title: "Eye height", ...eyeRange, step: 0.01, text: value => `${value.toFixed(2)} m`, picture: () => page.lens() === "fov" }),
+            ...feelScales.map(name => sliderRow({
+                name, title: feelTitles[name], min: 0, max: 2, step: 0.1,
+                text: value => value === 0 ? "off" : `${value.toFixed(1)}×`,
+                get: () => settings.walk[name],
+                set: value =>
+                {
+                    settings.walk[name] = value;
+                    page.apply();
+                },
+            })),
+            feelSwitch("momentum", "Momentum"),
+            feelSwitch("ease", "Ease the eye over steps"),
+        ],
+        ...page.offroad && {
+            Driving: [
+                lensRow("chaseFov", "Field of view, chase", () => "chaseFov"),
+                lensRow("cockpitFov", "Field of view, cockpit", () => "cockpitFov"),
+            ],
+        },
+        Sound: [
+            switchRow({ name: "sound", title: "Sound", get: () => !page.muted(), set: value => { page.setMuted(!value); } }),
+            feelSwitch("footsteps", "Footsteps"),
+            feelSwitch("ambience", "Forest ambience"),
+        ],
+        HUD: [
+            choiceRow({
+                name: "look", title: "Look", options: lookNames.map(name => [name, looks[name].title] as const),
+                get: () => settings.look,
+                set: value =>
+                {
+                    settings.look = readLook(value);
+                    page.apply();
+                },
+                picture: page.hudInView,
+            }),
+            ...page.hud ? [
+                choiceRow({
+                    name: "hud", title: "While driving", options: hudModes.map(name => [name, name.charAt(0).toUpperCase() + name.slice(1)] as const),
+                    get: () => settings.hud,
+                    set: value =>
+                    {
+                        settings.hud = readMode(value);
+                        page.apply();
+                    },
+                    picture: page.hudInView,
+                }),
+                ...page.map ? [switchRow({
+                    name: "hudMap", title: "Map",
+                    get: () => settings.hudMap,
+                    set: value =>
+                    {
+                        settings.hudMap = value;
+                        page.apply();
+                    },
+                    picture: page.hudInView,
+                })] : [],
+                slider("hudSize", { title: "Size", ...hudSizeRange, step: 5, text: value => `${String(value)} %`, picture: page.hudInView }),
+            ] : [],
+        ],
+    };
+
+    const status = element("p", "status");
+    status.role = "status";
+    const rows: Row[] = [];
+    const sheets = Object.entries(pages).map(([title, content], i) =>
+    {
+        const tab = button(title);
+        tab.id = `menu-tab-${String(i)}`;
+        tab.role = "tab";
+        const sheet = element("div", "sheet", content.map(item =>
+        {
+            if (typeof item === "string") {return element("h3", "", [item]);}
+            rows.push(item);
+            return item.element;
+        }));
+        sheet.id = `menu-sheet-${String(i)}`;
+        sheet.role = "tabpanel";
+        sheet.setAttribute("aria-labelledby", tab.id);
+        tab.setAttribute("aria-controls", sheet.id);
+        return { title, tab, sheet };
+    });
+    const pick = (chosen: HTMLElement): void =>
+    {
+        for (const { tab, sheet } of sheets)
+        {
+            const here = tab === chosen;
+            tab.ariaSelected = String(here);
+            tab.tabIndex = here ? 0 : -1;
+            sheet.hidden = !here;
+        }
+    };
+    const tabs = element("div", "tabs", sheets.map(({ tab }) => tab));
+    tabs.role = "tablist";
+    for (const { tab } of sheets) {tab.addEventListener("click", () => { pick(tab); });}
+    if (sheets[0]) {pick(sheets[0].tab);}
+    // Shown only where the rows above it have nothing to change on screen.
+    const note = element("p", "note", ["The HUD shows while driving in the chase view."]);
+    if (page.hud) {sheets.at(-1)?.sheet.append(note);}
+
+    const refresh = (): void =>
+    {
+        for (const row of rows) {row.refresh();}
+        note.hidden = page.hudInView();
+    };
+    const defaults = (): void =>
+    {
+        settings.look = defaultLook;
+        settings.hud = "full";
+        settings.hudMap = true;
+        settings.hudSize = defaultHudSize;
+        Object.assign(settings, defaultFov);
+        settings.eye = eyeHeight;
+        Object.assign(settings.walk, defaultFeel());
+        for (const name of waterControls) {settings.water[name] = 1;}
+        settings.fps = undefined;
+        settings.rest = false;
+        settings.pixels = undefined;
+        page.setMuted(false);
+        setForest(forestColour(0, 0));
+        if (settings.light !== "overcast") {void page.setLight("overcast");}
+        refresh();
+    };
+    const reset = button("Defaults", defaults);
+    reset.name = "defaults";
+    reset.title = "Put every setting in all tabs back";
+    const panel = element("div", "settings", [element("header", "", [element("h2", "", ["Settings"]), status, reset]), tabs, ...sheets.map(({ sheet }) => sheet)]);
+    // After the control's own listener: one setting may show in several rows.
+    panel.addEventListener("input", refresh);
+    // A radio button's click comes before its input, when the setting still has the old value.
+    panel.addEventListener("click", event => { if (event.target instanceof HTMLButtonElement) {refresh();} });
+    refresh();
+    return {
+        panel,
+        refresh,
+        /** Says what the page is busy with, or nothing. */
+        say: (text: string): void => { status.textContent = text; },
+        setForestColour: (changes: Partial<ForestColour>): void =>
+        {
+            const { season, warmth, greens } = { ...settings.forest, ...changes };
+            setForest(forestColour(warmth, greens, season));
+            refresh();
+        },
+    };
+}

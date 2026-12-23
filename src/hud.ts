@@ -44,14 +44,20 @@ interface Placed
     draws: number;
 }
 
+/** Whether the page is for looking at: a named view, the scripted walk or a vehicle picked in the address. */
+export function isPosed(search: string, { view, route }: Pick<Settings, "view" | "route">): boolean
+{
+    return !!view || !!route || new URLSearchParams(search).has("vehicle");
+}
+
 /**
  * Whether the page has a HUD. Named views, the scripted walk and a vehicle picked in the address go
  * without, so their pictures and timings compare across builds; `?on=hud` adds it.
  */
-export function wantsHud(search: string, { view, route, on, off }: Pick<Settings, "view" | "route" | "on" | "off">): boolean
+export function wantsHud(search: string, { on, off, ...page }: Pick<Settings, "view" | "route" | "on" | "off">): boolean
 {
     if (off.includes("hud")) {return false;}
-    return on.includes("hud") || !(view || route || new URLSearchParams(search).has("vehicle"));
+    return on.includes("hud") || !isPosed(search, page);
 }
 
 /** The device pixels a part can touch: its box, sheared and rounded outwards. */
@@ -65,7 +71,7 @@ function footprint([left, top, right, bottom]: HudDrawing["box"], x: number, y: 
 }
 
 /** Sets up the HUD on its canvas. */
-export function createHud(canvas: HTMLCanvasElement, context: HudContext, settings: Pick<Settings, "look" | "hud" | "on" | "off">)
+export function createHud(canvas: HTMLCanvasElement, context: HudContext, settings: Pick<Settings, "look" | "hud" | "hudMap" | "hudSize" | "on" | "off">)
 {
     const brush = canvas.getContext("2d");
     if (!brush) {throw new Error("The HUD needs a 2D canvas.");}
@@ -76,7 +82,7 @@ export function createHud(canvas: HTMLCanvasElement, context: HudContext, settin
     const placed: Placed[] = parts.filter(({ name }) => !settings.off.includes(name))
         .map(part => ({ part, drawing: part.create(context), fade: 0, shown: "", drawn: "", draws: 0 }));
     const faces = new Set<LookName>();
-    let current: { look: LookName; mode: HudMode } | undefined;
+    let current: { look: LookName; mode: HudMode; unit: number } | undefined;
     let updates = 0;
     let spent = 0;
     canvas.hidden = false;
@@ -131,14 +137,14 @@ export function createHud(canvas: HTMLCanvasElement, context: HudContext, settin
         const resized = fitCanvas(canvas, size);
         // Resizing wiped the whole canvas and moves the parts.
         if (resized) {for (const entry of placed) {entry.wipe = undefined;}}
-        if (resized || current?.look !== look || current.mode !== mode) {renew();}
+        if (resized || current?.look !== look || current.mode !== mode || current.unit !== size.unit) {renew();}
         if (current?.look !== look) {wear(look);}
-        current = { look, mode };
+        current = { look, mode, unit: size.unit };
     };
     const update = ({ vehicle, step, paused, scripted }: HudInput): void =>
     {
         const started = performance.now();
-        const size = hudSize(innerWidth, innerHeight, devicePixelRatio);
+        const size = hudSize(innerWidth, innerHeight, devicePixelRatio, settings.hudSize / 100);
         prepare(size);
         const still = paused || reduced.matches;
         motion.step(step, vehicle?.occupied ? { speed: vehicle.gear < 0 ? -vehicle.speed : vehicle.speed, yaw: vehicle.yaw, seconds: vehicle.seconds } : undefined, still);
@@ -146,7 +152,7 @@ export function createHud(canvas: HTMLCanvasElement, context: HudContext, settin
         const hidden = settings.hud === "off" || (scripted && !asked);
         for (const entry of placed)
         {
-            const shown = hidden ? undefined : entry.drawing.read(frame);
+            const shown = hidden || (entry.part === mapPart && !settings.hudMap) ? undefined : entry.drawing.read(frame);
             entry.fade = stepFade(entry.fade, shown !== undefined, step, still);
             entry.shown = shown ?? entry.shown;
             render(entry, frame, size);

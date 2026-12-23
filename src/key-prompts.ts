@@ -1,10 +1,8 @@
 import type { HudMode } from "./hud-modes.ts";
-import type { Look, LookName } from "./looks.ts";
-import { loadFace, looks } from "./looks.ts";
 
 // The controls as key caps at the bottom centre, only while they help: the walking keys for a few
 // seconds at the start, E beside the vehicle, the main driving keys for a few seconds after getting
-// in. K or the page's Controls button brings back the whole list for what you are doing. It is
+// in. K brings back the whole list for what you are doing, and the menu has every list. It is
 // HTML in the HUD's look rather than a HUD part: the lists are always in the page, faded out, so
 // screen readers find them, and pages without a HUD can still ask for them.
 
@@ -52,7 +50,7 @@ export function keyRows({ vehicle, offroad, map, hud }: Abilities): Record<"walk
             ...hud ? [["More or less HUD", "H"] as const] : [],
             ["Mute", "M"],
             ["Techniques", "Tab"],
-            ["Release the mouse", "Esc"],
+            ["Menu", "Esc"],
             ["Show or hide this list", "K"],
         ],
         entry: [
@@ -127,14 +125,15 @@ function element(tag: string, className = "", children: (Node | string)[] = []):
 
 const caps = (keys: readonly string[]): HTMLElement[] => keys.map(key => element("kbd", "", [key]));
 
-function keyList(title: string, rows: readonly KeyRow[]): HTMLElement
+/** A titled list of actions with their key caps. */
+export function keyList(title: string, rows: readonly KeyRow[]): HTMLElement
 {
     const list = element("dl", "", rows.map(([action, ...keys]) => element("div", "", [element("dt", "", [action]), element("dd", "", caps(keys))])));
     return element("section", "", [element("h2", "", [title]), list]);
 }
 
-/** Builds the prompts into `root` and wires the page's Controls button. */
-export function attachKeyPrompts(root: HTMLElement, button: HTMLButtonElement, abilities: Abilities)
+/** Builds the prompts into `root`. */
+export function attachKeyPrompts(root: HTMLElement, abilities: Abilities)
 {
     const rows = keyRows(abilities);
     const anytime = (): HTMLElement => keyList("Anytime", rows.anytime);
@@ -151,31 +150,12 @@ export function attachKeyPrompts(root: HTMLElement, button: HTMLButtonElement, a
 
     const prompts = createPrompts();
     let shown: Prompt;
-    let worn: LookName | undefined;
     let wasDriving: boolean | undefined;
-    const wear = (name: LookName): void =>
-    {
-        worn = name;
-        const look: Look = looks[name];
-        const { colours, glow, family, strong, plain } = look;
-        const values = { ink: colours.ink, main: colours.main, glow: glow ?? "transparent", face: `"${family}"`, strong: String(strong), plain: String(plain) };
-        for (const [key, value] of Object.entries(values)) {root.style.setProperty(`--${key}`, value);}
-        loadFace(look).catch((error: unknown) => { console.warn(`Showing the keys without ${family}`, error); });
-    };
-    const toggle = (): void => { prompts.toggle(); };
-    button.addEventListener("click", () =>
-    {
-        // The keys go back to walking and driving.
-        button.blur();
-        toggle();
-    });
-    button.hidden = false;
     return {
-        toggle,
-        update: (input: PromptInput, look: LookName): void =>
+        toggle: prompts.toggle,
+        update: (input: PromptInput): void =>
         {
             const next = prompts.step(input);
-            if (next && look !== worn) {wear(look);}
             if (next === shown && input.driving === wasDriving) {return;}
             shown = next;
             wasDriving = input.driving;
@@ -186,7 +166,6 @@ export function attachKeyPrompts(root: HTMLElement, button: HTMLButtonElement, a
             strip.classList.toggle("shown", next === "entry");
             enter.classList.toggle("shown", next === "enter");
             if (next === "enter") {enter.replaceChildren(...enterText);}
-            button.ariaExpanded = String(next === "list");
         },
         /** For the checks: what shows now. */
         state: () => shown,

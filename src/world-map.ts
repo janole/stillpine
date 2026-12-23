@@ -238,6 +238,7 @@ export function createWorldMap(terrain: Terrain, bed: BedProfile)
     let preparing = false;
     return {
         dash,
+        painter,
         /** Survey the world once, when the driver comes near. */
         prepare: () =>
         {

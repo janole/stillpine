@@ -80,11 +80,12 @@ export interface GaitFeel
     surge: number;
 }
 
-/** Independent switches in the panel and the address. */
+/** Independent switches in the menu and the address. */
 export const feelSwitches = ["momentum", "ease", "footsteps", "ambience"] as const;
 
-/** The feel names that are scales, in the order the address and the panel list them. */
+/** The feel names that are scales, in the order the address and the menu list them. */
 export const feelScales = ["bob", "anchor", "nod", "roll", "spring", "surge"] as const;
+export type FeelScale = typeof feelScales[number];
 
 /**
  * Everything on. The nod, the roll and lean, and the spring are toned down from their full

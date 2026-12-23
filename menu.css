@@ -1,0 +1,481 @@
+/* The pause menu (src/menu.ts) and the button that opens it. Colours and the typeface come from the
+   HUD's look as custom properties on <main>, and `data-look` picks the shapes. */
+.open-menu,
+.menu {
+    font: var(--plain, 500) 17px/1.35 var(--face, system-ui), system-ui, sans-serif;
+    color: var(--ink, #f8f5e8);
+}
+.menu button,
+.menu input {
+    font: inherit;
+    color: inherit;
+}
+.menu button,
+.open-menu {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+.menu kbd,
+.open-menu kbd {
+    display: inline-block;
+    box-sizing: border-box;
+    min-width: 1.75em;
+    padding: 0.12em 0.45em;
+    border: 1.5px solid currentColor;
+    border-radius: 4px;
+    font: inherit;
+    font-size: 0.85em;
+    line-height: 1.3;
+    text-align: center;
+}
+.open-menu {
+    position: fixed;
+    top: 18px;
+    left: 22px;
+    font-size: 15px;
+    text-shadow:
+        0 0 4px #000,
+        0 1px 2px #000;
+    transition: opacity 0.25s;
+}
+.open-menu kbd {
+    margin-right: 5px;
+    background: rgb(0 0 0 / 35%);
+}
+.open-menu.hidden,
+.paused .open-menu {
+    visibility: hidden;
+}
+.open-menu.away {
+    opacity: 0;
+}
+.open-menu:focus-visible,
+.menu :focus-visible {
+    outline: 2px solid var(--main);
+    outline-offset: 3px;
+}
+/* Behind the menu only the picture stays; the HUD returns while the menu makes way. */
+.paused .key-prompts,
+.paused:not(:has(.menu.clear)) .hud {
+    visibility: hidden;
+}
+
+.menu {
+    --dim: color-mix(in srgb, var(--ink) 68%, transparent);
+    --rule: color-mix(in srgb, var(--ink) 26%, transparent);
+    --board: rgb(14 18 16 / 78%);
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0 4vw 0 0;
+    border: 0;
+    outline: none;
+    overflow: hidden;
+    background: none;
+    user-select: none;
+}
+[data-look="rally"] .menu {
+    --board: #1b1e1c;
+}
+[data-look="hologram"] .menu {
+    --board: rgb(6 28 36 / 62%);
+    --rule: color-mix(in srgb, var(--main) 32%, transparent);
+}
+.menu[open] {
+    display: grid;
+    grid-template-columns: minmax(270px, 32%) minmax(0, 1fr);
+}
+.menu::backdrop {
+    background: none;
+}
+.menu::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(90deg, rgb(8 13 11 / 82%), rgb(8 13 11 / 48%));
+    backdrop-filter: blur(7px) saturate(0.8);
+}
+
+.menu .entries {
+    position: relative;
+    align-self: center;
+    display: grid;
+    justify-items: start;
+    padding-left: 58px;
+}
+.menu .entries button {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 58px;
+    padding: 0 16px;
+    font-size: clamp(23px, 2.3vw, 34px);
+    font-weight: var(--strong);
+    color: var(--dim);
+    white-space: nowrap;
+    transform: translateX(calc(var(--x, 0px) + 46px));
+}
+.menu .entries button:hover,
+.menu .entries button[aria-current="true"] {
+    color: var(--ink);
+}
+[data-look="blend"] .menu .entries button[aria-current="true"],
+[data-look="hologram"] .menu .entries button[aria-current="true"] {
+    color: var(--main);
+}
+[data-look="hologram"] .menu .entries button[aria-current="true"] {
+    text-shadow: 0 0 14px color-mix(in srgb, var(--glow) 60%, transparent);
+}
+.menu .plate {
+    display: none;
+    position: absolute;
+    left: 4px;
+    fill: var(--plate);
+}
+.menu .plate path {
+    fill: var(--main);
+}
+[data-look="rally"] .menu .entries {
+    padding-left: clamp(26px, 5vw, 90px);
+}
+[data-look="rally"] .menu .entries button {
+    padding-left: 62px;
+    transform: translateX(var(--x, 0px));
+}
+[data-look="rally"] .menu .entries button[aria-current="true"] .plate {
+    display: block;
+}
+.menu .arc {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    overflow: visible;
+    fill: none;
+    transform: translateY(-50%);
+    pointer-events: none;
+    filter: drop-shadow(0 0 2px #050a08);
+}
+[data-look="rally"] .menu .arc {
+    display: none;
+}
+.menu .arc .scale {
+    stroke: var(--ink);
+    stroke-width: 1.6;
+    opacity: 0.65;
+}
+.menu .arc .mark {
+    stroke: var(--main);
+    stroke-width: 9;
+}
+.menu .arc .needle {
+    stroke: var(--main);
+    stroke-width: 3.5;
+    stroke-linecap: round;
+}
+.menu .arc g {
+    filter: drop-shadow(0 0 7px var(--glow));
+    transition: transform 0.2s ease-out;
+}
+
+.menu .panel {
+    align-self: center;
+    box-sizing: border-box;
+    width: min(100%, 740px);
+    height: min(590px, calc(100vh - 90px));
+    padding: 26px 30px;
+    background: var(--board);
+}
+.menu .panel[hidden] {
+    display: none;
+}
+[data-look="blend"] .menu .panel {
+    border-left: 3px solid var(--main);
+    border-radius: 0 26px 26px 0;
+}
+[data-look="hologram"] .menu .panel {
+    border: 1px solid var(--rule);
+    border-radius: 18px;
+    box-shadow: inset 0 0 50px color-mix(in srgb, var(--main) 9%, transparent);
+}
+.menu .panel > div {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+.menu header {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+}
+.menu h2 {
+    margin: 0 0 14px;
+    font-size: 32px;
+    font-weight: var(--strong);
+    line-height: 1.1;
+}
+.menu header .status {
+    flex: 1;
+    margin: 0;
+    color: var(--main);
+}
+.menu header button {
+    margin-left: auto;
+    color: var(--dim);
+}
+.menu header button:hover {
+    color: var(--ink);
+}
+.menu .panel p {
+    max-width: 58ch;
+    margin: 0 0 12px;
+}
+.menu a {
+    color: var(--main);
+    text-underline-offset: 3px;
+}
+
+.menu .tabs {
+    display: flex;
+    gap: 24px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--rule);
+}
+.menu .tabs button {
+    margin-bottom: -1px;
+    padding: 6px 0 9px;
+    border-bottom: 3px solid transparent;
+    color: var(--dim);
+}
+.menu .tabs button:hover,
+.menu .tabs button[aria-selected="true"] {
+    color: var(--ink);
+}
+.menu .tabs button[aria-selected="true"] {
+    border-color: var(--main);
+}
+.menu .sheet,
+.menu .lists {
+    flex: 1;
+    min-height: 0;
+    margin: 0 -14px;
+    padding: 4px 14px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule) transparent;
+}
+.menu .sheet[hidden] {
+    display: none;
+}
+.menu .sheet h3 {
+    margin: 14px 0 2px;
+    font-size: 15px;
+    font-weight: var(--strong);
+    color: var(--main);
+}
+.menu .sheet .note {
+    margin-top: 14px;
+    color: var(--dim);
+}
+.menu .row {
+    display: grid;
+    grid-template-columns: 200px 1fr 62px;
+    align-items: center;
+    gap: 16px;
+    min-height: 47px;
+    margin: 0 -10px;
+    padding: 0 10px;
+}
+.menu .row:focus-within,
+.menu .row:hover {
+    background: rgb(255 255 255 / 7%);
+}
+.menu .row output {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+.menu .choices {
+    grid-column: 2 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px 6px;
+}
+.menu .choices label {
+    position: relative;
+    cursor: pointer;
+}
+.menu .choices input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+.menu .choices span,
+.menu .choices button {
+    display: block;
+    padding: 4px 13px;
+    color: var(--dim);
+}
+.menu .choices button {
+    box-shadow: inset 0 0 0 1px var(--rule);
+}
+.menu .choices label:hover span,
+.menu .choices button:hover {
+    color: var(--ink);
+}
+.menu .choices button[aria-disabled="true"] {
+    opacity: 0.45;
+    cursor: default;
+}
+.menu .choices input:checked + span {
+    background: var(--main);
+    color: var(--plate);
+    font-weight: var(--strong);
+}
+[data-look="blend"] .menu .choices :is(span, button) {
+    border-radius: 20px;
+}
+[data-look="hologram"] .menu .choices :is(span, button) {
+    border-radius: 6px;
+}
+.menu .choices input:focus-visible + span {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+}
+.menu input[type="range"] {
+    appearance: none;
+    width: 100%;
+    height: 30px;
+    margin: 0;
+    cursor: pointer;
+    background:
+        repeating-linear-gradient(90deg, var(--dim) 0 1.5px, transparent 1.5px calc((100% - 1.5px) / 10)) 0 50% / 100% 11px no-repeat,
+        linear-gradient(90deg, var(--ink) var(--at), var(--rule) var(--at)) 0 21px / 100% 2.5px no-repeat;
+}
+.menu input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 5px;
+    height: 26px;
+    background: var(--main);
+}
+.menu input[type="range"]::-moz-range-thumb {
+    width: 5px;
+    height: 26px;
+    border: 0;
+    border-radius: 0;
+    background: var(--main);
+}
+
+.menu .chart canvas {
+    flex: 1;
+    min-height: 0;
+}
+.menu .lists {
+    column-width: 270px;
+    column-gap: 34px;
+}
+.menu .lists section {
+    padding-top: 10px;
+    break-inside: avoid;
+}
+.menu .lists h2 {
+    margin: 0 0 4px;
+    font-size: 20px;
+}
+.menu .lists dl {
+    margin: 0;
+}
+.menu .lists dl > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    min-height: 34px;
+    line-height: 1.2;
+}
+.menu .lists dd {
+    display: flex;
+    gap: 4px;
+    margin: 0;
+}
+.menu .hint {
+    position: absolute;
+    bottom: 26px;
+    left: clamp(26px, 5vw, 90px);
+    margin: 0;
+    font-size: 15px;
+    color: var(--dim);
+}
+
+/* While a setting changes the picture, everything but its row makes way. */
+.menu .entries,
+.menu .hint,
+.menu header,
+.menu .tabs,
+.menu .sheet > *,
+.menu::before {
+    transition: opacity 0.18s;
+}
+.menu .panel {
+    transition:
+        background-color 0.18s,
+        border-color 0.18s;
+}
+.menu.clear::before,
+.menu.clear :is(.entries, .hint, header, .tabs),
+.menu.clear .sheet > :not(.live) {
+    opacity: 0;
+}
+.menu.clear .panel {
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+}
+.menu.clear .row.live {
+    background: rgb(8 13 11 / 78%);
+}
+
+@media (max-width: 860px) {
+    .menu[open] {
+        grid-template-columns: 200px minmax(0, 1fr);
+        padding-right: 12px;
+    }
+    .menu .arc,
+    .menu .hint {
+        display: none;
+    }
+    .menu .entries,
+    [data-look="rally"] .menu .entries {
+        padding-left: 4px;
+    }
+    .menu .entries button,
+    [data-look="rally"] .menu .entries button {
+        height: 46px;
+        font-size: 21px;
+        transform: none;
+    }
+    .menu .panel {
+        padding: 16px;
+    }
+    .menu .row {
+        grid-template-columns: 120px 1fr 54px;
+        gap: 8px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .menu,
+    .menu *,
+    .menu::before,
+    .open-menu {
+        transition: none;
+    }
+}
