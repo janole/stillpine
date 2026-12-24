@@ -6,7 +6,7 @@ import { Euler, Matrix4, Quaternion, Vector3 } from "three/webgpu";
 
 import { attachControls } from "../src/controls.ts";
 import { axeNoises } from "../src/axe-sound.ts";
-import { createAxe, swingTimes } from "../src/axe.ts";
+import { createAxe, struckSide, swingTimes } from "../src/axe.ts";
 import { armLengths, inSight } from "../src/arm-pose.ts";
 import { axeArms, axeHold, contactHold, swingHold, upperHand } from "../src/axe-pose.ts";
 import { axeShape, edgeReach, eye, gripBelow, neck } from "../src/axe-shape.ts";
@@ -150,7 +150,7 @@ test("an axe swung at eye level cuts pine, birch and sapling, and glances off th
     {
         assert.deepEqual(swing(x, -0.3), { kind: "notch", target: id });
         const [mark] = edits.of(id).marks;
-        assert.ok(Math.abs(mark.side - 90) <= 1, `${id} from ${mark.side}`);
+        assert.ok(Math.abs(mark.side - 55) <= 1, `${id} from ${mark.side}`);
         assert.ok(mark.height > 1 && mark.height <= 1.1);
     }
     assert.deepEqual([heard, records], [["swing", "wood", "swing", "wood", "swing", "wood"], 3]);
@@ -217,22 +217,56 @@ test("only a click while the mouse looks swings, and the walking keys go on", t 
     assert.deepEqual(controls.takeSwing(), { pressed: false, held: false });
 });
 
+const degrees = 180 / Math.PI;
+
+/** The place on a trunk at the origin that a blow reaches, aimed `aside` of its middle from `distance` in front of it; `further` round is an open notch it goes into. */
+function landing(radius, aside, distance, further = 0)
+{
+    const z = Math.sqrt(radius ** 2 - aside ** 2);
+    const angle = (struckSide([aside, z], [aside, z + distance]) - further) / degrees;
+    return { z, out: [Math.cos(angle), Math.sin(angle)] };
+}
+
+test("a cut opens to the right of where one aims, and blows from one spot stay in it", () =>
+{
+    const on = (angle, far) => [far * Math.cos(angle / degrees), far * Math.sin(angle / degrees)];
+    for (const radius of [0.07, 0.16, 0.35]) {for (const distance of [0.35, 0.8, 1.6]) {for (const from of [0, 90, 179, 200, 350])
+    {
+        // Everything in degrees to the right of the trunk's middle, as seen by someone standing at `from`.
+        const side = aimed => struckSide(on(from - aimed, radius), on(from, radius + distance));
+        const right = aimed => ((from - side(aimed)) % 360 + 540) % 360 - 180;
+        const edge = Math.acos(radius / (radius + distance)) * degrees;
+        assert.ok(Math.abs(right(0) - 35) < 1e-6);
+        let last = -Infinity;
+        for (let aimed = -edge; aimed <= edge; aimed += edge / 20)
+        {
+            const next = right(aimed);
+            assert.ok(next > last && next > aimed - 25 && next < edge, `${radius} at ${distance}: ${aimed} gives ${next}`);
+            last = next;
+        }
+        // Aim that wavers by a third of the trunk to either side goes on with the notch it began.
+        let marks = struck([], { height: 0.8, side: side(0) }, radius);
+        for (const aimed of [-19, 19]) {marks = struck(marks, { height: 0.8, side: side(aimed) }, radius);}
+        assert.deepEqual(marks.map(({ hits }) => hits), [3]);
+    }}}
+});
+
 const headOf = ({ grip, turn }) => new Vector3(0, gripBelow, 0).applyQuaternion(turn).add(grip);
 
 test("the edge goes into the trunk from any stance, across the grain and edge first", () =>
 {
     const radius = 0.16;
-    for (const distance of [0.6, 1, 1.4]) {for (const aside of [-0.13, -0.06, 0, 0.06, 0.13]) {for (const height of [0.45, 0.8, 1.1]) {for (const slant of [43, 6])
+    for (const distance of [0.6, 1, 1.4]) {for (const aside of [-0.13, -0.06, 0, 0.06, 0.13]) {for (const height of [0.45, 0.8, 1.1]) {for (const slant of [43, 6]) {for (const further of [-30, 0, 20, 30])
     {
-        const label = `${distance} m, ${aside} aside, ${height} high, ${slant} degrees`;
-        const z = Math.sqrt(radius ** 2 - aside ** 2);
+        const label = `${distance} m, ${aside} aside, ${height} high, ${slant} degrees, ${further} further`;
+        const { z, out } = landing(radius, aside, distance, further);
         const seen = new Matrix4().compose(new Vector3(aside, 1.7, z + distance), new Quaternion().setFromEuler(new Euler(Math.atan2(height - 1.7, distance), 0, 0)), new Vector3(1, 1, 1));
-        const contact = contactHold({ at: [aside, height, z], out: [aside / radius, z / radius], slant: slant * Math.PI / 180 }, seen);
+        const contact = contactHold({ at: [out[0] * radius, height, out[1] * radius], out, slant: slant * Math.PI / 180 }, seen);
         const edge = new Vector3(1, 0, 0).applyQuaternion(contact.turn);
         const world = edge.clone().transformDirection(seen);
         assert.ok(Math.abs(Math.asin(-world.y) * 180 / Math.PI - slant) < 0.1, label);
         const level = new Vector3(world.x, 0, world.z).normalize();
-        assert.ok(level.dot(new Vector3(-aside / radius, 0, -z / radius)) > Math.cos(40.1 * Math.PI / 180), label);
+        assert.ok(level.dot(new Vector3(-out[0], 0, -out[1])) > Math.cos(40.1 * Math.PI / 180), label);
         const shaft = new Vector3(0, 1, 0).applyQuaternion(contact.turn).transformDirection(seen);
         assert.ok(Math.abs(shaft.y) < 0.62, label);
         // The tip of the edge is in the wood and the lower hand outside, short of the trunk's middle.
@@ -242,7 +276,7 @@ test("the edge goes into the trunk from any stance, across the grain and edge fi
         assert.ok(Math.hypot(hand.x, hand.z) > 0.5 && hand.y > 0, `${label}: hand at ${hand.toArray()}`);
         const before = headOf(swingHold(swingTimes.strike - 0.004, contact, undefined));
         assert.ok(headOf(contact).sub(before).normalize().dot(edge) > 0.95, label);
-    }}}}
+    }}}}}
 });
 
 test("a swing moves without a jump and its sounds stay within range", () =>
@@ -269,20 +303,19 @@ test("a swing moves without a jump and its sounds stay within range", () =>
     }
 });
 
-const degrees = 180 / Math.PI;
 const seenFrom = (x, eye, z, pitch) => new Matrix4().compose(new Vector3(x, eye, z), new Quaternion().setFromEuler(new Euler(pitch, 0, 0)), new Vector3(1, 1, 1));
 
 /** Blows at a trunk over distance, aim, height, slant, eye height and where one looks, at the ground, and past everything. */
 function* blows()
 {
     const radius = 0.16;
-    for (const eye of [1, 1.4, 1.75, 2]) {for (const distance of [0.35, 0.6, 1, 1.4, 1.75]) {for (const aside of [-0.13, 0, 0.13]) {for (const [height, look] of [[0.45, 0.1], [0.45, 0.45], [0.8, 0.8], [1.1, 1.1], [1.1, 1.8]]) {for (const slant of [43, 6])
+    for (const eye of [1, 1.4, 1.75, 2]) {for (const distance of [0.35, 0.6, 1, 1.4, 1.75]) {for (const aside of [-0.13, 0, 0.13]) {for (const [height, look] of [[0.45, 0.1], [0.45, 0.45], [0.8, 0.8], [1.1, 1.1], [1.1, 1.8]]) {for (const slant of [43, 6]) {for (const further of [-30, 0, 20, 30])
     {
         if (Math.hypot(distance, look - eye) > 1.8) {continue;}
-        const z = Math.sqrt(radius ** 2 - aside ** 2);
-        const aim = { at: [aside, height, z], out: [aside / radius, z / radius], slant: slant / degrees, above: height };
-        yield { label: `eye ${eye}, ${distance} m, ${aside} aside, ${height} high seen at ${look}, ${slant} degrees`, met: "notch", aim, radius, seen: seenFrom(aside, eye, z + distance, Math.atan2(look - eye, distance)) };
-    }}}}}
+        const { z, out } = landing(radius, aside, distance, further);
+        const aim = { at: [out[0] * radius, height, out[1] * radius], out, slant: slant / degrees, above: height };
+        yield { label: `eye ${eye}, ${distance} m, ${aside} aside, ${height} high seen at ${look}, ${slant} degrees, ${further} further`, met: "notch", aim, radius, seen: seenFrom(aside, eye, z + distance, Math.atan2(look - eye, distance)) };
+    }}}}}}
     for (const eye of [1, 1.4, 1.75]) {for (const pitch of [-1.48, -1.3])
     {
         yield { label: `the ground from ${eye} at ${pitch}`, met: "ground", aim: { at: [0, 0, eye / Math.tan(pitch)], out: [0, 1] }, seen: seenFrom(0, eye, 0, pitch) };
