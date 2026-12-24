@@ -4,13 +4,23 @@ import { BufferGeometry, Color, Float32BufferAttribute } from "three/webgpu";
 // along +x. Both parts are lofted from cross-sections.
 
 /** How far the edge stands out from the middle of the head. */
-export const edgeReach = 0.115;
+export const edgeReach = 0.132;
 /** From the head to where the hands end. */
 export const handleLength = 0.88;
 /** From the head to the middle of the lower hand. */
 export const gripBelow = 0.76;
 /** How far the middle of the edge lies below the middle of the head. */
-export const edgeDrop = 0.018;
+export const edgeDrop = 0.02;
+
+const handleTop = 0.036;
+const handleRun = handleLength + handleTop + 0.04;
+
+/** How far the handle's middle lies towards the edge at a height above the middle of the head. */
+export function handleBend(y: number): number
+{
+    const u = (handleTop - y) / handleRun;
+    return 0.014 * Math.sin(u * 2 * Math.PI) * u - 0.02 * Math.max(0, u - 0.86) / 0.14;
+}
 
 type Ring = [number, number, number][];
 
@@ -65,8 +75,8 @@ function head(): BufferGeometry
 {
     // Along x: the middle's height, half the height, half the thickness.
     const sections = [
-        [-0.047, 0, 0.026, 0.013], [-0.043, 0, 0.03, 0.0165], [-0.02, 0, 0.0305, 0.0175], [0.012, 0, 0.029, 0.017], [0.035, -0.001, 0.029, 0.0125],
-        [0.06, -0.005, 0.035, 0.0085], [0.082, -0.01, 0.045, 0.006], [0.1, -0.0145, 0.055, 0.0042], [0.1015, -0.015, 0.0555, 0.0039], [edgeReach, -edgeDrop, 0.06, 0.0003],
+        [-0.054, 0, 0.029, 0.0145], [-0.049, 0, 0.0335, 0.0185], [-0.023, 0, 0.034, 0.0193], [0.013, 0, 0.032, 0.0185], [0.039, -0.001, 0.032, 0.0136],
+        [0.068, -0.0055, 0.039, 0.0092], [0.094, -0.011, 0.0505, 0.0064], [0.115, -0.016, 0.062, 0.0044], [0.1167, -0.0165, 0.0625, 0.0041], [edgeReach, -edgeDrop, 0.0675, 0.0003],
     ] as const;
     const points = 28;
     const [forged, ground, edge] = [new Color(0x7a756d), new Color(0xb3b1ac), new Color(0xe6e4df)];
@@ -84,14 +94,12 @@ function handle(): BufferGeometry
 {
     const points = 16;
     const count = 30;
-    const top = 0.036;
     const wood = new Color(0xb58d5c);
     const worn = new Color(0x96683c);
     const rings = Array.from({ length: count + 1 }, (_, r) =>
     {
         const u = r / count;
-        const y = top - u * (handleLength + top + 0.04);
-        const curve = 0.014 * Math.sin(u * 2 * Math.PI) * u - 0.02 * Math.max(0, u - 0.86) / 0.14;
+        const y = handleTop - u * handleRun;
         const swell = Math.exp(-(((u - 0.96) / 0.05) ** 2));
         const wide = 0.0165 + 0.004 * (1 - u) ** 3 + 0.006 * swell;
         const thick = 0.0115 + 0.003 * swell;
@@ -99,7 +107,7 @@ function handle(): BufferGeometry
         {
             // Runs the other way round than the head's, since y falls along it.
             const [x, z] = around(points, i, 0.9);
-            return [curve + wide * x, y, thick * z];
+            return [handleBend(y) + wide * x, y, thick * z];
         });
     });
     return loft(rings, (ring, i) => wood.clone().lerp(worn, 0.75 * Math.max(0, (ring / count - 0.55) / 0.45) ** 0.7).multiplyScalar(0.93 + 0.07 * Math.sin(i * 2.4)));

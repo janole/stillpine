@@ -7,13 +7,16 @@ import { Euler, Matrix4, Quaternion, Vector3 } from "three/webgpu";
 import { attachControls } from "../src/controls.ts";
 import { axeNoises } from "../src/axe-sound.ts";
 import { createAxe, swingTimes } from "../src/axe.ts";
-import { contactHold, swingHold } from "../src/axe-pose.ts";
-import { edgeReach, gripBelow } from "../src/axe-shape.ts";
+import { armLengths, inSight } from "../src/arm-pose.ts";
+import { axeArms, axeHold, contactHold, swingHold, upperHand } from "../src/axe-pose.ts";
+import { axeShape, edgeReach, gripBelow } from "../src/axe-shape.ts";
+import { gloveShapes } from "../src/glove-shape.ts";
 import { createEdits, decodeEdits, encodeEdits, placementVersion } from "../src/edits.ts";
 import { createRandom } from "../src/noise.ts";
 import { notchDepth, struck, woodLeft } from "../src/notch.ts";
 import { notchedShape } from "../src/notch-shape.ts";
 import { createPhysics } from "../src/physics.ts";
+import { sleeves } from "../src/sleeve-shape.ts";
 import { solidAfter, trunkSolids } from "../src/solids.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { dimensions, treeShape } from "../src/tree-shape.ts";
@@ -259,4 +262,150 @@ test("a swing moves without a jump and its sounds stay within range", () =>
         assert.ok(samples.every(Number.isFinite) && peak > 0.1 && peak <= 1, `${name}: ${peak}`);
         assert.ok(Math.abs(samples.at(-1)) < 0.02, name);
     }
+});
+
+const degrees = 180 / Math.PI;
+const seenFrom = (x, eye, z, pitch) => new Matrix4().compose(new Vector3(x, eye, z), new Quaternion().setFromEuler(new Euler(pitch, 0, 0)), new Vector3(1, 1, 1));
+
+/** Blows at a trunk over distance, aim, height, slant, eye height and where one looks, at the ground, and past everything. */
+function* blows()
+{
+    const radius = 0.16;
+    for (const eye of [1, 1.4, 1.75, 2]) {for (const distance of [0.35, 0.6, 1, 1.4, 1.75]) {for (const aside of [-0.13, 0, 0.13]) {for (const [height, look] of [[0.45, 0.1], [0.45, 0.45], [0.8, 0.8], [1.1, 1.1], [1.1, 1.8]]) {for (const slant of [43, 6])
+    {
+        if (Math.hypot(distance, look - eye) > 1.8) {continue;}
+        const z = Math.sqrt(radius ** 2 - aside ** 2);
+        const aim = { at: [aside, height, z], out: [aside / radius, z / radius], slant: slant / degrees, above: height };
+        yield { label: `eye ${eye}, ${distance} m, ${aside} aside, ${height} high seen at ${look}, ${slant} degrees`, met: "notch", aim, radius, seen: seenFrom(aside, eye, z + distance, Math.atan2(look - eye, distance)) };
+    }}}}}
+    for (const eye of [1, 1.4, 1.75]) {for (const pitch of [-1.48, -1.3])
+    {
+        yield { label: `the ground from ${eye} at ${pitch}`, met: "ground", aim: { at: [0, 0, eye / Math.tan(pitch)], out: [0, 1] }, seen: seenFrom(0, eye, 0, pitch) };
+    }}
+    yield { label: "a miss", met: "miss", seen: seenFrom(0, 1.75, 0, 0) };
+}
+
+const bent = ({ shoulder, elbow, wrist }) => shoulder.clone().sub(elbow).angleTo(wrist.clone().sub(elbow)) * degrees;
+// Within the widest view there is.
+const shown = place => place.z < -0.05 && Math.abs(place.y) < -1.1 * place.z;
+
+test("the arms keep their length and hold the handle through every swing without a jump", () =>
+{
+    for (const { label, met, aim, radius, seen } of blows())
+    {
+        let last;
+        for (let t = 0; t <= swingTimes.over; t += 1 / 120)
+        {
+            const hold = swingHold(t, aim && contactHold(aim, seen), met);
+            const arms = axeArms(hold, upperHand(t));
+            const inverse = hold.turn.clone().invert();
+            for (const [i, arm] of arms.entries())
+            {
+                const at = `${label}, ${i ? "right" : "left"} at ${t.toFixed(3)}`;
+                assert.ok(Math.abs(arm.shoulder.distanceTo(arm.elbow) - armLengths.upper) < 1e-6, at);
+                assert.ok(Math.abs(arm.elbow.distanceTo(arm.wrist) - armLengths.fore) < 1e-6, at);
+                assert.ok(Math.abs(arm.wrist.distanceTo(arm.grip) - armLengths.hand) < 1e-6, at);
+                assert.ok(bent(arm) > 50 && bent(arm) < 155, `${at}: elbow at ${bent(arm)}`);
+                // The elbow points to its own side of the arm.
+                const middle = arm.shoulder.clone().lerp(arm.wrist, 0.5);
+                assert.ok((arm.elbow.x - middle.x) * arm.side > -0.04, `${at}: elbow ${arm.elbow.x - middle.x}`);
+                // The fist is on the handle, between its end and the head.
+                const held = arm.grip.clone().sub(hold.grip).applyQuaternion(inverse);
+                assert.ok(Math.hypot(held.x, held.z) < 0.02 && held.y > -1e-6 && held.y < gripBelow - 0.13, at);
+                assert.ok(inSight(arm.chest) < 0, `${at}: chest in view`);
+                const before = last?.[i];
+                if (!before) {continue;}
+                assert.ok(arm.grip.distanceTo(before.grip) < 0.25, `${at}: hand jumps`);
+                if (shown(arm.elbow) || shown(before.elbow))
+                {
+                    assert.ok(arm.elbow.distanceTo(before.elbow) - arm.grip.distanceTo(before.grip) < 0.1, `${at}: elbow jumps`);
+                }
+                if (shown(arm.grip)) {assert.ok(arm.hand.angleTo(before.hand) * degrees < 25, `${at}: hand turns`);}
+            }
+            assert.ok(arms[0].grip.distanceTo(arms[1].grip) > 0.11, `${label}: hands meet`);
+            // In the wood and coming back out, hands and forearms are clear of trunk and ground.
+            if (t > swingTimes.strike - 0.01 && t < swingTimes.strike + 0.13 && aim)
+            {
+                for (const { grip, wrist, elbow } of arms)
+                {
+                    for (const place of [grip, wrist, elbow].filter(shown).map(each => each.clone().applyMatrix4(seen)))
+                    {
+                        if (radius) {assert.ok(Math.hypot(place.x, place.z) > radius + 0.05, `${label}: in the trunk`);}
+                    }
+                    assert.ok(grip.clone().applyMatrix4(seen).y > 0.05, `${label}: hand in the ground`);
+                }
+            }
+            last = arms;
+        }
+    }
+});
+
+test("put away, neither axe nor arms are in any view, and they come up without a jump", () =>
+{
+    const seen = seenFrom(0, 1.75, 0, 0);
+    const at = raised =>
+    {
+        const hold = axeHold({ raised }, seen);
+        return { hold, arms: axeArms(hold, upperHand(undefined)) };
+    };
+    const { hold, arms } = at(0);
+    assert.ok(inSight(headOf(hold), 0.12) < 0);
+    for (const arm of arms)
+    {
+        for (const [part, room] of [["grip", 0.06], ["wrist", 0.05], ["elbow", 0.065], ["shoulder", 0.08], ["chest", 0.08]]) {assert.ok(inSight(arm[part], room) < 0.001, `${arm.side} ${part}: ${inSight(arm[part], room)}`);}
+    }
+    let last = arms;
+    for (let raised = 0; raised <= 1; raised += 1 / 26)
+    {
+        const next = at(raised).arms;
+        for (const [i, arm] of next.entries()) {assert.ok(arm.elbow.distanceTo(last[i].elbow) < 0.1, `${raised}`);}
+        last = next;
+    }
+});
+
+test("gloves and sleeves are closed, and the blade is as large as drawn", () =>
+{
+    const closed = (geometry, name) =>
+    {
+        const { index, attributes: { position, normal } } = geometry;
+        assert.ok([position, normal].every(({ array }) => array.every(Number.isFinite)), name);
+        // Every edge is met from both sides; places that coincide count as one.
+        const ids = new Map();
+        const same = Array.from({ length: position.count }, (_, i) =>
+        {
+            const key = [position.getX(i), position.getY(i), position.getZ(i)].map(value => Math.round(value * 1e6)).join();
+            return ids.get(key) ?? ids.set(key, i).get(key);
+        });
+        const open = new Map();
+        const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+        let volume = 0;
+        for (let i = 0; i < index.count; i += 3)
+        {
+            const corners = [0, 1, 2].map(j => same[index.getX(i + j)]);
+            for (const j of [0, 1, 2])
+            {
+                const [from, to] = [corners[j], corners[(j + 1) % 3]];
+                if (from !== to) {for (const [key, by] of [[`${from},${to}`, 1], [`${to},${from}`, -1]]) {open.set(key, (open.get(key) ?? 0) + by);}}
+            }
+            [a, b, c].forEach((corner, j) => { corner.fromBufferAttribute(position, corners[j]); });
+            volume += a.dot(b.clone().cross(c)) / 6;
+        }
+        return { gaps: [...open.values()].filter(Boolean).length, volume };
+    };
+    for (const glove of Object.values(gloveShapes()))
+    {
+        const { gaps, volume } = closed(glove, "glove");
+        assert.equal(gaps, 0);
+        assert.ok(volume > 2e-4 && volume < 9e-4, `${volume}`);
+    }
+    const { geometry, lay } = sleeves();
+    lay(axeArms(axeHold({ raised: 1 }, new Matrix4()), upperHand(undefined)));
+    const { gaps, volume } = closed(geometry, "sleeves");
+    // Only the hems' small rings are open, inside the gloves.
+    assert.equal(gaps, 2 * 2 * 26);
+    assert.ok(volume > 0, `${volume}`);
+    const { head } = axeShape();
+    head.computeBoundingBox();
+    const size = head.boundingBox.getSize(new Vector3());
+    assert.ok(size.x > 0.18 && size.x < 0.19 && size.y > 0.13 && size.y < 0.14, size.toArray().join());
 });

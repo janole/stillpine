@@ -1,12 +1,13 @@
 import { Group, Matrix4, Mesh, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
-import { axeHold } from "./axe-pose.ts";
+import { createArms } from "./arms.ts";
+import { axeArms, axeHold, upperHand } from "./axe-pose.ts";
 import { axeShape, gripBelow } from "./axe-shape.ts";
 import type { Layer } from "./layer.ts";
 
-// The axe in view (`axe.ts` swings it, `axe-pose.ts` holds it). A camera layer
-// of its own keeps it out of the lake's mirror, where it would float without anyone holding it, and
-// it casts no shadow for the same reason.
+// The axe in view and the arms that hold it (`axe.ts` swings it, `axe-pose.ts` holds it). A camera
+// layer of their own keeps them out of the lake's mirror, where they would float without a body, and
+// they cast no shadow for the same reason.
 
 /** The axe held by the walker. */
 export const axeLayer: Layer = {
@@ -25,10 +26,13 @@ export const axeLayer: Layer = {
             mesh.layers.set(1);
             axe.add(mesh);
         }
+        const arms = createArms();
+        for (const mesh of arms.meshes) {mesh.layers.set(1);}
+        const held = new Group().add(axe, ...arms.meshes);
         camera.layers.enable(1);
         axe.matrixAutoUpdate = false;
-        axe.visible = false;
-        scene.add(axe);
+        held.visible = false;
+        scene.add(held);
 
         const seen = new Matrix4();
         const one = new Vector3(1, 1, 1);
@@ -41,14 +45,18 @@ export const axeLayer: Layer = {
             if (warms)
             {
                 warming--;
-                axe.matrix.makeScale(0, 0, 0);
-                axe.matrixWorldNeedsUpdate = true;
+                for (const part of held.children)
+                {
+                    part.matrix.makeScale(0, 0, 0);
+                    part.matrixWorldNeedsUpdate = true;
+                }
             }
-            axe.visible = warms || !!frame;
+            held.visible = warms || !!frame;
             if (!frame) {return;}
             seen.compose(camera.position, camera.quaternion, one);
-            const { grip, turn } = axeHold(frame, seen);
-            axe.matrix.compose(grip, turn, one).multiply(head).premultiply(seen);
+            const hold = axeHold(frame, seen);
+            arms.pose(axeArms(hold, upperHand(frame.swing)), seen);
+            axe.matrix.compose(hold.grip, hold.turn, one).multiply(head).premultiply(seen);
             axe.matrixWorldNeedsUpdate = true;
         };
     },
