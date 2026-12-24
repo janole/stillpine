@@ -94,7 +94,7 @@ only for a moment after a change. A row that changes the picture dispatches
 
 - `src/noise.ts` - seeded PRNG, 2D gradient noise and a tiling noise image.
 - `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance, answered for the nearest lake.
-- `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, the opening in the trees towards it, and the level the mist takes between them.
+- `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, the openings in the trees towards it, how many reeds and stones its banks get, and the level the mist takes between them.
 - `src/outer-ring.ts` - the country beyond the inner two kilometres: its roads as smooth curves, hills, bogs and clear-cuts.
 - `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and nearest segment index.
 - `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
@@ -103,6 +103,7 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/lake-stream.ts` - draws at most one lake, the nearest: asked of the worker 330 m from its bank, attached in steps of about 2 ms and 600 kB a frame, shown from 198 m and released beyond 380 m. A jump builds it on the page at once. Materials are shared by all lakes, so arriving compiles nothing. A layer adds its part to `context.lakes`.
 - `src/lake-worker.ts` - prepares a lake, or lays its water out again around a walker on its bank, off the page.
 - `src/lake-data.ts` - all a lake consists of as typed arrays: placement, water surface, wind shelter and depth map.
+- `src/footprints.ts` - finds the stones near a point, so plants keep off them.
 - `src/lake-instances.ts` - packs a lake's stones, logs, reeds and plants into instance buffers.
 - `src/instances.ts` - instance buffers without a copy on the page, square cells, and freeing a mesh completely.
 - `src/lake-map.ts` - a texture that follows the drawn lake without touching the shaders that read it.

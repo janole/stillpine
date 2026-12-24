@@ -26,7 +26,7 @@ export interface MapNow
 const onRoad = 15;
 
 /** Where along a road its name stands, as a share of its length, for those whose middle is crowded. */
-const nameSpots: Record<string, number> = { straight: 0.3, north: 0.78, west: 0.32, cut: 0.12, marsh: 0.35, climb: 0.25, ford: 0.9 };
+const nameSpots: Record<string, number> = { straight: 0.3, north: 0.78, west: 0.67, cut: 0.12, marsh: 0.35, climb: 0.25, ford: 0.9, Siikatie: 0.85, Vaaratie: 0.2, Selkätie: 0.17 };
 
 /** The point a share of the way along a path. */
 function along(path: readonly (readonly [number, number])[], share: number): [number, number]
@@ -86,7 +86,10 @@ export function createMapPanel(terrain: Terrain, painter: ReturnType<typeof mapP
         for (const lake of terrain.lakes)
         {
             const [x, y] = toCanvas(view, lake.x, lake.z);
-            pen.text(lake.name, x + 26, y + 5, 15, "water", { align: "left", strong: false });
+            const edge = lake.radius * view.scale;
+            // Beside Kuikkajärvi stands a road's name.
+            if (lake.name === "Kuikkajärvi") {pen.text(lake.name, x, y + edge + 16, 15, "water", { align: "center", strong: false });}
+            else {pen.text(lake.name, x + edge + 7, y + 5, 15, "water", { align: "left", strong: false });}
         }
         if (parked)
         {

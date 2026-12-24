@@ -28,7 +28,7 @@ export function placeLakebed(terrain: Terrain, trees: readonly TreeSpot[], heigh
             const rim = smoothstep(1.8, 0, Math.abs(edge));
             const open = smoothstep(3, lake.radius, fetch(x, z));
             const patch = smoothstep(-0.45, 0.45, scatter(x * 0.7, z * 0.7));
-            if (random() > (0.25 + 0.48 * open + 0.4 * rim) * patch) {continue;}
+            if (random() > (0.25 + 0.48 * open + 0.4 * rim) * patch * lake.dressing.stones) {continue;}
             const radius = 0.025 + random() ** 3 * (0.13 + 0.52 * rim);
             const y = height(x, z);
             if (y + radius >= lake.level - 0.04) {continue;}
@@ -67,7 +67,7 @@ export function shoreRocks({ roadAt }: Terrain, water: WaterSampler)
     const random = createRandom(lake.seed + 642);
     for (const { outline, water: wet } of shorelines(lake))
     {
-        for (let i = 0; i < 320 * outline.radius / drawnRadius; i++)
+        for (let i = 0; i < 320 * lake.dressing.stones * outline.radius / drawnRadius; i++)
         {
             const angle = Math.floor(i / 10) * 2.4 + (random() - 0.5) * 0.19;
             const dx = Math.cos(angle);

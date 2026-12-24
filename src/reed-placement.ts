@@ -1,3 +1,4 @@
+import { footprintsNear } from "./footprints.ts";
 import { createNoise2, createRandom, smoothstep } from "./noise.ts";
 import type { Circle, Terrain } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
@@ -24,10 +25,13 @@ export function placeReeds({ roadAt }: Terrain, water: WaterSampler, height: Ter
     stones: readonly { x: number; z: number; radius: number }[])
 {
     const { lake } = water;
+    const { reeds, tall } = lake.dressing;
     const random = createRandom(lake.seed + 831);
     const beds = createNoise2(lake.seed + 832);
     const plants: Clump[] = [];
+    const near = footprintsNear(stones);
     const span = lake.radius + 16;
+    const spread = 0.3 * (reeds - 1);
     for (let i = -span; i < span; i += 0.42)
     {
         for (let j = -span; j < span; j += 0.42)
@@ -41,17 +45,17 @@ export function placeReeds({ roadAt }: Terrain, water: WaterSampler, height: Ter
                 ? smoothstep(2.4, 5.8, Math.abs(across) + Math.min(0, beds(x * 0.21, z * 0.21) * 4)) : 1;
             if (!gap) {continue;}
             const { depth } = water.sample(x, z);
-            if (depth > 1.5) {continue;}
+            if (depth > (tall ? 1.5 : 0.5)) {continue;}
             // Test just offshore even for sedges on dry ground, where fetch is always zero.
             const [dx, dz] = lake.offshore(x, z);
             const inset = Math.max(0, bank + 0.65) / Math.hypot(dx, dz);
             const fetch = water.fetch(x + dx * inset, z + dz * inset);
-            const shelter = smoothstep(21, 5, fetch);
+            const shelter = smoothstep(21 * reeds, 5 * reeds, fetch);
             const patch = -beds(x * 0.09, z * 0.09) + 0.32 * beds(x * 0.6, z * 0.6);
             const edge = depth < 0.24;
-            if (random() >= gap * shelter * smoothstep(-0.2, 0.24, patch) * (edge ? 0.53 : 1)) {continue;}
-            if (stones.some(s => (x - s.x) ** 2 + (z - s.z) ** 2 < (s.radius + 0.18) ** 2)) {continue;}
-            const kind = species(bank, depth, random());
+            if (random() >= gap * shelter * smoothstep(-0.2 - spread, 0.24 - spread, patch) * (edge ? 0.53 : 1)) {continue;}
+            if (near(x, z).some(s => (x - s.x) ** 2 + (z - s.z) ** 2 < (s.radius + 0.18) ** 2)) {continue;}
+            const kind = species(bank, tall ? depth : 0, random());
             const size = { sedge: 0.48, horsetail: 0.78, reed: 1.5, clubrush: 1.58 }[kind];
             plants.push({ kind, x, y: height(x, z), z, height: size * (1 + random() * (kind === "reed" ? 1 : 0.6)),
                 turn: random() * Math.PI, tone: 0.55 + random() * 0.55 });

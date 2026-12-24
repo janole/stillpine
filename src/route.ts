@@ -70,11 +70,15 @@ export function lakeApproach(terrain: Terrain, lake: Lake): Pose
 {
     if (lake === terrain.home) {return namedViews(terrain).shore;}
     let from = { x: lake.x + 2 * lake.radius, z: lake.z };
+    let least = Infinity;
     for (const { path } of terrain.links)
     {
         for (const [x, z] of path)
         {
-            if (Math.hypot(x - lake.x, z - lake.z) < Math.hypot(from.x - lake.x, from.z - lake.z)) {from = { x, z };}
+            const distance = Math.hypot(x - lake.x, z - lake.z);
+            if (distance >= least) {continue;}
+            least = distance;
+            from = { x, z };
         }
     }
     const at = bank(from, lake);

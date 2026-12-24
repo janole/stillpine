@@ -9,6 +9,9 @@ export type Condition = "smooth" | "rutted" | "washboard" | "wet";
 /** Road geometry and wear at the nearest point on a link. */
 export interface Alignment
 {
+    /** The nearest point of the centreline. */
+    x: number;
+    z: number;
     distance: number;
     side: number;
     along: number;
@@ -114,6 +117,8 @@ export function roadNetwork(walk: { x: number; z: number }[], start: number, for
         let winner: Line | undefined;
         let side = 0;
         let along = 0;
+        let atX = 0;
+        let atZ = 0;
         for (const line of candidates(x, z))
         {
             const t = project(line, x, z);
@@ -125,10 +130,12 @@ export function roadNetwork(walk: { x: number; z: number }[], start: number, for
             winner = line;
             side = Math.sign(dz * line.dx - dx * line.dz);
             along = line.start + t * line.length;
+            atX = x - dx;
+            atZ = z - dz;
         }
         if (!winner) {throw new Error("Missing road");}
         const distance = Math.sqrt(best);
-        return { distance, side: side * distance, along, halfWidth: winner.halfWidth, condition: winner.condition, link: winner.link };
+        return { x: atX, z: atZ, distance, side: side * distance, along, halfWidth: winner.halfWidth, condition: winner.condition, link: winner.link };
     };
     return { links, nearest };
 }

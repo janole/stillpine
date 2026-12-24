@@ -49,7 +49,7 @@ export function lakeSightlines(terrain: Terrain): Sightline[]
 /** The corridors through the streamed stand to the lakes beyond the walk. */
 export function lakeOpenings({ lakes }: Terrain): Sightline[]
 {
-    return lakes.flatMap(({ x, z, opening }) => opening ? [{ from: opening, to: { x, z }, width: opening.width, spread: opening.spread, ragged: 5 }] : []);
+    return lakes.flatMap(({ x, z, openings }) => openings.map(opening => ({ from: opening, to: { x, z }, width: opening.width, spread: opening.spread, ragged: 5 })));
 }
 
 /** The stand around the walk, clear of the named views and the sightlines. */
@@ -87,7 +87,7 @@ export function placeTrees(terrain: Terrain, keepClear: Circle[], sightlines: Si
             if (shore < 1.5 + margin * 3) { continue; }
             if (terrain.clearCut(x, z)) { continue; }
             if (exclusions.some(circle => inside(circle, x, z))) { continue; }
-            if (sightlines.some(line => inCorridor(line, x, z, line.ragged && line.ragged * density(x / 9, z / 9)))) { continue; }
+            if (!onIsland(terrain, x, z) && sightlines.some(line => inCorridor(line, x, z, line.ragged && line.ragged * density(x / 9, z / 9)))) { continue; }
 
             // Birch favours damp low ground. Young trees fill some gaps along the
             // better-lit edges, with occasional recruits under the mature canopy.
@@ -121,6 +121,12 @@ function treeGrid(terrain: Terrain, tile?: Circle)
 function inside(circle: Circle, x: number, z: number): boolean
 {
     return Math.hypot(x - circle.x, z - circle.z) < circle.radius;
+}
+
+// An island in view keeps its trees.
+function onIsland({ lakeAt }: Terrain, x: number, z: number): boolean
+{
+    return lakeAt(x, z).islands.some(island => island.distance(x, z) < 0);
 }
 
 /** Whether a point lies in a sightline's widening corridor, taken `wider` metres to either side. */
