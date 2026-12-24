@@ -1,5 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from "three/webgpu";
 
+import type { Bow } from "./bow.ts";
+import { bowAt, bowFrom } from "./bow.ts";
 import type { Random } from "./noise.ts";
 import { createRandom } from "./noise.ts";
 
@@ -86,6 +88,12 @@ export function dimensions(birch: boolean, young: boolean)
     return birch ? { height: 14, radius: 0.15 } : { height: 20, radius: 0.24 };
 }
 
+/** The curve of the stem `treeShape` grows from a seed. */
+export function stemBow(seed: number): Bow
+{
+    return bowFrom(createRandom(seed));
+}
+
 /** Builds one reusable tree in metres, with its origin on the soil. */
 export function treeShape(birch: boolean, young: boolean, seed: number, near: boolean)
 {
@@ -161,12 +169,12 @@ function sprout(birch: boolean, young: boolean, seed: number, near: boolean): Tr
     const { height, radius } = dimensions(birch, young);
     const wood = new Surface();
     const foliage = new Surface();
-    const lean = random() * 0.06;
-    const phase = random() * tau;
+    const bow = bowFrom(random);
+    const { phase } = bow;
     const stem = (y: number): Vector3 =>
     {
-        const t = Math.max(0, y / height);
-        return new Vector3(lean * y * t, y, 0.023 * y * Math.sin(phase + t * 6) * t);
+        const [x, z] = bowAt(bow, y, height);
+        return new Vector3(x, y, z);
     };
     const crown = young ? 0.13 : (birch ? 0.22 : 0.49) + random() * 0.16;
     return { wood, foliage, stem, height, radius, phase, crown, birch, young, near, random };

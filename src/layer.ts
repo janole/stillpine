@@ -1,9 +1,11 @@
 import type { BufferGeometry, MeshStandardNodeMaterial, Node, PerspectiveCamera, Scene } from "three/webgpu";
 
 import type { AxeFrame } from "./axe.ts";
+import type { Curve } from "./bow.ts";
 import type { Conditions } from "./conditions.ts";
 import type { DrivingFrame } from "./driving.ts";
 import type { Edits } from "./edits.ts";
+import type { FellingFrame } from "./felling.ts";
 import type { Board } from "./fx.ts";
 import type { ImpactFrame } from "./impacts.ts";
 import type { LakeLayer } from "./lake-stream.ts";
@@ -59,6 +61,8 @@ export interface LayerContext
     views: Record<ViewName, Pose>;
     /** Tree footprints shared by everything that must agree with the stand. */
     trees: readonly TreeSpot[];
+    /** How the drawn trunks curve, by tree, for the colliders of a felled one. The layer that draws them fills it in. */
+    curves: Map<string, Curve>;
     settings: Settings;
     /** The technique switchboard: which option each technique draws and its band edges. */
     fx: Board;
@@ -80,6 +84,8 @@ export interface LayerFrame
     vehicle?: DrivingFrame;
     /** Young trees giving way to the 4×4, while there is one. */
     impacts?: ImpactFrame;
+    /** Trees the axe brought down that are still falling. */
+    felling?: FellingFrame;
     /** The axe, while it is out. */
     axe?: AxeFrame;
     /** The camera's eye position in metres. */

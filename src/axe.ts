@@ -9,8 +9,8 @@ import type { Contact, Physics } from "./physics.ts";
 // and the ground turn the axe away. It comes out with the first swing and is put away some seconds
 // after the last. It only listens to the mouse and holds nothing the walker could bump into.
 
-/** What the axe met: a trunk it cut, one with only a hinge left, dead wood, a stone, the ground, a vehicle or nothing. */
-export type StrikeKind = "notch" | "hinge" | "wood" | "stone" | "ground" | "body" | "miss";
+/** What the axe met: a trunk it cut, one it brought down, a notch that goes no deeper, dead wood, a stone, the ground, a vehicle or nothing. */
+export type StrikeKind = "notch" | "fell" | "hinge" | "wood" | "stone" | "ground" | "body" | "miss";
 
 /** One swing's end. */
 export interface Strike
@@ -62,9 +62,9 @@ const slants = [43 * Math.PI / 180, 6 * Math.PI / 180] as const;
 // Matches the root flare the trunk's collider allows for (`solids.ts`).
 const flare = 1.15;
 
-const noises: Readonly<Record<Exclude<StrikeKind, "miss">, AxeNoise>> = { notch: "wood", hinge: "dull", wood: "dull", stone: "stone", ground: "ground", body: "stone" };
+const noises: Readonly<Record<Exclude<StrikeKind, "miss">, AxeNoise>> = { notch: "wood", fell: "wood", hinge: "dull", wood: "dull", stone: "stone", ground: "ground", body: "stone" };
 // How far a blow nods the head down and rolls it, in radians.
-const kicks: Readonly<Record<StrikeKind, number>> = { notch: 0.016, hinge: 0.011, wood: 0.011, stone: 0.02, ground: 0.012, body: 0.02, miss: 0 };
+const kicks: Readonly<Record<StrikeKind, number>> = { notch: 0.016, fell: 0.016, hinge: 0.011, wood: 0.011, stone: 0.02, ground: 0.012, body: 0.02, miss: 0 };
 
 function sideOf(x: number, z: number): number
 {
@@ -116,9 +116,10 @@ export function createAxe(physics: Pick<Physics, "ray">, edits: Edits, { sound, 
         if (typeof on === "string") {return { kind: on };}
         if (on.kind === "stone") {return { kind: "stone" };}
         if (on.kind !== "trunk" || on.id === undefined) {return { kind: "wood" };}
-        const notch = edits.strike({ target: on.id, height: contact.y - on.y, side: sideOf(contact.x - on.x, contact.z - on.z) });
-        if (notch) {record();}
-        return { kind: notch ? "notch" : "hinge", target: on.id };
+        const edit = edits.strike({ target: on.id, height: contact.y - on.y, side: sideOf(contact.x - on.x, contact.z - on.z) });
+        if (!edit) {return { kind: "hinge", target: on.id };}
+        record();
+        return { kind: edit.kind, target: on.id };
     };
 
     const stepKick = (step: number) =>

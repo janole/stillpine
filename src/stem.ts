@@ -1,6 +1,6 @@
 import { Euler, Quaternion, Vector3 } from "three/webgpu";
 
-import type { Bend, Break, Lie } from "./edits.ts";
+import type { Bend, Lie } from "./edits.ts";
 import { createRandom } from "./noise.ts";
 import type { Sapling } from "./solids.ts";
 
@@ -98,10 +98,9 @@ export function lieAt(offset: Vector3, rotation: Quaternion): Lie
     return [offset.x * centimetres, offset.y * centimetres, offset.z * centimetres, x * tenths, y * tenths, z * tenths];
 }
 
-/** Where a broken stem lies: its broken end, the way it points and its length above the break. */
-export function restingStem({ side, lie }: Break, foot: { x: number; y: number; z: number }, { height: tall, radius, turn }: Sapling, height: (x: number, z: number) => number)
+/** Where a broken or felled stem lies: its lower end, the way it points and its length above the `stump`. */
+export function restingStem({ side, lie }: { side: number; lie?: Lie }, foot: { x: number; y: number; z: number }, { height: tall, radius, turn }: Sapling, height: (x: number, z: number) => number, stump = breakHeight * tall)
 {
-    const stump = breakHeight * tall;
     const length = tall - stump;
     let base: [number, number, number];
     let rotation: Quaternion;

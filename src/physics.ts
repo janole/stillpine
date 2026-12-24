@@ -26,13 +26,13 @@ export interface Probe
     resting: () => boolean;
 }
 
-/** What a ray met: a solid as it is now, the ground, or something else such as a vehicle. */
+/** What a ray met: a solid as it is now, the ground, a tree on its way down, or something else such as a vehicle. */
 export interface Contact
 {
     x: number;
     y: number;
     z: number;
-    on: Solid | "ground" | "body";
+    on: Solid | "ground" | "body" | "wood";
 }
 
 /** The physics world and its fixed-step clock. */
@@ -71,8 +71,12 @@ export interface Physics
     onStep: (hook: () => void) => void;
     /** The young trees within `reach` metres of a place, as seeded. */
     saplings: (x: number, z: number, reach: number) => TrunkSolid[];
+    /** Whether a falling tree touched the heavy vehicle's chassis in the last step. */
+    onHeavy: (body: InstanceType<Jolt["BodyID"]>) => boolean;
     /** Whether young trees are solid to the heavy vehicle, as they are until something else pushes back for them. */
     blockHeavy: (solid: boolean) => void;
+    /** A tree in the scene, as seeded. */
+    trunk: (id: string) => TrunkSolid | undefined;
     /** The first thing the walker would bump into along a ray, `reach` metres in a unit direction. The walker itself is not in the way. */
     ray: (from: readonly [number, number, number], along: readonly [number, number, number], reach: number) => Contact | undefined;
     /** Rebuilds the compounds holding these solids after `standing` changed its answer for them. */
@@ -106,12 +110,15 @@ export const layerHeavyWheels = 5;
 export const layerFalling = 6;
 /** The same stem once it may no longer lie on the vehicle. */
 export const layerSettling = 7;
-const layerCount = 8;
+/** A tree the axe brought down: like a falling stem, but it also meets the walker. */
+export const layerFelled = 8;
+const layerCount = 9;
 const meetings: readonly (readonly [number, number])[] = [
     [layerStatic, layerMoving], [layerMoving, layerMoving], [layerYoung, layerMoving], [layerDebris, layerMoving],
     [layerStatic, layerHeavy], [layerMoving, layerHeavy], [layerYoung, layerHeavy],
     [layerStatic, layerHeavyWheels], [layerMoving, layerHeavyWheels], [layerYoung, layerHeavyWheels], [layerDebris, layerHeavyWheels],
     [layerStatic, layerFalling], [layerHeavy, layerFalling], [layerStatic, layerSettling],
+    [layerStatic, layerFelled], [layerMoving, layerFelled], [layerHeavy, layerFelled],
 ];
 
 /** Solids around a place that share one static compound per object layer, and those bodies while any of them stands. */
@@ -204,8 +211,9 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
     {
         const xs = members.map(({ x }) => x);
         const zs = members.map(({ z }) => z);
-        const low = new jolt.Vec3(Math.min(...xs) - 3, -1000, Math.min(...zs) - 3);
-        const high = new jolt.Vec3(Math.max(...xs) + 3, 1000, Math.max(...zs) + 3);
+        // As far as a felled tree reaches.
+        const low = new jolt.Vec3(Math.min(...xs) - 25, -1000, Math.min(...zs) - 25);
+        const high = new jolt.Vec3(Math.max(...xs) + 25, 1000, Math.max(...zs) + 25);
         const box = new jolt.AABox(low, high);
         const anyBroad = new jolt.BroadPhaseLayerFilter();
         const anyLayer = new jolt.ObjectLayerFilter();
@@ -244,10 +252,31 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
         return [p.GetX(), p.GetY(), p.GetZ()];
     };
 
+    // Falling wood yields to a heavy chassis and never the other way round.
+    const onHeavy = new Set<number>();
+    const listener = new jolt.ContactListenerJS();
+    const ease = (first: number, second: number, _: number, settings: number) =>
+    {
+        const pair = [first, second].map(body => jolt.wrapPointer(body, jolt.Body));
+        const layers = pair.map(body => body.GetObjectLayer());
+        const wood = layers.findIndex(layer => layer === layerFalling || layer === layerFelled);
+        if (wood < 0 || !layers.includes(layerHeavy)) {return;}
+        const contact = jolt.wrapPointer(settings, jolt.ContactSettings);
+        if (wood === 1) {contact.mInvMassScale1 = contact.mInvInertiaScale1 = 0;}
+        else {contact.mInvMassScale2 = contact.mInvInertiaScale2 = 0;}
+        onHeavy.add(pair[wood]?.GetID().GetIndexAndSequenceNumber() ?? -1);
+    };
+    listener.OnContactValidate = () => jolt.ValidateResult_AcceptAllContactsForThisBodyPair;
+    listener.OnContactAdded = ease;
+    listener.OnContactPersisted = ease;
+    listener.OnContactRemoved = () => {};
+    system.SetContactListener(listener);
+
     const hooks: (() => void)[] = [];
     const step = (): void =>
     {
         for (const hook of hooks) {hook();}
+        onHeavy.clear();
         const before = performance.now();
         world.Step(stepSeconds, 1);
         times.push(performance.now() - before);
@@ -280,12 +309,14 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
         {
             const { mBodyID: body, mFraction: share, mSubShapeID2: part } = closest.mHit;
             const index = body.GetIndexAndSequenceNumber();
+            const layer = bodies.GetObjectLayer(body);
+            const loose = layer === layerFelled ? "wood" : "body";
             const held = [...gathered].flatMap(({ parts }) => [...parts.values()]).find(entry => entry.body === index);
             contact = {
                 x: x + dx * reach * share,
                 y: y + dy * reach * share,
                 z: z + dz * reach * share,
-                on: held?.members[bodies.GetShape(body).GetSubShapeUserData(part)] ?? (bodies.GetObjectLayer(body) === layerStatic ? "ground" : "body"),
+                on: held?.members[bodies.GetShape(body).GetSubShapeUserData(part)] ?? (layer === layerStatic ? "ground" : loose),
             };
         }
         for (const object of [origin, along, cast, closest]) {jolt.destroy(object);}
@@ -335,7 +366,9 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
         onStep: hook => { hooks.push(hook); },
         saplings: (x, z, reach) => [...gathered].flatMap(({ solids: members }) =>
             members.filter((solid): solid is TrunkSolid => solid.kind === "trunk" && !!solid.young && Math.hypot(solid.x - x, solid.z - z) <= reach)),
+        trunk: id => groups.get(id)?.solids.find((solid): solid is TrunkSolid => solid.kind === "trunk" && solid.id === id),
         ray,
+        onHeavy: body => onHeavy.has(body.GetIndexAndSequenceNumber()),
         blockHeavy: solid =>
         {
             for (const layer of [layerHeavy, layerHeavyWheels])
@@ -415,7 +448,8 @@ function compound(jolt: Jolt, solids: readonly Solid[], cx: number, cz: number)
     for (const [i, solid] of solids.entries())
     {
         let part: InstanceType<Jolt["ConvexShapeSettings"]>;
-        let y = solid.kind === "debris" ? 0 : solid.y;
+        let [x, z] = [solid.x, solid.z];
+        let y = "y" in solid ? solid.y : 0;
         let turn: [number, number, number, number] = [0, 0, 0, 1];
         if (solid.kind === "trunk")
         {
@@ -426,6 +460,17 @@ function compound(jolt: Jolt, solids: readonly Solid[], cx: number, cz: number)
         {
             part = new jolt.CylinderShapeSettings(solid.length / 2, solid.radius, Math.min(stumpConvexRadius, solid.radius / 2));
             y += solid.length / 2;
+        }
+        else if (solid.kind === "log")
+        {
+            const { from, to, radii } = solid;
+            const [ax, ay, az] = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+            const length = Math.hypot(ax, ay, az);
+            part = new jolt.TaperedCapsuleShapeSettings(length / 2, radii[1], radii[0]);
+            [x, y, z] = [from[0] + ax / 2, from[1] + ay / 2, from[2] + az / 2];
+            // The shortest turn from upright; straight down does not come up.
+            const w = Math.sqrt(Math.max(1e-6, (1 + ay / length) / 2));
+            turn = [az / length / (2 * w), 0, -ax / length / (2 * w), w];
         }
         else
         {
@@ -443,7 +488,7 @@ function compound(jolt: Jolt, solids: readonly Solid[], cx: number, cz: number)
         }
         // Tells a ray which of the solids it met.
         part.mUserData = i;
-        const position = new jolt.Vec3(solid.x - cx, y, solid.z - cz);
+        const position = new jolt.Vec3(x - cx, y, z - cz);
         const rotation = new jolt.Quat(...turn);
         settings.AddShape(position, rotation, part, 0);
         jolt.destroy(position);
