@@ -7,6 +7,7 @@ import type { DrivingFrame } from "./driving.ts";
 import type { Edits } from "./edits.ts";
 import type { FellingFrame } from "./felling.ts";
 import type { Board } from "./fx.ts";
+import type { GroundPoint } from "./ground-grid.ts";
 import type { ImpactFrame } from "./impacts.ts";
 import type { LakeLayer } from "./lake-stream.ts";
 import type { createPalette } from "./palette.ts";
@@ -51,6 +52,8 @@ export interface LayerContext
         needles?: Node<"float">;
         geometry: BufferGeometry;
         meshHeight: (x: number, z: number) => number;
+        /** The drawn triangle at a point, on the walk or a streamed tile, or nothing while no ground is loaded there. */
+        drawn: (x: number, z: number) => GroundPoint & { geometry: BufferGeometry } | undefined;
     };
     /** Fraction of sky blocked by nearby emergent plants along the reflected ray. */
     reedCover?: (ray: Node<"vec3">) => Node<"float">;

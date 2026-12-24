@@ -4,6 +4,13 @@ import type { Terrain } from "./terrain.ts";
 // edge vertices, keeping the surface watertight and the normals shared across the transition.
 const divisions = 10;
 
+/** A point on a drawn triangle: its corners' vertex indices and their shares. */
+export interface GroundPoint
+{
+    corners: [number, number, number];
+    weights: [number, number, number];
+}
+
 /** Indexed terrain with packed road attributes, in world metres. */
 export function groundGrid(terrain: Terrain)
 {
@@ -84,8 +91,8 @@ export function groundGrid(terrain: Terrain)
 
     const coordinate = (index: number) => positions[index] ?? 0;
 
-    // Locate the actual triangle, including the fans between the two grid resolutions.
-    const meshHeight = (x: number, z: number): number =>
+    // Find the actual triangle, including the fans between the two grid resolutions.
+    const locate = (x: number, z: number): GroundPoint | undefined =>
     {
         const col = x - bounds.x + bounds.radius;
         const row = z - bounds.z + bounds.radius;
@@ -114,10 +121,17 @@ export function groundGrid(terrain: Terrain)
             const v = ((z - az) * bx - (x - ax) * bz) / det;
             if (u >= -1e-8 && v >= -1e-8 && u + v <= 1 + 1e-8)
             {
-                return coordinate(a + 1) * (1 - u - v) + coordinate(b + 1) * u + coordinate(c + 1) * v;
+                return { corners: [a / 3, b / 3, c / 3], weights: [1 - u - v, u, v] };
             }
         }
-        throw new Error("Outside the ground mesh.");
+        return undefined;
     };
-    return { positions, surface, indices, meshHeight };
+    const meshHeight = (x: number, z: number): number =>
+    {
+        const point = locate(x, z);
+        if (!point) {throw new Error("Outside the ground mesh.");}
+        const { corners: [a, b, c], weights: [u, v, w] } = point;
+        return coordinate(a * 3 + 1) * u + coordinate(b * 3 + 1) * v + coordinate(c * 3 + 1) * w;
+    };
+    return { positions, surface, indices, locate, meshHeight };
 }

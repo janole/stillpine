@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { KHR_DF_MODEL_ETC1S, KHR_DF_MODEL_UASTC, KHR_DF_TRANSFER_LINEAR, KHR_DF_TRANSFER_SRGB, read } from "three/addons/libs/ktx-parse.module.js";
-import { float, vec3 } from "three/tsl";
-import { CompressedTexture, MeshStandardNodeMaterial } from "three/webgpu";
+import { color, float, vec3 } from "three/tsl";
+import { CompressedTexture, MeshStandardNodeMaterial, Scene } from "three/webgpu";
 
 import { createBoard, fxSearch, presetNames, readFx } from "../src/fx.ts";
 import { loadScans, sources } from "../src/scans.ts";
@@ -104,7 +104,8 @@ test("the tiling layer swaps all three ground channels and restores the original
     const original = channels();
     const scan = () => ({ colour: new CompressedTexture(), normal: new CompressedTexture(), surface: new CompressedTexture() });
     const scans = { gravel: scan(), litter: scan(), moss: scan() };
-    tilingLayer.add({ ground: { material, roadCover: float(0.5) }, scans, terrain: { seed: 1 }, fx });
+    const palette = { swatch: () => color(0x66523d) };
+    tilingLayer.add({ scene: new Scene(), ground: { material, roadCover: float(0.5) }, scans, terrain: { seed: 1 }, fx, palette });
     const stochastic = channels();
     fx.hold("tiling");
     const plain = channels();

@@ -36,6 +36,8 @@ export interface Technique
     presets?: Readonly<Partial<Record<Preset, string>>>;
     /** The band edges it declares; the address and the panel can move them. */
     band?: Readonly<Band>;
+    /** Another technique's options this one builds on; with any other it draws nothing of its own. */
+    needs?: { technique: string; options: readonly string[] };
     /** Whether a change applies at once; otherwise the page reloads from the address. */
     live: boolean;
     /** The option drawn instead on WebGL 2, for options that need WebGPU. */
@@ -142,6 +144,8 @@ export interface FxEntry
     chosen: string;
     /** Set when the backend draws another option than the one chosen. */
     fallback?: string;
+    /** The label of the technique to change first, while this one has nothing to build on. */
+    waitsFor?: string;
     band: Band;
     live: boolean;
 }
@@ -261,6 +265,8 @@ export function createBoard(techniques: readonly Technique[], start: FxChoice, b
                 const drawn = drawnOption(technique, picked, backend);
                 const entry: FxEntry = { option: option(technique.name), chosen: picked, band: band(technique.name), live: technique.live };
                 if (drawn !== picked) {entry.fallback = drawn;}
+                const { needs } = technique;
+                if (needs && !needs.options.includes(option(needs.technique))) {entry.waitsFor = find(needs.technique).label;}
                 return [technique.name, entry];
             })),
         }),
