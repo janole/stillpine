@@ -128,6 +128,11 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   "notch", target: "t2366", height: 0.8, side: 180 })` is one blow without the
   swing, on the side at that angle; repeat it to deepen the notch.
   `?fx=felling:off` leaves the axe out, and notches stay.
+- **Chips.** `stillpine.chips()` counts the wood chips lying and flying in the
+  last frame drawn. A blow by `swing()` or `applyEdit` throws them on the scene
+  clock, so they hang in the air on a paused page; those of a replayed log lie
+  there from the start. `setFx("chips:off")`, `chips:simple` and `chips:full`
+  switch live.
 - **Placement version.** Ids hold only while a seed grows the same forest. When
   a change moves or renumbers trees, plants or stones, `test/edits.test.mjs`
   fails: raise `placementVersion` in `src/edits.ts` and pin the new hash. Logs

@@ -61,6 +61,15 @@ export const techniques: readonly Technique[] = [
         live: true,
     },
     {
+        name: "chips",
+        label: "Wood chips",
+        options: ["off", "simple", "full"],
+        labels: { off: "none", simple: "a few, for a moment", full: "stay on the ground" },
+        default: "full",
+        presets: { low: "simple" },
+        live: true,
+    },
+    {
         name: "palette",
         label: "Forest palette",
         options: ["001", "duff"],
