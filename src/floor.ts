@@ -2,12 +2,14 @@ import { attribute, mix, normalWorld, positionGeometry, positionLocal, positionW
 import { Color, DataTexture, DoubleSide, Float32BufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, Object3D, RedFormat, RepeatWrapping, Sphere, Vector3 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
+import { tileSuffix } from "./edits.ts";
 import type { Patch } from "./floor-placement.ts";
 import { moistureField, placeFloor } from "./floor-placement.ts";
 import { floorShape } from "./floor-shape.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom, smoothstep as fade } from "./noise.ts";
 import { floorStoneSolids } from "./solids.ts";
+import { span as tileSpan } from "./world-tile.ts";
 
 // The road dresses the same surface last, breaking the moss up with its own gravel mask.
 // All detail is procedural. The scene clock drives a wave across otherwise fixed clumps.
@@ -15,11 +17,13 @@ import { floorStoneSolids } from "./solids.ts";
 /** Moss and duff on the terrain, with instanced undergrowth and fallen litter. */
 export const floorLayer: Layer = {
     name: "floor",
-    add: ({ scene, terrain, trees, ground, solids, fx, palette, cover }) =>
+    add: ({ scene, terrain, trees, ground, solids, fx, palette, cover, edits }) =>
     {
         if (!ground) {return undefined;}
         const patches = placeFloor(terrain, trees, ground.meshHeight);
-        moss(ground, terrain, patches, palette);
+        const remain = (spots: readonly Patch[]) => spots.filter(({ id }) => !edits.of(id));
+        const contact = contactMap(remain(patches));
+        moss(ground, terrain, contact.map, palette);
         solids.push(...floorStoneSolids(patches));
         const clock = uniform(0);
         const foliage = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.94, side: DoubleSide });
@@ -30,7 +34,7 @@ export const floorLayer: Layer = {
         foliage.positionNode = positionLocal.add(vec3(0.18, 0, 0.07).mul(bend));
 
         // A whole meadow in one draw would send even the clumps behind us to every pass.
-        const batches = new Set<{ mesh: InstancedMesh; spots: Patch[] }>();
+        const batches = new Set<{ mesh: InstancedMesh; seeded: Patch[]; spots: Patch[] }>();
         const span = 8;
         for (const kind of ["grass", "bilberry", "twig", "stone"] as const)
         {
@@ -45,19 +49,20 @@ export const floorLayer: Layer = {
                 cover.push(({ tile, roots }) =>
                 {
                     const spots: Patch[] = [];
+                    const suffix = tileSuffix(terrain.core, tile, tileSpan);
                     for (let i = 0; i < roots.length; i += 7)
                     {
                         if ((roots[i + 6] === 1) !== (kind === "bilberry")) {continue;}
                         const x = roots[i] ?? 0;
                         const z = roots[i + 2] ?? 0;
                         const y = tile.core ? ground.meshHeight(x, z) : roots[i + 1] ?? 0;
-                        spots.push({ x, y, z, kind, turn: roots[i + 3] ?? 0, scale: roots[i + 4] ?? 1, limit: roots[i + 5] ?? 0, tilt: 0 });
+                        spots.push({ id: "f" + i / 7 + suffix, x, y, z, kind, turn: roots[i + 3] ?? 0, scale: roots[i + 4] ?? 1, limit: roots[i + 5] ?? 0, tilt: 0 });
                     }
                     const mesh = new InstancedMesh(shape, material, spots.length);
                     mesh.castShadow = mesh.receiveShadow = true;
                     mesh.boundingSphere = new Sphere().setFromPoints(spots.map(p => new Vector3(p.x, p.y, p.z)));
                     mesh.boundingSphere.radius += 0.7;
-                    const batch = { mesh, spots };
+                    const batch = { mesh, seeded: spots, spots: remain(spots) };
                     batches.add(batch);
                     scene.add(mesh);
                     lastX = Infinity;
@@ -85,7 +90,7 @@ export const floorLayer: Layer = {
                 mesh.boundingSphere = new Sphere().setFromPoints(spots.map(p => new Vector3(p.x, p.y, p.z)));
                 mesh.boundingSphere.radius += 0.7;
                 scene.add(mesh);
-                batches.add({ mesh, spots });
+                batches.add({ mesh, seeded: spots, spots: remain(spots) });
             }
         }
         let lastX = Infinity;
@@ -99,6 +104,17 @@ export const floorLayer: Layer = {
             for (const { mesh, spots } of batches) {populate(mesh, spots, lastX, lastZ, reach);}
         };
         fx.watch("undergrowth", refresh);
+        edits.offer(function* () { for (const { seeded } of batches) {yield* seeded;} });
+        edits.watch(changed =>
+        {
+            if (patches.some(({ id }) => changed.has(id))) {contact.bake(remain(patches));}
+            for (const batch of batches)
+            {
+                if (!batch.seeded.some(({ id }) => changed.has(id))) {continue;}
+                batch.spots = remain(batch.seeded);
+                if (lastX !== Infinity) {populate(batch.mesh, batch.spots, lastX, lastZ, reach);}
+            }
+        });
         return ({ time, eye: [x, , z] }) =>
         {
             clock.value = time;
@@ -157,7 +173,7 @@ function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number, rea
     if (mesh.instanceColor) {mesh.instanceColor.needsUpdate = true;}
 }
 
-function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext["terrain"], patches: Patch[], { watch, swatch }: LayerContext["palette"])
+function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext["terrain"], contact: DataTexture, { watch, swatch }: LayerContext["palette"])
 {
     const { material, geometry } = ground;
     const moisture = moistureField(terrain);
@@ -186,7 +202,7 @@ function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext
     ground.needles = fine.a;
     const needles = fine.a.mul(coarse.g.add(0.35)).mul(cover.mul(-0.55).add(1));
     const land = smoothstep(0.6, 3, attribute("surface", "vec4").w);
-    const shade = texture(contactMap(patches), xz.sub(vec2(contactX, contactZ)).div(contactSpan).add(0.5)).r;
+    const shade = texture(contact, xz.sub(vec2(contactX, contactZ)).div(contactSpan).add(0.5)).r;
     const litter = mix(floor, swatch("litter", 0xaa7441), needles).mul(shade);
     const peat = swatch("litter", 0x33261a).mul(coarse.g.add(0.65));
     material.colorNode = mix(material.colorNode, mix(litter, peat, smoothstep(1, 2, wet)), land);
@@ -234,7 +250,20 @@ const contactSpan = 112;
 function contactMap(patches: Patch[])
 {
     const size = 2048;
-    const pixels = new Uint8Array(size * size).fill(255);
+    const pixels = new Uint8Array(size * size);
+    const map = filtered(new DataTexture(pixels, size, size, RedFormat));
+    const bake = (left: Patch[]) =>
+    {
+        darken(pixels, size, left);
+        map.needsUpdate = true;
+    };
+    bake(patches);
+    return { map, bake };
+}
+
+function darken(pixels: Uint8Array, size: number, patches: Patch[])
+{
+    pixels.fill(255);
     for (const { x, z, kind, scale } of patches)
     {
         const u = ((x - contactX) / contactSpan + 0.5) * size - 0.5;
@@ -251,7 +280,6 @@ function contactMap(patches: Patch[])
             }
         }
     }
-    return filtered(new DataTexture(pixels, size, size, RedFormat));
 }
 
 function filtered(map: DataTexture)

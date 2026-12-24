@@ -10,6 +10,11 @@ import { attachControls } from "./controls.ts";
 import type { Daylight, DaylightName } from "./daylight.ts";
 import { daylights } from "./daylight.ts";
 import { cameraLens, chooseVehicle, createDriving, driveDuration, driverCamera } from "./driving.ts";
+import type { Edit, EditRequest, Target } from "./edits.ts";
+import { createEdits, encodeEdits, placementVersion } from "./edits.ts";
+import type { EditsPlace } from "./edits-address.ts";
+import { readEdits, writeEdits } from "./edits-address.ts";
+import { attachEditsPanel } from "./edits-panel.ts";
 import { fishLayer } from "./fish.ts";
 import { floorLayer } from "./floor.ts";
 import type { FxState, Preset } from "./fx.ts";
@@ -58,6 +63,7 @@ import type { ForestColour, Lens } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
 import { plainAir } from "./sky.ts";
 import type { Solid } from "./solids.ts";
+import { solidAfter } from "./solids.ts";
 import { attachSound } from "./sound.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import { streamWorld } from "./stream.ts";
@@ -142,6 +148,19 @@ interface PhysicsCheck
     probe: (index: number) => { position: [number, number, number]; ground: number; resting: boolean } | undefined;
 }
 
+/** The change log as the checks see it. */
+interface EditsCheck
+{
+    /** The version of the placement rules the ids belong to. */
+    version: number;
+    changes: readonly Edit[];
+    /** The log as `?edits=` writes it, and where it is kept. */
+    code: string;
+    place: EditsPlace;
+    /** Why the log this page was opened with was not replayed. */
+    refused?: string;
+}
+
 /** What the checks in tools/ may touch. */
 interface CheckHandle
 {
@@ -209,6 +228,14 @@ interface CheckHandle
     setLight: (name: DaylightName) => void;
     /** The technique switchboard: the preset, and each technique's option and band edges. */
     fx: () => FxState;
+    /** The changes to the seeded forest, in order. */
+    edits: () => EditsCheck;
+    /** Records a change and shows it: `{ kind: "cut", target: "t1234", height: 0.4, side: 90 }` or `{ kind: "clear", target: "f12" }`. Throws if it cannot be made. */
+    applyEdit: (edit: EditRequest) => Edit;
+    /** Forgets every change, as the panel's Reset does. */
+    resetEdits: () => void;
+    /** What a change could name within `reach` metres of a place, nearest first. */
+    editTargets: (x: number, z: number, reach?: number) => Target[];
     /** Live material adjustments, independent of graphics quality. */
     forestColour: () => ForestColour;
     setForestColour: (changes: Partial<ForestColour>) => void;
@@ -294,6 +321,10 @@ try
     const fxAddress = (): string => `${location.pathname}${fxSearch(techniques, location.search, fx.choice())}${location.hash}`;
     fx.onChange(() => { history.replaceState(history.state, "", fxAddress()); });
     const palette = createPalette(fx, settings.forest);
+    const replayed = readEdits(location.search, terrain.seed, () => localStorage);
+    const shown = (): boolean => fx.option("edits") === "on";
+    const edits = createEdits(replayed.edits, shown());
+    fx.watch("edits", () => { edits.show(shown()); });
     const tiles: TileLayer[] = [];
     const cover: TileCover[] = [];
     const lakes: LakeLayer[] = [];
@@ -304,14 +335,15 @@ try
         return mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts) : plainAir(daylight);
     };
     const conditions = createConditions(settings.light, makeAir);
-    const context = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids };
+    const context = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids };
     const stand: Trunk[] = trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunks = active.includes(treesLayer) ? stand : [];
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
     const waiting = performance.now();
     const loaded = await physicsLoading;
     const waitMs = performance.now() - waiting;
-    const physics = loaded ? createPhysics(loaded.jolt, terrain, solids, loaded.ground) : undefined;
+    const physics = loaded ? createPhysics(loaded.jolt, terrain, solids, loaded.ground, solidAfter(edits)) : undefined;
+    if (physics) {edits.watch(physics.refresh);}
 
     const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? roadsidePose(terrain, stand) : undefined) : undefined;
     const water = streamLakes(terrain, workshop, plan, lakes, view.scene, waterLevel);
@@ -387,6 +419,27 @@ try
     const keepAddress = (): void => { history.replaceState(history.state, "", settingsAddress()); };
     attachLakeSwitches(fxRoot, settings.water, () => { location.replace(settingsAddress()); });
     const sound = attachSound(terrain, settings.walk, driving && kind === "offroad" && !settings.off.includes("vehicle-audio") ? trunks : undefined);
+    let { refused } = replayed;
+    let place: EditsPlace = new URLSearchParams(location.search).get("edits") === "local" && !refused ? "browser" : "address";
+    const showEdits = attachEditsPanel(fxRoot, () => { resetEdits(); });
+    showEdits(edits.list().length, place, refused);
+    if (refused) {console.warn(`Stillpine: the changes to the forest were not replayed, because ${refused}.`);}
+    // The address keeps a log that was refused until something new is changed or reset.
+    const keepEdits = (): void =>
+    {
+        const kept = writeEdits(location.search, terrain.seed, edits.list(), () => localStorage);
+        ({ place } = kept);
+        refused = undefined;
+        history.replaceState(history.state, "", `${location.pathname}${kept.search}${location.hash}`);
+        showEdits(edits.list().length, place);
+        showStatus();
+        redraw();
+    };
+    const resetEdits = (): void =>
+    {
+        edits.reset();
+        keepEdits();
+    };
     const backendLabel = view.backend === "webgpu" ? "WebGPU" : "WebGL 2";
     const canRecover = () => kind === "offroad" && !!driving?.occupied();
     const reset = (road = false) =>
@@ -398,7 +451,7 @@ try
     const vehicleName = kind === "offroad" ? "4×4" : kind ?? "";
     const abilities = { vehicle: driving && vehicleName, offroad: kind === "offroad", map: !!worldMap, hud: !!hud };
     const keyPrompts = attachKeyPrompts(keysRoot, abilities);
-    const showStatus = (): void => { status.textContent = sound.muted() ? `${backendLabel} · Muted` : backendLabel; };
+    const showStatus = (): void => { status.textContent = [backendLabel, sound.muted() && "Muted", refused && `Changes not replayed: ${refused}`].filter(Boolean).join(" · "); };
     const controls = attachControls(canvas, reset, () =>
     {
         sound.setMuted(!sound.muted());
@@ -661,6 +714,15 @@ try
         light: () => conditions.current().name,
         setLight,
         fx: fx.state,
+        edits: () => ({ version: placementVersion, changes: edits.list(), code: encodeEdits(terrain.seed, edits.list()), place, refused }),
+        applyEdit: request =>
+        {
+            const edit = edits.apply(request);
+            keepEdits();
+            return edit;
+        },
+        resetEdits,
+        editTargets: (x, z, reach = 5) => edits.near(x, z, reach),
         forestColour: () => ({ ...settings.forest }),
         setForestColour: settingsPanel.setForestColour,
         setFx: changes =>

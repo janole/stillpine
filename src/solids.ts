@@ -1,3 +1,4 @@
+import type { Edits } from "./edits.ts";
 import type { Patch } from "./floor-placement.ts";
 import { floorStoneSize } from "./floor-placement.ts";
 import type { placeStones } from "./gravel.ts";
@@ -13,6 +14,8 @@ import type { TreeSpot } from "./tree-placement.ts";
 export interface TrunkSolid
 {
     kind: "trunk";
+    /** The tree's id in the change log. */
+    id?: string;
     x: number;
     /** Ground height at the trunk's centre. */
     y: number;
@@ -27,6 +30,8 @@ export interface TrunkSolid
 export interface StoneSolid
 {
     kind: "stone";
+    /** The stone's id in the change log. */
+    id?: string;
     x: number;
     y: number;
     z: number;
@@ -34,8 +39,20 @@ export interface StoneSolid
     rotation: readonly [number, number, number];
 }
 
+/** What a cut leaves of a trunk: an upright cylinder on the ground. */
+export interface StumpSolid
+{
+    kind: "stump";
+    id?: string;
+    x: number;
+    y: number;
+    z: number;
+    radius: number;
+    length: number;
+}
+
 /** Anything static the physics world collides with besides the ground. */
-export type Solid = TrunkSolid | StoneSolid;
+export type Solid = TrunkSolid | StoneSolid | StumpSolid;
 
 // Road chips smaller than this are gravel in the texture, not something a foot or wheel meets.
 const smallestRoadStone = 0.025;
@@ -50,6 +67,7 @@ export function trunkSolids(trees: readonly TreeSpot[], height: (x: number, z: n
 {
     return trees.map(tree => ({
         kind: "trunk",
+        id: tree.id,
         x: tree.x,
         y: height(tree.x, tree.z),
         z: tree.z,
@@ -64,6 +82,7 @@ export function roadStoneSolids(stones: ReturnType<typeof placeStones>): StoneSo
 {
     return stones.filter(stone => stone.radius >= smallestRoadStone).map(stone => ({
         kind: "stone",
+        id: stone.id,
         x: stone.x,
         y: stone.y,
         z: stone.z,
@@ -77,12 +96,26 @@ export function floorStoneSolids(patches: readonly Patch[]): StoneSolid[]
 {
     return patches.filter(patch => patch.kind === "stone").map(patch => ({
         kind: "stone",
+        id: patch.id,
         x: patch.x,
         y: patch.y,
         z: patch.z,
         scale: [floorStoneSize[0] * patch.scale, floorStoneSize[1] * patch.scale, floorStoneSize[2] * patch.scale],
         rotation: [0, patch.turn, patch.tilt],
     }));
+}
+
+/** What is left of a seeded collider after the change log: itself, a stump or nothing. */
+export function solidAfter(edits: Pick<Edits, "of">): (solid: Solid) => Solid | undefined
+{
+    return solid =>
+    {
+        const edit = solid.id === undefined ? undefined : edits.of(solid.id);
+        if (!edit) {return solid;}
+        if (edit.kind === "clear" || solid.kind !== "trunk") {return undefined;}
+        const { id, x, y, z, bottomRadius } = solid;
+        return { kind: "stump", id, x, y, z, radius: bottomRadius, length: edit.height };
+    };
 }
 
 const golden = (1 + Math.sqrt(5)) / 2;

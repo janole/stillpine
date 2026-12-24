@@ -10,7 +10,7 @@ import { roadStoneSolids } from "./solids.ts";
 /** Gravel, wheel tracks and loose stones on the shared ground. */
 export const roadLayer: Layer = {
     name: "road",
-    add: ({ scene, terrain, ground, solids, conditions }) =>
+    add: ({ scene, terrain, ground, solids, conditions, edits }) =>
     {
         if (!ground) {return undefined;}
         const surface = attribute("surface", "vec4");
@@ -48,7 +48,13 @@ export const roadLayer: Layer = {
         conditions.watch(({ daylight }) => { sky.value.setRGB(...daylight.sky.horizon); });
         ground.material.emissiveNode = sky.rgb.mul(grazing).mul(wet.pow(2)).mul(0.13);
         const stones = placeStones(terrain, ground.meshHeight);
-        scene.add(stoneMesh(stones, map));
+        const batch = stoneMesh(stones, map);
+        const lay = () => { batch.lay(stones.filter(({ id }) => !edits.of(id))); };
+        lay();
+        scene.add(batch.mesh);
+        edits.offer(() => stones.map(({ id, x, z }) => ({ id, kind: "road stone", x, z })));
+        const ids = new Set(stones.map(({ id }) => id));
+        edits.watch(changed => { if ([...changed].some(id => ids.has(id))) {lay();} });
         solids.push(...roadStoneSolids(stones));
         return undefined;
     },
@@ -66,7 +72,7 @@ function gravelMap(seed: number): DataTexture
     return map;
 }
 
-function stoneMesh(stones: ReturnType<typeof placeStones>, map: DataTexture): InstancedMesh
+function stoneMesh(stones: ReturnType<typeof placeStones>, map: DataTexture)
 {
     const material = new MeshStandardNodeMaterial({ roughness: 0.83, flatShading: true });
     const mineral = texture(map, positionWorld.xz.mul(2.4));
@@ -75,15 +81,21 @@ function stoneMesh(stones: ReturnType<typeof placeStones>, map: DataTexture): In
     const mesh = new InstancedMesh(new IcosahedronGeometry(1), material, stones.length);
     const transform = new Object3D();
     const tint = new Color();
-    stones.forEach((stone, i) =>
-    {
-        transform.position.set(stone.x, stone.y, stone.z);
-        transform.rotation.set(...stoneRotation(stone.turn), "YXZ");
-        transform.scale.set(stone.radius, stone.rise, stone.breadth);
-        transform.updateMatrix();
-        mesh.setMatrixAt(i, transform.matrix);
-        mesh.setColorAt(i, tint.setScalar(stone.tone));
-    });
     mesh.receiveShadow = true;
-    return mesh;
+    const lay = (left: typeof stones) =>
+    {
+        left.forEach((stone, i) =>
+        {
+            transform.position.set(stone.x, stone.y, stone.z);
+            transform.rotation.set(...stoneRotation(stone.turn), "YXZ");
+            transform.scale.set(stone.radius, stone.rise, stone.breadth);
+            transform.updateMatrix();
+            mesh.setMatrixAt(i, transform.matrix);
+            mesh.setColorAt(i, tint.setScalar(stone.tone));
+        });
+        mesh.count = left.length;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) {mesh.instanceColor.needsUpdate = true;}
+    };
+    return { mesh, lay };
 }

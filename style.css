@@ -171,6 +171,10 @@ canvas {
 .fx .keys {
     opacity: 0.7;
 }
+.fx .edits {
+    max-width: 34em;
+    margin-top: 6px;
+}
 .fx .gpu {
     font-variant-numeric: tabular-nums;
 }

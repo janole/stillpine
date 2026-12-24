@@ -106,6 +106,19 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `stillpine.setFx("trunks:simple")` switches techniques, live where it can
   and by reloading the address otherwise. Time a technique with `gpuTime()`
   before and after `setFx` at a paused view.
+- **Changes to the forest.** `stillpine.editTargets(x, z, 5)` lists what can be
+  changed within 5 m, with ids. `stillpine.applyEdit({ kind: "cut", target:
+  "t2207", height: 0.5, side: 330 })` leaves a stump (height in metres, side in
+  degrees) and `{ kind: "clear", target: "f25509" }` removes a plant, twig or
+  stone. `stillpine.edits()` returns the log, its code and where it is kept, or
+  why it was `refused`; `stillpine.resetEdits()` empties it. The address follows
+  as `?edits=`, and `?fx=edits:off` draws the forest as grown for comparison.
+  Wait half a second after a change before comparing pixels, so the shadow maps
+  have caught up.
+- **Placement version.** Ids hold only while a seed grows the same forest. When
+  a change moves or renumbers trees, plants or stones, `test/edits.test.mjs`
+  fails: raise `placementVersion` in `src/edits.ts` and pin the new hash. Logs
+  made before are then refused with a message instead of replayed wrongly.
 - **Map.** With the 4×4 in the scene, `stillpine.map()` reports whether the full
   map is open, the base map's `buildMs` in its worker (built once someone comes
   within reach of the 4×4), how often the dashboard

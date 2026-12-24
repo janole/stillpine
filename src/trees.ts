@@ -1,12 +1,14 @@
-import type { BufferGeometry } from "three/webgpu";
+import type { BufferGeometry, Material } from "three/webgpu";
 import { Color, DoubleSide, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
 import type { Condition } from "./conditions.ts";
 import { leafMaterial } from "./foliage.ts";
+import { discard, instanced } from "./instances.ts";
 import type { Layer, LayerContext } from "./layer.ts";
+import { createRandom } from "./noise.ts";
 import { trunkSolids } from "./solids.ts";
 import type { TreeSpot } from "./tree-placement.ts";
-import { dimensions, treeShape } from "./tree-shape.ts";
+import { dimensions, stumpShape, treeShape } from "./tree-shape.ts";
 import { barkTexture, sprayTexture } from "./tree-textures.ts";
 import { horizon, span, tileHeight } from "./world-tile.ts";
 
@@ -21,6 +23,7 @@ export const treesLayer: Layer = {
     {
         context.solids.push(...trunkSolids(context.trees, context.terrain.height));
         const stands = new Set<ReturnType<typeof stand>>();
+        const cutWood = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88 });
         for (const birch of [false, true])
         {
             const map = barkTexture(birch);
@@ -37,7 +40,7 @@ export const treesLayer: Layer = {
                     const full = treeShape(birch, young, seed, true);
                     const simple = treeShape(birch, young, seed, false);
                     const build = (trees: TreeSpot[], height: LayerContext["terrain"]["height"]) =>
-                        stand(context, trees, birch, young, full, simple, wood, foliage, height);
+                        stand(context, trees, { birch, young, seed, full, simple }, { wood, foliage, cutWood }, height);
                     stands.add(build(group, context.terrain.height));
                     context.tiles.push(({ tile, grid, trees }) =>
                     {
@@ -56,7 +59,9 @@ export const treesLayer: Layer = {
                 }
             }
         }
-        const { fx } = context;
+        const { fx, edits } = context;
+        edits.offer(function* () { for (const { spots } of stands) {yield* spots;} });
+        edits.watch(changed => { for (const batch of stands) {batch.edit(changed);} });
         let eye: readonly [number, number, number] | undefined;
         const refresh = (): void =>
         {
@@ -104,21 +109,38 @@ function crownLeaves({ conditions, palette }: LayerContext, birch: boolean)
     };
 }
 
-function stand({ scene, palette }: LayerContext, spots: TreeSpot[], birch: boolean, young: boolean,
-    full: ReturnType<typeof treeShape>, simple: ReturnType<typeof treeShape>, wood: MeshStandardNodeMaterial,
-    foliage: ReturnType<typeof crownLeaves>, ground: LayerContext["terrain"]["height"])
+interface Prototype
+{
+    birch: boolean;
+    young: boolean;
+    seed: number;
+    full: ReturnType<typeof treeShape>;
+    simple: ReturnType<typeof treeShape>;
+}
+
+interface Dress
+{
+    wood: MeshStandardNodeMaterial;
+    foliage: ReturnType<typeof crownLeaves>;
+    cutWood: Material;
+}
+
+function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot[], { birch, young, seed, full, simple }: Prototype,
+    { wood, foliage, cutWood }: Dress, ground: LayerContext["terrain"]["height"])
 {
     const { height, radius } = dimensions(birch, young);
     const trees = spots.map(spot =>
     {
-        const { x, z, turn } = spot;
+        const { id, x, z, turn } = spot;
         const width = spot.radius / radius;
         const matrix = new Matrix4().makeRotationY(turn);
         matrix.scale(new Vector3(width, spot.height / height, width));
         matrix.setPosition(x, ground(x, z), z);
         const tint = new Color().setScalar(0.82 + 0.36 * ((turn * 7) % 1));
-        return { x, z, matrix, tint, phase: turn / (2 * Math.PI), jitter: 8 * Math.sin(turn), near: undefined as boolean | undefined };
+        return { id, x, z, turn, rise: spot.height / height, matrix, tint, phase: turn / (2 * Math.PI), jitter: 8 * Math.sin(turn), near: undefined as boolean | undefined };
     });
+
+    let standing = trees.filter(({ id }) => !edits.of(id));
 
     function batch(geometry: BufferGeometry, material: MeshStandardNodeMaterial | Leaves)
     {
@@ -128,7 +150,7 @@ function stand({ scene, palette }: LayerContext, spots: TreeSpot[], birch: boole
         const pack = (detailed?: boolean) =>
         {
             let count = 0;
-            for (const tree of trees)
+            for (const tree of standing)
             {
                 if (detailed !== undefined && tree.near !== detailed) {continue;}
                 mesh.setMatrixAt(count, tree.matrix);
@@ -145,43 +167,88 @@ function stand({ scene, palette }: LayerContext, spots: TreeSpot[], birch: boole
     }
 
     let unwatch: (() => void) | undefined;
+    let season: string | undefined;
     const canopy = batch(full.foliage, foliage.current());
     foliage.dress(canopy.mesh);
     canopy.pack();
     if (birch)
     {
-        // The seeded turn stays with each crown as its trunk changes detail.
-        const colour = new Color();
-        let previous: string | undefined;
-        unwatch = palette.watch((_, season) =>
+        unwatch = palette.watch((_, next) =>
         {
-            if (previous === season) {return;}
-            previous = season;
-            trees.forEach(({ tint, phase }, index) =>
-            {
-                colour.copy(tint);
-                if (season === "autumn")
-                {
-                    colour.r *= 0.26 + 1.04 * phase;
-                    colour.g *= 1.25 - 0.55 * phase;
-                }
-                if (season === "spring") {colour.r *= 0.72 + 0.56 * phase;}
-                canopy.mesh.setColorAt(index, colour);
-            });
-            if (canopy.mesh.instanceColor) {canopy.mesh.instanceColor.needsUpdate = true;}
+            if (season === next) {return;}
+            season = next;
+            recolour();
         });
+    }
+    // The seeded turn stays with each crown as its trunk changes detail.
+    function recolour()
+    {
+        const colour = new Color();
+        standing.forEach(({ tint, phase }, index) =>
+        {
+            colour.copy(tint);
+            if (season === "autumn")
+            {
+                colour.r *= 0.26 + 1.04 * phase;
+                colour.g *= 1.25 - 0.55 * phase;
+            }
+            if (season === "spring") {colour.r *= 0.72 + 0.56 * phase;}
+            canopy.mesh.setColorAt(index, colour);
+        });
+        if (canopy.mesh.instanceColor) {canopy.mesh.instanceColor.needsUpdate = true;}
     }
     const near = batch(full.wood, wood);
     const far = batch(simple.wood, wood);
+
+    // Few enough to be meshes of their own, each splintered by its change's own random numbers.
+    let stumps: { mesh: InstancedMesh; x: number; z: number }[] = [];
+    const uproot = () =>
+    {
+        for (const { mesh } of stumps)
+        {
+            scene.remove(mesh);
+            discard(mesh);
+        }
+    };
+    const raiseStumps = () =>
+    {
+        uproot();
+        stumps = trees.flatMap(({ id, x, z, turn, rise, matrix, tint }) =>
+        {
+            const edit = edits.of(id);
+            if (edit?.kind !== "cut") {return [];}
+            const shape = stumpShape(birch, young, seed, edit.height / rise, edit.side * Math.PI / 180 + turn, createRandom(terrain.seed + 1701 + 7919 * edit.index));
+            const place = { matrices: Float32Array.from(matrix.elements), colours: Float32Array.from(tint.toArray()) };
+            return [instanced(shape.wood, wood, place), instanced(shape.face, cutWood, place)].map(mesh =>
+            {
+                mesh.castShadow = mesh.receiveShadow = true;
+                scene.add(mesh);
+                return { mesh, x, z };
+            });
+        });
+    };
+    raiseStumps();
+    const edit = (changed: ReadonlySet<string>) =>
+    {
+        if (!trees.some(({ id }) => changed.has(id))) {return;}
+        standing = trees.filter(({ id }) => !edits.of(id));
+        canopy.pack();
+        recolour();
+        near.pack(true);
+        far.pack(false);
+        raiseStumps();
+    };
     const update = (x: number, z: number, reach: number) =>
     {
+        for (const { mesh, x: atX, z: atZ } of stumps) {mesh.visible = (atX - x) ** 2 + (atZ - z) ** 2 < horizon ** 2;}
         const sphere = canopy.mesh.boundingSphere;
         canopy.mesh.visible = !sphere || (sphere.center.x - x) ** 2 + (sphere.center.z - z) ** 2 < (sphere.radius + horizon) ** 2;
+        canopy.mesh.visible &&= canopy.mesh.count > 0;
         near.mesh.visible = canopy.mesh.visible && near.mesh.count > 0;
         far.mesh.visible = canopy.mesh.visible && far.mesh.count > 0;
         if (!canopy.mesh.visible) {return;}
         let changed = false;
-        for (const tree of trees)
+        for (const tree of standing)
         {
             const detailed = (tree.x - x) ** 2 + (tree.z - z) ** 2 < Math.max(0, reach + tree.jitter) ** 2 && reach > 0;
             if (tree.near !== detailed)
@@ -192,8 +259,9 @@ function stand({ scene, palette }: LayerContext, spots: TreeSpot[], birch: boole
         }
         if (changed) { near.pack(true); far.pack(false); }
     };
-    return { update, dispose: () =>
+    return { spots, update, edit, dispose: () =>
     {
+        uproot();
         unwatch?.();
         foliage.undress(canopy.mesh);
         for (const { mesh } of [near, far, canopy])

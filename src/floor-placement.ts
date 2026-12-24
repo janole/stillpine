@@ -19,6 +19,8 @@ export const floorStoneSize = [0.074, 0.042, 0.053] as const;
 /** A clump or fragment rooted at the rendered surface. */
 export interface Patch
 {
+    /** Names the patch in the change log, by its place among the seeded samples. */
+    id: string;
     kind: "grass" | "bilberry" | "stone" | "twig";
     x: number;
     y: number;
@@ -36,6 +38,7 @@ export function placeFloor(terrain: Terrain, trees: readonly TreeSpot[], height:
     const moisture = moistureField(terrain);
     const cover = createNoise2(terrain.seed + 210);
     const patches: Patch[] = [];
+    let samples = 0;
     const start = terrain.roadPoint(terrain.walk.start);
     const end = terrain.roadPoint(terrain.walk.end);
     const span = 6;
@@ -47,6 +50,7 @@ export function placeFloor(terrain: Terrain, trees: readonly TreeSpot[], height:
             const nearby = trees.filter(t => Math.abs(t.x - left - span / 2) < span / 2 + 6 && Math.abs(t.z - top - span / 2) < span / 2 + 6);
             for (let i = 0; i < cells * cells; i++)
             {
+                const id = "f" + samples++;
                 const x = left + (i % cells + random()) / 4;
                 const z = top + (Math.floor(i / cells) + random()) / 4;
                 const roll = random();
@@ -77,7 +81,7 @@ export function placeFloor(terrain: Terrain, trees: readonly TreeSpot[], height:
                 const scale = (0.55 + size * 0.78) * (plant ? 0.48 + 0.52 * road.growth : 1);
                 const limit = plant ? 8 + rank ** 2 * 14 : 5 + rank * 7;
                 const tilt = kind === "twig" ? Math.atan(dx * Math.cos(turn) - dz * Math.sin(turn)) : 0;
-                patches.push({ kind, x, y, z, turn, scale, limit, tilt });
+                patches.push({ id, kind, x, y, z, turn, scale, limit, tilt });
             }
         }
     }

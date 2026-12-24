@@ -1,3 +1,4 @@
+import { tileSuffix } from "./edits.ts";
 import { createNoise2, createRandom } from "./noise.ts";
 import { namedViews } from "./route.ts";
 import type { Circle, Terrain } from "./terrain.ts";
@@ -10,6 +11,8 @@ import type { Circle, Terrain } from "./terrain.ts";
 /** A tree's footprint and size. */
 export interface TreeSpot
 {
+    /** Names the tree in the change log, by its cell in the placement grid. */
+    id: string;
     x: number;
     z: number;
     /** Trunk radius above the root flare. */
@@ -66,6 +69,7 @@ export function placeTrees(terrain: Terrain, keepClear: Circle[], sightlines: Si
     const density = createNoise2(terrain.seed + 303);
     const species = createNoise2(terrain.seed + 404);
     const exclusions = [terrain.clearing, ...keepClear];
+    const suffix = tile ? tileSuffix(terrain.core, { x: tile.x - tile.radius, z: tile.z - tile.radius }, 2 * tile.radius) : "";
     const spots: TreeSpot[] = [];
     for (let i = 0; i < cells; i++)
     {
@@ -92,17 +96,18 @@ export function placeTrees(terrain: Terrain, keepClear: Circle[], sightlines: Si
             // Birch favours damp low ground. Young trees fill some gaps along the
             // better-lit edges, with occasional recruits under the mature canopy.
             const damp = Math.max(0, 1 - shore / 26);
+            const id = "t" + (i * cells + j) + suffix;
             const birch = species(x / 25, z / 25) + damp * 0.36 > 0.3 || pick < 0.12;
             const edge = distance < 10 || damp > 0;
             if (size < (edge ? 0.29 : 0.13))
             {
                 const height = 1.6 + margin * 4;
-                spots.push({ x, z, radius: height * 0.01375, height, kind: birch ? "birch" : "pine", turn, young: true });
+                spots.push({ id, x, z, radius: height * 0.01375, height, kind: birch ? "birch" : "pine", turn, young: true });
                 continue;
             }
             spots.push(birch
-                ? { x, z, radius: 0.1 + size * 0.08, height: 10 + size * 6, kind: "birch", turn, young: false }
-                : { x, z, radius: 0.16 + size * 0.14, height: 15 + size * 8, kind: "pine", turn, young: false });
+                ? { id, x, z, radius: 0.1 + size * 0.08, height: 10 + size * 6, kind: "birch", turn, young: false }
+                : { id, x, z, radius: 0.16 + size * 0.14, height: 15 + size * 8, kind: "pine", turn, young: false });
         }
     }
     return spots;

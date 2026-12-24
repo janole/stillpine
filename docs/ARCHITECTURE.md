@@ -18,6 +18,9 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/palette.ts` - live seasonal colours and slider gains shared by the terrain, ground cover, crowns and lake plants.
 - `src/techniques.ts` - every technique on the switchboard, listed once.
 - `src/fx-panel.ts` - the switchboard's panel behind Tab, with live GPU time and the hold-to-compare key.
+- `src/edits.ts` - the changes made to the seeded forest: an ordered log of cuts and clears by placement id, its code for the address, and `placementVersion`. Placement never reads it, so a change can't move its neighbours. Layers ask `edits.of(id)` when they build and redraw what `edits.watch` names. Lake stones have no ids, because their places depend on `?water=`.
+- `src/edits-address.ts` - keeps the log in `?edits=`, or in this browser once its code passes 1500 characters.
+- `src/edits-panel.ts` - the panel's line on the changes and its reset button.
 - `src/lake-switches.ts` - the lake's techniques in that panel, which reload the page.
 
 ## Driving
@@ -164,7 +167,7 @@ only for a moment after a change. A row that changes the picture dispatches
 ## Physics
 
 - `src/physics.ts` - the Jolt world: height-field ground, tiled static trunks and stones, a fixed 60 Hz step with interpolation.
-- `src/solids.ts` - trunk and stone colliders in the same transforms as their meshes, added by the layers that draw them.
+- `src/solids.ts` - trunk and stone colliders in the same transforms as their meshes, added by the layers that draw them, and what a change leaves of each.
 - `src/ground-samples.ts` - the terrain sampler's heights on the half-metre grid the height field uses.
 - `src/ground-worker.ts` - samples that grid off the main thread while the scene builds.
 - `src/jolt.ts` - loads Jolt's WASM build from the site's own files and starts the ground worker.
