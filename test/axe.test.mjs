@@ -9,7 +9,7 @@ import { axeNoises } from "../src/axe-sound.ts";
 import { createAxe, swingTimes } from "../src/axe.ts";
 import { armLengths, inSight } from "../src/arm-pose.ts";
 import { axeArms, axeHold, contactHold, swingHold, upperHand } from "../src/axe-pose.ts";
-import { axeShape, edgeReach, gripBelow } from "../src/axe-shape.ts";
+import { axeShape, edgeReach, eye, gripBelow, neck } from "../src/axe-shape.ts";
 import { gloveShapes } from "../src/glove-shape.ts";
 import { createEdits, decodeEdits, encodeEdits, placementVersion } from "../src/edits.ts";
 import { createRandom } from "../src/noise.ts";
@@ -408,4 +408,17 @@ test("gloves and sleeves are closed, and the blade is as large as drawn", () =>
     head.computeBoundingBox();
     const size = head.boundingBox.getSize(new Vector3());
     assert.ok(size.x > 0.18 && size.x < 0.19 && size.y > 0.13 && size.y < 0.14, size.toArray().join());
+});
+
+test("head and handle meet where the shade between them is drawn", () =>
+{
+    const { head, handle } = axeShape();
+    const points = ({ attributes: { position } }) => Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i));
+    const beside = points(head).filter(({ x }) => Math.abs(x) <= neck.wide);
+    assert.ok(beside.length > 0);
+    for (const { y, z } of beside) {assert.ok(Math.abs((Math.abs(y) / eye.tall) ** (2 / eye.square) + (Math.abs(z) / eye.thick) ** (2 / eye.square) - 1) < 1e-3);}
+    const inside = points(handle).filter(({ y }) => Math.abs(y) <= eye.tall);
+    assert.ok(inside.length > 0);
+    for (const { x, z } of inside) {assert.ok(Math.abs(Math.hypot(x / neck.wide, z / neck.thick) - 1) < 0.08);}
+    assert.ok(Math.abs(Math.max(...points(handle).map(({ y }) => y)) - neck.top) < 1e-6);
 });

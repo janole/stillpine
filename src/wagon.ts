@@ -4,12 +4,13 @@ import { BoxGeometry, Group, MeshBasicNodeMaterial, MeshStandardNodeMaterial, Pl
 import { wagon } from "./car.ts";
 import type { DashMap } from "./dash-map.ts";
 import { daylights } from "./daylight.ts";
+import type { ReflectedLight } from "./reflected-light.ts";
+import { reflectedLight, treesAway } from "./reflected-light.ts";
 import { contactShade, roadWheel } from "./running-gear.ts";
 import { parts } from "./vehicle-parts.ts";
 import { frontHeight, wagonPanels } from "./wagon-body.ts";
 import { wagonCockpit } from "./wagon-cockpit.ts";
-import type { ReflectedLight } from "./wagon-paint.ts";
-import { clearCoat, reflectedLight, treesAway } from "./wagon-paint.ts";
+import { clearCoat } from "./wagon-paint.ts";
 
 // Original forestry wagon. Dimensions in docs/UTILITY-4X4.md use the collision box centre.
 const spruce = 0x566659;
