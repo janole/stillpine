@@ -62,18 +62,12 @@ function apart(a: number, b: number): number
 }
 
 /** The notch a blow would go into, if it does not begin one. */
-function openedBy(marks: readonly Mark[], { height, side }: Pick<Mark, "height" | "side">): Mark | undefined
+export function openedBy(marks: readonly Mark[], { height, side }: Pick<Mark, "height" | "side">): Mark | undefined
 {
     const distance = (mark: Mark) => apart(mark.side, side) / sameSide + Math.abs(mark.height - height) / sameHeight;
     const nearest = [...marks].sort((a, b) => distance(a) - distance(b))[0];
     const inside = nearest && (marks.length >= mostMarks || apart(nearest.side, side) <= sameSide && Math.abs(nearest.height - height) <= sameHeight);
     return inside ? nearest : undefined;
-}
-
-/** How deep the trunk is already open where a blow lands. */
-export function openDepth(marks: readonly Mark[], blow: Pick<Mark, "height" | "side">, radius: number): number
-{
-    return notchDepth(openedBy(marks, blow)?.hits ?? 0, radius);
 }
 
 /** The notches after one more blow, or none if it would leave less than a hinge. */

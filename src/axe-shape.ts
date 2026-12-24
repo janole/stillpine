@@ -7,6 +7,10 @@ import { BufferGeometry, Color, Float32BufferAttribute } from "three/webgpu";
 export const edgeReach = 0.115;
 /** From the head to where the hands end. */
 export const handleLength = 0.88;
+/** From the head to the middle of the lower hand. */
+export const gripBelow = 0.76;
+/** How far the middle of the edge lies below the middle of the head. */
+export const edgeDrop = 0.018;
 
 type Ring = [number, number, number][];
 
@@ -62,7 +66,7 @@ function head(): BufferGeometry
     // Along x: the middle's height, half the height, half the thickness.
     const sections = [
         [-0.047, 0, 0.026, 0.013], [-0.043, 0, 0.03, 0.0165], [-0.02, 0, 0.0305, 0.0175], [0.012, 0, 0.029, 0.017], [0.035, -0.001, 0.029, 0.0125],
-        [0.06, -0.005, 0.035, 0.0085], [0.082, -0.01, 0.045, 0.006], [0.1, -0.0145, 0.055, 0.0042], [0.1015, -0.015, 0.0555, 0.0039], [edgeReach, -0.018, 0.06, 0.0003],
+        [0.06, -0.005, 0.035, 0.0085], [0.082, -0.01, 0.045, 0.006], [0.1, -0.0145, 0.055, 0.0042], [0.1015, -0.015, 0.0555, 0.0039], [edgeReach, -edgeDrop, 0.06, 0.0003],
     ] as const;
     const points = 28;
     const [forged, ground, edge] = [new Color(0x7a756d), new Color(0xb3b1ac), new Color(0xe6e4df)];

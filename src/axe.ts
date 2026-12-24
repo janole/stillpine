@@ -1,6 +1,6 @@
 import type { AxeNoise } from "./axe-sound.ts";
 import type { Edits } from "./edits.ts";
-import { choppingBand, openDepth } from "./notch.ts";
+import { choppingBand, notchDepth, openedBy } from "./notch.ts";
 import type { Contact, Physics } from "./physics.ts";
 
 // Swinging the axe. A swing takes the same time whatever it meets; at the moment the head comes
@@ -25,6 +25,8 @@ interface Aim
 {
     at: readonly [number, number, number];
     out: readonly [number, number];
+    /** For a trunk, how steeply the edge comes down into it, in radians from level. */
+    slant?: number;
 }
 
 /** The axe as it is drawn. */
@@ -53,6 +55,8 @@ export const swingTimes = { up: 0.3, strike: 0.41, over: 0.95 } as const;
 export const axeReach = 1.8;
 const raising = 0.22;
 const lingering = 7;
+// Blows into one notch take turns: along its upper face, and nearly level to chip that wood out.
+const slants = [43 * Math.PI / 180, 6 * Math.PI / 180] as const;
 // Matches the root flare the trunk's collider allows for (`solids.ts`).
 const flare = 1.15;
 
@@ -93,9 +97,14 @@ export function createAxe(physics: Pick<Physics, "ray">, edits: Edits, { sound, 
         const height = Math.min(choppingBand.max, Math.max(choppingBand.min, y - trunk.y));
         const radius = trunk.bottomRadius / flare;
         const cut = trunk.id === undefined ? undefined : edits.of(trunk.id);
-        const depth = cut?.kind === "notch" ? openDepth(cut.marks, { height, side: sideOf(ox, oz) }, radius) : 0;
-        const reached = radius - 0.8 * depth;
-        return { at: [trunk.x + out[0] * reached, trunk.y + height, trunk.z + out[1] * reached], out };
+        const open = cut?.kind === "notch" ? openedBy(cut.marks, { height, side: sideOf(ox, oz) }) : undefined;
+        const slant = slants[(open?.hits ?? 0) % 2 === 0 ? 0 : 1];
+        if (!open) {return { at: [trunk.x + out[0] * radius, trunk.y + height, trunk.z + out[1] * radius], out, slant };}
+        // Into the bottom of the notch, the way it was opened.
+        const angle = open.side * Math.PI / 180;
+        const facing = [Math.cos(angle), Math.sin(angle)] as const;
+        const left = radius - notchDepth(open.hits, radius);
+        return { at: [trunk.x + facing[0] * left, trunk.y + open.height, trunk.z + facing[1] * left], out: facing, slant };
     };
 
     const strike = (contact: Contact | undefined): Strike =>

@@ -51,7 +51,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 ## Axe
 
 - `src/axe.ts` - the swing on the left button while the mouse looks: its timing, the Jolt ray from the eye that says what it met, the blow into the change log and the kick of the view. `?fx=felling:off` leaves the click without an axe.
-- `src/axe-layer.ts` - the axe in view, its edge in the wood at the end of a blow. On a camera layer of its own, so the lake does not mirror it. `?off=axe` leaves it out.
+- `src/axe-pose.ts` - how the axe is held through a swing: a rigid turn about the lower hand that brings the edge into the notch at the blow's slant.
+- `src/axe-layer.ts` - the axe in view. On a camera layer of its own, so the lake does not mirror it. `?off=axe` leaves it out.
 - `src/axe-shape.ts` - the head and handle, lofted from cross-sections.
 - `src/axe-sound.ts` - the head through the air, and wood, stone and soil under it.
 - `src/notch.ts` - where a blow lands, how deep a notch gets and the hinge of wood that stays, as pure numbers.
