@@ -1,4 +1,4 @@
-import { cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, cameraWorldMatrix, getScreenPosition, getViewPosition, screenUV, texture, vec4, viewportDepthTexture, viewportSharedTexture } from "three/tsl";
+import { cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, cameraWorldMatrix, getScreenPosition, getViewPosition, screenUV, texture, vec2, vec4, viewportDepthTexture, viewportSharedTexture } from "three/tsl";
 import type { Box3, Mesh, Node, Texture, ToneMapping } from "three/webgpu";
 import { Frustum, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, PerspectiveCamera, Plane, QuadMesh, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
 
@@ -154,7 +154,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
                 },
             };
         },
-        sceneCopy: () => supportsFloat ? sceneCopy() : undefined,
+        sceneCopy: () => supportsFloat ? sceneCopy(!!gl) : undefined,
         preloadScans: async () =>
         {
             const start = performance.now();
@@ -298,10 +298,19 @@ function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { heigh
 }
 
 /** Project world rays into the opaque scene captured immediately before this draw. */
-function sceneCopy()
+function sceneCopy(gl: boolean)
 {
     const depth = viewportDepthTexture();
     return {
+        /** World to clip space. Rays, with a w of 0, take part too. */
+        toClip: (point: Node<"vec4">) => cameraProjectionMatrix.mul(cameraViewMatrix.mul(point)),
+        /** Whether a point in clip space lies behind what the copy holds there. */
+        hidden: (clip: Node<"vec4">) =>
+        {
+            const uv = clip.xy.div(clip.w).mul(vec2(0.5, -0.5)).add(0.5).clamp();
+            const behind = depth.sample(uv).r;
+            return clip.z.greaterThanEqual((gl ? behind.mul(2).sub(1) : behind).mul(clip.w));
+        },
         project: (point: Node<"vec3">) => getScreenPosition(cameraViewMatrix.mul(vec4(point, 1)).xyz, cameraProjectionMatrix),
         position: (uv: Node<"vec2">) =>
         {
