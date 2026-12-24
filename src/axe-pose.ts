@@ -42,6 +42,8 @@ const degrees = Math.PI / 180;
 const across = 35 * degrees;
 // How far from square to the trunk it may come in for that.
 const mostAslant = 40 * degrees;
+// How far to the left it may come at all, even into a notch still further round: beyond, the elbows give out.
+const farthest = 55 * degrees;
 // The handle from level, so the edge lies across the grain.
 const lowest = -20 * degrees;
 const highest = 38 * degrees;
@@ -91,8 +93,8 @@ export function contactHold({ at, out, slant, above }: NonNullable<AxeFrame["aim
     {
         const into = new Vector3(-out[0], 0, -out[1]);
         const square = Math.atan2(-into.dot(right), into.dot(ahead));
-        // Never from the other side of square, where the handle would lie in the trunk.
-        const way = clamp(across * smooth((point.clone().sub(eye).dot(ahead) - 0.25) / 0.65), square, square + mostAslant);
+        // Hardly from the other side of square, where the handle would lie in the trunk.
+        const way = clamp(across * smooth((point.clone().sub(eye).dot(ahead) - 0.25) / 0.65), Math.min(square, farthest), square + mostAslant);
         const level = ahead.clone().multiplyScalar(Math.cos(way)).addScaledVector(right, -Math.sin(way));
         edge.copy(level).multiplyScalar(Math.cos(slant)).addScaledVector(up, -Math.sin(slant));
         const side = level.clone().cross(up);

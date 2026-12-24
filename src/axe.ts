@@ -66,9 +66,20 @@ const noises: Readonly<Record<Exclude<StrikeKind, "miss">, AxeNoise>> = { notch:
 // How far a blow nods the head down and rolls it, in radians.
 const kicks: Readonly<Record<StrikeKind, number>> = { notch: 0.016, fell: 0.016, hinge: 0.011, wood: 0.011, stone: 0.02, ground: 0.012, body: 0.02, miss: 0 };
 
-function sideOf(x: number, z: number): number
+// How far a cut sits to the right of the place aimed at, in degrees: a right-handed swing comes from
+// that shoulder. Aimed past the trunk's middle it goes further round, but not to where the cut
+// would be out of sight and the handle in the trunk.
+const turn = 35;
+const farthest = 65;
+
+/** The side of the trunk a blow opens, as for a cut, when someone at `eye` aims at a place on it. All are x and z, `at` and `eye` from the trunk's middle. */
+export function struckSide(at: readonly [number, number], eye: readonly [number, number]): number
 {
-    return Math.atan2(z, x) * 180 / Math.PI;
+    const facing = Math.atan2(eye[1], eye[0]);
+    // To the walker's right the angle falls.
+    const angle = facing - Math.atan2(at[1], at[0]);
+    const aimed = Math.atan2(Math.sin(angle), Math.cos(angle)) * 180 / Math.PI;
+    return facing * 180 / Math.PI - turn - aimed * (aimed > 0 ? (farthest - turn) / 90 : 1);
 }
 
 /** Puts an axe into the walker's hands. */
@@ -88,35 +99,41 @@ export function createAxe(physics: Pick<Physics, "ray">, edits: Edits, { sound, 
     const look = ({ eye, yaw, pitch }: Gaze): Contact | undefined =>
         physics.ray(eye, [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], axeReach);
 
+    const sideOn = (trunk: { x: number; z: number }, { x, z }: Pick<Contact, "x" | "z">, eye: Gaze["eye"]): number =>
+        struckSide([x - trunk.x, z - trunk.z], [eye[0] - trunk.x, eye[2] - trunk.z]);
+
     /** Where on the thing the head comes down. */
     const aimAt = ({ x, y, z, on }: Contact, { eye }: Gaze): Aim =>
     {
         const trunk = typeof on === "object" && on.kind === "trunk" ? on : undefined;
-        const [ox, oz] = trunk ? [x - trunk.x, z - trunk.z] : [eye[0] - x, eye[2] - z];
-        const away = Math.hypot(ox, oz) || 1;
-        const out = [ox / away, oz / away] as const;
-        if (!trunk) {return { at: [x, y, z], out };}
+        if (!trunk)
+        {
+            const [ox, oz] = [eye[0] - x, eye[2] - z];
+            const away = Math.hypot(ox, oz) || 1;
+            return { at: [x, y, z], out: [ox / away, oz / away] };
+        }
+        const side = sideOn(trunk, { x, z }, eye);
         const height = Math.min(choppingBand.max, Math.max(choppingBand.min, y - trunk.y));
         const radius = trunk.bottomRadius / flare;
         const cut = trunk.id === undefined ? undefined : edits.of(trunk.id);
-        const open = cut?.kind === "notch" ? openedBy(cut.marks, { height, side: sideOf(ox, oz) }) : undefined;
+        const open = cut?.kind === "notch" ? openedBy(cut.marks, { height, side }) : undefined;
         const slant = slants[(open?.hits ?? 0) % 2 === 0 ? 0 : 1];
-        if (!open) {return { at: [trunk.x + out[0] * radius, trunk.y + height, trunk.z + out[1] * radius], out, slant, above: height };}
-        // Into the bottom of the notch, the way it was opened.
-        const angle = open.side * Math.PI / 180;
-        const facing = [Math.cos(angle), Math.sin(angle)] as const;
-        const left = radius - notchDepth(open.hits, radius);
-        return { at: [trunk.x + facing[0] * left, trunk.y + open.height, trunk.z + facing[1] * left], out: facing, slant, above: open.height };
+        // Into the bottom of an open notch, the way it was opened.
+        const angle = (open?.side ?? side) * Math.PI / 180;
+        const out = [Math.cos(angle), Math.sin(angle)] as const;
+        const left = radius - (open ? notchDepth(open.hits, radius) : 0);
+        const above = open?.height ?? height;
+        return { at: [trunk.x + out[0] * left, trunk.y + above, trunk.z + out[1] * left], out, slant, above };
     };
 
-    const strike = (contact: Contact | undefined): Strike =>
+    const strike = (contact: Contact | undefined, { eye }: Gaze): Strike =>
     {
         if (!contact) {return { kind: "miss" };}
         const { on } = contact;
         if (typeof on === "string") {return { kind: on };}
         if (on.kind === "stone") {return { kind: "stone" };}
         if (on.kind !== "trunk" || on.id === undefined) {return { kind: "wood" };}
-        const edit = edits.strike({ target: on.id, height: contact.y - on.y, side: sideOf(contact.x - on.x, contact.z - on.z) });
+        const edit = edits.strike({ target: on.id, height: contact.y - on.y, side: sideOn(on, contact, eye) });
         if (!edit) {return { kind: "hinge", target: on.id };}
         record();
         return { kind: edit.kind, target: on.id };
@@ -161,7 +178,7 @@ export function createAxe(physics: Pick<Physics, "ray">, edits: Edits, { sound, 
                 aim = contact && aimAt(contact, gaze);
                 if (swing >= swingTimes.strike)
                 {
-                    last = strike(contact);
+                    last = strike(contact, gaze);
                     met = last.kind;
                     if (met !== "miss") {sound(noises[met]);}
                     kick = { angle: kick.angle, speed: kick.speed - kicks[met] * 60, roll: -kick.roll };
