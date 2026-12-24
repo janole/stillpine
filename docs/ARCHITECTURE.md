@@ -94,7 +94,7 @@ only for a moment after a change. A row that changes the picture dispatches
 
 - `src/noise.ts` - seeded PRNG, 2D gradient noise and a tiling noise image.
 - `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance, answered for the nearest lake.
-- `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, and the level the mist takes between them.
+- `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, the opening in the trees towards it, and the level the mist takes between them.
 - `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and nearest segment index.
 - `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
 - `src/world-worker.ts` - transfers the next tiles from a background sampler.

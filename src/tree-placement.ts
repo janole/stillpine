@@ -29,6 +29,8 @@ export interface Sightline
     width: number;
     /** Extra half-width per metre away from `from`. */
     spread: number;
+    /** How far the stand's edge wanders to either side, in metres. */
+    ragged?: number;
 }
 
 const cell = 4.2;
@@ -42,6 +44,12 @@ export function lakeSightlines(terrain: Terrain): Sightline[]
         { from: bend, to: terrain.home, width: 2.5, spread: 0.12 },
         { from: end, to: terrain.home, width: 3, spread: 0.2 },
     ];
+}
+
+/** The corridors through the streamed stand to the lakes beyond the walk. */
+export function lakeOpenings({ lakes }: Terrain): Sightline[]
+{
+    return lakes.flatMap(({ x, z, opening }) => opening ? [{ from: opening, to: { x, z }, width: opening.width, spread: opening.spread, ragged: 5 }] : []);
 }
 
 /** The stand around the walk, clear of the named views and the sightlines. */
@@ -79,7 +87,7 @@ export function placeTrees(terrain: Terrain, keepClear: Circle[], sightlines: Si
             if (shore < 1.5 + margin * 3) { continue; }
             if (terrain.clearCut(x, z)) { continue; }
             if (exclusions.some(circle => inside(circle, x, z))) { continue; }
-            if (sightlines.some(line => inCorridor(line, x, z))) { continue; }
+            if (sightlines.some(line => inCorridor(line, x, z, line.ragged && line.ragged * density(x / 9, z / 9)))) { continue; }
 
             // Birch favours damp low ground. Young trees fill some gaps along the
             // better-lit edges, with occasional recruits under the mature canopy.
@@ -115,8 +123,8 @@ function inside(circle: Circle, x: number, z: number): boolean
     return Math.hypot(x - circle.x, z - circle.z) < circle.radius;
 }
 
-/** Whether a point lies in a sightline's widening corridor. */
-function inCorridor(line: Sightline, x: number, z: number): boolean
+/** Whether a point lies in a sightline's widening corridor, taken `wider` metres to either side. */
+function inCorridor(line: Sightline, x: number, z: number, wider = 0): boolean
 {
     const ex = line.to.x - line.from.x;
     const ez = line.to.z - line.from.z;
@@ -124,5 +132,5 @@ function inCorridor(line: Sightline, x: number, z: number): boolean
     const along = ((x - line.from.x) * ex + (z - line.from.z) * ez) / length;
     if (along < 0 || along > length) { return false; }
     const across = Math.abs((x - line.from.x) * ez - (z - line.from.z) * ex) / length;
-    return across < line.width + along * line.spread;
+    return across < line.width + along * line.spread + wider;
 }

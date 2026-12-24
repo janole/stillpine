@@ -16,14 +16,27 @@ export interface LakeSpec extends Circle
     name: string;
     /** Varies the outline, added to the world's seed. */
     seed: number;
-    /** Height of the water, or just below the lowest ground around it if left out. */
+    /** Height of the water, or `below` the lowest ground around it if left out. */
     level?: number;
+    /** Metres below that ground, just enough to hold the water if left out. A deeper lake shows more of itself from a road. */
+    below?: number;
     /** The page's own profile if left out. */
     bed?: BedProfile;
     /** Nominal island outlines in world metres, inside the bank. */
     islands?: readonly Circle[];
     /** Keeps the southern bank round for a road that wades across it. */
     ford?: boolean;
+    /** Where the stand opens onto the water. */
+    opening?: Opening;
+}
+
+/** A gap in the trees towards the lake's middle: where it starts, half its width there and how much that grows per metre. */
+export interface Opening
+{
+    x: number;
+    z: number;
+    width: number;
+    spread: number;
 }
 
 /** A closed outline that wobbles around a circle. */
@@ -41,6 +54,7 @@ export interface Lake extends Circle
     seed: number;
     /** Height of the water surface. */
     level: number;
+    opening?: Opening;
     /** The outer shoreline, as if there were no islands. */
     bank: Outline;
     islands: readonly Outline[];
@@ -55,7 +69,10 @@ export interface Lake extends Circle
 }
 
 /** The lakes besides the one at the end of the walk. */
-export const furtherLakes: readonly LakeSpec[] = [];
+export const furtherLakes: readonly LakeSpec[] = [
+    // Straight ahead at the foot of the hill road, beyond its junction with the marsh road.
+    { name: "Kuikkajärvi", x: -455, z: 478, radius: 60, seed: 947, below: 2.4, opening: { x: -460, z: 360, width: 6, spread: 0.3 } },
+];
 
 /** The farthest the bank wanders from its circle, and how far the basin reaches beyond the bank. */
 const wander = 14;
@@ -149,13 +166,13 @@ export function createLake(spec: LakeSpec & { level: number }, seed: number, bed
     };
 
     return {
-        name, x: midX, z: midZ, radius, level, seed: seed + Math.imul(spec.seed - homeSeed, 7919),
+        name, x: midX, z: midZ, radius, level, opening: spec.opening, seed: seed + Math.imul(spec.seed - homeSeed, 7919),
         bank: { x: midX, z: midZ, radius, distance: toBank }, islands, shore, offshore, shelfWidth, bedDepth,
     };
 }
 
 /** A water level below all the ground around a lake, out to the corners of its square of water. */
-export function levelBelow({ x, z, radius }: Circle, land: (x: number, z: number) => number): number
+export function levelBelow({ x, z, radius, below = 0.6 }: LakeSpec, land: (x: number, z: number) => number): number
 {
     const half = radius + 24;
     const steps = Math.ceil(half / 8);
@@ -170,18 +187,34 @@ export function levelBelow({ x, z, radius }: Circle, land: (x: number, z: number
             lowest = Math.min(lowest, land(x + dx, z + dz));
         }
     }
-    return lowest - 0.6;
+    return lowest - below;
+}
+
+/** How far a point lies inside a lake's opening, from zero in the stand beside it to one. */
+export function openness({ x: midX, z: midZ, opening }: Lake, x: number, z: number): number
+{
+    if (!opening) {return 0;}
+    const ex = midX - opening.x;
+    const ez = midZ - opening.z;
+    const length = Math.hypot(ex, ez);
+    const along = ((x - opening.x) * ex + (z - opening.z) * ez) / length;
+    // The far bank lies behind the middle.
+    if (along > length) {return 0;}
+    const across = Math.abs((x - opening.x) * ez - (z - opening.z) * ex) / length;
+    const half = opening.width + Math.max(0, along) * opening.spread;
+    return smoothstep(half + 15, half, across);
 }
 
 /**
- * The ground `shore` metres from a lake at `level`: a low bank that eases into the `land` around it.
- * A road keeps its `profile` of ruts and crown on top.
+ * The ground `shore` metres from a lake at `level`: a low bank that eases into the `land` around it,
+ * later where the view is `open`, so that no rise hides the water. A road keeps its `profile` of ruts
+ * and crown on top.
  */
-export function basinHeight(level: number, shore: number, land: number, profile: number): number
+export function basinHeight(level: number, shore: number, land: number, profile: number, open = 0): number
 {
     if (shore >= basin) {return land;}
     const bank = 1.2 * (1 - Math.exp(-shore / 6));
-    return level + bank + (land - profile - level - bank) * smoothstep(0, basin, shore) + profile;
+    return level + bank + (land - profile - level - bank) * smoothstep(15 * open, basin, shore) + profile;
 }
 
 /** The lake whose nominal bank is nearest. */
