@@ -58,8 +58,10 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/axe-wear.ts` - its worn steel and ash, and the shade head and handle throw on each other where they meet.
 - `src/arms.ts` - the walker's sleeves and gloves as meshes, for anything held in the hands.
 - `src/arm-pose.ts` - bends an arm of fixed length from a shoulder below the view to a fist round a bar, as pure numbers.
-- `src/glove-shape.ts` - a work glove closed round a bar, meshed once from one implicit surface.
-- `src/sleeve-shape.ts` - the jacket's sleeves, laid along the bent arms every frame.
+- `src/glove-shape.ts` - a work glove closed round a bar, as one implicit surface, and where it is leather, cloth or seam.
+- `src/glove-wear.ts` - its worn leather, soiled cloth and stitches.
+- `src/iso-surface.ts` - turns a signed distance into a closed mesh.
+- `src/sleeve-shape.ts` - the jacket's sleeves and the gloves' cuffs over them, laid along the bent arms every frame.
 - `src/fell-sound.ts` - the creak of the last wood giving way and the thud of the trunk.
 - `src/axe-sound.ts` - the head through the air, and wood, stone and soil under it.
 - `src/notch.ts` - where a blow lands, how deep a notch gets, when too little wood is left to hold the tree, where that hinge is and how it tears, as pure numbers.
