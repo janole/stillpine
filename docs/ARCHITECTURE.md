@@ -18,7 +18,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/palette.ts` - live seasonal colours and slider gains shared by the terrain, ground cover, crowns and lake plants.
 - `src/techniques.ts` - every technique on the switchboard, listed once.
 - `src/fx-panel.ts` - the switchboard's panel behind Tab, with live GPU time and the hold-to-compare key.
-- `src/edits.ts` - the changes made to the seeded forest: an ordered log of cuts, clears, breaks and bends by placement id, a break with the resting pose of its stem, its code for the address, and `placementVersion`. A tree's notches are one record that a later cut or break joins rather than replaces. Placement never reads it, so a change can't move its neighbours. Layers ask `edits.of(id)` when they build and redraw what `edits.watch` names. Lake stones have no ids, because their places depend on `?water=`.
+- `src/edits.ts` - the changes made to the seeded forest: an ordered log of cuts, clears, breaks, bends and felled trees by placement id, a break and a felled tree with the resting pose of the stem, its code for the address, and `placementVersion`. A tree's notches are one record that a later cut, break or the tree's fall joins rather than replaces. Placement never reads it, so a change can't move its neighbours. Layers ask `edits.of(id)` when they build and redraw what `edits.watch` names. Lake stones have no ids, because their places depend on `?water=`.
 - `src/edits-address.ts` - keeps the log in `?edits=`, or in this browser once its code passes 1500 characters.
 - `src/edits-panel.ts` - the panel's line on the changes and its reset button.
 - `src/lake-switches.ts` - the lake's techniques in that panel, which reload the page.
@@ -60,10 +60,16 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/arm-pose.ts` - bends an arm of fixed length from a shoulder below the view to a fist round a bar, as pure numbers.
 - `src/glove-shape.ts` - a work glove closed round a bar, meshed once from one implicit surface.
 - `src/sleeve-shape.ts` - the jacket's sleeves, laid along the bent arms every frame.
+- `src/fell-sound.ts` - the creak of the last wood giving way and the thud of the trunk.
 - `src/axe-sound.ts` - the head through the air, and wood, stone and soil under it.
-- `src/notch.ts` - where a blow lands, how deep a notch gets and the hinge of wood that stays, as pure numbers.
+- `src/notch.ts` - where a blow lands, how deep a notch gets, when too little wood is left to hold the tree, where that hinge is and how it tears, as pure numbers.
 - `src/notch-shape.ts` - cuts notches out of a tree's bark and builds the bare wood inside them.
 - `src/notched.ts` - a stand's notched trees, each with a mesh of its own.
+- `src/felling.ts` - a felled tree on its way down: a Jolt body for the trunk on a hinge that lets go late in the fall, and springs and drag for the branches. It pushes past trees it would hang in, waits on a vehicle until that drives away, and writes where it came to rest into the change log.
+- `src/felled-shape.ts` - parts a notched tree into stump and trunk, with the same torn wood on both ends.
+- `src/felled.ts` - a stand's felled trees: stump, trunk and crown, falling or at rest, with the branches that would be in the ground pressed flat on it.
+- `src/fallen.ts` - a felled trunk as round pieces along its curve, for the falling body and for the colliders where it lies.
+- `src/bow.ts` - the gentle curve of every stem, shared by its mesh, its falling body and its colliders.
 - `src/chips.ts` - wood chips and bark flakes from each blow, thrown when it is struck and lying there when a log is replayed: up to 3,000 within 36 m of the eye, the oldest shrinking away beyond that. `?fx=chips:simple` throws a few that vanish, `chips:off` none.
 - `src/chip-burst.ts` - the chips of one blow, following from the tree, the notch and the number of the blow, and how they heap up.
 - `src/chip-shape.ts` - the shapes of a chip and a flake.
@@ -192,7 +198,7 @@ only for a moment after a change. A row that changes the picture dispatches
 
 ## Physics
 
-- `src/physics.ts` - the Jolt world: height-field ground, tiled static trunks and stones, a fixed 60 Hz step with interpolation. Young trees and broken wood have object layers of their own: young trees stop the walker but not the 4×4, and broken wood carries feet and wheels but not its chassis.
+- `src/physics.ts` - the Jolt world: height-field ground, tiled static trunks and stones, a fixed 60 Hz step with interpolation. Young trees, broken wood and falling trees have object layers of their own: young trees stop the walker but not the 4×4, broken wood carries feet and wheels but not its chassis, and a falling tree lands on everything but young trees and never throws the 4×4.
 - `src/solids.ts` - trunk and stone colliders in the same transforms as their meshes, added by the layers that draw them, and what a change leaves of each.
 - `src/ground-samples.ts` - the terrain sampler's heights on the half-metre grid the height field uses.
 - `src/ground-worker.ts` - samples that grid off the main thread while the scene builds.
@@ -206,7 +212,7 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/head.ts` - the head on the walking body: a spring over footfalls and drops, the gaze held on a point ahead, nod, roll, lean into turns and the speed change within a step.
 - `src/character.ts` - the `physics` walker: a Jolt virtual character with slope limit, step-up and trunk sliding.
 - `src/footsteps.ts` - sample the landing foot’s surface and synthesise a fresh impact and scuff.
-- `src/sound.ts` - unlock Web Audio on the first click, mix steps, wind, a stem snapping and optional driving sounds, and muffle the forest inside the cabin.
+- `src/sound.ts` - unlock Web Audio on the first click, mix steps, wind, a stem snapping, a tree falling and optional driving sounds, and muffle the forest inside the cabin.
 - `src/controls.ts` - keyboard, pointer-locked mouse look, reset, mute and the keys for the HUD, the list of controls and the menu.
 - `src/pointer-lock.ts` - captures the mouse, and again after the menu, where browsers refuse for about a second.
 - `src/route.ts` - start pose, named views and the scripted walk in both directions.

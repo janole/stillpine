@@ -1,7 +1,10 @@
 import type { BufferGeometry, Material } from "three/webgpu";
 import { Color, DoubleSide, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
+import { bowAt } from "./bow.ts";
 import type { Condition } from "./conditions.ts";
+import { createFelled } from "./felled.ts";
+import type { FellingFrame } from "./felling.ts";
 import { leafMaterial } from "./foliage.ts";
 import type { ImpactFrame } from "./impacts.ts";
 import { discard, instanced } from "./instances.ts";
@@ -11,7 +14,7 @@ import { createNotched } from "./notched.ts";
 import { trunkSolids } from "./solids.ts";
 import { createSplinters } from "./splinters.ts";
 import type { TreeSpot } from "./tree-placement.ts";
-import { dimensions, stumpShape, treeShape } from "./tree-shape.ts";
+import { dimensions, stemBow, stumpShape, treeShape } from "./tree-shape.ts";
 import { barkTexture, sprayTexture } from "./tree-textures.ts";
 import { horizon, span, tileHeight } from "./world-tile.ts";
 import { createWreckage } from "./wreckage.ts";
@@ -79,11 +82,12 @@ export const treesLayer: Layer = {
         return frame =>
         {
             eye = frame.eye;
-            const { impacts, time } = frame;
+            const { impacts, felling, time } = frame;
             // Once more after the last stem has come to rest.
             const moves = !!impacts && impacts.leaning.size + impacts.falling.size > 0;
             if (impacts && (moves || moving)) {for (const batch of stands) {batch.move(impacts);}}
             moving = moves;
+            if (felling?.falling.size) {for (const batch of stands) {batch.fall(felling);}}
             for (const snap of impacts?.snaps ?? []) {splinters.burst(snap, time);}
             splinters.update(time);
             refresh();
@@ -138,7 +142,7 @@ interface Dress
     cutWood: Material;
 }
 
-function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot[], { birch, young, seed, full, simple }: Prototype,
+function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: TreeSpot[], { birch, young, seed, full, simple }: Prototype,
     { wood, foliage, cutWood }: Dress, ground: LayerContext["terrain"]["height"])
 {
     const { height, radius } = dimensions(birch, young);
@@ -152,6 +156,16 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
         const tint = new Color().setScalar(0.82 + 0.36 * ((turn * 7) % 1));
         return { id, x, y: ground(x, z), z, turn, size: spot, rise: spot.height / height, matrix, tint, phase: turn / (2 * Math.PI), jitter: 8 * Math.sin(turn), near: undefined as boolean | undefined };
     });
+
+    const bow = stemBow(seed);
+    for (const { id, size, rise } of trees)
+    {
+        curves.set(id, y =>
+        {
+            const [x, z] = bowAt(bow, y / rise, height);
+            return [x * size.radius / radius, z * size.radius / radius];
+        });
+    }
 
     const leafTint = (tree: { tint: Color; phase: number }, colour: Color) =>
     {
@@ -171,6 +185,7 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
     const stands = ({ id }: { id: string }) => !edits.of(id) && !wreckage?.leans(id);
     let standing = trees.filter(stands);
     const notched = createNotched({ scene, edits }, full, radius, trees, { wood, foliage, cutWood }, leafTint, id => !!wreckage?.leans(id));
+    const felled = createFelled({ scene, edits, height: terrain.height }, full, radius, trees, { wood, foliage, cutWood }, leafTint);
 
     function batch(geometry: BufferGeometry, material: MeshStandardNodeMaterial | Leaves)
     {
@@ -208,6 +223,7 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
             season = next;
             recolour();
             notched.recolour();
+            felled.recolour();
             wreckage?.rebuild();
         });
     }
@@ -257,6 +273,7 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
         near.pack(true);
         far.pack(false);
         notched.sync();
+        felled.sync();
     };
     const edit = (changed: ReadonlySet<string>) =>
     {
@@ -271,6 +288,7 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
         for (const { mesh, x: atX, z: atZ } of stumps) {mesh.visible = (atX - x) ** 2 + (atZ - z) ** 2 < horizon ** 2;}
         wreckage?.show(x, z);
         notched.show(x, z);
+        felled.show(x, z);
         const sphere = canopy.mesh.boundingSphere;
         canopy.mesh.visible = !sphere || (sphere.center.x - x) ** 2 + (sphere.center.z - z) ** 2 < (sphere.radius + horizon) ** 2;
         canopy.mesh.visible &&= canopy.mesh.count > 0;
@@ -289,11 +307,14 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
         }
         if (changed) { near.pack(true); far.pack(false); }
     };
-    return { spots, update, edit, move, dispose: () =>
+    const fall = (felling: FellingFrame) => { felled.move(felling); };
+    return { spots, update, edit, move, fall, dispose: () =>
     {
         uproot();
         wreckage?.dispose();
         notched.dispose();
+        felled.dispose();
+        for (const { id } of trees) {curves.delete(id);}
         unwatch?.();
         foliage.undress(canopy.mesh);
         for (const { mesh } of [near, far, canopy])

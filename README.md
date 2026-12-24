@@ -85,8 +85,9 @@ ambience independently under **Settings → Sound** or with `?walk=footsteps:off
 
 While the mouse looks around, click to swing an axe, or hold the button to keep
 chopping. Each blow deepens a notch in the trunk in front of you and throws
-chips that pile up at its foot. The trees do not fall yet. `?fx=felling:off`
-leaves the axe at home.
+chips that pile up at its foot. Cut one side deep, then the opposite side: the
+tree falls over the first notch and stays where it lands, with its stump.
+`?fx=felling:off` leaves the axe at home.
 
 W and S or
 the up and down arrows walk, A and D step sideways, the left and right arrows

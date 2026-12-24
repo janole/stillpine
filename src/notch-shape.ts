@@ -13,7 +13,7 @@ import { stemGrid } from "./tree-shape.ts";
 export type LocalMark = Pick<Mark, "height" | "hits"> & { angle: number };
 
 /** One vertex: position, normal, texture coordinates and colour. */
-type Vertex = number[];
+export type Vertex = number[];
 
 const columns = 5;
 const rowHeight = 0.011;
@@ -22,7 +22,8 @@ const slope = { up: 0.95, down: 0.55 };
 // Bare wood from the heart to the bark, as shares of the radius.
 const tones = [[0, 0xa87343], [0.35, 0xc08c57], [0.5, 0xd8b27b], [0.955, 0xe8cd9e], [0.97, 0x9c6a44], [1, 0x6d4830]].map(([share = 0, tone = 0]) => ({ share, tone: new Color(tone) }));
 
-function mix(a: Vertex, b: Vertex, t: number): Vertex
+/** The vertex a share of the way from one to another. */
+export function mix(a: Vertex, b: Vertex, t: number): Vertex
 {
     return a.map((value, i) => value + ((b[i] ?? 0) - value) * t);
 }
@@ -57,8 +58,18 @@ function faces({ height, angle, hits }: LocalMark, radius: number, stem: readonl
     };
 }
 
+/** A notched tree in metres. */
+export interface NotchedShape
+{
+    bark: BufferGeometry;
+    /** The wood the notches bare, without an index. */
+    cut: BufferGeometry;
+    /** The bark's first vertex that belongs to a branch rather than the stem. */
+    limbs: number;
+}
+
 /** The tree `wood` was grown as, scaled to its place, as what is left of its bark and the wood the notches bare. */
-export function notchedShape(wood: BufferGeometry, scale: { width: number; rise: number }, marks: readonly LocalMark[], radius: number, random: Random): { bark: BufferGeometry; cut: BufferGeometry }
+export function notchedShape(wood: BufferGeometry, scale: { width: number; rise: number }, marks: readonly LocalMark[], radius: number, random: Random): NotchedShape
 {
     const read = (name: string): ArrayLike<number> => wood.getAttribute(name).array;
     const [position, normal, uv, colour] = [read("position"), read("normal"), read("uv"), read("color")];
@@ -204,10 +215,11 @@ export function notchedShape(wood: BufferGeometry, scale: { width: number; rise:
             cut.push([x, y, z, facing[0] / area, facing[1] / area, facing[2] / area, 0, 0, woodTone.r, woodTone.g, woodTone.b]);
         }
     }
-    return { bark: geometry(bark, indices), cut: geometry(cut) };
+    return { bark: vertexGeometry(bark, indices), cut: vertexGeometry(cut), limbs: stem + limbs };
 }
 
-function geometry(vertices: readonly Vertex[], indices?: number[]): BufferGeometry
+/** Packs vertices the way every shape of a tree has them. */
+export function vertexGeometry(vertices: readonly Vertex[], indices?: number[]): BufferGeometry
 {
     const made = new BufferGeometry();
     for (const [name, from, size] of [["position", 0, 3], ["normal", 3, 3], ["uv", 6, 2], ["color", 8, 3]] as const)

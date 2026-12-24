@@ -1,6 +1,8 @@
 import type { AxeNoise } from "./axe-sound.ts";
 import { axeNoises } from "./axe-sound.ts";
 import type { DrivingFrame } from "./driving.ts";
+import { fellNoises } from "./fell-sound.ts";
+import type { FellingFrame } from "./felling.ts";
 import { fillStep, footSurface, stepRate } from "./footsteps.ts";
 import type { Bob, GaitFeel } from "./gait.ts";
 import { runShare } from "./gait.ts";
@@ -24,6 +26,7 @@ export function attachSound(terrain: Terrain, feel: GaitFeel, trunks?: readonly 
     let muted = false;
     let held = false;
     let away = false;
+    let rushing = 0;
 
     const update = (): void =>
     {
@@ -122,6 +125,35 @@ export function attachSound(terrain: Terrain, feel: GaitFeel, trunks?: readonly 
             source.connect(gain).connect(master);
             source.start();
         },
+        /** Trees coming down: the wood giving way, the crowns rushing through the air and the trunks landing. */
+        felling: ({ rush, events }: FellingFrame, paused: boolean) =>
+        {
+            if (!mix) {return;}
+            const { context, master } = mix;
+            const silent = muted || away || held || paused || context.state !== "running";
+            const loud = silent ? 0 : 0.34 * rush ** 1.5;
+            if (loud !== rushing)
+            {
+                rushing = loud;
+                mix.rush.gain.setTargetAtTime(loud, context.currentTime, 0.09);
+            }
+            if (silent) {return;}
+            for (const { kind, mass } of events)
+            {
+                const { seconds, level, fill } = fellNoises[kind];
+                const buffer = context.createBuffer(1, Math.ceil(stepRate * seconds), stepRate);
+                fill(buffer.getChannelData(0), stepRate, random);
+                const source = context.createBufferSource();
+                source.buffer = buffer;
+                // From a sapling of a few kilograms to a pine of two tonnes.
+                const heavy = Math.min(1, Math.max(0, Math.log10(Math.max(1, mass)) / 3.3));
+                source.playbackRate.value = (1.9 - 0.95 * heavy) * (0.95 + random() * 0.1);
+                const gain = context.createGain();
+                gain.gain.value = level * (0.15 + 0.85 * heavy ** 2);
+                source.connect(gain).connect(master);
+                source.start();
+            }
+        },
         muted: () => muted,
         setMuted: (next: boolean) =>
         {
@@ -214,5 +246,13 @@ function createMix(seed: number, wagon: boolean)
     }
     leaves.connect(canopy).connect(wind);
     leaves.start();
-    return { context, master, wind, steps, windowFilter };
+    // The same leaves close by, for a crown on its way down.
+    const crown = context.createBiquadFilter();
+    crown.type = "bandpass";
+    crown.frequency.value = 1500;
+    crown.Q.value = 0.4;
+    const rush = context.createGain();
+    rush.gain.value = 0;
+    leaves.connect(crown).connect(rush).connect(master);
+    return { context, master, wind, steps, rush, windowFilter };
 }

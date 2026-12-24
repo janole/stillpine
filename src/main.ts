@@ -18,6 +18,7 @@ import { createEdits, encodeEdits, placementVersion } from "./edits.ts";
 import type { EditsPlace } from "./edits-address.ts";
 import { readEdits, writeEdits } from "./edits-address.ts";
 import { attachEditsPanel } from "./edits-panel.ts";
+import { createFelling } from "./felling.ts";
 import { fishLayer } from "./fish.ts";
 import { floorLayer } from "./floor.ts";
 import type { FxState, Preset } from "./fx.ts";
@@ -237,13 +238,15 @@ interface CheckHandle
     edits: () => EditsCheck;
     /** Young trees leaning under the 4×4 and stems still falling; absent without the 4×4 or the trees. */
     impacts?: ReturnType<typeof createImpacts>["state"];
+    /** Trees on their way down, and for how long the longest; absent without physics or with `?off=trees`. */
+    felling?: ReturnType<typeof createFelling>["state"];
     /** The axe: how far it is raised, the swings so far and what the last one met; absent without physics or with `?off=axe`. */
     axe?: ReturnType<typeof createAxe>["state"];
     /** Swings the axe once, as a click does while walking freely. The scene must be running. */
     swing?: () => void;
     /** Wood chips drawn now, on the ground and in the air; absent with `?off=chips`. */
     chips?: LayerContext["chips"];
-    /** Records a change and shows it: `{ kind: "cut", target: "t1234", height: 0.4, side: 90 }` or `{ kind: "clear", target: "f12" }`; `kind: "notch"` is one blow of the axe. Throws if it cannot be made. */
+    /** Records a change and shows it: `{ kind: "cut", target: "t1234", height: 0.4, side: 90 }` or `{ kind: "clear", target: "f12" }`; `kind: "notch"` is one blow of the axe, and the last of them fells the tree. Throws if it cannot be made. */
     applyEdit: (edit: EditRequest) => Edit;
     /** Forgets every change, as the panel's Reset does. */
     resetEdits: () => void;
@@ -348,7 +351,7 @@ try
         return mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts) : plainAir(daylight);
     };
     const conditions = createConditions(settings.light, makeAir);
-    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids };
+    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids, curves: new Map() };
     const stand: Trunk[] = trees.map(tree => ({ id: tree.id, x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunkList = createTrunkList(edits);
     if (active.includes(treesLayer)) {trunkList.add(stand);}
@@ -357,7 +360,7 @@ try
     const waiting = performance.now();
     const loaded = await physicsLoading;
     const waitMs = performance.now() - waiting;
-    const physics = loaded ? createPhysics(loaded.jolt, terrain, solids, loaded.ground, solidAfter(edits, terrain.height)) : undefined;
+    const physics = loaded ? createPhysics(loaded.jolt, terrain, solids, loaded.ground, solidAfter(edits, terrain.height, context.curves)) : undefined;
     if (physics) {edits.watch(physics.refresh);}
 
     const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? roadsidePose(terrain, stand) : undefined) : undefined;
@@ -367,6 +370,7 @@ try
     switchImpacts();
     fx.watch("impacts", switchImpacts);
     fx.watch("edits", switchImpacts);
+    const felling = physics && active.includes(treesLayer) ? createFelling(physics, edits, terrain.height, context.curves) : undefined;
     const water = streamLakes(terrain, workshop, plan, lakes, view.scene, waterLevel);
     const gravel = !settings.off.includes("lakebed") && (settings.water.gravel ?? "off") !== "off";
     const stream = streamWorld(terrain, bed, gravel, tiles, cover, physics, trunkList, active.includes(treesLayer));
@@ -468,6 +472,7 @@ try
         }, 500);
     };
     impacts?.onRecord(keepSoon);
+    felling?.onRecord(keepSoon);
     // Its notches must be on show.
     const axeOut = (): boolean => shown() && fx.option("felling") === "on";
     const axe = physics && active.includes(axeLayer) ? createAxe(physics, edits, { sound: sound.axe, record: keepSoon }) : undefined;
@@ -672,8 +677,9 @@ try
         stream.update(x, z, fx.band("undergrowth").far ?? 22);
         view.camera.position.set(x, y, z);
         view.camera.rotation.set(look.pitch, look.yaw, roll, "YXZ");
-        const frame: LayerFrame = { eye: [x, y, z], time: clock, vehicle, impacts: impacts?.frame(), axe: axe?.frame() };
+        const frame: LayerFrame = { eye: [x, y, z], time: clock, vehicle, impacts: impacts?.frame(), felling: felling?.frame(), axe: axe?.frame() };
         for (const { speed, radius } of frame.impacts?.snaps ?? []) {sound.crack(speed, radius);}
+        if (frame.felling) {sound.felling(frame.felling, held);}
         for (const update of updates) {update(frame);}
         water.update(frame, step);
         const scripted = mode === "route" || !!vehicle?.scripted;
@@ -753,6 +759,7 @@ try
         fx: fx.state,
         edits: () => ({ version: placementVersion, changes: edits.list(), code: encodeEdits(terrain.seed, edits.list()), place, refused }),
         impacts: impacts?.state,
+        felling: felling?.state,
         axe: axe?.state,
         swing: axe?.swing,
         chips: context.chips,
@@ -844,7 +851,7 @@ try
             const { eye, look } = current();
             axe.advance(step, { eye, ...look }, button.held);
         }
-        stillSince = still && !axe?.frame() ? stillSince ?? seconds : undefined;
+        stillSince = still && !axe?.frame() && !felling?.state().falling ? stillSince ?? seconds : undefined;
     };
     const tick = (seconds: number): void =>
     {

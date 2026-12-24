@@ -1,4 +1,6 @@
+import type { Curves } from "./bow.ts";
 import type { Break, Edits } from "./edits.ts";
+import { fallenSolids, ramp, rampEnd, rampSlope, rampWidth } from "./fallen.ts";
 import type { Patch } from "./floor-placement.ts";
 import { floorStoneSize } from "./floor-placement.ts";
 import type { placeStones } from "./gravel.ts";
@@ -25,11 +27,13 @@ export interface TrunkSolid
     topRadius: number;
     /** Height of the tapered part above the ground. */
     length: number;
-    /** A tree slim enough for a heavy vehicle to push over, with what its fall depends on. */
-    young?: Sapling;
+    /** The tree's size and turn, for how it falls and lies. */
+    tree?: Sapling;
+    /** Slim enough for a heavy vehicle to push over. */
+    young?: boolean;
 }
 
-/** A young tree's size and turn, as placed. */
+/** A tree's size and turn, as placed. */
 export type Sapling = Pick<TreeSpot, "radius" | "height" | "turn">;
 
 /** A stone: the unit icosahedron scaled per axis, then turned by a YXZ Euler rotation, as three.js does. */
@@ -67,8 +71,20 @@ export interface DebrisSolid
     points: readonly (readonly [number, number, number])[];
 }
 
+/** A piece of a felled trunk, tapering between two points in world metres. */
+export interface LogSolid
+{
+    kind: "log";
+    id?: string;
+    x: number;
+    z: number;
+    from: readonly [number, number, number];
+    to: readonly [number, number, number];
+    radii: readonly [number, number];
+}
+
 /** Anything static the physics world collides with besides the ground. */
-export type Solid = TrunkSolid | StoneSolid | StumpSolid | DebrisSolid;
+export type Solid = TrunkSolid | StoneSolid | StumpSolid | DebrisSolid | LogSolid;
 
 // Road chips smaller than this are gravel in the texture, not something a foot or wheel meets.
 const smallestRoadStone = 0.025;
@@ -90,7 +106,8 @@ export function trunkSolids(trees: readonly TreeSpot[], height: (x: number, z: n
         bottomRadius: tree.radius * flare,
         topRadius: tree.radius * topTaper,
         length: tree.height * trunkReach,
-        ...tree.young && { young: { radius: tree.radius, height: tree.height, turn: tree.turn } },
+        tree: { radius: tree.radius, height: tree.height, turn: tree.turn },
+        ...tree.young && { young: true },
     }));
 }
 
@@ -122,27 +139,29 @@ export function floorStoneSolids(patches: readonly Patch[]): StoneSolid[]
     }));
 }
 
-/** What is left of a seeded collider after the change log: itself, a stump, broken wood or nothing. `height` is the ground's. */
-export function solidAfter(edits: Pick<Edits, "of">, height?: (x: number, z: number) => number): (solid: Solid) => Solid[]
+/** What is left of a seeded collider after the change log: itself, a stump, felled or broken wood or nothing. `height` is the ground's, `curves` the drawn trunks'. */
+export function solidAfter(edits: Pick<Edits, "of">, height?: (x: number, z: number) => number, curves?: Curves): (solid: Solid) => Solid[]
 {
     return solid =>
     {
         const edit = solid.id === undefined ? undefined : edits.of(solid.id);
         if (!edit || edit.kind === "notch") {return [solid];}
         if (solid.kind !== "trunk") {return [];}
-        const { id, x, y, z, bottomRadius, young } = solid;
+        const { id, x, y, z, bottomRadius, young, tree } = solid;
         if (edit.kind === "cut") {return [{ kind: "stump", id, x, y, z, radius: bottomRadius, length: edit.height }];}
-        return edit.kind === "break" && young ? brokenSolids(edit, solid, young, height ?? (() => y)) : [];
+        const ground = height ?? (() => y);
+        if (edit.kind === "fell" && tree)
+        {
+            // The side it falls to is hewn away, so the trunk's end passes lower than the stump's middle.
+            const stump: StumpSolid = { kind: "stump", id, x, y, z, radius: bottomRadius, length: edit.height - (edit.falling ? 0.9 : 0.3) * tree.radius };
+            return edit.falling ? [stump] : [stump, ...fallenSolids(edit, solid, tree, ground, curves)];
+        }
+        return edit.kind === "break" && young && tree ? brokenSolids(edit, solid, tree, ground) : [];
     };
 }
 
-// A single ray stands in for each tyre, so broken wood gets sloping sides it can climb, and no more
-// height than what is left once a wheel has pressed the branches or the torn fibres down.
-const rampSlope = 5;
-const rampWidth = 0.25;
+// What is left of a broken stump's height once a wheel has pressed the torn fibres down.
 const pressedStump = 0.1;
-// Wood held higher than this is thin crown, not something to step onto.
-const highestRamp = 0.32;
 
 function brokenSolids(edit: Break, { id, x, y, z, bottomRadius }: TrunkSolid, young: Sapling, height: (x: number, z: number) => number): DebrisSolid[]
 {
@@ -159,20 +178,13 @@ function brokenSolids(edit: Break, { id, x, y, z, bottomRadius }: TrunkSolid, yo
     const section = (share: number) =>
     {
         const [px, py, pz] = [base[0] + axis[0] * share * length, base[1] + axis[1] * share * length, base[2] + axis[2] * share * length];
-        const radius = young.radius * (1 - 0.9 * share);
-        const ground = height(px, pz);
-        const rise = py + radius - ground;
-        const top = Math.min(rise, 2 * radius);
-        const wide = Math.max(rampWidth, rampSlope * top);
-        const at = (reach: number, top: number) => [px + side[0] * reach, top, pz + side[1] * reach] as const;
-        return { rise, points: [at(-wide, ground - 0.05), at(wide, ground - 0.05), at(-radius * 0.7, ground + top), at(radius * 0.7, ground + top)] };
+        return rampEnd([px, py, pz], young.radius * (1 - 0.9 * share), side, height);
     };
     const pieces = 4;
     for (let i = 0; i < pieces; i++)
     {
-        const [from, to] = [section(i / pieces * stemReach), section((i + 1) / pieces * stemReach)];
-        if (Math.min(from.rise, to.rise) < 0.01 || Math.max(from.rise, to.rise) > highestRamp) {continue;}
-        solids.push({ kind: "debris", id, x, z, points: [...from.points, ...to.points] });
+        const points = ramp(section(i / pieces * stemReach), section((i + 1) / pieces * stemReach));
+        if (points) {solids.push({ kind: "debris", id, x, z, points });}
     }
     return solids;
 }

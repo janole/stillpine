@@ -123,11 +123,19 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   solid again. `test/impacts.test.mjs` drives slow and fast, square and glancing.
 - **Axe.** `stillpine.swing()` swings it once from where you stand (the scene
   must be running) and `stillpine.axe()` says how far it is raised, how many
-  swings there were and what the last one met: `notch`, `hinge` (nothing more
+  swings there were and what the last one met: `notch`, `fell` (the blow that
+  brings the tree down), `hinge` (nothing more
   to cut from that side), `wood`, `stone`, `ground`, `body` or `miss`. `stillpine.applyEdit({ kind:
   "notch", target: "t2366", height: 0.8, side: 180 })` is one blow without the
   swing, on the side at that angle; repeat it to deepen the notch.
   `?fx=felling:off` leaves the axe out, and notches stay.
+- **Felling.** Repeat that `applyEdit` until it throws, which is as deep as one
+  side gets, then repeat it with `side` turned by 180 until it returns
+  `kind: "fell"`: the tree goes over its first notch. `stillpine.felling()`
+  counts the trees on their way down. Physics must be running; once it is back
+  to zero, the resting pose is in the log and the address. An address copied
+  mid-fall lays the tree out straight. `test/felling.test.mjs` fells trees on
+  the ground, against another tree and onto the 4×4.
 - **Chips.** `stillpine.chips()` counts the wood chips lying and flying in the
   last frame drawn. A blow by `swing()` or `applyEdit` throws them on the scene
   clock, so they hang in the air on a paused page; those of a replayed log lie

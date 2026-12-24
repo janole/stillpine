@@ -1,5 +1,5 @@
 import type { Mark } from "./notch.ts";
-import { struck, validMarks } from "./notch.ts";
+import { choppingBand, hingeOf, partingHeight, severed, struck, validMarks } from "./notch.ts";
 import type { Tile } from "./world-tile.ts";
 
 // What people changed in the forest, as a short ordered log on top of the seed: the seed builds the
@@ -10,7 +10,7 @@ import type { Tile } from "./world-tile.ts";
 // none, since `?water=` changes where they lie. Ids only hold while the placement rules do, so a log
 // names their version and its seed, and any other log is refused rather than hitting the wrong tree.
 // A thing changes once, except that a tree may be notched first: every blow of the axe goes into its
-// one record, which stays in the log, in its place, when the tree is cut or broken later.
+// one record, which stays in the log, in its place, when the tree is felled, cut or broken later.
 // Pure, for the Node tests.
 
 /** Raise this with any change to where trees, floor patches or road stones are placed; `test/edits.test.mjs` notices when that is due. */
@@ -38,7 +38,7 @@ export interface Clear
 }
 
 /**
- * Where a broken stem came to rest: its broken end from the foot of its tree in whole centimetres
+ * Where a broken or felled stem came to rest: the middle of its lower end from the foot of its tree in whole centimetres
  * (x, y, z), then its turn as XYZ Euler angles in tenths of a degree.
  */
 export type Lie = readonly [number, number, number, number, number, number];
@@ -75,8 +75,24 @@ export interface Notch
     marks: readonly Mark[];
 }
 
+/** A tree the axe brought down. Its notches, in a record of their own, shape both ends of the wood. */
+export interface Fell
+{
+    kind: "fell";
+    target: string;
+    /** Metres of stump in the middle of the trunk, to the centimetre. */
+    height: number;
+    /** The side it fell away from, as for a cut. */
+    side: number;
+    index: number;
+    /** Missing until it has come to rest, as for a break. */
+    lie?: Lie;
+    /** While it is on its way down, which the log's code leaves out: read back, it lies straight away from its side. */
+    falling?: true;
+}
+
 /** One change to the seeded world. */
-export type Edit = Cut | Clear | Break | Bend | Notch;
+export type Edit = Cut | Clear | Break | Bend | Notch | Fell;
 /** One blow of an axe, its height in metres and its side as for a cut. */
 export type Blow = { kind: "notch"; target: string } & Pick<Mark, "height" | "side">;
 /** A change to make; the log gives it its index. */
@@ -111,10 +127,12 @@ export interface Edits
     near: (x: number, z: number, reach: number) => Target[];
     /** Records a change to something in the scene; throws if it cannot be made. */
     apply: (request: EditRequest) => Edit;
-    /** Records a blow to a standing tree. Nothing comes of it once only a hinge of wood is left. */
-    strike: (blow: Omit<Blow, "kind">) => Notch | undefined;
-    /** Records where a broken stem came to rest. */
-    settle: (target: string, lie: Lie) => void;
+    /** The notches of a thing, also once it is felled; none while the log is not shown. */
+    marks: (id: string) => readonly Mark[];
+    /** Records a blow to a standing tree, and that it falls once too little wood holds it. Nothing comes of a blow into a notch that is as deep as it gets. */
+    strike: (blow: Omit<Blow, "kind">) => Notch | Fell | undefined;
+    /** Records where a broken or felled stem came to rest, or only that it did. */
+    settle: (target: string, lie?: Lie) => void;
     /** Forgets every change. */
     reset: () => void;
     /** Shows the changes or the untouched forest. The log stays either way. */
@@ -141,7 +159,7 @@ export function createEdits(start: readonly Edit[], shown = true): Edits
         return undefined;
     };
     const next = () => (list().at(-1)?.index ?? -1) + 1;
-    const strike = ({ target, height, side }: Omit<Blow, "kind">): Notch | undefined =>
+    const strike = ({ target, height, side }: Omit<Blow, "kind">): Notch | Fell | undefined =>
     {
         const standing = notches.get(target);
         if (log.has(target)) {throw new Error(`"${target}" has already been changed.`);}
@@ -152,11 +170,19 @@ export function createEdits(start: readonly Edit[], shown = true): Edits
         const edit: Notch = { kind: "notch", target, index: standing?.index ?? next(), marks };
         if (!valid(edit)) {throw new Error(`Cannot strike "${target}" at ${String(height)} m from ${String(side)}°.`);}
         notches.set(target, edit);
+        let fell: Fell | undefined;
+        if (severed(marks, radius))
+        {
+            const hinge = hingeOf(standing?.marks ?? marks, radius);
+            fell = { kind: "fell", target, height: Math.round(100 * partingHeight(marks, radius, 0, 0)) / 100, side: hinge.side, index: next(), falling: true };
+            log.set(target, fell);
+        }
         notify(new Set([target]));
-        return edit;
+        return fell ?? edit;
     };
     return {
         of: id => shown ? log.get(id) ?? notches.get(id) : undefined,
+        marks: id => shown ? notches.get(id)?.marks ?? [] : [],
         strike,
         watch: apply => { watchers.push(apply); },
         offer: things => { offers.push(things); },
@@ -178,9 +204,10 @@ export function createEdits(start: readonly Edit[], shown = true): Edits
             if (request.kind === "notch")
             {
                 const notch = strike(request);
-                if (!notch) {throw new Error(`Only a hinge of wood is left of "${request.target}" there.`);}
+                if (!notch) {throw new Error(`The notch in "${request.target}" there is as deep as it gets.`);}
                 return notch;
             }
+            if ((request.kind as string) === "fell") {throw new Error("Only blows of the axe fell a tree.");}
             const edit = settled(request, next());
             if (!valid(edit)) {throw new Error(`Cannot make this change: ${JSON.stringify(request)}.`);}
             if (log.has(edit.target)) {throw new Error(`"${edit.target}" has already been changed.`);}
@@ -194,10 +221,10 @@ export function createEdits(start: readonly Edit[], shown = true): Edits
         settle: (target, lie) =>
         {
             const edit = log.get(target);
-            if (edit?.kind !== "break") {return;}
-            const rested = { ...edit, lie: whole6(lie) };
-            if (!valid(rested)) {return;}
-            log.set(target, rested);
+            if (edit?.kind !== "break" && edit?.kind !== "fell") {return;}
+            const { falling: _, ...down } = edit as Fell | Break & { falling?: true };
+            const rested = lie ? { ...down, lie: whole6(lie) } : down;
+            log.set(target, valid(rested) ? rested : down);
             notify(new Set([target]));
         },
         reset: () =>
@@ -218,7 +245,7 @@ export function createEdits(start: readonly Edit[], shown = true): Edits
 }
 
 // Round to what the code can carry, so a replay is exact.
-function settled(request: Exclude<EditRequest, Blow>, index: number): Exclude<Edit, Notch>
+function settled(request: Exclude<EditRequest, Blow>, index: number): Exclude<Edit, Notch | Fell>
 {
     if (request.kind === "clear") {return { kind: "clear", target: request.target, index };}
     const { kind, target } = request;
@@ -247,7 +274,9 @@ function valid(edit: Edit): boolean
     if (edit.kind === "notch") {return tree.test(edit.target) && validMarks(edit.marks);}
     if (!tree.test(edit.target) || !Number.isInteger(edit.side) || edit.side < 0 || edit.side >= 360) {return false;}
     if (edit.kind === "bend") {return true;}
-    if (edit.kind === "break") {return !edit.lie || edit.lie.every(value => Number.isInteger(value) && Math.abs(value) <= farthestLie);}
+    if ((edit.kind === "break" || edit.kind === "fell") && edit.lie?.some(value => !Number.isInteger(value) || Math.abs(value) > farthestLie)) {return false;}
+    if (edit.kind === "break") {return true;}
+    if (edit.kind === "fell") {return edit.height >= choppingBand.min && edit.height <= choppingBand.max;}
     // A check may pass any kind; the types only hold inside the page.
     return (edit.kind as string) === "cut" && edit.height >= stumpRange.min && edit.height <= stumpRange.max;
 }
@@ -262,6 +291,7 @@ export function encodeEdits(seed: number, edits: readonly Edit[]): string
         {
             case "cut": return ["c", edit.target, Math.round(edit.height * 100), edit.side, edit.index].join("*");
             case "break": return ["b", edit.target, edit.side, edit.index, ...edit.lie ?? []].join("*");
+            case "fell": return ["d", edit.target, Math.round(edit.height * 100), edit.side, edit.index, ...edit.lie ?? []].join("*");
             case "bend": return ["l", edit.target, edit.side, edit.index].join("*");
             case "notch": return ["n", edit.target, edit.index, ...edit.marks.flatMap(({ height, side, hits }) => [Math.round(height * 100), side, hits])].join("*");
             default: return ["x", edit.target, edit.index].join("*");
@@ -286,7 +316,7 @@ export function decodeEdits(code: string, seed: number): { edits: Edit[]; refuse
         const edit = readRecord(record);
         // One damaged record leaves the rest in doubt too.
         const before = edit && targets.get(edit.target);
-        if (!edit || before && (before !== "notch" || edit.kind === "notch") || edit.index <= (edits.at(-1)?.index ?? -1)) {return refuse("the list of changes is damaged");}
+        if (!edit || before && (before !== "notch" || edit.kind === "notch") || edit.kind === "fell" && !before || edit.index <= (edits.at(-1)?.index ?? -1)) {return refuse("the list of changes is damaged");}
         targets.set(edit.target, edit.kind);
         edits.push(edit);
     }
@@ -308,6 +338,10 @@ function readRecord(record: string): Edit | undefined
     if (kind === "c" && fields.length === 3) {edit = { kind: "cut", target, height: a / 100, side: b, index: c };}
     if (kind === "b" && fields.length === 2) {edit = { kind: "break", target, side: a, index: b };}
     if (kind === "b" && fields.length === 8) {edit = { kind: "break", target, side: a, index: b, lie: numbers.slice(2) as unknown as Lie };}
+    if (kind === "d" && (fields.length === 3 || fields.length === 9))
+    {
+        edit = { kind: "fell", target, height: a / 100, side: b, index: c, ...fields.length === 9 && { lie: numbers.slice(3) as unknown as Lie } };
+    }
     if (kind === "l" && fields.length === 2) {edit = { kind: "bend", target, side: a, index: b };}
     if (kind === "x" && fields.length === 1) {edit = { kind: "clear", target, index: a };}
     if (kind === "n" && fields.length % 3 === 1)

@@ -13,7 +13,7 @@ import { axeShape, edgeReach, eye, gripBelow, neck } from "../src/axe-shape.ts";
 import { gloveShapes } from "../src/glove-shape.ts";
 import { createEdits, decodeEdits, encodeEdits, placementVersion } from "../src/edits.ts";
 import { createRandom } from "../src/noise.ts";
-import { notchDepth, struck, woodLeft } from "../src/notch.ts";
+import { hingeOf, notchDepth, partingHeight, severed, struck, woodLeft } from "../src/notch.ts";
 import { notchedShape } from "../src/notch-shape.ts";
 import { createPhysics } from "../src/physics.ts";
 import { sleeves } from "../src/sleeve-shape.ts";
@@ -33,13 +33,13 @@ function log(start = [])
     return edits;
 }
 
-test("blows on one side deepen one notch, and the last hinge of wood stays", () =>
+test("blows on one side deepen one notch, and the other side brings the tree down", () =>
 {
     let marks = [];
     let blows = 0;
     const chop = side =>
     {
-        for (let next = struck(marks, { height: 0.8, side }, 0.22); next; next = struck(marks, { height: 0.8, side }, 0.22))
+        for (let next = struck(marks, { height: 0.8, side }, 0.22); next && !severed(marks, 0.22); next = struck(marks, { height: 0.8, side }, 0.22))
         {
             assert.ok(woodLeft(next, 0.22) < woodLeft(marks, 0.22) || !marks.length);
             marks = next;
@@ -52,7 +52,12 @@ test("blows on one side deepen one notch, and the last hinge of wood stays", () 
     chop(190);
     assert.equal(marks.length, 2);
     assert.ok(blows >= 9 && blows <= 16, `${blows} blows`);
-    assert.ok(woodLeft(marks, 0.22) >= 0.12 && woodLeft(marks, 0.22) < 0.35, `${woodLeft(marks, 0.22)}`);
+    assert.ok(severed(marks, 0.22) && !severed([marks[0]], 0.22));
+    // It is pushed from the far side of the first, deeper notch, and so goes over it; with two side by side, between them.
+    assert.ok(Math.abs(hingeOf(marks, 0.22).side - 190) <= 1);
+    assert.ok(Math.abs(hingeOf([{ height: 0.8, side: 0, hits: 4 }, { height: 0.8, side: 90, hits: 4 }], 0.22).side - 225) <= 1);
+    const parting = (x, z) => partingHeight([{ height: 0.7, side: 0, hits: 7 }, { height: 0.9, side: 180, hits: 5 }], 0.22, x, z);
+    assert.ok(parting(0.1, 0) < 0.71 && parting(-0.2, 0) > 0.89);
     assert.deepEqual(struck([], { height: 1.7, side: -90 }, 0.2), [{ height: 1.1, side: 270, hits: 1 }]);
     assert.deepEqual(struck([], { height: 0.1, side: 359.6 }, 0.2), [{ height: 0.45, side: 0, hits: 1 }]);
     // Across the turn from 359 to 0 degrees it is still the same notch.

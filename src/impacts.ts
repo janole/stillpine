@@ -3,7 +3,7 @@ import { Quaternion, Vector3 } from "three/webgpu";
 import type { Edits } from "./edits.ts";
 import { gone } from "./edits.ts";
 import type { Physics } from "./physics.ts";
-import { created, layerFalling, layerHeavy, layerSettling } from "./physics.ts";
+import { created, layerFalling, layerSettling } from "./physics.ts";
 import type { TrunkSolid } from "./solids.ts";
 import { breakHeight, brushRadius, bumperHeight, flat, laidLean, lieAt, pressed, sideOf, snapImpulse, snapLean, snapSpeed, stemForce, stemMass, tipped } from "./stem.ts";
 
@@ -141,22 +141,6 @@ export function createImpacts(physics: Physics, edits: Edits, hull: () => Hull)
     let searched = { x: Infinity, z: Infinity };
     let on = false;
     let record = () => {};
-
-    // The falling stem yields to the chassis and never the other way round.
-    const listener = new jolt.ContactListenerJS();
-    const ease = (first: number, second: number, _: number, settings: number) =>
-    {
-        const layers = [first, second].map(body => jolt.wrapPointer(body, jolt.Body).GetObjectLayer());
-        if (!layers.includes(layerFalling)) {return;}
-        const contact = jolt.wrapPointer(settings, jolt.ContactSettings);
-        if (layers[0] === layerHeavy) {contact.mInvMassScale1 = contact.mInvInertiaScale1 = 0;}
-        if (layers[1] === layerHeavy) {contact.mInvMassScale2 = contact.mInvInertiaScale2 = 0;}
-    };
-    listener.OnContactValidate = () => jolt.ValidateResult_AcceptAllContactsForThisBodyPair;
-    listener.OnContactAdded = ease;
-    listener.OnContactPersisted = ease;
-    listener.OnContactRemoved = () => {};
-    system.SetContactListener(listener);
 
     const poseOf = (body: Falling["body"]) =>
     {
@@ -353,7 +337,7 @@ export function createImpacts(physics: Physics, edits: Edits, hull: () => Hull)
             if (Math.hypot(x - searched.x, z - searched.z) > 2)
             {
                 searched = { x, z };
-                near = physics.saplings(x, z, reach).flatMap(solid => solid.id !== undefined && solid.young ? [{ solid, id: solid.id, ...solid.young }] : []);
+                near = physics.saplings(x, z, reach).flatMap(solid => solid.id !== undefined && solid.tree ? [{ solid, id: solid.id, ...solid.tree }] : []);
             }
             for (const stem of near)
             {
