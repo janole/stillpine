@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { float } from "three/tsl";
 import { Matrix4, Vector3 } from "three/webgpu";
 
+import { packStones } from "../src/lake-instances.ts";
 import { lakeStones } from "../src/lake-stones.ts";
 import { placeLakebed, shoreRocks } from "../src/lakebed-placement.ts";
 import { createTerrain } from "../src/terrain.ts";
@@ -12,6 +14,12 @@ const terrain = createTerrain(1, "shelf");
 const water = createWaterSampler(terrain, readWater(null));
 const shore = shoreRocks(terrain, water);
 const shelf = placeLakebed(terrain, [], terrain.height, water).stones;
+
+function build(rocks, mode, depth)
+{
+    const water = readWater(mode);
+    return packStones(rocks, 1, water).map(lakeStones(1, water, depth));
+}
 
 function transforms(meshes)
 {
@@ -32,18 +40,18 @@ test("stone trials preserve placement and the normals trial preserves every vert
 {
     for (const rocks of [shore, shelf])
     {
-        const build = mode => lakeStones(rocks, 1, readWater(mode), terrain.home.level);
-        const original = build("water:001");
-        const normals = build("stones:normals");
+        const stones = mode => build(rocks, mode, float(0));
+        const original = stones("water:001");
+        const normals = stones("stones:normals");
         assert.equal(original.length, 1);
-        assert.equal(build(null).length, 1);
+        assert.equal(stones(null).length, 1);
         assert.equal(original[0].material.flatShading, rocks === shelf);
         assert.equal(normals[0].material.flatShading, false);
         assert.deepEqual(original[0].geometry.attributes.position.array, normals[0].geometry.attributes.position.array);
         assert.notDeepEqual(original[0].geometry.attributes.normal.array, normals[0].geometry.attributes.normal.array);
         for (const mode of ["stones:normals", "stones:worn", "stones:granite"])
         {
-            assert.deepEqual(transforms(build(mode)), transforms(original));
+            assert.deepEqual(transforms(stones(mode)), transforms(original));
         }
     }
 });
@@ -52,7 +60,7 @@ test("six repeatable worn profiles fit the shared radius even when tilted", () =
 {
     for (const rocks of [shore, shelf])
     {
-        const shapes = mode => lakeStones(rocks, 1, readWater(mode)).map(mesh => mesh.geometry).filter(g => g.index);
+        const shapes = mode => build(rocks, mode).map(mesh => mesh.geometry).filter(g => g.index);
         const worn = shapes("stones:worn");
         const granite = shapes("stones:granite");
         assert.equal(worn.length, 6);

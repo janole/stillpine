@@ -51,7 +51,7 @@ test("sparse plants repeat a subset of full colonies, rooted below the surface i
 
 test("lily rafts need shelter and leave room for both kinds of flower", () =>
 {
-    const place = (sampler, sparse) => lilyPads(terrain.seed, sampler, approach, stones, sparse).pads;
+    const place = (sampler, sparse) => lilyPads(sampler, approach, stones, sparse).pads;
     const pads = place(water, false);
     assert.deepEqual(place(water, false), pads);
     assert.deepEqual(place({ ...water, fetch: () => 50 }, false), []);

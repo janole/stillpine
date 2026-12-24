@@ -1,12 +1,16 @@
 import { createNoise2, createRandom, smoothstep } from "./noise.ts";
-import type { Terrain } from "./terrain.ts";
+import type { Circle, Terrain } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
 import type { WaterSampler } from "./water-sampler.ts";
+
+/** The rows and columns of the sheet the cards are cut from. */
+export const kinds = ["reed", "clubrush", "horsetail", "sedge"] as const;
+export const variants = 4;
 
 /** Each root carries a small fan of neighbouring stems. */
 export interface Clump
 {
-    kind: "reed" | "sedge" | "horsetail" | "clubrush";
+    kind: typeof kinds[number];
     x: number;
     y: number;
     z: number;
@@ -16,12 +20,12 @@ export interface Clump
 }
 
 /** Patchy margins on the lee side, with a clear lane out from the end of the walk. */
-export function placeReeds({ seed, roadAt }: Terrain, water: WaterSampler, height: Terrain["height"], approach: Pose,
+export function placeReeds({ roadAt }: Terrain, water: WaterSampler, height: Terrain["height"], approach: Pose,
     stones: readonly { x: number; z: number; radius: number }[])
 {
     const { lake } = water;
-    const random = createRandom(seed + 831);
-    const beds = createNoise2(seed + 832);
+    const random = createRandom(lake.seed + 831);
+    const beds = createNoise2(lake.seed + 832);
     const plants: Clump[] = [];
     const span = lake.radius + 16;
     for (let i = -span; i < span; i += 0.42)
@@ -39,8 +43,9 @@ export function placeReeds({ seed, roadAt }: Terrain, water: WaterSampler, heigh
             const { depth } = water.sample(x, z);
             if (depth > 1.5) {continue;}
             // Test just offshore even for sedges on dry ground, where fetch is always zero.
-            const inset = Math.max(0, bank + 0.65) / Math.hypot(x - lake.x, z - lake.z);
-            const fetch = water.fetch(x + (lake.x - x) * inset, z + (lake.z - z) * inset);
+            const [dx, dz] = lake.offshore(x, z);
+            const inset = Math.max(0, bank + 0.65) / Math.hypot(dx, dz);
+            const fetch = water.fetch(x + dx * inset, z + dz * inset);
             const shelter = smoothstep(21, 5, fetch);
             const patch = -beds(x * 0.09, z * 0.09) + 0.32 * beds(x * 0.6, z * 0.6);
             const edge = depth < 0.24;
@@ -59,4 +64,25 @@ function species(bank: number, depth: number, choice: number)
 {
     if (depth < 0.24) {return bank > -0.15 || choice < 0.4 ? "sedge" : "horsetail";}
     return choice < smoothstep(0.48, 1.4, depth) * 0.72 ? "clubrush" : "reed";
+}
+
+/** How much sky the plants block, on a half-metre grid around the lake. */
+export function reedDensity(lake: Circle, plants: Clump[])
+{
+    const size = 4 * (lake.radius + 20);
+    const data = new Uint8Array(size * size);
+    for (const plant of plants)
+    {
+        const x = Math.floor(size / 2 + 2 * (plant.x - lake.x));
+        const z = Math.floor(size / 2 + 2 * (plant.z - lake.z));
+        for (let i = -1; i <= 1; i++)
+        {
+            for (let j = -1; j <= 1; j++)
+            {
+                const n = (z + j) * size + x + i;
+                data[n] = Math.min(205, (data[n] ?? 0) + plant.height * 28 / (1 + i * i + j * j));
+            }
+        }
+    }
+    return { data, size };
 }

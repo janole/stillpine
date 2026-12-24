@@ -1,129 +1,53 @@
-import { PlaneGeometry, Ray, Vector3 } from "three/webgpu";
+import { BufferAttribute, BufferGeometry, Ray, Sphere, Vector3 } from "three";
 
 import { breeze } from "./breeze.ts";
 import type { Lake } from "./lakes.ts";
 import { smoothstep } from "./noise.ts";
-import { namedViews } from "./route.ts";
-import type { ShoreField } from "./shoaling.ts";
-import { bendWeight } from "./shoaling.ts";
-import { originalWaves, waveAmplitudes, waveModes, windHeading } from "./spectrum.ts";
-import type { Terrain } from "./terrain.ts";
+import type { windFetch } from "./shoaling.ts";
+import { turnShore } from "./shoaling.ts";
+import { originalWaves, waveAmplitudes, windHeading } from "./spectrum.ts";
 import type { WaterConditions } from "./water.ts";
+import type { WaterShape } from "./water-shape.ts";
+import { resolvedModes, surfaceModes } from "./water-shape.ts";
 import { waveNoise } from "./wave-noise.ts";
 
-// One tensor grid keeps all edges shared. Concentrate samples where the road
-// reaches the lake, then grow cells gradually back to the metre grid.
-const fine = 0.05;
-
-function axis(centre: number, extent: number)
+/** The surface's buffers, with the wind's share of the shore field renewed by `turn`. */
+export function waterSurface(shape: WaterShape, lake: Lake, fetch: ReturnType<typeof windFetch>)
 {
-    const points = [centre];
-    for (const sign of [-1, 1])
+    const { xs, zs, position, uv, index, bank, coast, regions } = shape;
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new BufferAttribute(position, 3));
+    geometry.setAttribute("uv", new BufferAttribute(uv, 2));
+    geometry.setAttribute("bankDistance", new BufferAttribute(bank, 1));
+    geometry.setIndex(new BufferAttribute(index, 1));
+    geometry.boundingSphere = new Sphere(new Vector3(), Math.SQRT2 * (lake.radius + 21) + 0.1);
+    const field = coast && new BufferAttribute(coast.field, 4);
+    if (field) {geometry.setAttribute("shoreField", field);}
+    const turn = () =>
     {
-        let step = fine;
-        for (let distance = step; distance < extent - sign * centre; distance += step)
-        {
-            points.push(centre + sign * distance);
-            if (distance >= 4) {step = Math.min(1, step * 1.15);}
-        }
-    }
-    return Float32Array.from(points.sort((a, b) => a - b));
+        if (coast && field && turnShore(coast, lake, fetch, { xs, zs })) {field.needsUpdate = true;}
+    };
+    return { geometry, bank, regions, turn };
 }
 
-function spacing(axis: Float32Array, i: number)
+/** Moves the surface with the waves. One triangle buffer serves drawing and vertical contact rays, in lake-local metres. */
+export function waterGrid(shape: WaterShape, surface: ReturnType<typeof waterSurface>, lake: Lake, water: WaterConditions, seed: number)
 {
-    const p = axis[i] ?? 0;
-    return Math.max(p - (axis[i - 1] ?? p), (axis[i + 1] ?? p) - p);
-}
-
-/** Shared triangle buffer for drawing and vertical contact rays, in lake-local metres. */
-export function waterGrid(terrain: Terrain, lake: Lake, water: WaterConditions, field?: ShoreField)
-{
-    const { seed } = terrain;
-    const { shore } = namedViews(terrain);
-    const extent = lake.radius + 21;
-    const xs = axis(shore.x - lake.x - 5 * Math.sin(shore.yaw), extent);
-    const zs = axis(shore.z - lake.z - 5 * Math.cos(shore.yaw), extent);
-    const geometry = new PlaneGeometry(1, 1, xs.length - 1, zs.length - 1);
+    const { geometry, bank } = surface;
+    const { xs, zs } = shape;
+    if (!shape.waves) {return undefined;}
+    const { active, coefficients, bounds: [left, top, right, bottom] } = shape.waves;
     const position = geometry.getAttribute("position");
-    const rest = geometry.getAttribute("uv");
-    const bank = new Float32Array(position.count);
     const spectrum = water.waves === "spectrum";
-    const modes = spectrum ? waveModes(seed, lake.radius) : originalWaves.map(({ length, turn }) =>
-    {
-        const k = 2 * Math.PI / length;
-        return { angle: windHeading() + turn, k, omega: Math.sqrt(9.81 * k), phase: 0 };
-    });
-    const waves = modes.filter(({ k }) => 2 * Math.PI / k > 3 * fine).map(({ angle, k, omega, phase }) =>
-        ({ dx: Math.cos(angle), dz: Math.sin(angle), k, omega, phase, amplitude: 0 }));
-    const longest = 2 * Math.PI / (waves[0]?.k ?? Infinity);
-    const active: number[] = [];
-    const envelopes: number[] = [];
-    let left = Infinity;
-    let top = Infinity;
-    let right = -Infinity;
-    let bottom = -Infinity;
-
-    for (const [j, z] of zs.entries())
-    {
-        for (const [i, x] of xs.entries())
-        {
-            const index = j * xs.length + i;
-            position.setXYZ(index, x, 0, z);
-            const wx = lake.x + x;
-            const wz = lake.z + z;
-            rest.setXY(index, wx, wz);
-            const distance = -lake.shore(wx, wz);
-            bank[index] = distance;
-            const step = Math.max(spacing(xs, i), spacing(zs, j));
-            // Reject wavelengths below three cells and admit them fully at five.
-            if (distance <= 0 || step * 3 >= longest) {continue;}
-            active.push(index);
-            if (!field) {envelopes.push(smoothstep(0, 6, distance));}
-            left = Math.min(left, x);
-            right = Math.max(right, x);
-            top = Math.min(top, z);
-            bottom = Math.max(bottom, z);
-        }
-    }
-    const coast = field?.(geometry, bank);
-    function spatialPhases()
-    {
-        const phases: number[] = [];
-        for (const [n, index] of active.entries())
-        {
-            const x = position.getX(index);
-            const z = position.getZ(index);
-            const wx = lake.x + x;
-            const wz = lake.z + z;
-            const step = Math.max(spacing(xs, index % xs.length), spacing(zs, Math.floor(index / xs.length)));
-            const px = spectrum ? wx + 0.085 * waveNoise(wx, wz) : wx;
-            const pz = spectrum ? wz + 0.085 * waveNoise(wx + 17.3, wz + 17.3) : wz;
-            const advance = coast?.data.getY(index) ?? 0;
-            const envelope = envelopes[n] ?? 1;
-            for (const { dx, dz, k } of waves)
-            {
-                const radial = (dx * x + dz * z) / lake.radius;
-                const projection = bendWeight(k) * radial;
-                const bend = advance * projection;
-                // Keep the grid filter conservative where the shelf compresses crests.
-                const compression = coast && advance ? Math.max(1, Math.hypot(
-                    dx + projection * coast.data.getZ(index), dz + projection * coast.data.getW(index),
-                )) : 1;
-                const weight = envelope * smoothstep(3, 5, 2 * Math.PI / (k * step * compression));
-                const angle = k * (px * dx + pz * dz + bend);
-                phases.push(weight * Math.sin(angle), weight * Math.cos(angle));
-            }
-        }
-        return Float32Array.from(phases);
-    }
-    const coefficients = spatialPhases();
-    const localGain = coast ? (index: number) => coast.data.getX(index) : () => 1;
+    const modes = surfaceModes(seed, lake, water);
+    const waves = resolvedModes(seed, lake, water).map(({ angle, omega, phase }) =>
+        ({ dx: Math.cos(angle), dz: Math.sin(angle), omega, phase, amplitude: 0 }));
+    const field = shape.coast?.field;
 
     // Gusts vary over metres. Share the envelope across nearby vertices.
     const patch = 0.2;
-    const width = Math.ceil((right - left) / patch) + 2;
-    const gusts = new Float32Array(width * (Math.ceil((bottom - top) / patch) + 2));
+    const width = Math.max(0, Math.ceil((right - left) / patch)) + 2;
+    const gusts = new Float32Array(width * (Math.max(0, Math.ceil((bottom - top) / patch)) + 2));
     let lastTime = Number.NaN;
     let lastWind = Number.NaN;
     let bearing = windHeading();
@@ -143,7 +67,7 @@ export function waterGrid(terrain: Terrain, lake: Lake, water: WaterConditions, 
 
     function refreshWind()
     {
-        coast?.update();
+        surface.turn();
         lastWind = water.wind;
         bearing = windHeading();
         const amplitudes = spectrum ? waveAmplitudes(modes, lastWind, lake.radius, bearing)
@@ -199,7 +123,7 @@ export function waterGrid(terrain: Terrain, lake: Lake, water: WaterConditions, 
             const g = v - j;
             const low = (1 - f) * gust(i, j) + f * gust(i + 1, j);
             const high = (1 - f) * gust(i, j + 1) + f * gust(i + 1, j + 1);
-            const gain = localGain(index) * (0.3 + 0.8 * smoothstep(-0.55, 0.55, (1 - g) * low + g * high));
+            const gain = (field ? field[4 * index] ?? 0 : 1) * (0.3 + 0.8 * smoothstep(-0.55, 0.55, (1 - g) * low + g * high));
             position.setXYZ(index, x + sx * gain, height * gain, z + sz * gain);
         }
         position.needsUpdate = true;
@@ -213,7 +137,7 @@ export function waterGrid(terrain: Terrain, lake: Lake, water: WaterConditions, 
     return { geometry, bank, update, contact };
 }
 
-function triangleContact(geometry: PlaneGeometry, xs: Float32Array, zs: Float32Array, x: number, z: number, level: number)
+function triangleContact(geometry: BufferGeometry, xs: Float32Array, zs: Float32Array, x: number, z: number, level: number)
 {
     const position = geometry.getAttribute("position");
     const ray = new Ray(new Vector3(x, 1, z), new Vector3(0, -1, 0));
@@ -224,7 +148,7 @@ function triangleContact(geometry: PlaneGeometry, xs: Float32Array, zs: Float32A
     const c = new Vector3();
     const hit = new Vector3();
     // Horizontal travel is below one fine cell. Include neighbours on both
-    // sides, using PlaneGeometry's actual diagonal and winding.
+    // sides, using the grid's actual diagonal and winding.
     const indices = geometry.index;
     if (!indices) {throw new Error("Missing lake triangles");}
     for (let j = Math.max(0, row - 1); j <= Math.min(row + 1, zs.length - 2); j++)

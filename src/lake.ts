@@ -1,14 +1,16 @@
 import { attribute, cameraPosition, color, cos, dot, float, fwidth, mix, mx_noise_float, positionWorld, reflect, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
-import type { BufferGeometry, Node } from "three/webgpu";
-import { Box3, Color, Float32BufferAttribute, IcosahedronGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3 } from "three/webgpu";
+import type { Node } from "three/webgpu";
+import { Box3, BufferGeometry, Color, Float32BufferAttribute, HalfFloatType, IcosahedronGeometry, Mesh, MeshBasicNodeMaterial, RedFormat, Uint32BufferAttribute, Vector2, Vector3, Vector4 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
 import type { Vec3 } from "./daylight.ts";
 import { disturbanceSlopes } from "./disturbance-slopes.ts";
 import { prescribeDisturbances } from "./disturbances.ts";
+import { hasFish } from "./fish.ts";
 import { foamCover } from "./foam-cover.ts";
+import { lakeMap } from "./lake-map.ts";
 import { lakeStones } from "./lake-stones.ts";
-import { shoreRocks } from "./lakebed-placement.ts";
+import { bankFrom, sight } from "./lake-stream.ts";
 import type { Lake } from "./lakes.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { refractedWater } from "./refraction.ts";
@@ -17,129 +19,168 @@ import { fineRipples } from "./ripples.ts";
 import { bendWeight } from "./shoaling.ts";
 import type { Air } from "./sky.ts";
 import { originalWaves, waveAmplitudes, waveModes, windHeading } from "./spectrum.ts";
+import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
 import { overcast } from "./water.ts";
 import { opticalDepth, throughWater, wetBed } from "./water-optics.ts";
-import type { WaterSampler } from "./water-sampler.ts";
 import { horizon } from "./world-tile.ts";
 
 // Inspired by Lake Lab's cat's paws study. Short ripples only affect shading.
 // Keep the surface level at the bank and apply haze once along each light path.
 
-/** The lake being drawn and the world's seed, which fix its waves. */
-interface Basin
-{
-    seed: number;
-    lake: Lake;
-}
-
-/** Wind-ruffled sky reflection over dark water. */
+/** Wind-ruffled sky reflection over dark water. One surface moves from lake to lake, so its shaders are built once. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, terrain, water, settings, ground, views, addMirror, sceneCopy, reedCover, pads, conditions }) =>
+    add: ({ scene, terrain, settings, ground, addMirror, sceneCopy, reedCover, pads, conditions, lakes, waterDepth, waterLevel }) =>
     {
-        const { lake } = water;
+        const options = settings.water;
         const clock = uniform(0);
         const material = new MeshBasicNodeMaterial();
-        const { geometry, coast } = surface(water);
-        const mesh = new Mesh(geometry, material);
-        mesh.position.set(lake.x, water.meanLevel, lake.z);
-        const mirror = settings.water.reflection === "planar" ? addMirror(mesh, wetRegions(mesh.geometry, mesh.position)) : undefined;
-        const screen = settings.water.shallows === "alpha" && settings.water.refraction === "screen" ? sceneCopy() : undefined;
+        const nothing = noWater(options);
+        const mesh = new Mesh(nothing, material);
+        const mirror = options.reflection === "planar" ? addMirror(mesh) : undefined;
+        const alpha = options.shallows === "alpha";
+        const screen = alpha && options.refraction === "screen" ? sceneCopy() : undefined;
         material.fog = !mirror && !screen;
-        const rocks = shoreRocks(terrain, water);
-        const foam = foamCover(water, settings.water, rocks);
-        const transmission = screen ? { screen } : settings.water.shallows === "alpha"
-            ? { depth: opticalDepth(lake, ground?.meshHeight ?? terrain.height) } : undefined;
+        const basin = createBasin(terrain, options);
+        const foam = options.foam && options.foam !== "off" ? foamCover(options) : undefined;
+        const bed = alpha && !screen ? lakeMap(RedFormat, { type: HalfFloatType }) : undefined;
+        const transmission = screen ? { screen } : bed && { depth: opticalDepth(bed, waterLevel) };
         if (transmission)
         {
             material.transparent = true;
-            if (ground) {ground.material.colorNode = wetBed(ground.material.colorNode, water.meanLevel, settings.water);}
+            if (ground) {ground.material.colorNode = wetBed(ground.material.colorNode, waterDepth.ground, options);}
         }
-        const disturbances = lakeDisturbances(water, views.shore, settings.water);
+        const drops = options.disturbances === "rings" || options.disturbances === "wakes";
+        const disturbances = drops || (hasFish(settings) && options.disturbances !== "off") ? disturbanceSlopes() : undefined;
         conditions.watch(({ daylight, air }) =>
         {
-            settings.water.sky = daylight.sky;
-            material.colorNode = waterColour(clock, settings.water, { seed: terrain.seed, lake }, mirror, settings.off.includes("light") ? undefined : air, daylight.sun.direction, reedCover, pads, disturbances?.slope, foam, transmission);
+            options.sky = daylight.sky;
+            material.colorNode = waterColour(clock, options, basin, mirror, settings.off.includes("light") ? undefined : air, daylight.sun.direction, reedCover, pads, disturbances?.slope, foam, transmission);
             material.needsUpdate = true;
         });
-        scene.add(mesh, ...lakeStones(rocks, terrain.seed, settings.water, transmission ? water.meanLevel : undefined));
+        // Stays in the scene with nothing to draw between lakes.
+        mesh.frustumCulled = false;
+        mesh.count = 0;
+        scene.add(mesh);
+        const stone = lakeStones(terrain.seed, options, transmission && waterDepth.any);
         const marker = settings.on.includes("float") ? new Mesh(new IcosahedronGeometry(0.06, 2),
             new MeshBasicNodeMaterial({ color: 0xff7518 })) : undefined;
-        if (marker)
+        if (marker) {scene.add(marker);}
+        lakes.push(function* ({ lake, water, data })
         {
-            const { x, z, yaw } = views.shore;
-            marker.position.set(x - 5 * Math.sin(yaw), 0, z - 5 * Math.cos(yaw));
-            scene.add(marker);
-        }
-        return ({ time, eye: [x, , z] }) =>
-        {
-            mesh.visible = Math.hypot(x - lake.x, z - lake.z) < horizon + lake.radius + 20;
-            if (!mesh.visible) {return;}
-            clock.value = time;
-            disturbances?.update(time);
-            foam?.update(time);
-            coast?.update();
-            water.grid?.update(time);
-            if (marker) {marker.position.y = water.surface(marker.position.x, marker.position.z, time).height;}
-        };
+            for (const batch of data.rocks) {yield stone(batch);}
+            const { x, z, yaw } = data.approach;
+            marker?.position.set(x - 5 * Math.sin(yaw), 0, z - 5 * Math.cos(yaw));
+            if (water.disturbances && drops) {prescribeDisturbances(water.disturbances, data.approach, options.disturbances === "wakes");}
+            disturbances?.attach(water.disturbances);
+            if (data.foam) {foam?.attach(water, data.foam);}
+            const hide = data.bed && bed?.show(data.bed, lake);
+            basin.show(lake);
+            mesh.position.set(lake.x, lake.level, lake.z);
+            // Upload the buffers in a frame of their own.
+            mesh.geometry = water.drawn?.geometry ?? nothing;
+            yield undefined;
+            mesh.count = 1;
+            if (mirror) {mirror.regions = boxes(water.drawn?.regions ?? []);}
+            return {
+                release: () =>
+                {
+                    const { geometry } = mesh;
+                    mesh.geometry = nothing;
+                    mesh.count = 0;
+                    mesh.visible = true;
+                    geometry.dispose();
+                    if (mirror) {mirror.regions = [];}
+                    hide?.();
+                },
+                update: ({ time, eye: [x, , z] }) =>
+                {
+                    const bank = bankFrom(lake, { x, z });
+                    mesh.visible = bank < sight;
+                    // The bank may lie a little nearer than its circle. Until it leaves the haze, reflect more every frame.
+                    if (mirror) {mirror.share = !mesh.visible ? 0 : bank < horizon + 15 ? 1 : Math.min(1, mirror.share + 0.04);}
+                    if (!mesh.visible) {return;}
+                    clock.value = time;
+                    if (water.drawn && water.drawn.geometry !== mesh.geometry)
+                    {
+                        mesh.geometry.dispose();
+                        mesh.geometry = water.drawn.geometry;
+                    }
+                    basin.update();
+                    disturbances?.update(time);
+                    foam?.update(time);
+                    if (water.grid) {water.grid.update(time);}
+                    else {water.drawn?.turn();}
+                    if (marker) {marker.position.y = water.surface(marker.position.x, marker.position.z, time).height;}
+                },
+            };
+        });
+        return undefined;
     },
 };
 
-function lakeDisturbances(water: WaterSampler, shore: LayerContext["views"]["shore"], conditions: WaterConditions)
+// Has the attributes of a lake's surface, so the shaders built for it fit every lake.
+function noWater(water: WaterConditions)
 {
-    if (!water.disturbances) {return undefined;}
-    if (conditions.disturbances === "rings" || conditions.disturbances === "wakes")
-    {
-        prescribeDisturbances(water.disturbances, shore, conditions.disturbances === "wakes");
-    }
-    return disturbanceSlopes(water.disturbances);
+    const geometry = new BufferGeometry();
+    const sizes = { position: 3, uv: 2, bankDistance: 1, ...shoreWater(water) ? { shoreField: 4 } : {} };
+    for (const [name, size] of Object.entries(sizes)) {geometry.setAttribute(name, new Float32BufferAttribute(new Float32Array(3 * size), size));}
+    geometry.setIndex(new Uint32BufferAttribute([0, 1, 2], 1));
+    return geometry;
 }
 
-// Overlap dry ground so the terrain itself cuts the outline.
-function surface(water: WaterSampler)
+function shoreWater({ shore }: WaterConditions)
 {
-    if (water.grid)
-    {
-        const { geometry, bank } = water.grid;
-        geometry.setAttribute("bankDistance", new Float32BufferAttribute(bank, 1));
-        return { geometry, coast: undefined };
-    }
-    const { lake } = water;
-    const size = 2 * (lake.radius + 20);
-    const geometry = new PlaneGeometry(size, size, size, size).rotateX(-Math.PI / 2);
-    const positions = geometry.getAttribute("position");
-    const distance = new Float32Array(positions.count);
-    for (let i = 0; i < distance.length; i++)
-    {
-        // The shader fades in towards open water, where it expects positive distances.
-        distance[i] = -water.bankDistance(lake.x + positions.getX(i), lake.z + positions.getZ(i));
-    }
-    geometry.setAttribute("bankDistance", new Float32BufferAttribute(distance, 1));
-    return { geometry, coast: water.field?.(geometry, distance) };
+    return shore === "fetch" || shore === "shoal";
 }
 
-// Cull small wet patches independently. The grid also extends well under dry land.
-function wetRegions(geometry: BufferGeometry, origin: Vector3)
+function boxes(regions: ArrayLike<number>)
 {
-    const regions = new Map<string, Box3>();
-    const position = geometry.getAttribute("position");
-    const distance = geometry.getAttribute("bankDistance");
-    const point = new Vector3();
-    for (let i = 0; i < position.count; i++)
-    {
-        if (distance.getX(i) <= 0) {continue;}
-        point.fromBufferAttribute(position, i).add(origin);
-        const key = Math.floor(point.x / 6) + "," + Math.floor(point.z / 6);
-        const box = regions.get(key) ?? new Box3();
-        box.expandByPoint(point);
-        regions.set(key, box);
-    }
-    // Include adjacent triangles and all vertical motion.
-    return [...regions.values()].map(box => box.expandByVector(new Vector3(1, 0.1, 1)));
+    return Array.from({ length: regions.length / 6 }, (_, i) =>
+        new Box3(new Vector3().fromArray(regions, 6 * i), new Vector3().fromArray(regions, 6 * i + 3)));
 }
 
-function waterColour(clock: Node<"float">, water: WaterConditions, basin: Basin, mirror: Mirror | undefined, air: Air | undefined, sunDirection: Vec3, reedCover: LayerContext["reedCover"], pads: LayerContext["pads"], disturbance: Node<"vec2"> | undefined, foam: ReturnType<typeof foamCover>, transmission?: { depth: Node<"float"> } | { screen: SceneCopy })
+/** What the shader has to know of the lake it draws. */
+type Basin = ReturnType<typeof createBasin>;
+
+// The size of a lake stretches its waves. Their directions and phases follow from the world's seed alone.
+function createBasin(terrain: Terrain, water: WaterConditions)
+{
+    const { seed, home } = terrain;
+    const centre = uniform(new Vector2(home.x, home.z));
+    const radius = uniform(home.radius);
+    const spectra = new Map(terrain.lakes.map(lake => [lake, waveModes(seed, lake.radius)]));
+    const spectrum = waveModes(seed, home.radius).map(({ angle, phase }, i) => ({
+        angle, phase,
+        // Height, wave number, frequency, and how far shallows bend the wave.
+        terms: uniform(new Vector4()),
+        bends: [...spectra.values()].some(modes => bendWeight(modes[i]?.k ?? 0) > 0),
+    }));
+    let near = home;
+    let wind = Number.NaN;
+    let bearing = Number.NaN;
+    const update = () =>
+    {
+        if (wind === water.wind && bearing === windHeading()) {return;}
+        wind = water.wind;
+        bearing = windHeading();
+        const modes = spectra.get(near) ?? [];
+        const amplitudes = waveAmplitudes(modes, wind, near.radius, bearing);
+        for (const [i, { k, omega }] of modes.entries()) {spectrum[i]?.terms.value.set(amplitudes[i] ?? 0, k, omega, bendWeight(k));}
+    };
+    const show = (lake: Lake) =>
+    {
+        near = lake;
+        centre.value.set(lake.x, lake.z);
+        radius.value = lake.radius;
+        wind = Number.NaN;
+        update();
+    };
+    return { seed, centre, radius, spectrum, show, update };
+}
+
+function waterColour(clock: Node<"float">, water: WaterConditions, basin: Basin, mirror: Mirror | undefined, air: Air | undefined, sunDirection: Vec3, reedCover: LayerContext["reedCover"], pads: LayerContext["pads"], disturbance: Node<"vec2"> | undefined, foam: ReturnType<typeof foamCover> | undefined, transmission?: { depth: Node<"float"> } | { screen: SceneCopy })
 {
     const strength = uniform(water.wind).onFrameUpdate(() => water.wind);
     const sun = uniform(water.sunVisibility).onFrameUpdate(() => water.sunVisibility);
@@ -205,7 +246,7 @@ function surfaceNormal(basin: Basin, water: WaterConditions, clock: Node<"float"
     const rest = water.displacement === "mesh" ? attribute("uv", "vec2") : p;
     const { gain, travel } = shoreWaves(rest, basin, water, open);
     const { base, compression } = water.waves === "spectrum"
-        ? spectrumNormal(rest, clock, basin, water, gust.mul(0.8).add(0.3).mul(gain), travel)
+        ? spectrumNormal(rest, clock, basin, gust.mul(0.8).add(0.3).mul(gain), travel)
         : { base: originalNormal(rest, clock, gust, gain, strength, travel), compression: undefined };
     const detail = water.ripples && water.ripples !== "off"
         ? fineRipples(rest, clock, strength, pads ? gain.mul(pads.shelter.oneMinus()) : gain, water.ripples === "gusts" ? gust : undefined, basin.seed)
@@ -270,27 +311,25 @@ function reflectedScene(mirror: Mirror, incident: Node<"vec3">, ray: Node<"vec3"
     return mix(sky, sample.rgb, edge.mul(smoothstep(0, 0.1, clip.w)));
 }
 
-function shoreWaves(rest: Node<"vec2">, { lake }: Basin, water: WaterConditions, open: Node<"float">)
+function shoreWaves(rest: Node<"vec2">, basin: Basin, water: WaterConditions, open: Node<"float">)
 {
-    const field = water.shore === "fetch" || water.shore === "shoal" ? attribute("shoreField", "vec4") : undefined;
+    const field = shoreWater(water) ? attribute("shoreField", "vec4") : undefined;
     const gain = field?.x ?? open;
-    const travel = water.shore === "shoal" && field ? shelfTravel(rest, lake, field) : undefined;
+    const travel = water.shore === "shoal" && field ? shelfTravel(rest, basin, field) : undefined;
     return { gain, travel };
 }
 
 // Project a radial coordinate stretch onto each fixed wave. Its gradient
 // adds a component normal to the depth contours without rotating the phase origin.
-function shelfTravel(p: Node<"vec2">, lake: Lake, field: Node<"vec4">)
+function shelfTravel(p: Node<"vec2">, { centre, radius }: Basin, field: Node<"vec4">)
 {
-    const radial = p.sub(vec2(lake.x, lake.z)).div(lake.radius);
-    return (direction: Node<"vec2">, k: number) =>
+    const radial = p.sub(centre).div(radius);
+    return (direction: Node<"vec2">, weight: Node<"float">) =>
     {
-        const weight = bendWeight(k);
-        if (!weight) {return undefined;}
         const projection = dot(radial, direction).mul(weight);
         return {
             advance: projection.mul(field.y),
-            gradient: direction.mul(field.y.mul(weight / lake.radius).add(1)).add(field.zw.mul(projection)),
+            gradient: direction.mul(field.y.mul(weight.div(radius)).add(1)).add(field.zw.mul(projection)),
         };
     };
 }
@@ -306,7 +345,8 @@ function originalNormal(p: Node<"vec2">, clock: Node<"float">, gust: Node<"float
         const angle = Math.atan2(breeze.z, breeze.x) + turn;
         const direction = vec2(Math.cos(angle), Math.sin(angle));
         const k = 2 * Math.PI / length;
-        const bend = travel?.(direction, k);
+        const weight = bendWeight(k);
+        const bend = weight ? travel?.(direction, float(weight)) : undefined;
         const along = dot(p, direction);
         const phase = (bend ? along.add(bend.advance) : along).mul(k).sub(clock.mul(Math.sqrt(9.81 * k)));
         const resolved = smoothstep(0.7, 2.8, fwidth(phase)).oneMinus();
@@ -317,12 +357,8 @@ function originalNormal(p: Node<"vec2">, clock: Node<"float">, gust: Node<"float
     return vec3(slope.x, 1, slope.y).normalize();
 }
 
-function spectrumNormal(p: Node<"vec2">, clock: Node<"float">, { seed, lake }: Basin, water: WaterConditions, envelope: Node<"float">, travel?: Travel)
+function spectrumNormal(p: Node<"vec2">, clock: Node<"float">, { spectrum }: Basin, envelope: Node<"float">, travel?: Travel)
 {
-    const modes = waveModes(seed, lake.radius);
-    let wind = water.wind;
-    let bearing = windHeading();
-    let amplitudes = waveAmplitudes(modes, wind, lake.radius, bearing);
     // Slightly bend crests in world space to break up regular interference diamonds.
     const sample = p.add(vec2(mx_noise_float(p), mx_noise_float(p.add(17.3))).mul(0.085));
     // A pixel looking along a crest may span several bent crests even if
@@ -330,21 +366,11 @@ function spectrumNormal(p: Node<"vec2">, clock: Node<"float">, { seed, lake }: B
     const footprint = fwidth(p).length().mul(0.45);
     let slope: Node<"vec2"> = vec2(0);
     let stretch: Node<"vec4"> = vec4(0);
-    for (const [i, { k, angle, omega, phase }] of modes.entries())
+    for (const { angle, phase, terms, bends } of spectrum)
     {
-        const height = uniform(amplitudes[i] ?? 0).onFrameUpdate(() =>
-        {
-            const nextBearing = windHeading();
-            if (wind !== water.wind || bearing !== nextBearing)
-            {
-                wind = water.wind;
-                bearing = nextBearing;
-                amplitudes = waveAmplitudes(modes, wind, lake.radius, bearing);
-            }
-            return amplitudes[i] ?? 0;
-        });
+        const { x: height, y: k, z: omega, w: weight } = terms;
         const d = vec2(Math.cos(angle), Math.sin(angle));
-        const bend = travel?.(d, k);
+        const bend = bends ? travel?.(d, weight) : undefined;
         const along = dot(sample, d);
         const theta = (bend ? along.add(bend.advance) : along).mul(k).mul(height.sign()).add(phase).sub(clock.mul(omega));
         const resolved = smoothstep(0.7, 2.8, fwidth(theta).max(footprint.mul(k))).oneMinus();

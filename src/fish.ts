@@ -3,6 +3,7 @@ import { BufferGeometry, DoubleSide, Float32BufferAttribute, InstancedBufferAttr
 
 import { createDisturbances } from "./disturbances.ts";
 import type { Layer } from "./layer.ts";
+import type { Settings } from "./settings.ts";
 import { createShoals } from "./shoals.ts";
 import { wetBed } from "./water-optics.ts";
 
@@ -45,18 +46,20 @@ function body()
     return geometry;
 }
 
+/** Whether shoals swim in the lakes. */
+export function hasFish({ water, off }: Settings)
+{
+    return water.fish === "on" && water.shallows === "alpha" && !off.includes("lake") && !off.includes("fish");
+}
+
 /** Draw submerged shoals before the lake filters the scene. */
 export const fishLayer: Layer = {
     name: "fish",
-    add: ({ scene, terrain, water, settings, views }) =>
+    add: ({ settings, lakes, waterDepth }) =>
     {
         const options = settings.water;
-        if (options.fish !== "on" || options.shallows !== "alpha" || settings.off.includes("lake")) {return undefined;}
-        if (options.disturbances !== "off") {water.disturbances ??= createDisturbances(water.sample);}
-        const shoals = createShoals(terrain.seed, views.shore, water);
-        const geometry = body();
-        const phase = new InstancedBufferAttribute(new Float32Array(shoals.count * 3), 3);
-        geometry.setAttribute("beat", phase);
+        if (!hasFish(settings)) {return undefined;}
+        const shape = body();
         // The screen ray steps across thin silhouettes, smearing them over the bed.
         // Include fish in the colour copy but use the continuous depth behind them.
         const screen = options.refraction === "screen";
@@ -67,25 +70,32 @@ export const fishLayer: Layer = {
         const tail = positionGeometry.x.oneMinus().sub(0.5);
         const wave = sin(beat.y.sub(tail.mul(6))).mul(tail.pow(2)).mul(0.135);
         material.positionNode = positionLocal.add(vec3(beat.x, 0, beat.z).mul(wave));
-        material.colorNode = wetBed(attribute("scales", "vec3"), water.meanLevel, options);
-        const mesh = new InstancedMesh(geometry, material, shoals.count);
-        const pose = new Object3D();
-        mesh.renderOrder = -1;
-        scene.add(mesh);
-        return ({ time, eye }) =>
+        material.colorNode = wetBed(attribute("scales", "vec3"), waterDepth.any, options);
+        lakes.push(function* ({ lake, water, data, start })
         {
-            const fish = shoals.update(time, { x: eye[0], z: eye[2] });
-            for (const [i, f] of fish.entries())
+            if (options.disturbances !== "off") {water.disturbances ??= createDisturbances(water.sample);}
+            const shoals = createShoals(lake.seed, data.approach, water, start);
+            const phase = new InstancedBufferAttribute(new Float32Array(shoals.count * 3), 3);
+            const mesh = new InstancedMesh(shape.clone().setAttribute("beat", phase), material, shoals.count);
+            mesh.renderOrder = -1;
+            const pose = new Object3D();
+            yield mesh;
+            return { update: ({ time, eye }) =>
             {
-                pose.position.set(f.x, f.y, f.z);
-                pose.rotation.y = Math.atan2(-f.vz, f.vx);
-                pose.scale.setScalar(f.length);
-                pose.updateMatrix();
-                mesh.setMatrixAt(i, pose.matrix);
-                phase.setXYZ(i, pose.matrix.elements[8], f.phase + time * (18 + f.phase), pose.matrix.elements[10]);
-            }
-            mesh.instanceMatrix.needsUpdate = phase.needsUpdate = true;
-            mesh.computeBoundingSphere();
-        };
+                const fish = shoals.update(time, { x: eye[0], z: eye[2] });
+                for (const [i, f] of fish.entries())
+                {
+                    pose.position.set(f.x, f.y, f.z);
+                    pose.rotation.y = Math.atan2(-f.vz, f.vx);
+                    pose.scale.setScalar(f.length);
+                    pose.updateMatrix();
+                    mesh.setMatrixAt(i, pose.matrix);
+                    phase.setXYZ(i, pose.matrix.elements[8], f.phase + time * (18 + f.phase), pose.matrix.elements[10]);
+                }
+                mesh.instanceMatrix.needsUpdate = phase.needsUpdate = true;
+                mesh.computeBoundingSphere();
+            } };
+        });
+        return undefined;
     },
 };

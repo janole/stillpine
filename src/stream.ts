@@ -21,7 +21,7 @@ const ahead = 28;
 const hysteresis = 12;
 
 /** Keep rendering and collision in lockstep as the eye moves or a check jumps. */
-export function streamWorld(terrain: Terrain, bed: BedProfile, layers: TileLayer[], cover: TileCover[], physics: Physics | undefined, trunks: Trunk[], trees: boolean)
+export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, layers: TileLayer[], cover: TileCover[], physics: Physics | undefined, trunks: Trunk[], trees: boolean)
 {
     const worker = new Worker(new URL("./world-worker.ts", import.meta.url), { type: "module" });
     const live = new Map<string, { tile: Tile; plant: (distance: number) => void; release: () => void }>();
@@ -64,8 +64,8 @@ export function streamWorld(terrain: Terrain, bed: BedProfile, layers: TileLayer
         let bytes = 0;
         if (grid)
         {
-            const { positions, samples, surface, damp } = grid;
-            bytes = positions.byteLength * 2 + surface.byteLength + damp.byteLength * 2 + (span * 2) ** 2 * 6 * 2;
+            const { positions, samples, surface, damp, exposure } = grid;
+            bytes = positions.byteLength * 2 + surface.byteLength + damp.byteLength + exposure.byteLength + (span * 2) ** 2 * 6 * 2;
             const solids = trees ? trunkSolids(data.trees, (x, z) => tileHeight(tile, positions, x, z)) : [];
             const circles = solids.map(({ x, z, bottomRadius }) => ({ x, z, radius: bottomRadius }));
             trunks.push(...circles);
@@ -102,7 +102,7 @@ export function streamWorld(terrain: Terrain, bed: BedProfile, layers: TileLayer
             const tile = queue.shift();
             if (!tile) {break;}
             pending.add(key(tile));
-            worker.postMessage({ seed: terrain.seed, bed, tile });
+            worker.postMessage({ seed: terrain.seed, bed, gravel, tile });
         }
     };
     worker.addEventListener("message", (event: MessageEvent<TileData>) =>
@@ -128,7 +128,7 @@ export function streamWorld(terrain: Terrain, bed: BedProfile, layers: TileLayer
         if (!here.core && !live.has(key(here)))
         {
             lastX = Infinity;
-            attach(buildTile(terrain, here));
+            attach(buildTile(terrain, here, gravel));
         }
     };
     const plan = (x: number, z: number, reach: number) =>
@@ -168,7 +168,7 @@ export function streamWorld(terrain: Terrain, bed: BedProfile, layers: TileLayer
         const reach = Math.min(floor, horizon) + ahead;
         if (Math.hypot(lastX - x, lastZ - z) >= 4 || reach !== lastReach) {plan(x, z, reach);}
         const fallback = failed ? queue.shift() : undefined;
-        if (fallback) {ready.push(buildTile(terrain, fallback));}
+        if (fallback) {ready.push(buildTile(terrain, fallback, gravel));}
         while (ready.length)
         {
             const data = ready.shift();

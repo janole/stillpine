@@ -3,6 +3,7 @@ import type { BufferGeometry, MeshStandardNodeMaterial, Node, PerspectiveCamera,
 import type { Conditions } from "./conditions.ts";
 import type { DrivingFrame } from "./driving.ts";
 import type { Board } from "./fx.ts";
+import type { LakeLayer } from "./lake-stream.ts";
 import type { createPalette } from "./palette.ts";
 import type { Look, View } from "./renderer.ts";
 import type { ViewName } from "./route.ts";
@@ -13,7 +14,6 @@ import type { TileCover, TileLayer } from "./stream.ts";
 import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import type { Pose } from "./walker.ts";
-import type { WaterSampler } from "./water-sampler.ts";
 
 // The one seam every feature enters the scene through. A feature module exports a `Layer`; main.ts
 // lists them in one place, so replacing a feature means pointing its entry at another module that
@@ -34,7 +34,9 @@ export interface LayerContext
     sceneCopy: View["sceneCopy"];
     scans?: Scans["sets"];
     terrain: Terrain;
-    water: WaterSampler;
+    /** Metres below the nearest lake's mean level, negative above it. `ground` stays dry in hollows away from the lake. */
+    waterDepth: { any: Node<"float">; ground: Node<"float"> };
+    waterLevel: Node<"float">;
     /** Base material supplied by the ground layer for subsequent surface treatments. */
     ground?: {
         material: MeshStandardNodeMaterial & { colorNode: Node<"vec3">; normalNode: Node<"vec3"> | null; roughnessNode: Node<"float"> | null };
@@ -45,8 +47,6 @@ export interface LayerContext
         geometry: BufferGeometry;
         meshHeight: (x: number, z: number) => number;
     };
-    /** Footprints left by the shelf layer for rooted plants. */
-    bedStones?: readonly { x: number; z: number; radius: number }[];
     /** Fraction of sky blocked by nearby emergent plants along the reflected ray. */
     reedCover?: (ray: Node<"vec3">) => Node<"float">;
     /** Floating foliage evaluated on the water mesh, including a soft ripple mask. */
@@ -63,6 +63,8 @@ export interface LayerContext
     /** Renderers attached at the horizon and at the shorter undergrowth distance. */
     tiles: TileLayer[];
     cover: TileCover[];
+    /** Draw the lake that is loaded. */
+    lakes: LakeLayer[];
 }
 
 /** What a running layer sees each frame. */

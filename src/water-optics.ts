@@ -1,40 +1,13 @@
-import { dot, float, mix, positionWorld, smoothstep, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, dot, mix, positionWorld, smoothstep, uniform, vec3, vec4 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat } from "three/webgpu";
 
-import type { Lake } from "./lakes.ts";
-import type { Terrain } from "./terrain.ts";
+import type { lakeMap } from "./lake-map.ts";
 import type { WaterConditions } from "./water.ts";
 
-// Sample signed heights so the zero crossing survives filtering at the bank.
-const samplesPerMetre = 4;
-
-/** Heights below mean level on a quarter-metre grid centred on the lake. */
-export function bedMap(lake: Lake, height: Terrain["height"])
-{
-    const extent = lake.radius + 20;
-    const size = extent * 2 * samplesPerMetre + 1;
-    const data = new Uint16Array(size * size);
-    for (let j = 0; j < size; j++)
-    {
-        for (let i = 0; i < size; i++)
-        {
-            const bed = height(lake.x - extent + i / samplesPerMetre, lake.z - extent + j / samplesPerMetre);
-            data[j * size + i] = DataUtils.toHalfFloat(lake.level - bed);
-        }
-    }
-    const map = new DataTexture(data, size, size, RedFormat, HalfFloatType);
-    map.magFilter = map.minFilter = LinearFilter;
-    map.needsUpdate = true;
-    return map;
-}
-
 /** Depth in metres at the displaced surface, independent of water tessellation. */
-export function opticalDepth(lake: Lake, height: Terrain["height"])
+export function opticalDepth(bed: ReturnType<typeof lakeMap>, level: Node<"float">)
 {
-    const map = bedMap(lake, height);
-    const uv = positionWorld.xz.sub(vec2(lake.x, lake.z)).mul(samplesPerMetre / map.image.width).add(0.5);
-    return texture(map, uv).r.add(positionWorld.y.sub(lake.level)).max(0);
+    return bed.at(positionWorld.xz).r.add(positionWorld.y.sub(level)).max(0);
 }
 
 export const waterIndex = 1.333;
@@ -64,10 +37,17 @@ export function throughWater(water: WaterConditions, depth: Node<"float">, cosin
     return vec4(scatter.mul(body).add(reflection.mul(fresnel)).div(alpha), alpha);
 }
 
-/** Darken wetted albedo and attenuate incoming skylight below mean level. */
-export function wetBed(dry: Node<"vec3">, level: number, water: WaterConditions)
+/** Metres from a surface up to the water at `level`. The `ground` counts only near a lake: elsewhere it may lie lower and stay dry. */
+export function depthBelow(level: Node<"float">)
 {
-    const depth = float(level).sub(positionWorld.y).max(0);
+    const any = level.sub(positionWorld.y);
+    return { any, ground: attribute("surface", "vec4").w.lessThan(4).select(any, 0) };
+}
+
+/** Darken wetted albedo and attenuate incoming skylight `below` metres under the mean level. */
+export function wetBed(dry: Node<"vec3">, below: Node<"float">, water: WaterConditions)
+{
+    const depth = below.max(0);
     const clarity = uniform(water.clarity).onFrameUpdate(() => water.clarity);
     // Diffuse loss and underside return fit from rehan's Sierra Water (MIT, 263fa89).
     const tau = vec3(...water.tint).add(0.03).mul(depth.mul(clarity));

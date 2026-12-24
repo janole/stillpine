@@ -2,6 +2,7 @@ import { attribute, color, mix, mx_noise_float, positionWorld, smoothstep } from
 import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial } from "three/webgpu";
 
 import { groundGrid } from "./ground-grid.ts";
+import { discard } from "./instances.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { horizon, intervals } from "./world-tile.ts";
 
@@ -31,7 +32,7 @@ export const groundLayer: Layer = {
             buffer.setAttribute("position", new BufferAttribute(grid.positions, 3));
             buffer.setAttribute("surface", new BufferAttribute(grid.surface, 4));
             buffer.setAttribute("moisture", new BufferAttribute(grid.damp, 1));
-            buffer.setAttribute("exposure", new BufferAttribute(new Float32Array(grid.damp.length), 1));
+            buffer.setAttribute("exposure", new BufferAttribute(grid.exposure, 1));
             buffer.setIndex(new BufferAttribute(triangles.slice(), 1));
             buffer.setAttribute("normal", new BufferAttribute(grid.normals, 3));
             const tile = new Mesh(buffer, material);
@@ -40,7 +41,7 @@ export const groundLayer: Layer = {
             return () =>
             {
                 context.scene.remove(tile);
-                buffer.dispose();
+                discard(tile);
             };
         });
         return ({ eye: [x, , z] }) =>

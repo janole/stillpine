@@ -1,3 +1,5 @@
+import { uniform } from "three/tsl";
+
 import { aquaticLayer } from "./aquatic.ts";
 import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
@@ -23,9 +25,12 @@ import { drawMode, frameDue, watchAttention } from "./idle.ts";
 import { loadJolt, sampleGround } from "./jolt.ts";
 import { attachKeyPrompts } from "./key-prompts.ts";
 import { lakeLayer } from "./lake.ts";
+import type { LakePlan } from "./lake-data.ts";
+import type { LakeLayer } from "./lake-stream.ts";
+import { lakeWorkshop, streamLakes, wantedLake } from "./lake-stream.ts";
 import { attachLakeSwitches } from "./lake-switches.ts";
 import { lakebedLayer } from "./lakebed.ts";
-import type { Layer, LayerUpdate } from "./layer.ts";
+import type { Layer, LayerFrame, LayerUpdate } from "./layer.ts";
 import { activeLayers } from "./layer.ts";
 import { lightLayer } from "./light.ts";
 import type { LookName } from "./looks.ts";
@@ -43,6 +48,7 @@ import { recapture } from "./pointer-lock.ts";
 import { probesLayer } from "./probes.ts";
 import { roadsidePose } from "./recovery.ts";
 import { reedsLayer } from "./reeds.ts";
+import type { View } from "./renderer.ts";
 import { startView } from "./renderer.ts";
 import { roadLayer } from "./road.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
@@ -59,12 +65,12 @@ import { groundTechniques, needsScans, techniques } from "./techniques.ts";
 import type { Terrain } from "./terrain.ts";
 import { createTerrain } from "./terrain.ts";
 import { tilingLayer } from "./tiling.ts";
-import { lakeSightlines, placeTrees } from "./tree-placement.ts";
+import { placeWalkTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
 import { createVehicleLayer } from "./vehicle-layer.ts";
 import type { Pose, Trunk, Walker } from "./walker.ts";
 import { eyeHeight, eyePosition, simpleWalker } from "./walker.ts";
-import { createWaterSampler } from "./water-sampler.ts";
+import { depthBelow } from "./water-optics.ts";
 import type { WorldMap } from "./world-map.ts";
 
 // Starts the renderer, builds the scene from one seeded terrain, and runs the frame loop that
@@ -194,6 +200,10 @@ interface CheckHandle
     physics?: PhysicsCheck;
     /** Tile counts, latest build and attach costs and estimated streamed buffer capacity. */
     stream: ReturnType<typeof streamWorld>["stats"];
+    /** The lake that is loaded or on its way, and what the last visit cost. */
+    lake: ReturnType<typeof streamLakes>["state"];
+    /** Counts and bytes of what the GPU holds. */
+    memory: View["memory"];
     /** The lighting condition, and changing it as the menu does. The next frame drawn shows it. */
     light: () => DaylightName;
     setLight: (name: DaylightName) => void;
@@ -250,14 +260,18 @@ const physicsLoading = Promise.all([joltLoading, sampleGround(settings.seed, bed
 
 try
 {
+    const terrain = createTerrain(settings.seed, bed);
+    // A lake takes about a second to lay out, so its worker starts before the renderer.
+    const plan: LakePlan = { water: settings.water, layers: activeLayers(layers, settings).map(layer => layer.name) };
+    const workshop = lakeWorkshop(terrain, bed, plan);
+    const views = namedViews(terrain);
+    const opening = settings.view ? views[settings.view] : startPose(terrain);
+    const firstLake = wantedLake(terrain, opening);
+    const lakeLoading = firstLake && workshop.build(firstLake);
     const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
     view.setPixelLimit(settings.pixels);
     const choice = readFx(techniques, location.search);
-    const terrain = createTerrain(settings.seed, bed);
-    const water = createWaterSampler(terrain, settings.off.includes("lake") ? undefined : settings.water);
-    const views = namedViews(terrain);
-    const keepClear = Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 }));
-    const trees = placeTrees(terrain, keepClear, lakeSightlines(terrain));
+    const trees = placeWalkTrees(terrain);
     const query = new URLSearchParams(location.search);
     const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain, bed)).catch((error: unknown) =>
     {
@@ -282,13 +296,15 @@ try
     const palette = createPalette(fx, settings.forest);
     const tiles: TileLayer[] = [];
     const cover: TileCover[] = [];
+    const lakes: LakeLayer[] = [];
+    const waterLevel = uniform(terrain.home.level);
     const makeAir = (daylight: Daylight): Condition["air"] =>
     {
         const { mist } = daylight;
         return mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts) : plainAir(daylight);
     };
     const conditions = createConditions(settings.light, makeAir);
-    const context = { cover, tiles, scans: scans?.sets, palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, sceneCopy: view.sceneCopy, terrain, water, views, trees, settings, fx, solids };
+    const context = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids };
     const stand: Trunk[] = trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunks = active.includes(treesLayer) ? stand : [];
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
@@ -298,14 +314,16 @@ try
     const physics = loaded ? createPhysics(loaded.jolt, terrain, solids, loaded.ground) : undefined;
 
     const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? roadsidePose(terrain, stand) : undefined) : undefined;
-    const stream = streamWorld(terrain, bed, tiles, cover, physics, trunks, active.includes(treesLayer));
+    const water = streamLakes(terrain, workshop, plan, lakes, view.scene, waterLevel);
+    const gravel = !settings.off.includes("lakebed") && (settings.water.gravel ?? "off") !== "off";
+    const stream = streamWorld(terrain, bed, gravel, tiles, cover, physics, trunks, active.includes(treesLayer));
 
     const hud = wantsHud(location.search, settings) ? createHud(hudCanvas, { terrain }, settings) : undefined;
 
     let mode: "free" | "route" = settings.route ? "route" : "free";
     let direction: RouteDirection = settings.route ?? "down";
     // The route's pose; free walking keeps its own in the walker.
-    let pose: Pose = settings.view ? views[settings.view] : startPose(terrain);
+    let pose = opening;
     const walker: Walker = physics && settings.walker === "physics" ? physicsWalker(physics, terrain, pose, settings.walk) : simpleWalker(terrain, pose, trunks, settings.walk);
     // The eye's step and head motion, only while walking freely, so the scripted walk compares across builds.
     let bob = stillBob;
@@ -330,6 +348,7 @@ try
         if (driving?.occupied()) {driving.park();}
         mode = "free";
         stream.ensure(at.x, at.z);
+        water.ensure(at, clock);
         walker.place(at);
         bob = stillBob;
         head = stillHead;
@@ -564,7 +583,9 @@ try
         stream.update(x, z, fx.band("undergrowth").far ?? 22);
         view.camera.position.set(x, y, z);
         view.camera.rotation.set(look.pitch, look.yaw, roll, "YXZ");
-        for (const update of updates) {update({ eye: [x, y, z], time: clock, vehicle });}
+        const frame: LayerFrame = { eye: [x, y, z], time: clock, vehicle };
+        for (const update of updates) {update(frame);}
+        water.update(frame, step);
         const scripted = mode === "route" || !!vehicle?.scripted;
         hud?.update({ vehicle, step, paused: held, scripted });
         keyPrompts.update({ near, driving: !!vehicle?.occupied, scripted, mode: hud ? settings.hud : "off", step });
@@ -573,6 +594,8 @@ try
     const handle: CheckHandle = {
         canvas,
         stream: stream.stats,
+        lake: water.state,
+        memory: view.memory,
         backend: view.backend,
         seed: terrain.seed,
         layers: active.map(layer => layer.name),
@@ -668,6 +691,7 @@ try
     };
     if (loaded && physics) {handle.physics = physicsCheck(physics, terrain, loaded.loadMs, waitMs);}
     if (query.has("drive")) {handle.drive?.(settings.time);}
+    await water.start(opening, lakeLoading);
     window.stillpine = handle;
     console.info(`Stillpine: drawing with ${view.backend}${request === "webgl" ? " (forced)" : ""}, seed ${String(terrain.seed)}.`);
 

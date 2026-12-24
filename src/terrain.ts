@@ -1,5 +1,5 @@
 import type { Lake, LakeSpec } from "./lakes.ts";
-import { basinHeight, basinReach, createLake, furtherLakes, levelBelow, nearestLake } from "./lakes.ts";
+import { basinHeight, basinReach, createLake, furtherLakes, homeSeed, levelBelow, nearestLake } from "./lakes.ts";
 import { createNoise2, fbm, smoothstep } from "./noise.ts";
 import type { Alignment, RoadLink } from "./roads.ts";
 import { roadNetwork } from "./roads.ts";
@@ -188,7 +188,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
         z: lakeView.z + forwardZ * 76 + forwardX * 36,
         radius: 48,
         level: roadHeight(50) - 4.5,
-        seed: 202,
+        seed: homeSeed,
         ford: true,
     }, seed, bed, relief);
 

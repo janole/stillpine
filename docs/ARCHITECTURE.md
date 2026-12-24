@@ -99,6 +99,12 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
 - `src/world-worker.ts` - transfers the next tiles from a background sampler.
 - `src/stream.ts` - keeps the bend and lake resident, loads ahead of the 170 m haze and retires meshes and Jolt bodies together. `stillpine.stream()` reports tile counts, latest build and attach times in ms, and estimated current and peak streamed buffer bytes excluding shared assets, objects, WASM and GPU copies.
+- `src/lake-stream.ts` - draws at most one lake, the nearest: asked of the worker 330 m from its bank, attached in steps of about 2 ms and 600 kB a frame, shown from 198 m and released beyond 380 m. A jump builds it on the page at once. Materials are shared by all lakes, so arriving compiles nothing. A layer adds its part to `context.lakes`.
+- `src/lake-worker.ts` - prepares a lake, or lays its water out again around a walker on its bank, off the page.
+- `src/lake-data.ts` - all a lake consists of as typed arrays: placement, water surface, wind shelter and depth map.
+- `src/lake-instances.ts` - packs a lake's stones, logs, reeds and plants into instance buffers.
+- `src/instances.ts` - instance buffers without a copy on the page, square cells, and freeing a mesh completely.
+- `src/lake-map.ts` - a texture that follows the drawn lake without touching the shaders that read it.
 - `src/ground.ts` - the shared ground mesh and base material for surface layers.
 - `src/ground-grid.ts` - refines the road corridor and samples the triangles for stones and plant roots.
 - `src/breeze.ts` - shared direction and timing for gusts over grass and water.
@@ -135,6 +141,7 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/shoaling.ts` - `shore:fade` keeps the distance fade, `shore:fetch` adds upwind shelter and `shore:shoal` also bends long waves and damps them by depth on the shared grid.
 - `src/spectrum.ts` - seeded Gerstner modes weighted by a JONSWAP spectrum with the lake radius as fetch. Wind 0–1.5 maps to 0–6 m/s towards the shared breeze (+x towards +z).
 - `src/wave-noise.ts` - CPU equivalent of three.js MaterialX 2D noise (MIT) for crest bending and gusts.
+- `src/water-shape.ts` - lays out the water surface, finest at the approach to a lake, and the regions where its mirror matters.
 - `src/water-grid.ts` - shared moving triangles with 5 cm spacing near the shore view, graded to 1 m, and vertical contact rays.
 - `src/ripples.ts` - short gravity and capillary slopes, passing unresolved variance to the reflected bank edge.
 - `src/lake.ts` - filtered wind ripples over a sky approximation or a slope-distorted scene mirror. `?off=lake` leaves the basin and ridge intact.

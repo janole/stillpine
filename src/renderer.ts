@@ -33,8 +33,8 @@ export interface View
     setPixelLimit: (limit: number | undefined) => void;
     /** Sets the tone mapping and exposure every frame is drawn with. */
     setLook: (look: Look) => void;
-    /** Registers a horizontal mirror, with visible regions in world metres. */
-    addMirror: (surface: Mesh, regions: Box3[]) => Mirror | undefined;
+    /** Registers a horizontal mirror. */
+    addMirror: (surface: Mesh) => Mirror | undefined;
     /** Capture linear colour and depth before a transparent draw when supported. */
     sceneCopy: () => SceneCopy | undefined;
     /** Draws a node over the whole view into a small linear texture before every frame, until disposed. Nothing when the device can't. */
@@ -45,6 +45,8 @@ export interface View
     draw: () => void;
     /** Draw calls in the last frame, including reflections and shadow passes. */
     drawCalls: () => number;
+    /** What the GPU holds: counts, and the bytes of all buffers and textures. */
+    memory: () => { geometries: number; textures: number; programs: number; bytes: number };
     /** GPU milliseconds spent in the passes drawn since the last call; undefined while not timing. */
     gpuTime: () => Promise<number | undefined>;
     /** Whether timestamp queries can be turned on: WebGPU with the feature, or `timing` from the start. */
@@ -132,10 +134,10 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             renderer.toneMapping = look.toneMapping;
             renderer.toneMappingExposure = look.exposure;
         },
-        addMirror: (surface, regions) =>
+        addMirror: surface =>
         {
             if (!supportsFloat) {return undefined;}
-            const pass = mirrorPass(renderer, scene, camera, surface, regions);
+            const pass = mirrorPass(renderer, scene, camera, surface);
             reflect = pass.draw;
             return pass;
         },
@@ -170,6 +172,11 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             calls = renderer.info.render.drawCalls - before;
         },
         drawCalls: () => calls,
+        memory: () =>
+        {
+            const { geometries, textures, programs, total } = renderer.info.memory;
+            return { geometries, textures, programs, bytes: total };
+        },
         gpuTime: async () => timed ? await renderer.resolveTimestampsAsync() : undefined,
         timingAvailable,
         setTiming: on =>
@@ -186,10 +193,14 @@ export interface Mirror
 {
     texture: Texture;
     projection: Matrix4;
+    /** Where the surface can be seen, in world metres. Nothing is reflected without any. */
+    regions: readonly Box3[];
+    /** Share of the view's width that is reflected. Growing it spreads what a first reflection costs over some frames. */
+    share: number;
 }
 
 /** Reflect the eye and basis across a horizontal plane, flipping camera up to preserve handedness. */
-export function mirrorCamera(eye: PerspectiveCamera, mirror: PerspectiveCamera, level: number): void
+export function mirrorCamera(eye: PerspectiveCamera, mirror: PerspectiveCamera, level: number, share = 1): void
 {
     mirror.coordinateSystem = eye.coordinateSystem;
     mirror.fov = eye.fov;
@@ -203,7 +214,7 @@ export function mirrorCamera(eye: PerspectiveCamera, mirror: PerspectiveCamera, 
     mirror.quaternion.z *= -1;
     mirror.updateMatrixWorld();
     // Leave room for waves to bend rays past the edges of the main view.
-    mirror.zoom = eye.zoom / 1.25;
+    mirror.zoom = eye.zoom / 1.25 / share;
     mirror.updateProjectionMatrix();
 
     // Make the water plane the near clip plane. Keep the opposite far corner
@@ -222,7 +233,7 @@ export function mirrorCamera(eye: PerspectiveCamera, mirror: PerspectiveCamera, 
     mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
 }
 
-function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, surface: Mesh, regions: Box3[])
+function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, surface: Mesh)
 {
     const target = new RenderTarget(1, 1, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
     const mirror = new PerspectiveCamera();
@@ -230,13 +241,14 @@ function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveC
     const frustum = new Frustum();
     const view = new Matrix4();
     const scale = 0.5;
+    const pass: Mirror = { texture: target.texture, projection, regions: [], share: 1 };
     const draw = () =>
     {
         camera.updateMatrixWorld();
         frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
-        if (!surface.visible || !regions.some(region => frustum.intersectsBox(region))) {return;}
+        if (!surface.visible || !pass.share || !pass.regions.some(region => frustum.intersectsBox(region))) {return;}
 
-        mirrorCamera(camera, mirror, surface.position.y);
+        mirrorCamera(camera, mirror, surface.position.y, pass.share);
         projection.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
         const { width, height } = renderer.domElement;
         target.setSize(Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
@@ -252,7 +264,7 @@ function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveC
             surface.visible = true;
         }
     };
-    return { texture: target.texture, projection, draw };
+    return Object.assign(pass, { draw });
 }
 
 function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { height, node, update, ready }: ScreenPass)

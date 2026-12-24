@@ -1,4 +1,5 @@
 import { createNoise2, createRandom } from "./noise.ts";
+import { namedViews } from "./route.ts";
 import type { Circle, Terrain } from "./terrain.ts";
 
 // Where the trees grow: a jittered grid thinned by a density field, kept off the road,
@@ -41,6 +42,13 @@ export function lakeSightlines(terrain: Terrain): Sightline[]
         { from: bend, to: terrain.home, width: 2.5, spread: 0.12 },
         { from: end, to: terrain.home, width: 3, spread: 0.2 },
     ];
+}
+
+/** The stand around the walk, clear of the named views and the sightlines. */
+export function placeWalkTrees(terrain: Terrain): TreeSpot[]
+{
+    const keepClear = Object.values(namedViews(terrain)).map(({ x, z }) => ({ x, z, radius: 2.5 }));
+    return placeTrees(terrain, keepClear, lakeSightlines(terrain));
 }
 
 /** Places the trees for the terrain's seed, keeping clear of `keepClear`. */
