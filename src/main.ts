@@ -1,6 +1,8 @@
 import { uniform } from "three/tsl";
 
 import { aquaticLayer } from "./aquatic.ts";
+import { createAxe } from "./axe.ts";
+import { axeLayer } from "./axe-layer.ts";
 import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
 import { physicsWalker } from "./character.ts";
@@ -234,7 +236,11 @@ interface CheckHandle
     edits: () => EditsCheck;
     /** Young trees leaning under the 4×4 and stems still falling; absent without the 4×4 or the trees. */
     impacts?: ReturnType<typeof createImpacts>["state"];
-    /** Records a change and shows it: `{ kind: "cut", target: "t1234", height: 0.4, side: 90 }` or `{ kind: "clear", target: "f12" }`. Throws if it cannot be made. */
+    /** The axe: how far it is raised, the swings so far and what the last one met; absent without physics or with `?off=axe`. */
+    axe?: ReturnType<typeof createAxe>["state"];
+    /** Swings the axe once, as a click does while walking freely. The scene must be running. */
+    swing?: () => void;
+    /** Records a change and shows it: `{ kind: "cut", target: "t1234", height: 0.4, side: 90 }` or `{ kind: "clear", target: "f12" }`; `kind: "notch"` is one blow of the axe. Throws if it cannot be made. */
     applyEdit: (edit: EditRequest) => Edit;
     /** Forgets every change, as the panel's Reset does. */
     resetEdits: () => void;
@@ -248,7 +254,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, probesLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, probesLayer, axeLayer];
 
 declare global
 {
@@ -412,11 +418,12 @@ try
         const moved = headPose(head, bob, settings.walk, here.pitch);
         const { up, right } = moved;
         // Right is (cos, -sin) in x and z.
+        const blow = axe?.kick() ?? { pitch: 0, roll: 0 };
         return {
             pose: here,
             eye: [x + Math.cos(here.yaw) * right + moved.forwardX, y + lift + up, z - Math.sin(here.yaw) * right + moved.forwardZ],
-            roll: moved.roll,
-            look: { pitch: here.pitch + moved.pitch, yaw: here.yaw + moved.yaw },
+            roll: moved.roll + blow.roll,
+            look: { pitch: here.pitch + moved.pitch + blow.pitch, yaw: here.yaw + moved.yaw },
         };
     };
     // Before the walking controls, so the panel's keys reach it first.
@@ -447,16 +454,20 @@ try
         showStatus();
         redraw();
     };
-    // What the 4×4 breaks comes in bursts, and browsers limit how often an address may change.
+    // Breaks and blows come in bursts, and browsers limit how often an address may change.
     let keeping: number | undefined;
-    impacts?.onRecord(() =>
+    const keepSoon = (): void =>
     {
         keeping ??= window.setTimeout(() =>
         {
             keeping = undefined;
             keepEdits();
         }, 500);
-    });
+    };
+    impacts?.onRecord(keepSoon);
+    // Its notches must be on show.
+    const axeOut = (): boolean => shown() && fx.option("felling") === "on";
+    const axe = physics && active.includes(axeLayer) ? createAxe(physics, edits, { sound: sound.axe, record: keepSoon }) : undefined;
     const resetEdits = (): void =>
     {
         edits.reset();
@@ -471,7 +482,7 @@ try
         else {free(startPose(terrain));}
     };
     const vehicleName = kind === "offroad" ? "4×4" : kind ?? "";
-    const abilities = { vehicle: driving && vehicleName, offroad: kind === "offroad", map: !!worldMap, hud: !!hud };
+    const abilities = { vehicle: driving && vehicleName, offroad: kind === "offroad", map: !!worldMap, hud: !!hud, axe: !!axe && axeOut() };
     const keyPrompts = attachKeyPrompts(keysRoot, abilities);
     const showStatus = (): void => { status.textContent = [backendLabel, sound.muted() && "Muted", refused && `Changes not replayed: ${refused}`].filter(Boolean).join(" · "); };
     const controls = attachControls(canvas, reset, () =>
@@ -658,7 +669,7 @@ try
         stream.update(x, z, fx.band("undergrowth").far ?? 22);
         view.camera.position.set(x, y, z);
         view.camera.rotation.set(look.pitch, look.yaw, roll, "YXZ");
-        const frame: LayerFrame = { eye: [x, y, z], time: clock, vehicle, impacts: impacts?.frame() };
+        const frame: LayerFrame = { eye: [x, y, z], time: clock, vehicle, impacts: impacts?.frame(), axe: axe?.frame() };
         for (const { speed, radius } of frame.impacts?.snaps ?? []) {sound.crack(speed, radius);}
         for (const update of updates) {update(frame);}
         water.update(frame, step);
@@ -739,6 +750,8 @@ try
         fx: fx.state,
         edits: () => ({ version: placementVersion, changes: edits.list(), code: encodeEdits(terrain.seed, edits.list()), place, refused }),
         impacts: impacts?.state,
+        axe: axe?.state,
+        swing: axe?.swing,
         applyEdit: request =>
         {
             const edit = edits.apply(request);
@@ -807,6 +820,8 @@ try
     const move = (step: number, seconds: number): void =>
     {
         const activity = controls.takeActivity();
+        const button = controls.takeSwing();
+        if (axe && (mode !== "free" || driving?.occupied() || !axeOut())) {axe.putAway();}
         if (!paused) {clock += step;}
         if (driving?.occupied())
         {
@@ -818,7 +833,14 @@ try
         if (!paused) {physics?.advance(step);}
         if (activity && mode === "route") {free(pose);}
         if (mode === "route") {pose = routePose(terrain, clock, direction);}
-        stillSince = mode === "free" && walkFreely(step) ? stillSince ?? seconds : undefined;
+        const still = mode === "free" && walkFreely(step);
+        if (axe && mode === "free" && !paused && axeOut())
+        {
+            if (button.pressed) {axe.swing();}
+            const { eye, look } = current();
+            axe.advance(step, { eye, ...look }, button.held);
+        }
+        stillSince = still && !axe?.frame() ? stillSince ?? seconds : undefined;
     };
     const tick = (seconds: number): void =>
     {

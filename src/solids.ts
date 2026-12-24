@@ -128,7 +128,7 @@ export function solidAfter(edits: Pick<Edits, "of">, height?: (x: number, z: num
     return solid =>
     {
         const edit = solid.id === undefined ? undefined : edits.of(solid.id);
-        if (!edit) {return [solid];}
+        if (!edit || edit.kind === "notch") {return [solid];}
         if (solid.kind !== "trunk") {return [];}
         const { id, x, y, z, bottomRadius, young } = solid;
         if (edit.kind === "cut") {return [{ kind: "stump", id, x, y, z, radius: bottomRadius, length: edit.height }];}

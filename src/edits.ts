@@ -1,3 +1,5 @@
+import type { Mark } from "./notch.ts";
+import { struck, validMarks } from "./notch.ts";
 import type { Tile } from "./world-tile.ts";
 
 // What people changed in the forest, as a short ordered log on top of the seed: the seed builds the
@@ -7,6 +9,8 @@ import type { Tile } from "./world-tile.ts";
 // plant, twig or stone of the forest floor and `s` a loose stone on the road. A lake's boulders have
 // none, since `?water=` changes where they lie. Ids only hold while the placement rules do, so a log
 // names their version and its seed, and any other log is refused rather than hitting the wrong tree.
+// A thing changes once, except that a tree may be notched first: every blow of the axe goes into its
+// one record, which stays in the log, in its place, when the tree is cut or broken later.
 // Pure, for the Node tests.
 
 /** Raise this with any change to where trees, floor patches or road stones are placed; `test/edits.test.mjs` notices when that is due. */
@@ -61,10 +65,22 @@ export interface Bend
     index: number;
 }
 
+/** A standing tree with notches from an axe. */
+export interface Notch
+{
+    kind: "notch";
+    target: string;
+    index: number;
+    /** In the order they were begun. */
+    marks: readonly Mark[];
+}
+
 /** One change to the seeded world. */
-export type Edit = Cut | Clear | Break | Bend;
+export type Edit = Cut | Clear | Break | Bend | Notch;
+/** One blow of an axe, its height in metres and its side as for a cut. */
+export type Blow = { kind: "notch"; target: string } & Pick<Mark, "height" | "side">;
 /** A change to make; the log gives it its index. */
-export type EditRequest = Omit<Cut, "index"> | Omit<Clear, "index"> | Omit<Break, "index"> | Omit<Bend, "index">;
+export type EditRequest = Blow | Omit<Cut, "index"> | Omit<Clear, "index"> | Omit<Break, "index"> | Omit<Bend, "index">;
 
 /** The stump heights a cut accepts, in metres. */
 export const stumpRange = { min: 0.1, max: 1.5 } as const;
@@ -78,12 +94,14 @@ export interface Target
     z: number;
     /** Only a young tree breaks or bends. */
     young?: boolean;
+    /** Only a trunk of a known radius takes a notch. */
+    radius?: number;
 }
 
 /** The log every layer reads. */
 export interface Edits
 {
-    /** The change to a thing, or none while the log is not shown. */
+    /** The latest change to a thing, or none while the log is not shown. */
     of: (id: string) => Edit | undefined;
     /** Calls `apply` with the ids whose state may have changed. */
     watch: (apply: (ids: ReadonlySet<string>) => void) => void;
@@ -93,6 +111,8 @@ export interface Edits
     near: (x: number, z: number, reach: number) => Target[];
     /** Records a change to something in the scene; throws if it cannot be made. */
     apply: (request: EditRequest) => Edit;
+    /** Records a blow to a standing tree. Nothing comes of it once only a hinge of wood is left. */
+    strike: (blow: Omit<Blow, "kind">) => Notch | undefined;
     /** Records where a broken stem came to rest. */
     settle: (target: string, lie: Lie) => void;
     /** Forgets every change. */
@@ -105,7 +125,10 @@ export interface Edits
 /** Starts from a log that was already checked, such as one `decodeEdits` returned. */
 export function createEdits(start: readonly Edit[], shown = true): Edits
 {
-    const log = new Map(start.map(edit => [edit.target, edit]));
+    const log = new Map(start.filter(edit => edit.kind !== "notch").map(edit => [edit.target, edit]));
+    const notches = new Map(start.filter(edit => edit.kind === "notch").map(edit => [edit.target, edit]));
+    const list = () => [...notches.values(), ...log.values()].sort((a, b) => a.index - b.index);
+    const targets = () => new Set([...notches.keys(), ...log.keys()]);
     const watchers: ((ids: ReadonlySet<string>) => void)[] = [];
     const offers: (() => Iterable<Target>)[] = [];
     const notify = (ids: ReadonlySet<string>) => { for (const apply of watchers) {apply(ids);} };
@@ -117,8 +140,24 @@ export function createEdits(start: readonly Edit[], shown = true): Edits
         }
         return undefined;
     };
+    const next = () => (list().at(-1)?.index ?? -1) + 1;
+    const strike = ({ target, height, side }: Omit<Blow, "kind">): Notch | undefined =>
+    {
+        const standing = notches.get(target);
+        if (log.has(target)) {throw new Error(`"${target}" has already been changed.`);}
+        const { radius } = find(target) ?? {};
+        if (!radius || !tree.test(target)) {throw new Error(`No trunk called "${target}" is in the scene.`);}
+        const marks = struck(standing?.marks ?? [], { height, side }, radius);
+        if (!marks) {return undefined;}
+        const edit: Notch = { kind: "notch", target, index: standing?.index ?? next(), marks };
+        if (!valid(edit)) {throw new Error(`Cannot strike "${target}" at ${String(height)} m from ${String(side)}°.`);}
+        notches.set(target, edit);
+        notify(new Set([target]));
+        return edit;
+    };
     return {
-        of: id => shown ? log.get(id) : undefined,
+        of: id => shown ? log.get(id) ?? notches.get(id) : undefined,
+        strike,
         watch: apply => { watchers.push(apply); },
         offer: things => { offers.push(things); },
         near: (x, z, reach) =>
@@ -136,8 +175,13 @@ export function createEdits(start: readonly Edit[], shown = true): Edits
         },
         apply: request =>
         {
-            const last = [...log.values()].at(-1);
-            const edit = settled(request, last ? last.index + 1 : 0);
+            if (request.kind === "notch")
+            {
+                const notch = strike(request);
+                if (!notch) {throw new Error(`Only a hinge of wood is left of "${request.target}" there.`);}
+                return notch;
+            }
+            const edit = settled(request, next());
             if (!valid(edit)) {throw new Error(`Cannot make this change: ${JSON.stringify(request)}.`);}
             if (log.has(edit.target)) {throw new Error(`"${edit.target}" has already been changed.`);}
             const thing = find(edit.target);
@@ -158,22 +202,23 @@ export function createEdits(start: readonly Edit[], shown = true): Edits
         },
         reset: () =>
         {
-            const ids = new Set(log.keys());
+            const ids = targets();
             log.clear();
+            notches.clear();
             notify(ids);
         },
         show: on =>
         {
             if (on === shown) {return;}
             shown = on;
-            notify(new Set(log.keys()));
+            notify(targets());
         },
-        list: () => [...log.values()],
+        list,
     };
 }
 
 // Round to what the code can carry, so a replay is exact.
-function settled(request: EditRequest, index: number): Edit
+function settled(request: Exclude<EditRequest, Blow>, index: number): Exclude<Edit, Notch>
 {
     if (request.kind === "clear") {return { kind: "clear", target: request.target, index };}
     const { kind, target } = request;
@@ -199,6 +244,7 @@ function valid(edit: Edit): boolean
 {
     if (!Number.isSafeInteger(edit.index) || edit.index < 0) {return false;}
     if (edit.kind === "clear") {return loose.test(edit.target);}
+    if (edit.kind === "notch") {return tree.test(edit.target) && validMarks(edit.marks);}
     if (!tree.test(edit.target) || !Number.isInteger(edit.side) || edit.side < 0 || edit.side >= 360) {return false;}
     if (edit.kind === "bend") {return true;}
     if (edit.kind === "break") {return !edit.lie || edit.lie.every(value => Number.isInteger(value) && Math.abs(value) <= farthestLie);}
@@ -217,6 +263,7 @@ export function encodeEdits(seed: number, edits: readonly Edit[]): string
             case "cut": return ["c", edit.target, Math.round(edit.height * 100), edit.side, edit.index].join("*");
             case "break": return ["b", edit.target, edit.side, edit.index, ...edit.lie ?? []].join("*");
             case "bend": return ["l", edit.target, edit.side, edit.index].join("*");
+            case "notch": return ["n", edit.target, edit.index, ...edit.marks.flatMap(({ height, side, hits }) => [Math.round(height * 100), side, hits])].join("*");
             default: return ["x", edit.target, edit.index].join("*");
         }
     });
@@ -233,13 +280,14 @@ export function decodeEdits(code: string, seed: number): { edits: Edit[]; refuse
     if (Number(version) !== placementVersion) {return refuse(`they were made in another version of the forest (${version}, now ${String(placementVersion)})`);}
     if (Number(madeFor) !== seed) {return refuse(`they were made in the forest of seed ${madeFor}, not ${String(seed)}`);}
     const edits: Edit[] = [];
-    const targets = new Set<string>();
+    const targets = new Map<string, Edit["kind"]>();
     for (const record of records)
     {
         const edit = readRecord(record);
         // One damaged record leaves the rest in doubt too.
-        if (!edit || targets.has(edit.target) || edit.index <= (edits.at(-1)?.index ?? -1)) {return refuse("the list of changes is damaged");}
-        targets.add(edit.target);
+        const before = edit && targets.get(edit.target);
+        if (!edit || before && (before !== "notch" || edit.kind === "notch") || edit.index <= (edits.at(-1)?.index ?? -1)) {return refuse("the list of changes is damaged");}
+        targets.set(edit.target, edit.kind);
         edits.push(edit);
     }
     return { edits };
@@ -262,7 +310,22 @@ function readRecord(record: string): Edit | undefined
     if (kind === "b" && fields.length === 8) {edit = { kind: "break", target, side: a, index: b, lie: numbers.slice(2) as unknown as Lie };}
     if (kind === "l" && fields.length === 2) {edit = { kind: "bend", target, side: a, index: b };}
     if (kind === "x" && fields.length === 1) {edit = { kind: "clear", target, index: a };}
+    if (kind === "n" && fields.length % 3 === 1)
+    {
+        const marks = Array.from({ length: (fields.length - 1) / 3 }, (_, i) =>
+        {
+            const [height = 0, side = -1, hits = 0] = numbers.slice(3 * i + 1);
+            return { height: height / 100, side, hits };
+        });
+        edit = { kind: "notch", target, index: a, marks };
+    }
     return edit && valid(edit) ? edit : undefined;
+}
+
+/** Whether a thing no longer stands as it grew. A notched tree still does. */
+export function gone(edit: Edit | undefined): boolean
+{
+    return !!edit && edit.kind !== "notch";
 }
 
 /** What tells a streamed tile's ids from the walk's and from other tiles': its place on the grid of tiles. */

@@ -22,10 +22,11 @@ export interface Abilities
     offroad: boolean;
     map: boolean;
     hud: boolean;
+    axe: boolean;
 }
 
 /** Every key by what it is for, and the few shown after getting in. */
-export function keyRows({ vehicle, offroad, map, hud }: Abilities): Record<"walking" | "driving" | "anytime" | "entry", KeyRow[]>
+export function keyRows({ vehicle, offroad, map, hud, axe }: Abilities): Record<"walking" | "driving" | "anytime" | "entry", KeyRow[]>
 {
     return {
         walking: [
@@ -33,6 +34,7 @@ export function keyRows({ vehicle, offroad, map, hud }: Abilities): Record<"walk
             ["Walk and turn", "↑", "↓", "←", "→"],
             ["Run", "Shift"],
             ["Mouse look and sound", "Click"],
+            ...axe ? [["Swing the axe, while the mouse looks", "Click"] as const] : [],
             ...vehicle ? [[`Get in the ${vehicle}, beside it`, "E"] as const] : [],
             ["Back to the start", "R"],
         ],

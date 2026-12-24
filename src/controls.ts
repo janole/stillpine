@@ -4,7 +4,8 @@ import type { WalkInput } from "./walker.ts";
 
 // Keyboard and mouse for the walk: W and S or the up and down arrows walk, A and D step sideways,
 // the left and right arrows turn, Shift runs (so Shift with up and left runs round a left curve),
-// the mouse looks while the pointer is locked to the canvas (a click locks it, Escape releases it),
+// the mouse looks while the pointer is locked to the canvas (a click locks it, Escape releases it)
+// and its left button then swings the axe,
 // R resets, M mutes, H changes the HUD, K lists the keys and Escape opens the menu. Losing focus
 // drops every held key, so the walker never keeps going on its own. Keys typed into a form control
 // (the switchboard, the menu) are its own, and a click on the canvas takes the focus back.
@@ -17,6 +18,8 @@ export interface Controls
     /** Movement for this frame. */
     walk: () => WalkInput;
     drive: () => DriverInput;
+    /** Whether the axe's button went down since the last call, and whether it is held. The click that captures the mouse does not count. */
+    takeSwing: () => { pressed: boolean; held: boolean };
     release: () => void;
     /** Mouse look since the last call, in radians of yaw and pitch. */
     takeLook: () => { yaw: number; pitch: number };
@@ -39,6 +42,7 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolea
     let yaw = 0;
     let pitch = 0;
     let active = false;
+    let button = { pressed: false, held: false };
 
     const anyHeld = (keys: Set<string>): boolean => [...keys].some(key => held.has(key));
     let hold: number | undefined;
@@ -51,6 +55,7 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolea
     {
         cancelReset();
         held.clear();
+        button = { pressed: false, held: false };
     };
 
     window.addEventListener("keydown", event =>
@@ -105,6 +110,11 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolea
         if (document.activeElement instanceof HTMLElement) {document.activeElement.blur();}
         void capture(canvas);
     });
+    canvas.addEventListener("mousedown", event =>
+    {
+        if (event.button === 0 && document.pointerLockElement === canvas) {button = { pressed: true, held: true };}
+    });
+    window.addEventListener("mouseup", event => { if (event.button === 0) {button.held = false;} });
     document.addEventListener("mousemove", event =>
     {
         if (document.pointerLockElement !== canvas) {return;}
@@ -115,6 +125,12 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolea
 
     return {
         release,
+        takeSwing: () =>
+        {
+            const { pressed, held } = button;
+            button = { pressed: false, held };
+            return { pressed, held };
+        },
         drive: () => ({
             throttle: Number(anyHeld(forwardKeys)),
             brake: Number(anyHeld(backKeys)),

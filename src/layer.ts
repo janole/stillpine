@@ -1,5 +1,6 @@
 import type { BufferGeometry, MeshStandardNodeMaterial, Node, PerspectiveCamera, Scene } from "three/webgpu";
 
+import type { AxeFrame } from "./axe.ts";
 import type { Conditions } from "./conditions.ts";
 import type { DrivingFrame } from "./driving.ts";
 import type { Edits } from "./edits.ts";
@@ -77,6 +78,8 @@ export interface LayerFrame
     vehicle?: DrivingFrame;
     /** Young trees giving way to the 4×4, while there is one. */
     impacts?: ImpactFrame;
+    /** The axe, while it is out. */
+    axe?: AxeFrame;
     /** The camera's eye position in metres. */
     eye: readonly [number, number, number];
     /** The scene clock in seconds. */
