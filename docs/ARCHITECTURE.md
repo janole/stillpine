@@ -37,7 +37,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/world-map.ts` - the 4×4's maps, loaded only with it: starts the survey when someone comes near, and the full map's dialog behind **N** with pan, zoom, road key and the dashboard's orientation. `?off=map` leaves both maps out.
 - `src/dash-map.ts` - the dashboard screen's canvas, heading up or north up, repainted at most 15 times a second while the wagon moves and the cockpit is in view.
 - `src/map-paint.ts` - the drawing the maps share: base, lakes, roads by condition, invented names, arrow, scale and north, and the lakes and roads as bright lines for the HUD.
-- `src/map-survey.ts` - samples the terrain into a 1024² shaded base map and each lake's outlines, in `src/map-worker.ts`.
+- `src/map-survey.ts` - samples the terrain into a 2048² shaded base map and each lake's outlines, in `src/map-worker.ts`.
 - `src/map-view.ts` - canvas to world positions, label spacing and the scale bar.
 - `src/wagon-sound.ts` - seeded diesel pulses, gear whine, tyre noise, suspension thumps and a trunk strike inferred from sudden speed loss near the chassis. Loaded on the first click in a 4×4 scene unless `&off=vehicle-audio` is set.
 - `src/wagon.ts` - on-demand utility 4×4 body, cabin and glass. See [the fit and reference](UTILITY-4X4.md).
@@ -95,6 +95,7 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/noise.ts` - seeded PRNG, 2D gradient noise and a tiling noise image.
 - `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance, answered for the nearest lake.
 - `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, and the level the mist takes between them.
+- `src/outer-ring.ts` - the country beyond the inner two kilometres: its roads as smooth curves, hills, bogs and clear-cuts.
 - `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and nearest segment index.
 - `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
 - `src/world-worker.ts` - transfers the next tiles from a background sampler.

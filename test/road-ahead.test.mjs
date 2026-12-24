@@ -66,7 +66,7 @@ test("the links meet where they share a corner or one starts beside another's", 
     assert.deepEqual(at(0, 68), ["ford", "straight", "straight"]);
     assert.deepEqual(at(0, 360), ["marsh", "marsh", "straight", "straight"]);
     assert.deepEqual(at(65, -298), ["cut", "cut", "north", "north"]);
-    assert.deepEqual(at(830, 520), ["east", "east", "marsh"]);
+    assert.deepEqual(at(830, 520), ["Selkätie", "east", "east", "marsh"]);
     assert.deepEqual(at(0, 25), ["bend", "straight"]);
     assert.ok(ways.every(way => way.back.back === way && way.back.from === way.to));
     // Pieces that cross without sharing a corner would be a junction the graph misses.
