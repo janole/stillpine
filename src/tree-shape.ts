@@ -189,6 +189,8 @@ interface Tree
 
 const detailedSides = 24;
 const footRings = [-0.46, 0, 0.17, 0.44, 0.78];
+/** A detailed tree's stem comes first in its wood: this many rings, each of `sides` + 1 vertices. */
+export const stemGrid = { sides: detailedSides, rings: footRings.length + 8 } as const;
 
 function stemRings({ height, near }: Tree): number[]
 {

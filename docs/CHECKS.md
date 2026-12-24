@@ -121,6 +121,13 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   against the 4×4 and those still falling; a break is in the change log at once,
   its resting pose up to ten seconds later. `?fx=impacts:off` makes young trunks
   solid again. `test/impacts.test.mjs` drives slow and fast, square and glancing.
+- **Axe.** `stillpine.swing()` swings it once from where you stand (the scene
+  must be running) and `stillpine.axe()` says how far it is raised, how many
+  swings there were and what the last one met: `notch`, `hinge` (nothing more
+  to cut from that side), `wood`, `stone`, `ground`, `body` or `miss`. `stillpine.applyEdit({ kind:
+  "notch", target: "t2366", height: 0.8, side: 180 })` is one blow without the
+  swing, on the side at that angle; repeat it to deepen the notch.
+  `?fx=felling:off` leaves the axe out, and notches stay.
 - **Placement version.** Ids hold only while a seed grows the same forest. When
   a change moves or renumbers trees, plants or stones, `test/edits.test.mjs`
   fails: raise `placementVersion` in `src/edits.ts` and pin the new hash. Logs

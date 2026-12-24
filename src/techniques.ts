@@ -53,6 +53,14 @@ export const techniques: readonly Technique[] = [
         live: true,
     },
     {
+        name: "felling",
+        label: "Axe",
+        options: ["off", "on"],
+        labels: { off: "none", on: "click to swing" },
+        default: "on",
+        live: true,
+    },
+    {
         name: "palette",
         label: "Forest palette",
         options: ["001", "duff"],

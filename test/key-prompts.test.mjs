@@ -67,11 +67,13 @@ test("without the HUD or in a scripted run only a list asked for shows", () =>
 test("the lists name only keys that do something on the page", () =>
 {
     const actions = rows => rows.map(([action]) => action);
-    const plain = keyRows({ offroad: false, map: false, hud: false });
+    const plain = keyRows({ offroad: false, map: false, hud: false, axe: false });
     assert.ok(!actions(plain.walking).some(action => action.startsWith("Get in")));
+    assert.ok(!actions(plain.walking).some(action => action.startsWith("Swing")));
     assert.ok(!actions(plain.driving).includes("Map"));
     assert.ok(!actions(plain.anytime).includes("More or less HUD"));
-    const full = keyRows({ vehicle: "4×4", offroad: true, map: true, hud: true });
+    const full = keyRows({ vehicle: "4×4", offroad: true, map: true, hud: true, axe: true });
     assert.ok(actions(full.walking).includes("Get in the 4×4, beside it"));
+    assert.ok(actions(full.walking).some(action => action.startsWith("Swing the axe")));
     assert.ok(actions(full.driving).includes("Map"));
 });

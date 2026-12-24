@@ -1,3 +1,5 @@
+import type { AxeNoise } from "./axe-sound.ts";
+import { axeNoises } from "./axe-sound.ts";
 import type { DrivingFrame } from "./driving.ts";
 import { fillStep, footSurface, stepRate } from "./footsteps.ts";
 import type { Bob, GaitFeel } from "./gait.ts";
@@ -102,6 +104,22 @@ export function attachSound(terrain: Terrain, feel: GaitFeel, trunks?: readonly 
             const gain = context.createGain();
             gain.gain.value = Math.min(0.75, 0.22 + 4 * radius + 0.025 * speed);
             source.connect(tone).connect(gain).connect(master);
+            source.start();
+        },
+        /** The axe through the air, and what it hit. */
+        axe: (noise: AxeNoise) =>
+        {
+            if (!mix || muted || away || held || mix.context.state !== "running") {return;}
+            const { context, master } = mix;
+            const { seconds, level, fill } = axeNoises[noise];
+            const buffer = context.createBuffer(1, Math.ceil(stepRate * seconds), stepRate);
+            fill(buffer.getChannelData(0), stepRate, random);
+            const source = context.createBufferSource();
+            source.buffer = buffer;
+            source.playbackRate.value = 0.94 + random() * 0.12;
+            const gain = context.createGain();
+            gain.gain.value = level * (0.85 + random() * 0.3);
+            source.connect(gain).connect(master);
             source.start();
         },
         muted: () => muted,

@@ -1,6 +1,7 @@
 import { Quaternion, Vector3 } from "three/webgpu";
 
 import type { Edits } from "./edits.ts";
+import { gone } from "./edits.ts";
 import type { Physics } from "./physics.ts";
 import { created, layerFalling, layerHeavy, layerSettling } from "./physics.ts";
 import type { TrunkSolid } from "./solids.ts";
@@ -271,7 +272,7 @@ export function createImpacts(physics: Physics, edits: Edits, hull: () => Hull)
         const moved = (lean - entry.lean) * 0.6;
         entry.speed = Math.max(-6, Math.min(6, moved / stepSeconds));
         entry.lean += moved;
-        if (edits.of(stem.id)) {return;}
+        if (gone(edits.of(stem.id))) {return;}
         const brush = stem.radius <= brushRadius;
         const limit = snapLean(stem.radius);
         if (!brush && speed > 0.1 && (first && speed > snapSpeed(stem.radius) || entry.lean > limit))
@@ -361,7 +362,7 @@ export function createImpacts(physics: Physics, edits: Edits, hull: () => Hull)
                 const back = px * s + pz * c;
                 if (Math.abs(right) >= vehicle.width / 2 + stem.radius || Math.abs(back) >= vehicle.length / 2 + stem.radius || y - stem.solid.y > 2.5) {continue;}
                 // Broken, cut or already lying there.
-                if (edits.of(stem.id) && !leaning.has(stem.id)) {continue;}
+                if (gone(edits.of(stem.id)) && !leaning.has(stem.id)) {continue;}
                 touched.add(stem.id);
                 press(stem, right, back, vehicle, yaw);
             }

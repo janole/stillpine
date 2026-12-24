@@ -7,6 +7,7 @@ import type { ImpactFrame } from "./impacts.ts";
 import { discard, instanced } from "./instances.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom } from "./noise.ts";
+import { createNotched } from "./notched.ts";
 import { trunkSolids } from "./solids.ts";
 import { createSplinters } from "./splinters.ts";
 import type { TreeSpot } from "./tree-placement.ts";
@@ -169,6 +170,7 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
     const wreckage = young ? createWreckage({ scene, edits, height: terrain.height }, { birch, seed, full }, trees, { wood, foliage, cutWood }, leafTint) : undefined;
     const stands = ({ id }: { id: string }) => !edits.of(id) && !wreckage?.leans(id);
     let standing = trees.filter(stands);
+    const notched = createNotched({ scene, edits }, full, radius, trees, { wood, foliage, cutWood }, leafTint, id => !!wreckage?.leans(id));
 
     function batch(geometry: BufferGeometry, material: MeshStandardNodeMaterial | Leaves)
     {
@@ -205,6 +207,7 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
             if (season === next) {return;}
             season = next;
             recolour();
+            notched.recolour();
             wreckage?.rebuild();
         });
     }
@@ -253,6 +256,7 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
         recolour();
         near.pack(true);
         far.pack(false);
+        notched.sync();
     };
     const edit = (changed: ReadonlySet<string>) =>
     {
@@ -266,6 +270,7 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
     {
         for (const { mesh, x: atX, z: atZ } of stumps) {mesh.visible = (atX - x) ** 2 + (atZ - z) ** 2 < horizon ** 2;}
         wreckage?.show(x, z);
+        notched.show(x, z);
         const sphere = canopy.mesh.boundingSphere;
         canopy.mesh.visible = !sphere || (sphere.center.x - x) ** 2 + (sphere.center.z - z) ** 2 < (sphere.radius + horizon) ** 2;
         canopy.mesh.visible &&= canopy.mesh.count > 0;
@@ -288,6 +293,7 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
     {
         uproot();
         wreckage?.dispose();
+        notched.dispose();
         unwatch?.();
         foliage.undress(canopy.mesh);
         for (const { mesh } of [near, far, canopy])

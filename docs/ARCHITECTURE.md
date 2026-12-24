@@ -18,7 +18,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/palette.ts` - live seasonal colours and slider gains shared by the terrain, ground cover, crowns and lake plants.
 - `src/techniques.ts` - every technique on the switchboard, listed once.
 - `src/fx-panel.ts` - the switchboard's panel behind Tab, with live GPU time and the hold-to-compare key.
-- `src/edits.ts` - the changes made to the seeded forest: an ordered log of cuts, clears, breaks and bends by placement id, a break with the resting pose of its stem, its code for the address, and `placementVersion`. Placement never reads it, so a change can't move its neighbours. Layers ask `edits.of(id)` when they build and redraw what `edits.watch` names. Lake stones have no ids, because their places depend on `?water=`.
+- `src/edits.ts` - the changes made to the seeded forest: an ordered log of cuts, clears, breaks and bends by placement id, a break with the resting pose of its stem, its code for the address, and `placementVersion`. A tree's notches are one record that a later cut or break joins rather than replaces. Placement never reads it, so a change can't move its neighbours. Layers ask `edits.of(id)` when they build and redraw what `edits.watch` names. Lake stones have no ids, because their places depend on `?water=`.
 - `src/edits-address.ts` - keeps the log in `?edits=`, or in this browser once its code passes 1500 characters.
 - `src/edits-panel.ts` - the panel's line on the changes and its reset button.
 - `src/lake-switches.ts` - the lake's techniques in that panel, which reload the page.
@@ -47,6 +47,16 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/map-view.ts` - canvas to world positions, label spacing and the scale bar.
 - `src/wagon-sound.ts` - seeded diesel pulses, gear whine, tyre noise, suspension thumps and a trunk strike inferred from sudden speed loss near the chassis. Loaded on the first click in a 4×4 scene unless `&off=vehicle-audio` is set.
 - `src/wagon.ts` - on-demand utility 4×4 body, cabin and glass. See [the fit and reference](UTILITY-4X4.md).
+
+## Axe
+
+- `src/axe.ts` - the swing on the left button while the mouse looks: its timing, the Jolt ray from the eye that says what it met, the blow into the change log and the kick of the view. `?fx=felling:off` leaves the click without an axe.
+- `src/axe-layer.ts` - the axe in view, its edge in the wood at the end of a blow. On a camera layer of its own, so the lake does not mirror it. `?off=axe` leaves it out.
+- `src/axe-shape.ts` - the head and handle, lofted from cross-sections.
+- `src/axe-sound.ts` - the head through the air, and wood, stone and soil under it.
+- `src/notch.ts` - where a blow lands, how deep a notch gets and the hinge of wood that stays, as pure numbers.
+- `src/notch-shape.ts` - cuts notches out of a tree's bark and builds the bare wood inside them.
+- `src/notched.ts` - a stand's notched trees, each with a mesh of its own.
 
 ## HUD
 

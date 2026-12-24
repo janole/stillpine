@@ -26,6 +26,15 @@ export interface Probe
     resting: () => boolean;
 }
 
+/** What a ray met: a solid as it is now, the ground, or something else such as a vehicle. */
+export interface Contact
+{
+    x: number;
+    y: number;
+    z: number;
+    on: Solid | "ground" | "body";
+}
+
 /** The physics world and its fixed-step clock. */
 export interface Physics
 {
@@ -64,6 +73,8 @@ export interface Physics
     saplings: (x: number, z: number, reach: number) => TrunkSolid[];
     /** Whether young trees are solid to the heavy vehicle, as they are until something else pushes back for them. */
     blockHeavy: (solid: boolean) => void;
+    /** The first thing the walker would bump into along a ray, `reach` metres in a unit direction. The walker itself is not in the way. */
+    ray: (from: readonly [number, number, number], along: readonly [number, number, number], reach: number) => Contact | undefined;
     /** Rebuilds the compounds holding these solids after `standing` changed its answer for them. */
     refresh: (ids: ReadonlySet<string>) => void;
     /** Frees the world and everything in it. */
@@ -249,6 +260,38 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
         }
     };
 
+    const query = system.GetNarrowPhaseQuery();
+    const rays = {
+        settings: new jolt.RayCastSettings(),
+        broad: new jolt.DefaultBroadPhaseLayerFilter(world.GetObjectVsBroadPhaseLayerFilter(), layerMoving),
+        layers: new jolt.DefaultObjectLayerFilter(world.GetObjectLayerPairFilter(), layerMoving),
+        bodies: new jolt.BodyFilter(),
+        shapes: new jolt.ShapeFilter(),
+    };
+    const ray: Physics["ray"] = ([x, y, z], [dx, dy, dz], reach) =>
+    {
+        const origin = new jolt.RVec3(x, y, z);
+        const along = new jolt.Vec3(dx * reach, dy * reach, dz * reach);
+        const cast = new jolt.RRayCast(origin, along);
+        const closest = new jolt.CastRayClosestHitCollisionCollector();
+        query.CastRay(cast, rays.settings, closest, rays.broad, rays.layers, rays.bodies, rays.shapes);
+        let contact: Contact | undefined;
+        if (closest.HadHit())
+        {
+            const { mBodyID: body, mFraction: share, mSubShapeID2: part } = closest.mHit;
+            const index = body.GetIndexAndSequenceNumber();
+            const held = [...gathered].flatMap(({ parts }) => [...parts.values()]).find(entry => entry.body === index);
+            contact = {
+                x: x + dx * reach * share,
+                y: y + dy * reach * share,
+                z: z + dz * reach * share,
+                on: held?.members[bodies.GetShape(body).GetSubShapeUserData(part)] ?? (bodies.GetObjectLayer(body) === layerStatic ? "ground" : "body"),
+            };
+        }
+        for (const object of [origin, along, cast, closest]) {jolt.destroy(object);}
+        return contact;
+    };
+
     return {
         jolt,
         world,
@@ -292,6 +335,7 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
         onStep: hook => { hooks.push(hook); },
         saplings: (x, z, reach) => [...gathered].flatMap(({ solids: members }) =>
             members.filter((solid): solid is TrunkSolid => solid.kind === "trunk" && !!solid.young && Math.hypot(solid.x - x, solid.z - z) <= reach)),
+        ray,
         blockHeavy: solid =>
         {
             for (const layer of [layerHeavy, layerHeavyWheels])
@@ -319,6 +363,7 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
                 jolt.destroy(body.id);
             }
             tracked.length = 0;
+            for (const object of Object.values(rays)) {jolt.destroy(object);}
             jolt.destroy(world);
         },
         drop: (x, z, lift = 1) =>
@@ -367,7 +412,7 @@ function heightField(jolt: Jolt, { heights, count, origin, spacing }: GroundSamp
 function compound(jolt: Jolt, solids: readonly Solid[], cx: number, cz: number)
 {
     const settings = new jolt.StaticCompoundShapeSettings();
-    for (const solid of solids)
+    for (const [i, solid] of solids.entries())
     {
         let part: InstanceType<Jolt["ConvexShapeSettings"]>;
         let y = solid.kind === "debris" ? 0 : solid.y;
@@ -396,6 +441,8 @@ function compound(jolt: Jolt, solids: readonly Solid[], cx: number, cz: number)
             hull.mMaxConvexRadius = stoneConvexRadius;
             part = hull;
         }
+        // Tells a ray which of the solids it met.
+        part.mUserData = i;
         const position = new jolt.Vec3(solid.x - cx, y, solid.z - cz);
         const rotation = new jolt.Quat(...turn);
         settings.AddShape(position, rotation, part, 0);

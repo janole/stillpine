@@ -86,6 +86,14 @@ test("a hard hit breaks a young tree once, a square one costing more than a glan
     assert.ok(losses.square > losses.glancing);
 });
 
+test("a young tree with a notch from the axe still breaks, and the log keeps both", t =>
+{
+    const { edits, drive } = setup(t, [sapling(5.5)], { start: [{ kind: "notch", target: "t1", index: 0, marks: [{ height: 0.8, side: 90, hits: 1 }] }] });
+    drive(9, -36);
+    assert.deepEqual(edits.list().map(({ kind }) => kind), ["notch", "break"]);
+    assert.deepEqual(decodeEdits(encodeEdits(1, edits.list()), 1).edits, edits.list());
+});
+
 test("a gentle glancing touch leans a young tree and lets it swing back", t =>
 {
     const { edits, drive, impacts, step } = setup(t, [sapling(4.4, 1.1)]);

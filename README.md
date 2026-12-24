@@ -83,6 +83,10 @@ menu. The first
 click starts sound. Press **M** to mute or unmute. Switch footsteps and forest
 ambience independently under **Settings → Sound** or with `?walk=footsteps:off,ambience:off`.
 
+While the mouse looks around, click to swing an axe, or hold the button to keep
+chopping. Each blow deepens a notch in the trunk in front of you. The trees do
+not fall yet. `?fx=felling:off` leaves the axe at home.
+
 W and S or
 the up and down arrows walk, A and D step sideways, the left and right arrows
 turn, Shift runs, R returns to the start. A body
