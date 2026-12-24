@@ -3,6 +3,7 @@ import type { InstancedMesh, Node } from "three/webgpu";
 import { DoubleSide, InstancedBufferAttribute, MeshBasicNodeMaterial, PlaneGeometry, RedFormat } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
+import { cutOut } from "./cut-out.ts";
 import { instanced } from "./instances.ts";
 import type { packReeds } from "./lake-instances.ts";
 import { lakeMap } from "./lake-map.ts";
@@ -30,12 +31,15 @@ export const reedsLayer: Layer = {
         const wave = sin(phase.sub(clock.mul(breeze.rate))).add(sin(phase.mul(4.6).sub(clock.mul(4.3))).mul(0.27));
         const sway = positionGeometry.y.pow(2).mul(wave).mul(strength).mul(0.046);
         const image = texture(reedAtlas(terrain.seed), uv().add(attribute("tile", "vec2")).div(vec2(variants, kinds.length)));
-        const dry = image.rgb.mul(context.palette.swatch("reeds", 0xffffff)).mul(mix(0.42, 1.15, smoothstep(0, 0.85, uv().y)));
+        const tint = context.palette.swatch("reeds", 0xffffff);
         const wet = settings.water.shallows === "alpha" && !settings.off.includes("lake");
-        const material = new MeshBasicNodeMaterial({ side: DoubleSide, alphaTest: 0.28 });
+        const material = new MeshBasicNodeMaterial({ side: DoubleSide });
         material.positionNode = positionLocal.add(vec3(breeze.x, 0, breeze.z).mul(sway));
-        material.colorNode = wet ? wetBed(dry, waterDepth.any, settings.water) : dry;
-        material.opacityNode = image.a;
+        material.colorNode = cutOut(image, 0.28, rgb =>
+        {
+            const dry = rgb.mul(tint).mul(mix(0.42, 1.15, smoothstep(0, 0.85, uv().y)));
+            return wet ? wetBed(dry, waterDepth.any, settings.water) : dry;
+        });
 
         // A cell shares its distance decision in both passes. The first face
         // stays in place at the switch, roughly parallel to the shoreline.

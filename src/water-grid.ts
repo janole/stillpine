@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Ray, Sphere, Vector3 } from "three";
+import { Box3, BufferAttribute, BufferGeometry, Ray, Sphere, Vector3 } from "three";
 
 import { breeze } from "./breeze.ts";
 import type { Lake } from "./lakes.ts";
@@ -37,7 +37,7 @@ export function waterGrid(shape: WaterShape, surface: ReturnType<typeof waterSur
     const { xs, zs } = shape;
     if (!shape.waves) {return undefined;}
     const { active, coefficients, bounds: [left, top, right, bottom] } = shape.waves;
-    const position = geometry.getAttribute("position");
+    const position = geometry.getAttribute("position") as BufferAttribute;
     const spectrum = water.waves === "spectrum";
     const modes = surfaceModes(seed, lake, water);
     const waves = resolvedModes(seed, lake, water).map(({ angle, omega, phase }) =>
@@ -48,21 +48,58 @@ export function waterGrid(shape: WaterShape, surface: ReturnType<typeof waterSur
     const patch = 0.2;
     const width = Math.max(0, Math.ceil((right - left) / patch)) + 2;
     const gusts = new Float32Array(width * (Math.max(0, Math.ceil((bottom - top) / patch)) + 2));
+    const drift = { x: 0, z: 0 };
+    // How much of a vertex's spatial sine and cosine goes into its height, x and z, six numbers per wave.
+    const terms = new Float64Array(6 * waves.length);
+    const moved = { x: 0, y: 0, z: 0 };
+    const first = 3 * (active[0] ?? 0);
+    const length = 3 * ((active.at(-1) ?? -1) + 1) - first;
     let lastTime = Number.NaN;
     let lastWind = Number.NaN;
     let bearing = windHeading();
+    let drawn = true;
+
+    function update(time: number)
+    {
+        prepare(time);
+        if (drawn) {return;}
+        drawn = true;
+        const target = position.array;
+        for (let n = 0; n < active.length; n++)
+        {
+            move(n);
+            const at = 3 * (active[n] ?? 0);
+            target[at] = moved.x;
+            target[at + 1] = moved.y;
+            target[at + 2] = moved.z;
+        }
+        // Send only the rows the waves reach.
+        position.clearUpdateRanges();
+        position.addUpdateRange(first, length);
+        position.needsUpdate = true;
+    }
 
     // Separate spatial phase from time so each mode needs only one sin/cos pair per frame.
-    function update(time: number)
+    function prepare(time: number)
     {
         const changed = lastWind !== water.wind || bearing !== windHeading();
         if (time === lastTime && !changed) {return;}
-        if (changed)
-        {
-            refreshWind();
-        }
+        if (changed) {refreshWind();}
         lastTime = time;
-        displace(time);
+        drawn = false;
+        for (const [i, { phase, omega, amplitude, dx, dz }] of waves.entries())
+        {
+            const angle = phase - omega * time;
+            const sign = spectrum ? Math.sign(amplitude) : 1;
+            const sin = amplitude * Math.sin(angle);
+            const cos = amplitude * Math.cos(angle);
+            const sideways = spectrum ? 1 : 0;
+            terms.set([sign * cos, sin, -sideways * sign * sin * dx, sideways * cos * dx, -sideways * sign * sin * dz, sideways * cos * dz], 6 * i);
+        }
+        const travelled = time * breeze.rate / (breeze.x ** 2 + breeze.z ** 2);
+        drift.x = travelled * breeze.x;
+        drift.z = travelled * breeze.z;
+        gusts.fill(Number.NaN);
     }
 
     function refreshWind()
@@ -75,71 +112,91 @@ export function waterGrid(shape: WaterShape, surface: ReturnType<typeof waterSur
         for (const [i, wave] of waves.entries()) {wave.amplitude = amplitudes[i] ?? 0;}
     }
 
-    function displace(time: number)
+    function gust(i: number, j: number): number
     {
-        const terms = waves.map(({ phase, omega, amplitude, dx, dz }) =>
-        {
-            const angle = phase - omega * time;
-            return {
-                dx, dz, sign: spectrum ? Math.sign(amplitude) : 1,
-                sin: amplitude * Math.sin(angle), cos: amplitude * Math.cos(angle),
-            };
-        });
-        const drift = time * breeze.rate / (breeze.x ** 2 + breeze.z ** 2);
-        let p = 0;
-        gusts.fill(Number.NaN);
-        function gust(i: number, j: number): number
-        {
-            const n = j * width + i;
-            const cached = gusts[n] ?? Number.NaN;
-            if (Number.isFinite(cached)) {return cached;}
-            const u = i * patch + lake.x + left - drift * breeze.x;
-            const v = j * patch + lake.z + top - drift * breeze.z;
-            const value = waveNoise(u * 0.14, v * 0.14) + 0.62 * waveNoise(u * 0.38, v * 1.1);
-            gusts[n] = value;
-            return value;
-        }
-        for (const index of active)
-        {
-            const x = xs[index % xs.length] ?? 0;
-            const z = zs[Math.floor(index / xs.length)] ?? 0;
-            let height = 0;
-            let sx = 0;
-            let sz = 0;
-            for (const term of terms)
-            {
-                const s = (coefficients[p++] ?? 0) * term.sign;
-                const c = coefficients[p++] ?? 0;
-                height += s * term.cos + c * term.sin;
-                const shift = spectrum ? c * term.cos - s * term.sin : 0;
-                sx += term.dx * shift;
-                sz += term.dz * shift;
-            }
-            const u = (x - left) / patch;
-            const v = (z - top) / patch;
-            const i = Math.floor(u);
-            const j = Math.floor(v);
-            const f = u - i;
-            const g = v - j;
-            const low = (1 - f) * gust(i, j) + f * gust(i + 1, j);
-            const high = (1 - f) * gust(i, j + 1) + f * gust(i + 1, j + 1);
-            const gain = (field ? field[4 * index] ?? 0 : 1) * (0.3 + 0.8 * smoothstep(-0.55, 0.55, (1 - g) * low + g * high));
-            position.setXYZ(index, x + sx * gain, height * gain, z + sz * gain);
-        }
-        position.needsUpdate = true;
+        const n = j * width + i;
+        const cached = gusts[n] ?? Number.NaN;
+        if (!Number.isNaN(cached)) {return cached;}
+        const u = i * patch + lake.x + left - drift.x;
+        const v = j * patch + lake.z + top - drift.z;
+        const value = waveNoise(u * 0.14, v * 0.14) + 0.62 * waveNoise(u * 0.38, v * 1.1);
+        gusts[n] = value;
+        return value;
     }
 
+    // Puts the nth active vertex where the waves have it, in `moved`.
+    function move(n: number)
+    {
+        const index = active[n] ?? 0;
+        const row = Math.floor(index / xs.length);
+        const x = xs[index - row * xs.length] ?? 0;
+        const z = zs[row] ?? 0;
+        let height = 0;
+        let sx = 0;
+        let sz = 0;
+        let p = 2 * waves.length * n;
+        for (let i = 0; i < terms.length; i += 6)
+        {
+            const s = coefficients[p++] ?? 0;
+            const c = coefficients[p++] ?? 0;
+            height += s * (terms[i] ?? 0) + c * (terms[i + 1] ?? 0);
+            sx += s * (terms[i + 2] ?? 0) + c * (terms[i + 3] ?? 0);
+            sz += s * (terms[i + 4] ?? 0) + c * (terms[i + 5] ?? 0);
+        }
+        const u = (x - left) / patch;
+        const v = (z - top) / patch;
+        const i = Math.floor(u);
+        const j = Math.floor(v);
+        const f = u - i;
+        const g = v - j;
+        const low = (1 - f) * gust(i, j) + f * gust(i + 1, j);
+        const high = (1 - f) * gust(i, j + 1) + f * gust(i + 1, j + 1);
+        const gain = (field ? field[4 * index] ?? 0 : 1) * (0.3 + 0.8 * smoothstep(-0.55, 0.55, (1 - g) * low + g * high));
+        // As precise as the buffer they are drawn from.
+        moved.x = Math.fround(x + sx * gain);
+        moved.y = Math.fround(height * gain);
+        moved.z = Math.fround(z + sz * gain);
+    }
+
+    // Asks only for the triangles around the place, so nothing has to be drawn for it.
     function contact(x: number, z: number, time: number)
     {
-        update(time);
-        return triangleContact(geometry, xs, zs, x - lake.x, z - lake.z, lake.level);
+        prepare(time);
+        return triangleContact(vertex, xs, zs, x - lake.x, z - lake.z, lake.level);
     }
-    return { geometry, bank, update, contact };
+
+    function vertex(index: number, target: Vector3)
+    {
+        const n = place(active, index);
+        if (active[n] === index)
+        {
+            move(n);
+            target.set(moved.x, moved.y, moved.z);
+        }
+        else {target.set(xs[index % xs.length] ?? 0, 0, zs[Math.floor(index / xs.length)] ?? 0);}
+    }
+
+    // Includes the sideways shift and all vertical motion.
+    const reach = new Box3(new Vector3(lake.x + left - 1, lake.level - 0.1, lake.z + top - 1), new Vector3(lake.x + right + 1, lake.level + 0.1, lake.z + bottom + 1));
+    return { geometry, bank, reach, update, contact };
 }
 
-function triangleContact(geometry: BufferGeometry, xs: Float32Array, zs: Float32Array, x: number, z: number, level: number)
+// Where a number is in an ascending list, or where it would be.
+function place(list: Uint32Array, wanted: number)
 {
-    const position = geometry.getAttribute("position");
+    let low = 0;
+    let high = list.length;
+    while (low < high)
+    {
+        const middle = (low + high) >> 1;
+        if ((list[middle] ?? 0) < wanted) {low = middle + 1;}
+        else {high = middle;}
+    }
+    return low;
+}
+
+function triangleContact(vertex: (index: number, target: Vector3) => void, xs: Float32Array, zs: Float32Array, x: number, z: number, level: number)
+{
     const ray = new Ray(new Vector3(x, 1, z), new Vector3(0, -1, 0));
     const col = xs.findIndex(p => p > ray.origin.x) - 1;
     const row = zs.findIndex(p => p > ray.origin.z) - 1;
@@ -148,19 +205,18 @@ function triangleContact(geometry: BufferGeometry, xs: Float32Array, zs: Float32
     const c = new Vector3();
     const hit = new Vector3();
     // Horizontal travel is below one fine cell. Include neighbours on both
-    // sides, using the grid's actual diagonal and winding.
-    const indices = geometry.index;
-    if (!indices) {throw new Error("Missing lake triangles");}
+    // sides, with the diagonal and winding of the drawn triangles.
     for (let j = Math.max(0, row - 1); j <= Math.min(row + 1, zs.length - 2); j++)
     {
         for (let i = Math.max(0, col - 1); i <= Math.min(col + 1, xs.length - 2); i++)
         {
-            const first = 6 * (j * (xs.length - 1) + i);
-            for (const n of [first, first + 3])
+            const here = j * xs.length + i;
+            const below = here + xs.length;
+            for (const [p, q, r] of [[here, below, here + 1], [below, below + 1, here + 1]] as const)
             {
-                a.fromBufferAttribute(position, indices.getX(n));
-                b.fromBufferAttribute(position, indices.getX(n + 1));
-                c.fromBufferAttribute(position, indices.getX(n + 2));
+                vertex(p, a);
+                vertex(q, b);
+                vertex(r, c);
                 if (ray.intersectTriangle(a, b, c, true, hit))
                 {
                     return { height: level + hit.y, normal: b.sub(a).cross(c.sub(a)).normalize().toArray() };

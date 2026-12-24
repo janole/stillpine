@@ -1,6 +1,6 @@
 import { attribute, cameraPosition, color, cos, dot, float, fwidth, mix, mx_noise_float, positionWorld, reflect, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
-import type { Node } from "three/webgpu";
-import { Box3, BufferGeometry, Color, Float32BufferAttribute, HalfFloatType, IcosahedronGeometry, Mesh, MeshBasicNodeMaterial, RedFormat, Uint32BufferAttribute, Vector2, Vector3, Vector4 } from "three/webgpu";
+import type { Node, PerspectiveCamera } from "three/webgpu";
+import { Box3, BufferGeometry, Color, Float32BufferAttribute, Frustum, HalfFloatType, IcosahedronGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, RedFormat, Uint32BufferAttribute, Vector2, Vector3, Vector4 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
 import type { Vec3 } from "./daylight.ts";
@@ -15,7 +15,7 @@ import type { Lake } from "./lakes.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { refractedWater } from "./refraction.ts";
 import type { Mirror, SceneCopy } from "./renderer.ts";
-import { fineRipples } from "./ripples.ts";
+import { fineRipples, noiseWhere } from "./ripples.ts";
 import { bendWeight } from "./shoaling.ts";
 import type { Air } from "./sky.ts";
 import { originalWaves, waveAmplitudes, waveModes, windHeading } from "./spectrum.ts";
@@ -31,7 +31,7 @@ import { horizon } from "./world-tile.ts";
 /** Wind-ruffled sky reflection over dark water. One surface moves from lake to lake, so its shaders are built once. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, terrain, settings, ground, addMirror, sceneCopy, reedCover, pads, conditions, lakes, waterDepth, waterLevel }) =>
+    add: ({ scene, camera, terrain, settings, ground, addMirror, sceneCopy, reedCover, pads, conditions, lakes, waterDepth, waterLevel }) =>
     {
         const options = settings.water;
         const clock = uniform(0);
@@ -110,8 +110,8 @@ export const lakeLayer: Layer = {
                     basin.update();
                     disturbances?.update(time);
                     foam?.update(time);
-                    if (water.grid) {water.grid.update(time);}
-                    else {water.drawn?.turn();}
+                    water.drawn?.turn();
+                    if (water.grid && inSight(camera, water.grid.reach)) {water.grid.update(time);}
                     if (marker) {marker.position.y = water.surface(marker.position.x, marker.position.z, time).height;}
                 },
             };
@@ -119,6 +119,19 @@ export const lakeLayer: Layer = {
         return undefined;
     },
 };
+
+const frustum = new Frustum();
+const view = new Matrix4();
+
+// Whether waves of a few centimetres can be told from still water: in the picture, and near enough
+// for them to cover a quarter of a pixel.
+function inSight(camera: PerspectiveCamera, waves: Box3)
+{
+    if (waves.distanceToPoint(camera.position) > 100) {return false;}
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
+    return frustum.intersectsBox(waves);
+}
 
 // Has the attributes of a lake's surface, so the shaders built for it fit every lake.
 function noWater(water: WaterConditions)
@@ -193,7 +206,8 @@ function waterColour(clock: Node<"float">, water: WaterConditions, basin: Basin,
     const moving = p.sub(drift);
     const patches = mx_noise_float(moving.mul(0.14));
     const lanes = moving.mul(vec2(0.38, 1.1));
-    const streaks = mx_noise_float(lanes).mul(smoothstep(0.45, 1.4, fwidth(lanes).length()).oneMinus());
+    const seen = smoothstep(0.45, 1.4, fwidth(lanes).length()).oneMinus();
+    const streaks = noiseWhere(lanes, seen);
     const gust = smoothstep(-0.55, 0.55, patches.add(streaks.mul(0.62)));
     const bank = attribute("bankDistance", "float");
     const open = smoothstep(0, 6, bank);

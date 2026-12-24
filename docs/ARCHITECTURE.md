@@ -125,6 +125,7 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/aquatic-placement.ts` - seeded rosette lawns on sand, tall stems beyond the shelf and lily pads where fetch is short.
 - `src/aquatic.ts` - `?water=aquatic:sparse` or `aquatic:full` adds submerged plants and floating lilies. Both select the shelf and alpha water unless explicitly overridden. Defaults to `aquatic:off`.
 - `src/lilies.ts` - a local pad texture on the water mesh masks fine ripples and takes the lake reflection. Flowers track sampled surface height.
+- `src/cut-out.ts` - colours a card cut out by its alpha and stops the shader where the card is empty.
 - `src/reeds.ts` - `?water=reeds:cards` keeps crossed cards within 20 m, `reeds:dense` within 48 m. Distant clumps use one silhouette. Both darken the sky reflection around beds. Defaults to `reeds:off`.
 - `src/lake-stones.ts` - shared shore and shelf batches with `?water=stones:normals`, `stones:worn` and `stones:granite` comparisons.
 - `src/shore-gravel.ts` - height-blended grit, sand and pine litter with `?water=gravel:material` or embedded stones with `gravel:pebbles`.
