@@ -1,6 +1,7 @@
 import type { Material, Scene } from "three/webgpu";
 import { BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Object3D } from "three/webgpu";
 
+import { flight, legAt } from "./flight.ts";
 import type { Snap } from "./impacts.ts";
 import { createRandom } from "./noise.ts";
 
@@ -8,7 +9,6 @@ import { createRandom } from "./noise.ts";
 // the break to the ground, so its place depends only on its age; it lies there for a while and then
 // shrinks away. Not Jolt bodies: they touch nothing but the ground.
 
-const gravity = 9.81;
 const perBreak = 16;
 const most = 160;
 const lifetime = 25;
@@ -43,14 +43,9 @@ export function splinterBurst(snap: Snap, time: number, height: (x: number, z: n
             snap.dz * thrown * 0.7 + Math.sin(turn) * out,
         ] as const;
         const from = [snap.x + Math.cos(turn) * snap.radius, snap.y + 0.1 * random(), snap.z + Math.sin(turn) * snap.radius] as const;
-        let lands = 0;
         // Air drag is left out: they are down within a second.
-        while (lands < 3)
-        {
-            lands += 1 / 60;
-            const y = from[1] + velocity[1] * lands - gravity / 2 * lands ** 2;
-            if (y <= height(from[0] + velocity[0] * lands, from[2] + velocity[2] * lands) + 0.008) {break;}
-        }
+        const [leg] = flight(from, velocity, {}, (x, z) => height(x, z) + 0.008);
+        const lands = leg?.seconds ?? 0;
         const length = 0.02 + 0.05 * random();
         const size = bark ? [length * 0.7, 0.004, length * 0.6] as const : [length * 1.5, 0.006, 0.005 + 0.007 * random()] as const;
         return { start: time, from, velocity, lands, spin: [9 * (random() - 0.5), 14 * (random() - 0.5), 9 * (random() - 0.5)] as const, size, bark };
@@ -63,7 +58,7 @@ export function splinterAt({ from, velocity, lands, spin }: Splinter, age: numbe
     const t = Math.min(Math.max(age, 0), lands);
     const down = age >= lands;
     return {
-        position: [from[0] + velocity[0] * t, from[1] + velocity[1] * t - gravity / 2 * t ** 2, from[2] + velocity[2] * t] as const,
+        position: legAt({ from, velocity, drag: 0 }, t),
         // It ends up lying flat.
         rotation: [down ? 0 : spin[0] * (lands - t), spin[1] * t, down ? 0 : spin[2] * (lands - t)] as const,
         scale: Math.min(1, Math.max(0, (lifetime - age) / fading)),

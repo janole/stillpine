@@ -116,12 +116,11 @@ function onTriangles(sample: (a: number, b: number) => number, s: number, t: num
         (s > t ? sample(1, 0) * (s - t) : sample(0, 1) * (t - s));
 }
 
-/** Height of the drawn ground anywhere: the walk's own grid, and beyond it the triangles of the tiles. */
-export function drawnHeight(terrain: Terrain)
+/** Height of the drawn ground anywhere: the walk's own grid, and beyond it the triangles of the tiles. Pass the walk's height if its grid is built already. */
+export function drawnHeight(terrain: Terrain, walk?: ReturnType<typeof groundGrid>["meshHeight"])
 {
     const { core } = terrain;
     const corners = new Map<string, number>();
-    let walk: ReturnType<typeof groundGrid>["meshHeight"] | undefined;
     const corner = (i: number, j: number) =>
     {
         const key = i + "," + j;

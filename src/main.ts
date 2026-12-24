@@ -6,6 +6,7 @@ import { axeLayer } from "./axe-layer.ts";
 import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
 import { physicsWalker } from "./character.ts";
+import { chipsLayer } from "./chips.ts";
 import type { Condition } from "./conditions.ts";
 import { createConditions } from "./conditions.ts";
 import { attachControls } from "./controls.ts";
@@ -38,7 +39,7 @@ import type { LakeLayer } from "./lake-stream.ts";
 import { lakeWorkshop, streamLakes, wantedLake } from "./lake-stream.ts";
 import { attachLakeSwitches } from "./lake-switches.ts";
 import { lakebedLayer } from "./lakebed.ts";
-import type { Layer, LayerFrame, LayerUpdate } from "./layer.ts";
+import type { Layer, LayerContext, LayerFrame, LayerUpdate } from "./layer.ts";
 import { activeLayers } from "./layer.ts";
 import { lightLayer } from "./light.ts";
 import type { LookName } from "./looks.ts";
@@ -240,6 +241,8 @@ interface CheckHandle
     axe?: ReturnType<typeof createAxe>["state"];
     /** Swings the axe once, as a click does while walking freely. The scene must be running. */
     swing?: () => void;
+    /** Wood chips drawn now, on the ground and in the air; absent with `?off=chips`. */
+    chips?: LayerContext["chips"];
     /** Records a change and shows it: `{ kind: "cut", target: "t1234", height: 0.4, side: 90 }` or `{ kind: "clear", target: "f12" }`; `kind: "notch"` is one blow of the axe. Throws if it cannot be made. */
     applyEdit: (edit: EditRequest) => Edit;
     /** Forgets every change, as the panel's Reset does. */
@@ -254,7 +257,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, probesLayer, axeLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, probesLayer, axeLayer];
 
 declare global
 {
@@ -345,7 +348,7 @@ try
         return mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts) : plainAir(daylight);
     };
     const conditions = createConditions(settings.light, makeAir);
-    const context = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids };
+    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids };
     const stand: Trunk[] = trees.map(tree => ({ id: tree.id, x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunkList = createTrunkList(edits);
     if (active.includes(treesLayer)) {trunkList.add(stand);}
@@ -752,6 +755,7 @@ try
         impacts: impacts?.state,
         axe: axe?.state,
         swing: axe?.swing,
+        chips: context.chips,
         applyEdit: request =>
         {
             const edit = edits.apply(request);

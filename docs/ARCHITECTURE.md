@@ -62,6 +62,10 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/notch.ts` - where a blow lands, how deep a notch gets and the hinge of wood that stays, as pure numbers.
 - `src/notch-shape.ts` - cuts notches out of a tree's bark and builds the bare wood inside them.
 - `src/notched.ts` - a stand's notched trees, each with a mesh of its own.
+- `src/chips.ts` - wood chips and bark flakes from each blow, thrown when it is struck and lying there when a log is replayed: up to 3,000 within 36 m of the eye, the oldest shrinking away beyond that. `?fx=chips:simple` throws a few that vanish, `chips:off` none.
+- `src/chip-burst.ts` - the chips of one blow, following from the tree, the notch and the number of the blow, and how they heap up.
+- `src/chip-shape.ts` - the shapes of a chip and a flake.
+- `src/flight.ts` - the closed curve of a thrown piece down to the ground, with drag and one hop, shared with the splinters of a break.
 
 ## HUD
 

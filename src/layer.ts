@@ -54,6 +54,8 @@ export interface LayerContext
     reedCover?: (ray: Node<"vec3">) => Node<"float">;
     /** Floating foliage evaluated on the water mesh, including a soft ripple mask. */
     pads?: { colour: Node<"vec3">; coverage: Node<"float">; shelter: Node<"float"> };
+    /** How many wood chips are drawn, for the checks. */
+    chips?: () => { lying: number; flying: number };
     views: Record<ViewName, Pose>;
     /** Tree footprints shared by everything that must agree with the stand. */
     trees: readonly TreeSpot[];
