@@ -150,6 +150,9 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/floor.ts` - moss, needles, contact shading and instanced cover in a shared breeze. Toggle with `?off=floor`.
 - `src/gravel.ts` - seeded gravel pixels and loose stone placement.
 - `src/tiling.ts` - plain or stochastic ground scans with seeded damp and moss patches.
+- `src/scan-taps.ts` - one or three shifted reads of the ground scans and how they blend.
+- `src/soil.ts` - the scanned ground's distance bands: displaced near, parallax between, flat far, and the triplanar banks.
+- `src/soil-patch.ts` - the dense mesh around the walker that the near band displaces, cut from the drawn triangles.
 - `src/road.ts` - gravel shading, damp wheel tracks and instanced stones. `?off=road` leaves the terrain profile intact.
 - `src/tree-placement.ts` - seeded tree footprints, kept off the road, clearing and sightlines.
 - `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail.

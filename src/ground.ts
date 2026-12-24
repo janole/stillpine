@@ -4,7 +4,8 @@ import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Mesh, MeshStan
 import { groundGrid } from "./ground-grid.ts";
 import { discard } from "./instances.ts";
 import type { Layer, LayerContext } from "./layer.ts";
-import { horizon, intervals } from "./world-tile.ts";
+import type { Tile } from "./world-tile.ts";
+import { horizon, intervals, tileAt, tilePoint } from "./world-tile.ts";
 
 // One continuous surface. Later layers can dress the same material without an overlapping mesh.
 
@@ -13,7 +14,7 @@ export const groundLayer: Layer = {
     name: "ground",
     add: context =>
     {
-        const { positions, surface, indices, meshHeight } = groundGrid(context.terrain);
+        const { positions, surface, indices, locate, meshHeight } = groundGrid(context.terrain);
         const geometry = new BufferGeometry();
         geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
         geometry.setAttribute("surface", new Float32BufferAttribute(surface, 4));
@@ -21,11 +22,24 @@ export const groundLayer: Layer = {
         geometry.computeVertexNormals();
 
         const material = groundMaterial(context.palette);
-        context.ground = { material, geometry, meshHeight };
+        const { core } = context.terrain;
+        const tiles = new Map<string, { tile: Tile; geometry: BufferGeometry }>();
+        const drawn = (x: number, z: number) =>
+        {
+            if (Math.max(Math.abs(x - core.x), Math.abs(z - core.z)) < core.radius)
+            {
+                const point = locate(x, z);
+                return point && { ...point, geometry };
+            }
+            const { x: left, z: top } = tileAt(context.terrain, x, z);
+            const found = tiles.get(left + "," + top);
+            return found && { ...tilePoint(found.tile, x, z), geometry: found.geometry };
+        };
+        context.ground = { material, geometry, meshHeight, drawn };
         const mesh = new Mesh(geometry, material);
         mesh.receiveShadow = true;
         context.scene.add(mesh);
-        context.tiles.push(({ grid }) =>
+        context.tiles.push(({ grid, tile: place }) =>
         {
             if (!grid) {return undefined;}
             const buffer = new BufferGeometry();
@@ -38,15 +52,17 @@ export const groundLayer: Layer = {
             const tile = new Mesh(buffer, material);
             tile.receiveShadow = true;
             context.scene.add(tile);
+            const key = place.x + "," + place.z;
+            tiles.set(key, { tile: place, geometry: buffer });
             return () =>
             {
+                tiles.delete(key);
                 context.scene.remove(tile);
                 discard(tile);
             };
         });
         return ({ eye: [x, , z] }) =>
         {
-            const { core } = context.terrain;
             mesh.visible = Math.max(Math.abs(x - core.x), Math.abs(z - core.z)) <= core.radius + horizon;
         };
     },

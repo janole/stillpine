@@ -104,6 +104,7 @@ export function attachFxPanel(root: HTMLElement, board: Board, hooks: FxPanelHoo
             }
             const notes: string[] = [];
             if (entry.fallback) {notes.push(`WebGL 2 draws ${technique.labels?.[entry.fallback] ?? entry.fallback}`);}
+            if (entry.waitsFor) {notes.push(`needs ${entry.waitsFor}: ${technique.needs?.options.join(" or ") ?? ""}`);}
             if (!technique.live) {notes.push("reloads");}
             else if (cheaperOption(technique, entry.chosen) === entry.chosen) {notes.push("cheapest");}
             const saving = savings.get(technique.name);

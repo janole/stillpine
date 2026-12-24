@@ -10,6 +10,20 @@ Plain repeats gravel and litter every 1.8 m. Stochastic blends three shifted
 copies on a hex grid and varies tint, roughness, wetness and moss with the
 world seed. Both follow the road edge and fade out at the waterline.
 
+With either tiling on, four more rows shape the scanned ground by distance:
+
+| Row | Options | Reaches |
+| --- | --- | --- |
+| `nearSoil` | `normal`, `parallax`, `displaced` | 6 m |
+| `midSoil` | `normal`, `parallax` | 25 m |
+| `farSoil` | `normal`, `flat` (one colour per material) | from 60 m |
+| `steepSoil` | `top`, `triplanar` (litter on steep banks) | everywhere |
+
+The first option of each is the default and keeps the ground as it was. Try
+`?fx=tiling:stochastic,nearSoil:displaced,midSoil:parallax,farSoil:flat,steepSoil:triplanar`.
+`?band=` moves the edges; the displaced mesh never reaches past 12 m.
+The relief is only drawn: feet, wheels and plants stay on the smooth ground.
+
 To load the library without changing the shading, set **Preload scans** to
 **always** or open `?fx=scans:preload`.
 

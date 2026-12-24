@@ -1,4 +1,5 @@
 import { moistureField } from "./floor-placement.ts";
+import type { GroundPoint } from "./ground-grid.ts";
 import { groundGrid } from "./ground-grid.ts";
 import { bankExposure } from "./lakebed-placement.ts";
 import type { Lake } from "./lakes.ts";
@@ -98,6 +99,22 @@ function ground(terrain: Terrain, tile: Tile, gravel: boolean)
     }
     const samples = { heights, count, spacing: 0.5, origin: { x: tile.x, z: tile.z } };
     return { samples, positions, surface, damp, exposure, normals };
+}
+
+/** The triangle of a tile's drawn grid under a point inside it. */
+export function tilePoint(tile: Tile, x: number, z: number): GroundPoint
+{
+    const u = (x - tile.x) * 2;
+    const v = (z - tile.z) * 2;
+    const i = Math.max(0, Math.min(intervals - 1, Math.floor(u)));
+    const j = Math.max(0, Math.min(intervals - 1, Math.floor(v)));
+    const s = u - i;
+    const t = v - j;
+    const a = i + j * side;
+    return {
+        corners: [a, a + side + 1, s > t ? a + 1 : a + side],
+        weights: [1 - Math.max(s, t), Math.min(s, t), Math.abs(s - t)],
+    };
 }
 
 /** Height on the same diagonal as Jolt's top-left to bottom-right split. */

@@ -3,6 +3,9 @@ import type { FxChoice, Technique } from "./fx.ts";
 // Layers read the same board through their context. Without a preset each technique draws
 // its default. `ultra` equals `high` until a technique costs more than the defaults.
 
+// The soil bands shape the scans, so the procedural ground has nothing for them.
+const scanned = { technique: "tiling", options: ["plain", "stochastic"] } as const;
+
 /** The registered techniques, in the panel's order. */
 export const techniques: readonly Technique[] = [
     {
@@ -91,6 +94,46 @@ export const techniques: readonly Technique[] = [
         options: ["procedural", "plain", "stochastic"],
         default: "procedural",
         live: false,
+    },
+    {
+        name: "nearSoil",
+        label: "Near soil",
+        options: ["normal", "parallax", "displaced"],
+        labels: { normal: "normal map", displaced: "displaced mesh" },
+        default: "normal",
+        // The displaced mesh ends at 12 m at most.
+        band: { near: 6 },
+        needs: scanned,
+        live: true,
+    },
+    {
+        name: "midSoil",
+        label: "Middle soil",
+        options: ["normal", "parallax"],
+        labels: { normal: "normal map" },
+        default: "normal",
+        band: { mid: 25 },
+        needs: scanned,
+        live: true,
+    },
+    {
+        name: "farSoil",
+        label: "Far soil",
+        options: ["flat", "normal"],
+        labels: { flat: "flat colour", normal: "normal map" },
+        default: "normal",
+        band: { far: 60 },
+        needs: scanned,
+        live: true,
+    },
+    {
+        name: "steepSoil",
+        label: "Soil on steep banks",
+        options: ["top", "triplanar"],
+        labels: { top: "from above" },
+        default: "top",
+        needs: scanned,
+        live: true,
     },
 ];
 
