@@ -1,5 +1,5 @@
 import type { Lake, LakeSpec } from "./lakes.ts";
-import { basinHeight, basinReach, createLake, furtherLakes, homeSeed, levelBelow, nearestLake } from "./lakes.ts";
+import { basinHeight, basinReach, createLake, furtherLakes, homeSeed, levelBelow, nearestLake, openness } from "./lakes.ts";
 import { createNoise2, fbm, smoothstep } from "./noise.ts";
 import { outerGround } from "./outer-ring.ts";
 import type { Alignment, RoadLink } from "./roads.ts";
@@ -262,7 +262,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
     {
         if (toShore < 0) {return lake.level - lake.bedDepth(x, z, -toShore);}
         const land = landHeight(x, z, road);
-        return lake === home ? homeHeight(x, z, land, toShore, road) : basinHeight(lake.level, toShore, land, road.offset);
+        return lake === home ? homeHeight(x, z, land, toShore, road) : basinHeight(lake.level, toShore, land, road.offset, openness(lake, x, z));
     };
 
     const surface = (x: number, z: number) =>

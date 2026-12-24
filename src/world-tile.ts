@@ -6,7 +6,7 @@ import { createRandom, smoothstep } from "./noise.ts";
 import { windFetch } from "./shoaling.ts";
 import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
-import { placeTrees, placeWalkTrees } from "./tree-placement.ts";
+import { lakeOpenings, placeTrees, placeWalkTrees } from "./tree-placement.ts";
 
 // Ten tiles span the resident walk. Both sides share the last row of samples,
 // with an extra unused row and column for Jolt's even block count.
@@ -168,7 +168,7 @@ export function treesAround(terrain: Terrain, { x, z, radius }: Lake, reach: num
 
 function tileTrees(terrain: Terrain, tile: Tile)
 {
-    return placeTrees(terrain, [], [], { x: tile.x + span / 2, z: tile.z + span / 2, radius: span / 2 });
+    return placeTrees(terrain, [], lakeOpenings(terrain), { x: tile.x + span / 2, z: tile.z + span / 2, radius: span / 2 });
 }
 
 /** Seed a tile independently of travel direction and worker queue order. */
