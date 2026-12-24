@@ -4,6 +4,7 @@ import type { Conditions } from "./conditions.ts";
 import type { DrivingFrame } from "./driving.ts";
 import type { Edits } from "./edits.ts";
 import type { Board } from "./fx.ts";
+import type { ImpactFrame } from "./impacts.ts";
 import type { LakeLayer } from "./lake-stream.ts";
 import type { createPalette } from "./palette.ts";
 import type { Look, View } from "./renderer.ts";
@@ -74,6 +75,8 @@ export interface LayerContext
 export interface LayerFrame
 {
     vehicle?: DrivingFrame;
+    /** Young trees giving way to the 4×4, while there is one. */
+    impacts?: ImpactFrame;
     /** The camera's eye position in metres. */
     eye: readonly [number, number, number];
     /** The scene clock in seconds. */

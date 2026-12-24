@@ -18,7 +18,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/palette.ts` - live seasonal colours and slider gains shared by the terrain, ground cover, crowns and lake plants.
 - `src/techniques.ts` - every technique on the switchboard, listed once.
 - `src/fx-panel.ts` - the switchboard's panel behind Tab, with live GPU time and the hold-to-compare key.
-- `src/edits.ts` - the changes made to the seeded forest: an ordered log of cuts and clears by placement id, its code for the address, and `placementVersion`. Placement never reads it, so a change can't move its neighbours. Layers ask `edits.of(id)` when they build and redraw what `edits.watch` names. Lake stones have no ids, because their places depend on `?water=`.
+- `src/edits.ts` - the changes made to the seeded forest: an ordered log of cuts, clears, breaks and bends by placement id, a break with the resting pose of its stem, its code for the address, and `placementVersion`. Placement never reads it, so a change can't move its neighbours. Layers ask `edits.of(id)` when they build and redraw what `edits.watch` names. Lake stones have no ids, because their places depend on `?water=`.
 - `src/edits-address.ts` - keeps the log in `?edits=`, or in this browser once its code passes 1500 characters.
 - `src/edits-panel.ts` - the panel's line on the changes and its reset button.
 - `src/lake-switches.ts` - the lake's techniques in that panel, which reload the page.
@@ -26,6 +26,9 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 ## Driving
 
 - `src/vehicle.ts` - Jolt chassis, wheel and track controllers, contact surfaces and signed longitudinal slip (wheel speed minus ground speed, divided by ground speed magnitude with a 1 m/s floor).
+- `src/impacts.ts` - the 4×4 against young trees: finds the stems inside its outline, leans them away, pushes back on the chassis, and records a break or a bend. A broken stem falls as a Jolt body on a short-lived hinge, yields to the chassis and never pushes it, and its resting pose goes into the change log. `?fx=impacts:off` makes young trunks as solid as the others.
+- `src/stem.ts` - how a young stem gives way, as pure numbers and shapes: lean and speed at which it snaps, the momentum it takes, the bend of its vertices and where a broken one lies.
+- `src/flattening.ts` - which grass and bilberry the 4×4 pressed down, kept until the page is left or the changes are reset.
 - `src/car.ts` - front-wheel-drive estate and [utility 4×4](UTILITY-4X4.md) dimensions, automatic shift points, springs, speed-sensitive steering and per-contact grip.
 - `src/recovery.ts` - grounded 4×4 positions and clearance checks for local and road recovery, and the roadside spot where it is first parked.
 - `src/driving.ts` - which vehicle the address gets (the 4×4 unless it names another, a view or the scripted walk), entry, parking, directional pedals, upright reset, cameras and the fixed-step bend run. With a vehicle in the scene, `stillpine.vehicle()` reports speed in m/s and suspension compression in metres, plus shift state, each tyre’s sliding speed `scrub` in m/s, longitudinal impulse in N·s and rotation `spin` in radians. `stillpine.drive(seconds)` restarts and steps to a time, as in `?vehicle=car&drive&t=8&pause`.
@@ -121,6 +124,8 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/road.ts` - gravel shading, damp wheel tracks and instanced stones. `?off=road` leaves the terrain profile intact.
 - `src/tree-placement.ts` - seeded tree footprints, kept off the road, clearing and sightlines.
 - `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail.
+- `src/wreckage.ts` - a stand's young trees that gave way: broken ones in five instanced meshes, flattened ones merged, and a mesh of its own for each stem leaning right now.
+- `src/splinters.ts` - bark flakes and splinters from a break, on closed curves seeded by the change.
 - `src/tree-shape.ts` - seeded tapered stems, flared roots, branches and fixed foliage sprays.
 - `src/tree-textures.ts` - procedural bark relief, pine needles and birch leaves.
 - `src/lakebed-placement.ts` - shared shoreline rocks, seeded shelf stones and sunken wood from bank trees.
@@ -166,7 +171,7 @@ only for a moment after a change. A row that changes the picture dispatches
 
 ## Physics
 
-- `src/physics.ts` - the Jolt world: height-field ground, tiled static trunks and stones, a fixed 60 Hz step with interpolation.
+- `src/physics.ts` - the Jolt world: height-field ground, tiled static trunks and stones, a fixed 60 Hz step with interpolation. Young trees and broken wood have object layers of their own: young trees stop the walker but not the 4×4, and broken wood carries feet and wheels but not its chassis.
 - `src/solids.ts` - trunk and stone colliders in the same transforms as their meshes, added by the layers that draw them, and what a change leaves of each.
 - `src/ground-samples.ts` - the terrain sampler's heights on the half-metre grid the height field uses.
 - `src/ground-worker.ts` - samples that grid off the main thread while the scene builds.
@@ -175,11 +180,12 @@ only for a moment after a change. A row that changes the picture dispatches
 ## Walking
 
 - `src/walker.ts` - poses, the walker contract, and the `simple` walker gliding over the terrain and sliding around trunks.
+- `src/trunk-list.ts` - the trunks that still stand, as circles for the `simple` walker, getting out of a vehicle, its recovery and the sound of a strike.
 - `src/gait.ts` - the walking body: speeds per direction, start, stop and turn ramps, and the eye's step bob, in one table.
 - `src/head.ts` - the head on the walking body: a spring over footfalls and drops, the gaze held on a point ahead, nod, roll, lean into turns and the speed change within a step.
 - `src/character.ts` - the `physics` walker: a Jolt virtual character with slope limit, step-up and trunk sliding.
 - `src/footsteps.ts` - sample the landing foot’s surface and synthesise a fresh impact and scuff.
-- `src/sound.ts` - unlock Web Audio on the first click, mix steps, wind and optional driving sounds, and muffle the forest inside the cabin.
+- `src/sound.ts` - unlock Web Audio on the first click, mix steps, wind, a stem snapping and optional driving sounds, and muffle the forest inside the cabin.
 - `src/controls.ts` - keyboard, pointer-locked mouse look, reset, mute and the keys for the HUD, the list of controls and the menu.
 - `src/pointer-lock.ts` - captures the mouse, and again after the menu, where browsers refuse for about a second.
 - `src/route.ts` - start pose, named views and the scripted walk in both directions.

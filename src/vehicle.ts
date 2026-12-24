@@ -1,8 +1,9 @@
 import { Euler, Quaternion, Vector3 } from "three/webgpu";
 
 import { carHandling, estate, tuneCar, wagon } from "./car.ts";
+import type { Hull } from "./impacts.ts";
 import type { Physics } from "./physics.ts";
-import { layerMoving } from "./physics.ts";
+import { layerHeavy, layerHeavyWheels, layerMoving } from "./physics.ts";
 import type { Terrain } from "./terrain.ts";
 import { wheelSurface } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
@@ -55,7 +56,7 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
         shape = new jolt.OffsetCenterOfMassShape(shape, offset);
         jolt.destroy(offset);
     }
-    const creation = new jolt.BodyCreationSettings(shape, origin, turn, jolt.EMotionType_Dynamic, layerMoving);
+    const creation = new jolt.BodyCreationSettings(shape, origin, turn, jolt.EMotionType_Dynamic, kind === "offroad" ? layerHeavy : layerMoving);
     creation.mOverrideMassProperties = jolt.EOverrideMassProperties_CalculateInertia;
     creation.mMassPropertiesOverride.mMass = mass;
     const body = bodies.CreateBody(creation);
@@ -123,7 +124,7 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
     const constraint = new jolt.VehicleConstraint(body, settings);
     constraint.AddRef();
     jolt.destroy(settings);
-    constraint.SetVehicleCollisionTester(new jolt.VehicleCollisionTesterRay(layerMoving));
+    constraint.SetVehicleCollisionTester(new jolt.VehicleCollisionTesterRay(kind === "offroad" ? layerHeavyWheels : layerMoving));
     const listener = new jolt.VehicleConstraintStepListener(constraint);
     const controller = tracked ? jolt.castObject(constraint.GetController(), jolt.TrackedVehicleController) : jolt.castObject(constraint.GetController(), jolt.WheeledVehicleController);
     const wheels = ["FL", "FR", "RL", "RR"].map((label, index) => ({ label, wheel: constraint.GetWheel(index) }));
@@ -201,8 +202,27 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
             }),
         };
     };
+    // The chassis as young trees meet it (`impacts.ts`).
+    const place = new jolt.RVec3(0, 0, 0);
+    const impulse = new jolt.Vec3(0, 0, 0);
+    const hull: Hull = {
+        width, length, mass, pose,
+        velocityAt: (x, y, z) =>
+        {
+            place.Set(x, y, z);
+            const velocity = bodies.GetPointVelocity(id, place);
+            return [velocity.GetX(), velocity.GetZ()];
+        },
+        push: (ix, iz, x, y, z) =>
+        {
+            if (parked) {return;}
+            place.Set(x, y, z);
+            impulse.Set(ix, 0, iz);
+            bodies.AddImpulse(id, impulse, place);
+        },
+    };
     return {
-        park, pose, motion, state, speed: () => body.GetLinearVelocity().Length(),
+        hull, park, pose, motion, state, speed: () => body.GetLinearVelocity().Length(),
         reversing: () => controller.GetTransmission().GetCurrentGear() < 0,
         angularSpeed: () => body.GetAngularVelocity().Length(),
         forwardSpeed: ({ yaw, pitch }: Pose) =>
@@ -227,6 +247,8 @@ export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleK
         {
             park(true);
             jolt.destroy(listener);
+            jolt.destroy(place);
+            jolt.destroy(impulse);
             constraint.Release();
             car?.dispose();
             bodies.RemoveBody(id);

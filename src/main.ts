@@ -27,6 +27,7 @@ import { createHud, isPosed, wantsHud } from "./hud.ts";
 import { nextMode } from "./hud-modes.ts";
 import type { DrawMode } from "./idle.ts";
 import { drawMode, frameDue, watchAttention } from "./idle.ts";
+import { createImpacts } from "./impacts.ts";
 import { loadJolt, sampleGround } from "./jolt.ts";
 import { attachKeyPrompts } from "./key-prompts.ts";
 import { lakeLayer } from "./lake.ts";
@@ -73,6 +74,7 @@ import { createTerrain } from "./terrain.ts";
 import { tilingLayer } from "./tiling.ts";
 import { placeWalkTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
+import { createTrunkList } from "./trunk-list.ts";
 import { createVehicleLayer } from "./vehicle-layer.ts";
 import type { Pose, Trunk, Walker } from "./walker.ts";
 import { eyeHeight, eyePosition, simpleWalker } from "./walker.ts";
@@ -230,6 +232,8 @@ interface CheckHandle
     fx: () => FxState;
     /** The changes to the seeded forest, in order. */
     edits: () => EditsCheck;
+    /** Young trees leaning under the 4×4 and stems still falling; absent without the 4×4 or the trees. */
+    impacts?: ReturnType<typeof createImpacts>["state"];
     /** Records a change and shows it: `{ kind: "cut", target: "t1234", height: 0.4, side: 90 }` or `{ kind: "clear", target: "f12" }`. Throws if it cannot be made. */
     applyEdit: (edit: EditRequest) => Edit;
     /** Forgets every change, as the panel's Reset does. */
@@ -336,19 +340,27 @@ try
     };
     const conditions = createConditions(settings.light, makeAir);
     const context = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids };
-    const stand: Trunk[] = trees.map(tree => ({ x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
-    const trunks = active.includes(treesLayer) ? stand : [];
+    const stand: Trunk[] = trees.map(tree => ({ id: tree.id, x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
+    const trunkList = createTrunkList(edits);
+    if (active.includes(treesLayer)) {trunkList.add(stand);}
+    const trunks = trunkList.standing;
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
     const waiting = performance.now();
     const loaded = await physicsLoading;
     const waitMs = performance.now() - waiting;
-    const physics = loaded ? createPhysics(loaded.jolt, terrain, solids, loaded.ground, solidAfter(edits)) : undefined;
+    const physics = loaded ? createPhysics(loaded.jolt, terrain, solids, loaded.ground, solidAfter(edits, terrain.height)) : undefined;
     if (physics) {edits.watch(physics.refresh);}
 
     const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? roadsidePose(terrain, stand) : undefined) : undefined;
+    // Only the 4×4 is heavy enough, and what it breaks must be on show: otherwise young trunks are solid.
+    const impacts = physics && driving && kind === "offroad" && active.includes(treesLayer) ? createImpacts(physics, edits, driving.hull) : undefined;
+    const switchImpacts = (): void => { impacts?.enable(shown() && fx.option("impacts") === "on"); };
+    switchImpacts();
+    fx.watch("impacts", switchImpacts);
+    fx.watch("edits", switchImpacts);
     const water = streamLakes(terrain, workshop, plan, lakes, view.scene, waterLevel);
     const gravel = !settings.off.includes("lakebed") && (settings.water.gravel ?? "off") !== "off";
-    const stream = streamWorld(terrain, bed, gravel, tiles, cover, physics, trunks, active.includes(treesLayer));
+    const stream = streamWorld(terrain, bed, gravel, tiles, cover, physics, trunkList, active.includes(treesLayer));
 
     const hud = wantsHud(location.search, settings) ? createHud(hudCanvas, { terrain }, settings) : undefined;
 
@@ -435,6 +447,16 @@ try
         showStatus();
         redraw();
     };
+    // What the 4×4 breaks comes in bursts, and browsers limit how often an address may change.
+    let keeping: number | undefined;
+    impacts?.onRecord(() =>
+    {
+        keeping ??= window.setTimeout(() =>
+        {
+            keeping = undefined;
+            keepEdits();
+        }, 500);
+    });
     const resetEdits = (): void =>
     {
         edits.reset();
@@ -636,7 +658,8 @@ try
         stream.update(x, z, fx.band("undergrowth").far ?? 22);
         view.camera.position.set(x, y, z);
         view.camera.rotation.set(look.pitch, look.yaw, roll, "YXZ");
-        const frame: LayerFrame = { eye: [x, y, z], time: clock, vehicle };
+        const frame: LayerFrame = { eye: [x, y, z], time: clock, vehicle, impacts: impacts?.frame() };
+        for (const { speed, radius } of frame.impacts?.snaps ?? []) {sound.crack(speed, radius);}
         for (const update of updates) {update(frame);}
         water.update(frame, step);
         const scripted = mode === "route" || !!vehicle?.scripted;
@@ -715,6 +738,7 @@ try
         setLight,
         fx: fx.state,
         edits: () => ({ version: placementVersion, changes: edits.list(), code: encodeEdits(terrain.seed, edits.list()), place, refused }),
+        impacts: impacts?.state,
         applyEdit: request =>
         {
             const edit = edits.apply(request);

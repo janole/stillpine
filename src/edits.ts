@@ -33,10 +33,38 @@ export interface Clear
     index: number;
 }
 
+/**
+ * Where a broken stem came to rest: its broken end from the foot of its tree in whole centimetres
+ * (x, y, z), then its turn as XYZ Euler angles in tenths of a degree.
+ */
+export type Lie = readonly [number, number, number, number, number, number];
+
+/** A young tree snapped off near the ground, its stem lying beside the stump. */
+export interface Break
+{
+    kind: "break";
+    target: string;
+    /** Where the push came from, as for a cut. */
+    side: number;
+    index: number;
+    /** Missing until the stem has come to rest; it is then drawn lying straight away from the push. */
+    lie?: Lie;
+}
+
+/** A sapling or brush pressed flat, still rooted. */
+export interface Bend
+{
+    kind: "bend";
+    target: string;
+    /** Where the push came from, as for a cut. */
+    side: number;
+    index: number;
+}
+
 /** One change to the seeded world. */
-export type Edit = Cut | Clear;
+export type Edit = Cut | Clear | Break | Bend;
 /** A change to make; the log gives it its index. */
-export type EditRequest = Omit<Cut, "index"> | Omit<Clear, "index">;
+export type EditRequest = Omit<Cut, "index"> | Omit<Clear, "index"> | Omit<Break, "index"> | Omit<Bend, "index">;
 
 /** The stump heights a cut accepts, in metres. */
 export const stumpRange = { min: 0.1, max: 1.5 } as const;
@@ -48,6 +76,8 @@ export interface Target
     kind: string;
     x: number;
     z: number;
+    /** Only a young tree breaks or bends. */
+    young?: boolean;
 }
 
 /** The log every layer reads. */
@@ -63,6 +93,8 @@ export interface Edits
     near: (x: number, z: number, reach: number) => Target[];
     /** Records a change to something in the scene; throws if it cannot be made. */
     apply: (request: EditRequest) => Edit;
+    /** Records where a broken stem came to rest. */
+    settle: (target: string, lie: Lie) => void;
     /** Forgets every change. */
     reset: () => void;
     /** Shows the changes or the untouched forest. The log stays either way. */
@@ -77,11 +109,14 @@ export function createEdits(start: readonly Edit[], shown = true): Edits
     const watchers: ((ids: ReadonlySet<string>) => void)[] = [];
     const offers: (() => Iterable<Target>)[] = [];
     const notify = (ids: ReadonlySet<string>) => { for (const apply of watchers) {apply(ids);} };
-    const loaded = (id: string) => offers.some(things =>
+    const find = (id: string) =>
     {
-        for (const thing of things()) {if (thing.id === id) {return true;}}
-        return false;
-    });
+        for (const things of offers)
+        {
+            for (const thing of things()) {if (thing.id === id) {return thing;}}
+        }
+        return undefined;
+    };
     return {
         of: id => shown ? log.get(id) : undefined,
         watch: apply => { watchers.push(apply); },
@@ -105,10 +140,21 @@ export function createEdits(start: readonly Edit[], shown = true): Edits
             const edit = settled(request, last ? last.index + 1 : 0);
             if (!valid(edit)) {throw new Error(`Cannot make this change: ${JSON.stringify(request)}.`);}
             if (log.has(edit.target)) {throw new Error(`"${edit.target}" has already been changed.`);}
-            if (!loaded(edit.target)) {throw new Error(`Nothing called "${edit.target}" is in the scene.`);}
+            const thing = find(edit.target);
+            if (!thing) {throw new Error(`Nothing called "${edit.target}" is in the scene.`);}
+            if ((edit.kind === "break" || edit.kind === "bend") && !thing.young) {throw new Error(`"${edit.target}" is too thick to ${edit.kind}.`);}
             log.set(edit.target, edit);
             notify(new Set([edit.target]));
             return edit;
+        },
+        settle: (target, lie) =>
+        {
+            const edit = log.get(target);
+            if (edit?.kind !== "break") {return;}
+            const rested = { ...edit, lie: whole6(lie) };
+            if (!valid(rested)) {return;}
+            log.set(target, rested);
+            notify(new Set([target]));
         },
         reset: () =>
         {
@@ -130,9 +176,21 @@ export function createEdits(start: readonly Edit[], shown = true): Edits
 function settled(request: EditRequest, index: number): Edit
 {
     if (request.kind === "clear") {return { kind: "clear", target: request.target, index };}
+    const { kind, target } = request;
     const side = (Math.round(request.side) % 360 + 360) % 360;
-    return { kind: request.kind, target: request.target, height: Math.round(request.height * 100) / 100, side, index };
+    if (kind === "bend") {return { kind, target, side, index };}
+    if (kind === "break") {return { kind, target, side, index, ...request.lie && { lie: whole6(request.lie) } };}
+    return { kind, target, height: Math.round(request.height * 100) / 100, side, index };
 }
+
+function whole6(lie: Lie): Lie
+{
+    // Adding zero turns -0 into 0, which is what the code reads back.
+    return lie.map(value => Math.round(value) + 0) as unknown as Lie;
+}
+
+// A stem comes to rest within reach of its stump, not across the forest.
+const farthestLie = 5000;
 
 const tree = /^t\d+(_-?\d+_-?\d+)?$/;
 const loose = /^(f\d+(_-?\d+_-?\d+)?|s\d+)$/;
@@ -141,18 +199,27 @@ function valid(edit: Edit): boolean
 {
     if (!Number.isSafeInteger(edit.index) || edit.index < 0) {return false;}
     if (edit.kind === "clear") {return loose.test(edit.target);}
+    if (!tree.test(edit.target) || !Number.isInteger(edit.side) || edit.side < 0 || edit.side >= 360) {return false;}
+    if (edit.kind === "bend") {return true;}
+    if (edit.kind === "break") {return !edit.lie || edit.lie.every(value => Number.isInteger(value) && Math.abs(value) <= farthestLie);}
     // A check may pass any kind; the types only hold inside the page.
-    return (edit.kind as string) === "cut" && tree.test(edit.target) && edit.height >= stumpRange.min && edit.height <= stumpRange.max &&
-        Number.isInteger(edit.side) && edit.side >= 0 && edit.side < 360;
+    return (edit.kind as string) === "cut" && edit.height >= stumpRange.min && edit.height <= stumpRange.max;
 }
 
 /** The log as a short text of characters an address leaves alone, empty without changes. */
 export function encodeEdits(seed: number, edits: readonly Edit[]): string
 {
     if (!edits.length) {return "";}
-    const records = edits.map(edit => edit.kind === "cut" ?
-        ["c", edit.target, Math.round(edit.height * 100), edit.side, edit.index].join("*") :
-        ["x", edit.target, edit.index].join("*"));
+    const records = edits.map(edit =>
+    {
+        switch (edit.kind)
+        {
+            case "cut": return ["c", edit.target, Math.round(edit.height * 100), edit.side, edit.index].join("*");
+            case "break": return ["b", edit.target, edit.side, edit.index, ...edit.lie ?? []].join("*");
+            case "bend": return ["l", edit.target, edit.side, edit.index].join("*");
+            default: return ["x", edit.target, edit.index].join("*");
+        }
+    });
     return [placementVersion, seed, ...records].join(".");
 }
 
@@ -187,9 +254,13 @@ function readRecord(record: string): Edit | undefined
 {
     const [kind, target = "", ...fields] = record.split("*");
     if (!fields.every(whole)) {return undefined;}
-    const [a = -1, b = -1, c = -1] = fields.map(Number);
+    const numbers = fields.map(Number);
+    const [a = -1, b = -1, c = -1] = numbers;
     let edit: Edit | undefined;
     if (kind === "c" && fields.length === 3) {edit = { kind: "cut", target, height: a / 100, side: b, index: c };}
+    if (kind === "b" && fields.length === 2) {edit = { kind: "break", target, side: a, index: b };}
+    if (kind === "b" && fields.length === 8) {edit = { kind: "break", target, side: a, index: b, lie: numbers.slice(2) as unknown as Lie };}
+    if (kind === "l" && fields.length === 2) {edit = { kind: "bend", target, side: a, index: b };}
     if (kind === "x" && fields.length === 1) {edit = { kind: "clear", target, index: a };}
     return edit && valid(edit) ? edit : undefined;
 }

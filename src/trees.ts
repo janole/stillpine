@@ -3,14 +3,17 @@ import { Color, DoubleSide, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Ve
 
 import type { Condition } from "./conditions.ts";
 import { leafMaterial } from "./foliage.ts";
+import type { ImpactFrame } from "./impacts.ts";
 import { discard, instanced } from "./instances.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom } from "./noise.ts";
 import { trunkSolids } from "./solids.ts";
+import { createSplinters } from "./splinters.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import { dimensions, stumpShape, treeShape } from "./tree-shape.ts";
 import { barkTexture, sprayTexture } from "./tree-textures.ts";
 import { horizon, span, tileHeight } from "./world-tile.ts";
+import { createWreckage } from "./wreckage.ts";
 
 // The foliage stays fixed above two batches of wood. Only repack them when a tree crosses its own detail
 // threshold. Keep the decision independent of the direction the walker is looking. The `trunks`
@@ -24,6 +27,7 @@ export const treesLayer: Layer = {
         context.solids.push(...trunkSolids(context.trees, context.terrain.height));
         const stands = new Set<ReturnType<typeof stand>>();
         const cutWood = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88 });
+        const splinters = createSplinters(context.scene, cutWood, context.terrain.height);
         for (const birch of [false, true])
         {
             const map = barkTexture(birch);
@@ -62,6 +66,7 @@ export const treesLayer: Layer = {
         const { fx, edits } = context;
         edits.offer(function* () { for (const { spots } of stands) {yield* spots;} });
         edits.watch(changed => { for (const batch of stands) {batch.edit(changed);} });
+        let moving = false;
         let eye: readonly [number, number, number] | undefined;
         const refresh = (): void =>
         {
@@ -73,6 +78,13 @@ export const treesLayer: Layer = {
         return frame =>
         {
             eye = frame.eye;
+            const { impacts, time } = frame;
+            // Once more after the last stem has come to rest.
+            const moves = !!impacts && impacts.leaning.size + impacts.falling.size > 0;
+            if (impacts && (moves || moving)) {for (const batch of stands) {batch.move(impacts);}}
+            moving = moves;
+            for (const snap of impacts?.snaps ?? []) {splinters.burst(snap, time);}
+            splinters.update(time);
             refresh();
         };
     },
@@ -137,10 +149,26 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
         matrix.scale(new Vector3(width, spot.height / height, width));
         matrix.setPosition(x, ground(x, z), z);
         const tint = new Color().setScalar(0.82 + 0.36 * ((turn * 7) % 1));
-        return { id, x, z, turn, rise: spot.height / height, matrix, tint, phase: turn / (2 * Math.PI), jitter: 8 * Math.sin(turn), near: undefined as boolean | undefined };
+        return { id, x, y: ground(x, z), z, turn, size: spot, rise: spot.height / height, matrix, tint, phase: turn / (2 * Math.PI), jitter: 8 * Math.sin(turn), near: undefined as boolean | undefined };
     });
 
-    let standing = trees.filter(({ id }) => !edits.of(id));
+    const leafTint = (tree: { tint: Color; phase: number }, colour: Color) =>
+    {
+        const { tint, phase } = tree;
+        colour.copy(tint);
+        if (!birch) {return colour;}
+        if (season === "autumn")
+        {
+            colour.r *= 0.26 + 1.04 * phase;
+            colour.g *= 1.25 - 0.55 * phase;
+        }
+        if (season === "spring") {colour.r *= 0.72 + 0.56 * phase;}
+        return colour;
+    };
+    let season: string | undefined;
+    const wreckage = young ? createWreckage({ scene, edits, height: terrain.height }, { birch, seed, full }, trees, { wood, foliage, cutWood }, leafTint) : undefined;
+    const stands = ({ id }: { id: string }) => !edits.of(id) && !wreckage?.leans(id);
+    let standing = trees.filter(stands);
 
     function batch(geometry: BufferGeometry, material: MeshStandardNodeMaterial | Leaves)
     {
@@ -167,7 +195,6 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
     }
 
     let unwatch: (() => void) | undefined;
-    let season: string | undefined;
     const canopy = batch(full.foliage, foliage.current());
     foliage.dress(canopy.mesh);
     canopy.pack();
@@ -178,23 +205,14 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
             if (season === next) {return;}
             season = next;
             recolour();
+            wreckage?.rebuild();
         });
     }
     // The seeded turn stays with each crown as its trunk changes detail.
     function recolour()
     {
         const colour = new Color();
-        standing.forEach(({ tint, phase }, index) =>
-        {
-            colour.copy(tint);
-            if (season === "autumn")
-            {
-                colour.r *= 0.26 + 1.04 * phase;
-                colour.g *= 1.25 - 0.55 * phase;
-            }
-            if (season === "spring") {colour.r *= 0.72 + 0.56 * phase;}
-            canopy.mesh.setColorAt(index, colour);
-        });
+        standing.forEach((tree, index) => { canopy.mesh.setColorAt(index, leafTint(tree, colour)); });
         if (canopy.mesh.instanceColor) {canopy.mesh.instanceColor.needsUpdate = true;}
     }
     const near = batch(full.wood, wood);
@@ -228,19 +246,26 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
         });
     };
     raiseStumps();
-    const edit = (changed: ReadonlySet<string>) =>
+    const repack = () =>
     {
-        if (!trees.some(({ id }) => changed.has(id))) {return;}
-        standing = trees.filter(({ id }) => !edits.of(id));
+        standing = trees.filter(stands);
         canopy.pack();
         recolour();
         near.pack(true);
         far.pack(false);
-        raiseStumps();
     };
+    const edit = (changed: ReadonlySet<string>) =>
+    {
+        if (!trees.some(({ id }) => changed.has(id))) {return;}
+        repack();
+        if (stumps.length || trees.some(({ id }) => changed.has(id) && edits.of(id)?.kind === "cut")) {raiseStumps();}
+        wreckage?.rebuild();
+    };
+    const move = (impacts: ImpactFrame) => { if (wreckage?.move(impacts)) {repack();} };
     const update = (x: number, z: number, reach: number) =>
     {
         for (const { mesh, x: atX, z: atZ } of stumps) {mesh.visible = (atX - x) ** 2 + (atZ - z) ** 2 < horizon ** 2;}
+        wreckage?.show(x, z);
         const sphere = canopy.mesh.boundingSphere;
         canopy.mesh.visible = !sphere || (sphere.center.x - x) ** 2 + (sphere.center.z - z) ** 2 < (sphere.radius + horizon) ** 2;
         canopy.mesh.visible &&= canopy.mesh.count > 0;
@@ -259,9 +284,10 @@ function stand({ scene, palette, edits, terrain }: LayerContext, spots: TreeSpot
         }
         if (changed) { near.pack(true); far.pack(false); }
     };
-    return { spots, update, edit, dispose: () =>
+    return { spots, update, edit, move, dispose: () =>
     {
         uproot();
+        wreckage?.dispose();
         unwatch?.();
         foliage.undress(canopy.mesh);
         for (const { mesh } of [near, far, canopy])

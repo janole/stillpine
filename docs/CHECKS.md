@@ -110,11 +110,17 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   changed within 5 m, with ids. `stillpine.applyEdit({ kind: "cut", target:
   "t2207", height: 0.5, side: 330 })` leaves a stump (height in metres, side in
   degrees) and `{ kind: "clear", target: "f25509" }` removes a plant, twig or
-  stone. `stillpine.edits()` returns the log, its code and where it is kept, or
+  stone. On a young tree, `{ kind: "break", target: "t3147", side: 80 }` snaps
+  the stem and lays it away from that side, and `kind: "bend"` presses it flat.
+  `stillpine.edits()` returns the log, its code and where it is kept, or
   why it was `refused`; `stillpine.resetEdits()` empties it. The address follows
   as `?edits=`, and `?fx=edits:off` draws the forest as grown for comparison.
   Wait half a second after a change before comparing pixels, so the shadow maps
   have caught up.
+- **4×4 against young trees.** `stillpine.impacts()` counts the stems leaning
+  against the 4×4 and those still falling; a break is in the change log at once,
+  its resting pose up to ten seconds later. `?fx=impacts:off` makes young trunks
+  solid again. `test/impacts.test.mjs` drives slow and fast, square and glancing.
 - **Placement version.** Ids hold only while a seed grows the same forest. When
   a change moves or renumbers trees, plants or stones, `test/edits.test.mjs`
   fails: raise `placementVersion` in `src/edits.ts` and pin the new hash. Logs
