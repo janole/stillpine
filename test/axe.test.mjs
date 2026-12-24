@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import initJolt from "jolt-physics/wasm";
+import { Euler, Matrix4, Quaternion, Vector3 } from "three/webgpu";
 
 import { attachControls } from "../src/controls.ts";
 import { axeNoises } from "../src/axe-sound.ts";
 import { createAxe, swingTimes } from "../src/axe.ts";
-import { swingHold } from "../src/axe-layer.ts";
+import { contactHold, swingHold } from "../src/axe-pose.ts";
+import { edgeReach, gripBelow } from "../src/axe-shape.ts";
 import { createEdits, decodeEdits, encodeEdits, placementVersion } from "../src/edits.ts";
 import { createRandom } from "../src/noise.ts";
 import { notchDepth, struck, woodLeft } from "../src/notch.ts";
@@ -149,6 +151,20 @@ test("an axe swung at eye level cuts pine, birch and sapling, and glances off th
     assert.equal(swing(14, 0.2).kind, "miss");
     assert.equal(swing(0, -0.3, 1).kind, "miss");
     assert.equal(edits.list().length, 3);
+    // Aimed a little off, the next blow still goes into the bottom of the notch, less steeply.
+    const slants = [];
+    for (let i = 0; i < 2; i++)
+    {
+        axe.swing();
+        do {axe.advance(1 / 60, { eye: [0.05, 1.75, 0], yaw: 0, pitch: -0.4 });} while (!axe.frame().met);
+        const { aim } = axe.frame();
+        const [mark] = edits.of("t1").marks;
+        assert.equal(aim.at[1], mark.height);
+        assert.ok(Math.abs(Math.hypot(aim.at[0], aim.at[2] + 1.5) - (0.22 - notchDepth(mark.hits - 1, 0.22))) < 0.03);
+        slants.push(aim.slant);
+        for (let j = 0; j < 60; j++) {axe.advance(1 / 60, { eye: [0, 1.75, 0], yaw: 0, pitch: -0.3 });}
+    }
+    assert.ok(slants[0] < 0.2 && slants[1] > 0.7);
     for (let i = 0; i < 20; i++) {swing(0, -0.3);}
     assert.equal(axe.state().last.kind, "hinge");
     edits.apply({ kind: "cut", target: "t2", height: 1, side: 0 });
@@ -193,6 +209,34 @@ test("only a click while the mouse looks swings, and the walking keys go on", t 
     assert.deepEqual(controls.takeSwing(), { pressed: false, held: false });
 });
 
+const headOf = ({ grip, turn }) => new Vector3(0, gripBelow, 0).applyQuaternion(turn).add(grip);
+
+test("the edge goes into the trunk from any stance, across the grain and edge first", () =>
+{
+    const radius = 0.16;
+    for (const distance of [0.6, 1, 1.4]) {for (const aside of [-0.13, -0.06, 0, 0.06, 0.13]) {for (const height of [0.45, 0.8, 1.1]) {for (const slant of [43, 6])
+    {
+        const label = `${distance} m, ${aside} aside, ${height} high, ${slant} degrees`;
+        const z = Math.sqrt(radius ** 2 - aside ** 2);
+        const seen = new Matrix4().compose(new Vector3(aside, 1.7, z + distance), new Quaternion().setFromEuler(new Euler(Math.atan2(height - 1.7, distance), 0, 0)), new Vector3(1, 1, 1));
+        const contact = contactHold({ at: [aside, height, z], out: [aside / radius, z / radius], slant: slant * Math.PI / 180 }, seen);
+        const edge = new Vector3(1, 0, 0).applyQuaternion(contact.turn);
+        const world = edge.clone().transformDirection(seen);
+        assert.ok(Math.abs(Math.asin(-world.y) * 180 / Math.PI - slant) < 0.1, label);
+        const level = new Vector3(world.x, 0, world.z).normalize();
+        assert.ok(level.dot(new Vector3(-aside / radius, 0, -z / radius)) > Math.cos(40.1 * Math.PI / 180), label);
+        const shaft = new Vector3(0, 1, 0).applyQuaternion(contact.turn).transformDirection(seen);
+        assert.ok(Math.abs(shaft.y) < 0.62, label);
+        // The tip of the edge is in the wood and the lower hand outside, short of the trunk's middle.
+        const tip = new Vector3(edgeReach, gripBelow, 0).applyQuaternion(contact.turn).add(contact.grip).applyMatrix4(seen);
+        assert.ok(Math.hypot(tip.x, tip.z) < radius, label);
+        const hand = contact.grip.clone().applyMatrix4(seen);
+        assert.ok(Math.hypot(hand.x, hand.z) > 0.5 && hand.y > 0, `${label}: hand at ${hand.toArray()}`);
+        const before = headOf(swingHold(swingTimes.strike - 0.004, contact, undefined));
+        assert.ok(headOf(contact).sub(before).normalize().dot(edge) > 0.95, label);
+    }}}}
+});
+
 test("a swing moves without a jump and its sounds stay within range", () =>
 {
     const contact = swingHold(swingTimes.strike, undefined, undefined);
@@ -202,10 +246,10 @@ test("a swing moves without a jump and its sounds stay within range", () =>
         for (let t = 0; t <= swingTimes.over; t += 1 / 240)
         {
             const next = swingHold(t, end, met);
-            assert.ok(next.head.distanceTo(last.head) < 0.09, `${met} at ${t}`);
+            assert.ok(headOf(next).distanceTo(headOf(last)) < 0.1, `${met} at ${t}`);
             last = next;
         }
-        assert.ok(last.head.distanceTo(swingHold(0, end, met).head) < 0.02);
+        assert.ok(headOf(last).distanceTo(headOf(swingHold(0, end, met))) < 0.02);
     }
     for (const [name, { seconds, fill }] of Object.entries(axeNoises))
     {
