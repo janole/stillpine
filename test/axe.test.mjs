@@ -439,7 +439,7 @@ test("gloves and sleeves are closed, and the blade is as large as drawn", () =>
     const { geometry, lay } = sleeves();
     lay(axeArms(axeHold({ raised: 1 }, new Matrix4()), upperHand(undefined)));
     const { gaps, volume } = closed(geometry, "sleeves");
-    // Only the hems' small rings are open, inside the gloves.
+    // Only the cuffs' small rings are open, inside the gloves.
     assert.equal(gaps, 2 * 2 * 26);
     assert.ok(volume > 0, `${volume}`);
     const { head } = axeShape();
