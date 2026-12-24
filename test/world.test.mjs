@@ -110,7 +110,8 @@ test("Jolt crosses the resident edge and a second seam, then releases the stream
     const before = system.GetNumBodies();
     const releases = [load(0, 130), load(0, 164)].map(({ tile, grid, trees }) =>
         physics.addTile(grid.samples, trunkSolids(trees, (x, z) => tileHeight(tile, grid.positions, x, z))));
-    assert.equal(system.GetNumBodies(), before + 4);
+    // Each tile brings its ground, its solid trunks and its young ones.
+    assert.equal(system.GetNumBodies(), before + 6);
     const walker = physicsWalker(physics, terrain, { x: 0, z: 127, yaw: Math.PI, pitch: 0 }, { momentum: false, bob: 0, ease: false });
     for (let i = 0; i < 1800; i++)
     {

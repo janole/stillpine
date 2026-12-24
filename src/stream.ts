@@ -1,7 +1,7 @@
 import type { Physics } from "./physics.ts";
 import { trunkSolids } from "./solids.ts";
 import type { BedProfile, Terrain } from "./terrain.ts";
-import type { Trunk } from "./walker.ts";
+import type { TrunkList } from "./trunk-list.ts";
 import type { Tile, TileData } from "./world-tile.ts";
 import { buildTile, distanceTo, horizon, span, tileAt, tileHeight } from "./world-tile.ts";
 
@@ -21,7 +21,7 @@ const ahead = 28;
 const hysteresis = 12;
 
 /** Keep rendering and collision in lockstep as the eye moves or a check jumps. */
-export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, layers: TileLayer[], cover: TileCover[], physics: Physics | undefined, trunks: Trunk[], trees: boolean)
+export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, layers: TileLayer[], cover: TileCover[], physics: Physics | undefined, trunks: Pick<TrunkList, "add">, trees: boolean)
 {
     const worker = new Worker(new URL("./world-worker.ts", import.meta.url), { type: "module" });
     const live = new Map<string, { tile: Tile; plant: (distance: number) => void; release: () => void }>();
@@ -67,12 +67,7 @@ export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, 
             const { positions, samples, surface, damp, exposure } = grid;
             bytes = positions.byteLength * 2 + surface.byteLength + damp.byteLength + exposure.byteLength + (span * 2) ** 2 * 6 * 2;
             const solids = trees ? trunkSolids(data.trees, (x, z) => tileHeight(tile, positions, x, z)) : [];
-            const circles = solids.map(({ x, z, bottomRadius }) => ({ x, z, radius: bottomRadius }));
-            trunks.push(...circles);
-            releases.push(() =>
-            {
-                if (circles[0]) {trunks.splice(trunks.indexOf(circles[0]), circles.length);}
-            });
+            releases.push(trunks.add(solids.map(({ id, x, z, bottomRadius }) => ({ id, x, z, radius: bottomRadius }))));
             if (physics) {releases.push(physics.addTile(samples, solids));}
         }
         // Estimate resident buffer capacity, excluding shared prototypes and WASM.

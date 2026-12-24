@@ -108,10 +108,38 @@ export function stumpShape(birch: boolean, young: boolean, seed: number, height:
     const { wood, radius, stem } = tree;
     const splinters = Array.from({ length: detailedSides }, () => (random() - 0.5) * 0.14);
     const rim = (i: number) => radius * ((splinters[i % detailedSides] ?? 0) - 0.16 * Math.cos(i * tau / detailedSides - side));
-    trunk(tree, [...footRings.filter(y => y < height - radius / 2), height], rim);
+    trunk(tree, [...footRings.filter(y => y < height - radius / 2), height], { at: height, rim });
+    return { wood: wood.geometry(), face: bareFace(wood.positions.slice(-3 * (detailedSides + 1)), stem(height), random) };
+}
+
+/**
+ * The same tree snapped at `height`, in the prototype's metres: the foot, everything above, and the
+ * torn wood of both ends. The upper part keeps its place, so standing on the foot it is the whole tree.
+ */
+export function brokenShape(birch: boolean, young: boolean, seed: number, height: number)
+{
+    const random = createRandom(seed + 5003);
+    const { radius } = dimensions(birch, young);
+    // Long fibres pull out here and there; the two ends fit each other.
+    const fibres = Array.from({ length: detailedSides }, () => radius * (2.4 * random() ** 3 - 0.3));
+    const torn = { at: height, rim: (i: number) => fibres[i % detailedSides] ?? 0 };
+    const foot = sprout(birch, young, seed, true);
+    trunk(foot, [...footRings.filter(y => y < height - radius / 2), height], torn);
+    const top = sprout(birch, young, seed, true);
+    trunk(top, [height, ...stemRings(top).filter(y => y > height + 2.2 * radius)], torn);
+    const end = top.wood.positions.slice(0, 3 * (detailedSides + 1));
+    branches(top);
+    const middle = foot.stem(height);
+    return {
+        foot: { wood: foot.wood.geometry(), face: bareFace(end, middle, random) },
+        top: { wood: top.wood.geometry(), face: bareFace(end, middle, random, true) },
+    };
+}
+
+/** Bare wood from the heart to the edge of a cut, facing up, or down for the end of a fallen part. */
+function bareFace(edge: number[], middle: Vector3, random: Random, down = false): BufferGeometry
+{
     const face = new Surface();
-    const middle = stem(height);
-    const edge = wood.positions.slice(-3 * (detailedSides + 1));
     grain.forEach(([share, tone], ring) =>
     {
         const colour = new Color(tone).multiplyScalar(0.9 + 0.2 * random());
@@ -121,10 +149,10 @@ export function stumpShape(birch: boolean, young: boolean, seed: number, height:
             face.vertex(middle.clone().lerp(out, share), colour, 0, 0);
             const j = ring * (detailedSides + 1) + i;
             const k = j - detailedSides - 1;
-            if (ring && i < detailedSides) {face.indices.push(k, k + 1, j, k + 1, j + 1, j);}
+            if (ring && i < detailedSides) {face.indices.push(...down ? [k, j, k + 1, k + 1, j, j + 1] : [k, k + 1, j, k + 1, j + 1, j]);}
         }
     });
-    return { wood: wood.geometry(), face: face.geometry() };
+    return face.geometry();
 }
 
 function sprout(birch: boolean, young: boolean, seed: number, near: boolean): Tree
@@ -169,8 +197,8 @@ function stemRings({ height, near }: Tree): number[]
     return rings.sort((a, b) => a - b);
 }
 
-// `rim` lifts the vertices of the last ring.
-function trunk(tree: Tree, rings = stemRings(tree), rim?: (i: number) => number): void
+// `torn` lifts the vertices of the ring where the wood is cut.
+function trunk(tree: Tree, rings = stemRings(tree), torn?: { at: number; rim: (i: number) => number }): void
 {
     const { wood, stem, height, radius, phase, birch, near } = tree;
     const sides = near ? detailedSides : 6;
@@ -188,7 +216,7 @@ function trunk(tree: Tree, rings = stemRings(tree), rim?: (i: number) => number)
             const colour = dark.clone().lerp(light, Math.min(1, Math.max(0, (birch ? y * 0.82 : t * 2 - 0.28) + 0.12 * Math.sin(5 * a + phase + y))));
             colour.multiplyScalar((1 - flare * 0.57) * (0.92 + 0.08 * Math.sin(9 * a + phase)));
             const j = wood.positions.length / 3;
-            const lift = y === rings.at(-1) ? rim?.(i) ?? 0 : 0;
+            const lift = y === torn?.at ? torn.rim(i) : 0;
             wood.vertex(stem(y).add(radial(a, r, lift)), colour, i / sides + phase, y / 4 + phase);
             if (i === sides) { wood.seams.push([j - sides, j]); }
             const k = j - sides - 1;

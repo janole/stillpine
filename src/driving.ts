@@ -221,6 +221,7 @@ export function createDriving(physics: Physics, terrain: Terrain, trunks: readon
     return {
         frame, nearby, park, drive,
         state: () => ({ ...vehicle.state(), occupied, camera, input: { ...input }, driveTime: ticks === undefined ? undefined : ticks * physics.stepSeconds }),
+        hull: () => vehicle.hull,
         occupied: () => occupied,
         enter: (at: Pose) =>
         {

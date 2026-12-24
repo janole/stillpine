@@ -45,6 +45,14 @@ export const techniques: readonly Technique[] = [
         live: true,
     },
     {
+        name: "impacts",
+        label: "4×4 against young trees",
+        options: ["off", "on"],
+        labels: { off: "solid trunks", on: "bend and break" },
+        default: "on",
+        live: true,
+    },
+    {
         name: "palette",
         label: "Forest palette",
         options: ["001", "duff"],

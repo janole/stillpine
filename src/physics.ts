@@ -2,7 +2,7 @@ import type initJolt from "jolt-physics/wasm";
 
 import type { GroundSamples } from "./ground-samples.ts";
 import { groundSamples } from "./ground-samples.ts";
-import type { Solid } from "./solids.ts";
+import type { Solid, TrunkSolid } from "./solids.ts";
 import { eulerQuaternion, stoneHull } from "./solids.ts";
 import type { Terrain } from "./terrain.ts";
 
@@ -58,6 +58,12 @@ export interface Physics
     drop: (x: number, z: number, lift?: number) => Probe;
     /** Add a streamed height field and stand, returning the release for both bodies. */
     addTile: (samples: GroundSamples, trunks: readonly Solid[]) => () => void;
+    /** Calls `hook` before every step. */
+    onStep: (hook: () => void) => void;
+    /** The young trees within `reach` metres of a place, as seeded. */
+    saplings: (x: number, z: number, reach: number) => TrunkSolid[];
+    /** Whether young trees are solid to the heavy vehicle, as they are until something else pushes back for them. */
+    blockHeavy: (solid: boolean) => void;
     /** Rebuilds the compounds holding these solids after `standing` changed its answer for them. */
     refresh: (ids: ReadonlySet<string>) => void;
     /** Frees the world and everything in it. */
@@ -75,45 +81,72 @@ const recentSteps = 600;
 const stoneConvexRadius = 0.004;
 const stumpConvexRadius = 0.02;
 const layerStatic = 0;
-/** The object layer of everything that moves: it meets the static world and itself. */
+/** The object layer of what moves and gives way to nothing slim: the walker, dropped boxes and the light vehicles. */
 export const layerMoving = 1;
+/** Young trees, a wall to the walker but not to a heavy vehicle, which `impacts.ts` pushes back instead. */
+export const layerYoung = 2;
+/** Broken wood on the ground: stepped over and rolled over, but too low to hold up a chassis. */
+const layerDebris = 3;
+/** The chassis of a vehicle heavy enough to break young trees. */
+export const layerHeavy = 4;
+/** What that vehicle's wheels stand on. */
+export const layerHeavyWheels = 5;
+/** A stem on its way down: it meets the ground, the solid trunks and the heavy chassis. */
+export const layerFalling = 6;
+/** The same stem once it may no longer lie on the vehicle. */
+export const layerSettling = 7;
+const layerCount = 8;
+const meetings: readonly (readonly [number, number])[] = [
+    [layerStatic, layerMoving], [layerMoving, layerMoving], [layerYoung, layerMoving], [layerDebris, layerMoving],
+    [layerStatic, layerHeavy], [layerMoving, layerHeavy], [layerYoung, layerHeavy],
+    [layerStatic, layerHeavyWheels], [layerMoving, layerHeavyWheels], [layerYoung, layerHeavyWheels], [layerDebris, layerHeavyWheels],
+    [layerStatic, layerFalling], [layerHeavy, layerFalling], [layerStatic, layerSettling],
+];
 
-/** Solids that share one static compound around a place, and that body while any of them stands. */
+/** Solids around a place that share one static compound per object layer, and those bodies while any of them stands. */
 interface Group
 {
     x: number;
     z: number;
     solids: readonly Solid[];
-    body: number | undefined;
+    parts: Map<number, { members: readonly Solid[]; body: number }>;
+}
+
+function layerOf(solid: Solid): number
+{
+    if (solid.kind === "debris") {return layerDebris;}
+    return solid.kind === "trunk" && solid.young ? layerYoung : layerStatic;
 }
 
 /**
  * Builds the world over the terrain with the given solids, sampling the ground unless the samples are given.
- * `standing` says what a solid is now, or that it is gone.
+ * `standing` says what is left of a solid now.
  */
-export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Solid[], samples?: GroundSamples, standing: (solid: Solid) => Solid | undefined = solid => solid): Physics
+export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Solid[], samples?: GroundSamples, standing: (solid: Solid) => Solid[] = solid => [solid]): Physics
 {
     const started = performance.now();
     const settings = new jolt.JoltSettings();
-    const pairs = new jolt.ObjectLayerPairFilterTable(2);
-    pairs.EnableCollision(layerStatic, layerMoving);
-    pairs.EnableCollision(layerMoving, layerMoving);
-    const broadPhase = new jolt.BroadPhaseLayerInterfaceTable(2, 2);
-    broadPhase.MapObjectToBroadPhaseLayer(layerStatic, new jolt.BroadPhaseLayer(layerStatic));
-    broadPhase.MapObjectToBroadPhaseLayer(layerMoving, new jolt.BroadPhaseLayer(layerMoving));
+    const pairs = new jolt.ObjectLayerPairFilterTable(layerCount);
+    for (const [a, b] of meetings) {pairs.EnableCollision(a, b);}
+    const broadPhase = new jolt.BroadPhaseLayerInterfaceTable(layerCount, 2);
+    for (let layer = 0; layer < layerCount; layer++)
+    {
+        const still = layer === layerStatic || layer === layerYoung || layer === layerDebris;
+        broadPhase.MapObjectToBroadPhaseLayer(layer, new jolt.BroadPhaseLayer(still ? 0 : 1));
+    }
     settings.mObjectLayerPairFilter = pairs;
     settings.mBroadPhaseLayerInterface = broadPhase;
-    settings.mObjectVsBroadPhaseLayerFilter = new jolt.ObjectVsBroadPhaseLayerFilterTable(broadPhase, 2, pairs, 2);
+    settings.mObjectVsBroadPhaseLayerFilter = new jolt.ObjectVsBroadPhaseLayerFilterTable(broadPhase, 2, pairs, layerCount);
     const world = new jolt.JoltInterface(settings);
     jolt.destroy(settings);
     const system = world.GetPhysicsSystem();
     const bodies = system.GetBodyInterface();
 
-    const addStatic = (shape: InstanceType<Jolt["Shape"]>, x: number, y: number, z: number) =>
+    const addStatic = (shape: InstanceType<Jolt["Shape"]>, x: number, y: number, z: number, layer = layerStatic) =>
     {
         const position = new jolt.RVec3(x, y, z);
         const rotation = new jolt.Quat(0, 0, 0, 1);
-        const creation = new jolt.BodyCreationSettings(shape, position, rotation, jolt.EMotionType_Static, layerStatic);
+        const creation = new jolt.BodyCreationSettings(shape, position, rotation, jolt.EMotionType_Static, layer);
         const id = bodies.CreateAndAddBody(creation, jolt.EActivation_DontActivate).GetIndexAndSequenceNumber();
         for (const object of [creation, position, rotation]) {jolt.destroy(object);}
         shape.Release();
@@ -128,16 +161,28 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
         jolt.destroy(id);
     };
 
-    // Which compound a changeable solid is in, also while it is gone.
+    const stillLayers = [layerStatic, layerYoung, layerDebris];
+    // Which compounds a changeable solid is in, also while it is gone.
     const groups = new Map<string, Group>();
+    const gathered = new Set<Group>();
     const fill = (group: Group) =>
     {
-        const left = group.solids.map(standing).filter(solid => solid !== undefined);
-        group.body = left.length ? addStatic(compound(jolt, left, group.x, group.z), group.x, 0, group.z) : undefined;
+        const left = group.solids.flatMap(standing);
+        for (const layer of stillLayers)
+        {
+            const before = group.parts.get(layer);
+            const members = left.filter(solid => layerOf(solid) === layer);
+            // A broken sapling leaves the stones and solid trunks around it as they are.
+            if (members.length === (before?.members.length ?? 0) && members.every((solid, i) => solid === before?.members[i])) {continue;}
+            if (before) {removeStatic(before.body);}
+            group.parts.delete(layer);
+            if (members.length) {group.parts.set(layer, { members, body: addStatic(compound(jolt, members, group.x, group.z), group.x, 0, group.z, layer) });}
+        }
     };
     const addGroup = (members: readonly Solid[], x: number, z: number) =>
     {
-        const group: Group = { x, z, solids: members, body: undefined };
+        const group: Group = { x, z, solids: members, parts: new Map() };
+        gathered.add(group);
         fill(group);
         for (const { id } of members) {if (id !== undefined) {groups.set(id, group);}}
         return group;
@@ -188,8 +233,10 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
         return [p.GetX(), p.GetY(), p.GetZ()];
     };
 
+    const hooks: (() => void)[] = [];
     const step = (): void =>
     {
+        for (const hook of hooks) {hook();}
         const before = performance.now();
         world.Step(stepSeconds, 1);
         times.push(performance.now() - before);
@@ -237,9 +284,21 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
             return () =>
             {
                 removeStatic(field);
-                if (group.body !== undefined) {removeStatic(group.body);}
+                for (const { body } of group.parts.values()) {removeStatic(body);}
+                gathered.delete(group);
                 for (const { id } of trunks) {if (id !== undefined) {groups.delete(id);}}
             };
+        },
+        onStep: hook => { hooks.push(hook); },
+        saplings: (x, z, reach) => [...gathered].flatMap(({ solids: members }) =>
+            members.filter((solid): solid is TrunkSolid => solid.kind === "trunk" && !!solid.young && Math.hypot(solid.x - x, solid.z - z) <= reach)),
+        blockHeavy: solid =>
+        {
+            for (const layer of [layerHeavy, layerHeavyWheels])
+            {
+                if (solid) {pairs.EnableCollision(layerYoung, layer);}
+                else {pairs.DisableCollision(layerYoung, layer);}
+            }
         },
         refresh: ids =>
         {
@@ -247,7 +306,6 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
             for (const group of touched)
             {
                 if (!group) {continue;}
-                if (group.body !== undefined) {removeStatic(group.body);}
                 fill(group);
                 wake(group);
             }
@@ -312,7 +370,7 @@ function compound(jolt: Jolt, solids: readonly Solid[], cx: number, cz: number)
     for (const solid of solids)
     {
         let part: InstanceType<Jolt["ConvexShapeSettings"]>;
-        let y = solid.y;
+        let y = solid.kind === "debris" ? 0 : solid.y;
         let turn: [number, number, number, number] = [0, 0, 0, 1];
         if (solid.kind === "trunk")
         {
@@ -327,7 +385,9 @@ function compound(jolt: Jolt, solids: readonly Solid[], cx: number, cz: number)
         else
         {
             const hull = new jolt.ConvexHullShapeSettings();
-            for (const [px, py, pz] of stoneHull(solid))
+            const loose = solid.kind === "debris";
+            if (!loose) {turn = eulerQuaternion(solid.rotation);}
+            for (const [px, py, pz] of loose ? solid.points.map(([ax, ay, az]) => [ax - solid.x, ay, az - solid.z] as const) : stoneHull(solid))
             {
                 const point = new jolt.Vec3(px, py, pz);
                 hull.mPoints.push_back(point);
@@ -335,7 +395,6 @@ function compound(jolt: Jolt, solids: readonly Solid[], cx: number, cz: number)
             }
             hull.mMaxConvexRadius = stoneConvexRadius;
             part = hull;
-            turn = eulerQuaternion(solid.rotation);
         }
         const position = new jolt.Vec3(solid.x - cx, y, solid.z - cz);
         const rotation = new jolt.Quat(...turn);
@@ -347,7 +406,7 @@ function compound(jolt: Jolt, solids: readonly Solid[], cx: number, cz: number)
 }
 
 /** Builds a shape and keeps one reference to it, for the caller to release once a body holds it. */
-function created(jolt: Jolt, settings: InstanceType<Jolt["ShapeSettings"]>)
+export function created(jolt: Jolt, settings: InstanceType<Jolt["ShapeSettings"]>)
 {
     const result = settings.Create();
     if (result.HasError()) {throw new Error(`Jolt could not build a shape: ${result.GetError().c_str()}`);}

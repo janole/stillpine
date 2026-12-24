@@ -3,6 +3,7 @@ import { Color, DataTexture, DoubleSide, Float32BufferAttribute, InstancedMesh, 
 
 import { breeze } from "./breeze.ts";
 import { tileSuffix } from "./edits.ts";
+import { createFlattening } from "./flattening.ts";
 import type { Patch } from "./floor-placement.ts";
 import { moistureField, placeFloor } from "./floor-placement.ts";
 import { floorShape } from "./floor-shape.ts";
@@ -97,11 +98,14 @@ export const floorLayer: Layer = {
         let lastZ = Infinity;
         // The `undergrowth` technique hides it or scales every clump's reach with its far edge.
         let reach = 1;
+        // Grass and bilberry the 4×4 drove over, until the changes are reset or the page is left.
+        const flattening = createFlattening();
+        let flat: ReadonlyMap<string, number> | undefined;
         const refresh = (): void =>
         {
             if (lastX === Infinity) {return;}
             reach = fx.option("undergrowth") === "off" ? 0 : (fx.band("undergrowth").far ?? farthest) / farthest;
-            for (const { mesh, spots } of batches) {populate(mesh, spots, lastX, lastZ, reach);}
+            for (const { mesh, spots } of batches) {populate(mesh, spots, lastX, lastZ, reach, flat);}
         };
         fx.watch("undergrowth", refresh);
         edits.offer(function* () { for (const { seeded } of batches) {yield* seeded;} });
@@ -112,21 +116,26 @@ export const floorLayer: Layer = {
             {
                 if (!batch.seeded.some(({ id }) => changed.has(id))) {continue;}
                 batch.spots = remain(batch.seeded);
-                if (lastX !== Infinity) {populate(batch.mesh, batch.spots, lastX, lastZ, reach);}
+                if (lastX !== Infinity) {populate(batch.mesh, batch.spots, lastX, lastZ, reach, flat);}
             }
         });
-        return ({ time, eye: [x, , z] }) =>
+        edits.watch(() => { if (!edits.list().length) {flattening.clear();} });
+        return ({ time, eye: [x, , z], vehicle, impacts }) =>
         {
             clock.value = time;
+            const crushed = !!vehicle && !!impacts?.on && flattening.drive(vehicle, batches);
+            const shown = impacts?.on ? flattening.pressed : undefined;
+            const changed = crushed || shown !== flat;
+            flat = shown;
             // Snap the distance calculation so returning to a pose reproduces the same scales.
             x = Math.round(x * 25) / 25;
             z = Math.round(z * 25) / 25;
-            if (x === lastX && z === lastZ) {return;}
+            if (x === lastX && z === lastZ && !changed) {return;}
             const first = lastX === Infinity;
             lastX = x;
             lastZ = z;
             if (first) {refresh();}
-            else {for (const { mesh, spots } of batches) {populate(mesh, spots, x, z, reach);}}
+            else {for (const { mesh, spots } of batches) {populate(mesh, spots, x, z, reach, flat);}}
         };
     },
 };
@@ -143,7 +152,7 @@ const coverTints = {
 const farthest = 22;
 
 // Stagger each clump's retreat and shrink around its buried root before dropping it; `reach` scales every limit.
-function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number, reach: number)
+function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number, reach: number, flat?: ReadonlyMap<string, number>)
 {
     const bounds = mesh.boundingSphere;
     if (reach <= 0 || bounds && (bounds.center.x - x) ** 2 + (bounds.center.z - z) ** 2 > (bounds.radius + farthest * reach) ** 2)
@@ -162,6 +171,14 @@ function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number, rea
         transform.position.set(p.x, p.y, p.z);
         transform.rotation.set(0, p.turn, p.tilt, "YXZ");
         transform.scale.setScalar(p.scale * fade(limit, limit * 0.68, Math.sqrt(d2)));
+        const crushed = flat?.get(p.id);
+        if (crushed)
+        {
+            // Splayed out as well as down.
+            transform.scale.y *= 1 - 0.78 * crushed;
+            transform.scale.x *= 1 + 0.25 * crushed;
+            transform.scale.z *= 1 + 0.25 * crushed;
+        }
         transform.updateMatrix();
         mesh.setMatrixAt(count, transform.matrix);
         mesh.setColorAt(count, tint.setScalar(0.76 + 0.48 * ((p.turn * 3) % 1)));

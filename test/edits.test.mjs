@@ -238,3 +238,17 @@ test("a stump is the foot of its tree with a closed face at the cut", () =>
         }
     }
 });
+
+test("only young trees break or bend, and a damaged resting pose is refused", () =>
+{
+    const edits = createEdits([]);
+    edits.offer(() => [{ id: "t1", kind: "pine", x: 0, z: 0, young: true }, { id: "t2", kind: "pine", x: 1, z: 0, young: false }]);
+    for (const kind of ["break", "bend"]) {assert.throws(() => edits.apply({ kind, target: "t2", side: 0 }), /too thick/);}
+    edits.apply({ kind: "break", target: "t1", side: -90.4 });
+    edits.settle("t1", [10.4, 2, -30, 900, 0, -450]);
+    const code = encodeEdits(1, edits.list());
+    assert.equal(code, `${placementVersion}.1.b*t1*270*0*10*2*-30*900*0*-450`);
+    assert.deepEqual(decodeEdits(code, 1).edits, edits.list());
+    assert.deepEqual(decodeEdits(`${placementVersion}.1.l*t1*270*0`, 1).edits, [{ kind: "bend", target: "t1", side: 270, index: 0 }]);
+    for (const record of ["b*t1*270*0*10*2", "b*t1*270*0*10*2*-30*900*0*-9000", "l*t1*400*0", "b*f1*0*0"]) {assert.ok(decodeEdits(`${placementVersion}.1.${record}`, 1).refused, record);}
+});

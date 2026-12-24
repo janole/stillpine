@@ -3,6 +3,7 @@ import { fillStep, footSurface, stepRate } from "./footsteps.ts";
 import type { Bob, GaitFeel } from "./gait.ts";
 import { runShare } from "./gait.ts";
 import { watchAttention } from "./idle.ts";
+import type { Random } from "./noise.ts";
 import { createRandom } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
 import type { wagonSound } from "./wagon-sound.ts";
@@ -84,6 +85,25 @@ export function attachSound(terrain: Terrain, feel: GaitFeel, trunks?: readonly 
                 drive = undefined;
             }
         },
+        /** A stem snapping under the 4×4: a sharp crack and a few fibres tearing after it, dull from inside the cabin. */
+        crack: (speed: number, radius: number) =>
+        {
+            if (!mix || muted || away || held || mix.context.state !== "running") {return;}
+            const { context, master } = mix;
+            const buffer = context.createBuffer(1, stepRate * 0.5, stepRate);
+            fillCrack(buffer.getChannelData(0), stepRate, random);
+            const source = context.createBufferSource();
+            source.buffer = buffer;
+            // Thicker wood breaks lower.
+            source.playbackRate.value = (1.35 - 5 * radius) * (0.92 + random() * 0.16);
+            const tone = context.createBiquadFilter();
+            tone.type = "lowpass";
+            tone.frequency.value = inside ? 1100 : 9000;
+            const gain = context.createGain();
+            gain.gain.value = Math.min(0.75, 0.22 + 4 * radius + 0.025 * speed);
+            source.connect(tone).connect(gain).connect(master);
+            source.start();
+        },
         muted: () => muted,
         setMuted: (next: boolean) =>
         {
@@ -111,6 +131,24 @@ export function attachSound(terrain: Terrain, feel: GaitFeel, trunks?: readonly 
             source.start();
         },
     };
+}
+
+/** Fills one break: the first snap, up to six smaller ones behind it and the stem's short knock. */
+export function fillCrack(samples: Float32Array, rate: number, random: Random): void
+{
+    const snaps = [{ at: 0, level: 1 }, ...Array.from({ length: 6 }, () => ({ at: 0.012 + 0.2 * random() ** 1.6, level: 0.12 + 0.35 * random() }))];
+    let last = 0;
+    for (let i = 0; i < samples.length; i++)
+    {
+        const t = i / rate;
+        const noise = random() * 2 - 1;
+        // The difference of neighbouring samples keeps the snaps bright.
+        const sharp = 0.75 * noise - 0.5 * last;
+        last = noise;
+        let value = 0.4 * Math.sin(2 * Math.PI * 190 * t) * Math.exp(-28 * t);
+        for (const { at, level } of snaps) {if (t >= at) {value += sharp * level * Math.exp(-(t - at) * 95);}}
+        samples[i] = Math.max(-1, Math.min(1, value * Math.min(1, t * 3000)));
+    }
 }
 
 function createMix(seed: number, wagon: boolean)

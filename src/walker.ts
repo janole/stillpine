@@ -23,6 +23,8 @@ export interface Trunk
     x: number;
     z: number;
     radius: number;
+    /** The tree's id in the change log. */
+    id?: string;
 }
 
 /** Where the walker stands and looks. Yaw follows three.js: 0 looks down -z, positive turns left. */
