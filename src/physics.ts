@@ -9,7 +9,7 @@ import type { Terrain } from "./terrain.ts";
 // The one physics world, in Jolt Physics (https://github.com/jrouwe/JoltPhysics.js, MIT).
 // The ground is a height field of the shared terrain sampler (`ground-samples.ts`); trunks and
 // stones are grouped into one static compound per 16 m tile, so thousands of colliders cost a few
-// hundred bodies in the broad phase. The world steps at a fixed
+// hundred bodies in the broad phase, and a change to one rebuilds only its compound. The world steps at a fixed
 // 60 Hz whatever the frame rate, and bodies report positions interpolated between the last two
 // steps. It takes the loaded Jolt module rather than loading it, so Node tests build the same world
 // as the page; `jolt.ts` loads it in the browser.
@@ -58,6 +58,8 @@ export interface Physics
     drop: (x: number, z: number, lift?: number) => Probe;
     /** Add a streamed height field and stand, returning the release for both bodies. */
     addTile: (samples: GroundSamples, trunks: readonly Solid[]) => () => void;
+    /** Rebuilds the compounds holding these solids after `standing` changed its answer for them. */
+    refresh: (ids: ReadonlySet<string>) => void;
     /** Frees the world and everything in it. */
     dispose: () => void;
 }
@@ -71,12 +73,25 @@ const tileSize = 16;
 const recentSteps = 600;
 // Stones are centimetres across; Jolt's default rounding of 5 cm would swallow them.
 const stoneConvexRadius = 0.004;
+const stumpConvexRadius = 0.02;
 const layerStatic = 0;
 /** The object layer of everything that moves: it meets the static world and itself. */
 export const layerMoving = 1;
 
-/** Builds the world over the terrain with the given solids, sampling the ground unless the samples are given. */
-export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Solid[], samples?: GroundSamples): Physics
+/** Solids that share one static compound around a place, and that body while any of them stands. */
+interface Group
+{
+    x: number;
+    z: number;
+    solids: readonly Solid[];
+    body: number | undefined;
+}
+
+/**
+ * Builds the world over the terrain with the given solids, sampling the ground unless the samples are given.
+ * `standing` says what a solid is now, or that it is gone.
+ */
+export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Solid[], samples?: GroundSamples, standing: (solid: Solid) => Solid | undefined = solid => solid): Physics
 {
     const started = performance.now();
     const settings = new jolt.JoltSettings();
@@ -105,6 +120,43 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
         return id;
     };
 
+    const removeStatic = (index: number) =>
+    {
+        const id = new jolt.BodyID(index);
+        bodies.RemoveBody(id);
+        bodies.DestroyBody(id);
+        jolt.destroy(id);
+    };
+
+    // Which compound a changeable solid is in, also while it is gone.
+    const groups = new Map<string, Group>();
+    const fill = (group: Group) =>
+    {
+        const left = group.solids.map(standing).filter(solid => solid !== undefined);
+        group.body = left.length ? addStatic(compound(jolt, left, group.x, group.z), group.x, 0, group.z) : undefined;
+    };
+    const addGroup = (members: readonly Solid[], x: number, z: number) =>
+    {
+        const group: Group = { x, z, solids: members, body: undefined };
+        fill(group);
+        for (const { id } of members) {if (id !== undefined) {groups.set(id, group);}}
+        return group;
+    };
+
+    // Jolt leaves sleeping bodies alone when what they lean on goes.
+    const wake = ({ solids: members }: Group) =>
+    {
+        const xs = members.map(({ x }) => x);
+        const zs = members.map(({ z }) => z);
+        const low = new jolt.Vec3(Math.min(...xs) - 3, -1000, Math.min(...zs) - 3);
+        const high = new jolt.Vec3(Math.max(...xs) + 3, 1000, Math.max(...zs) + 3);
+        const box = new jolt.AABox(low, high);
+        const anyBroad = new jolt.BroadPhaseLayerFilter();
+        const anyLayer = new jolt.ObjectLayerFilter();
+        bodies.ActivateBodiesInAABox(box, anyBroad, anyLayer);
+        for (const object of [low, high, box, anyBroad, anyLayer]) {jolt.destroy(object);}
+    };
+
     const ground = samples ?? groundSamples(terrain);
     addStatic(heightField(jolt, ground), 0, 0, 0);
 
@@ -122,7 +174,7 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
         if (!first) {continue;}
         const cx = (Math.floor(first.x / tileSize) + 0.5) * tileSize;
         const cz = (Math.floor(first.z / tileSize) + 0.5) * tileSize;
-        addStatic(compound(jolt, tile, cx, cz), cx, 0, cz);
+        addGroup(tile, cx, cz);
     }
     system.OptimizeBroadPhase();
 
@@ -180,19 +232,25 @@ export function createPhysics(jolt: Jolt, terrain: Terrain, solids: readonly Sol
         stepTimes: () => [...times],
         addTile: (samples, trunks) =>
         {
-            const ids = [addStatic(heightField(jolt, samples), 0, 0, 0)];
-            const { x, z } = samples.origin;
-            if (trunks.length) {ids.push(addStatic(compound(jolt, trunks, x, z), x, 0, z));}
+            const field = addStatic(heightField(jolt, samples), 0, 0, 0);
+            const group = addGroup(trunks, samples.origin.x, samples.origin.z);
             return () =>
             {
-                for (const index of ids)
-                {
-                    const id = new jolt.BodyID(index);
-                    bodies.RemoveBody(id);
-                    bodies.DestroyBody(id);
-                    jolt.destroy(id);
-                }
+                removeStatic(field);
+                if (group.body !== undefined) {removeStatic(group.body);}
+                for (const { id } of trunks) {if (id !== undefined) {groups.delete(id);}}
             };
+        },
+        refresh: ids =>
+        {
+            const touched = new Set([...ids].map(id => groups.get(id)));
+            for (const group of touched)
+            {
+                if (!group) {continue;}
+                if (group.body !== undefined) {removeStatic(group.body);}
+                fill(group);
+                wake(group);
+            }
         },
         dispose: () =>
         {
@@ -259,6 +317,11 @@ function compound(jolt: Jolt, solids: readonly Solid[], cx: number, cz: number)
         if (solid.kind === "trunk")
         {
             part = new jolt.TaperedCapsuleShapeSettings(solid.length / 2, solid.topRadius, solid.bottomRadius);
+            y += solid.length / 2;
+        }
+        else if (solid.kind === "stump")
+        {
+            part = new jolt.CylinderShapeSettings(solid.length / 2, solid.radius, Math.min(stumpConvexRadius, solid.radius / 2));
             y += solid.length / 2;
         }
         else

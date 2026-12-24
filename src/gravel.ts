@@ -76,6 +76,8 @@ export function placeStones(terrain: Terrain, roadHeight: (x: number, z: number)
         if (random() > density) {continue;}
         const radius = (0.011 + random() ** 3 * (0.026 + 0.034 * shoulder)) * (1 - road.track * 0.48);
         stones.push({
+            /** Names the stone in the change log. */
+            id: "s" + i,
             x, y: roadHeight(x, z) - radius * 0.12, z, radius,
             breadth: radius * (0.52 + random() * 0.46),
             rise: radius * (0.4 + random() * 0.4),

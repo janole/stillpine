@@ -1,0 +1,201 @@
+import type { Tile } from "./world-tile.ts";
+
+// What people changed in the forest, as a short ordered log on top of the seed: the seed builds the
+// untouched stand as always, and every layer asks here what became of a thing by its id. Placement
+// never looks at the log, so cutting a tree cannot move its neighbours. An id counts the draws of
+// the seeded placement: `t1234` is a tree of the walk, `t37_5_-12` one of a streamed tile, `f` a
+// plant, twig or stone of the forest floor and `s` a loose stone on the road. A lake's boulders have
+// none, since `?water=` changes where they lie. Ids only hold while the placement rules do, so a log
+// names their version and its seed, and any other log is refused rather than hitting the wrong tree.
+// Pure, for the Node tests.
+
+/** Raise this with any change to where trees, floor patches or road stones are placed; `test/edits.test.mjs` notices when that is due. */
+export const placementVersion = 1;
+
+/** A tree cut off above the ground, leaving a stump. */
+export interface Cut
+{
+    kind: "cut";
+    target: string;
+    /** Metres of stump, to the centimetre. */
+    height: number;
+    /** Where the cut came from, seen from the trunk: whole degrees from +x towards +z. */
+    side: number;
+    /** Picks the seeded random numbers of whatever this change leaves behind. */
+    index: number;
+}
+
+/** A stone, plant or twig taken away. */
+export interface Clear
+{
+    kind: "clear";
+    target: string;
+    index: number;
+}
+
+/** One change to the seeded world. */
+export type Edit = Cut | Clear;
+/** A change to make; the log gives it its index. */
+export type EditRequest = Omit<Cut, "index"> | Omit<Clear, "index">;
+
+/** The stump heights a cut accepts, in metres. */
+export const stumpRange = { min: 0.1, max: 1.5 } as const;
+
+/** Something seeded that a change can name. */
+export interface Target
+{
+    id: string;
+    kind: string;
+    x: number;
+    z: number;
+}
+
+/** The log every layer reads. */
+export interface Edits
+{
+    /** The change to a thing, or none while the log is not shown. */
+    of: (id: string) => Edit | undefined;
+    /** Calls `apply` with the ids whose state may have changed. */
+    watch: (apply: (ids: ReadonlySet<string>) => void) => void;
+    /** Adds things that are in the scene now, so they can be found and changed. */
+    offer: (things: () => Iterable<Target>) => void;
+    /** The things within `reach` metres of a place, nearest first. */
+    near: (x: number, z: number, reach: number) => Target[];
+    /** Records a change to something in the scene; throws if it cannot be made. */
+    apply: (request: EditRequest) => Edit;
+    /** Forgets every change. */
+    reset: () => void;
+    /** Shows the changes or the untouched forest. The log stays either way. */
+    show: (on: boolean) => void;
+    list: () => readonly Edit[];
+}
+
+/** Starts from a log that was already checked, such as one `decodeEdits` returned. */
+export function createEdits(start: readonly Edit[], shown = true): Edits
+{
+    const log = new Map(start.map(edit => [edit.target, edit]));
+    const watchers: ((ids: ReadonlySet<string>) => void)[] = [];
+    const offers: (() => Iterable<Target>)[] = [];
+    const notify = (ids: ReadonlySet<string>) => { for (const apply of watchers) {apply(ids);} };
+    const loaded = (id: string) => offers.some(things =>
+    {
+        for (const thing of things()) {if (thing.id === id) {return true;}}
+        return false;
+    });
+    return {
+        of: id => shown ? log.get(id) : undefined,
+        watch: apply => { watchers.push(apply); },
+        offer: things => { offers.push(things); },
+        near: (x, z, reach) =>
+        {
+            const found: (Target & { distance: number })[] = [];
+            for (const things of offers)
+            {
+                for (const { id, kind, x: atX, z: atZ } of things())
+                {
+                    const distance = Math.hypot(atX - x, atZ - z);
+                    if (distance <= reach) {found.push({ id, kind, x: atX, z: atZ, distance });}
+                }
+            }
+            return found.sort((a, b) => a.distance - b.distance).map(({ id, kind, x: atX, z: atZ }) => ({ id, kind, x: atX, z: atZ }));
+        },
+        apply: request =>
+        {
+            const last = [...log.values()].at(-1);
+            const edit = settled(request, last ? last.index + 1 : 0);
+            if (!valid(edit)) {throw new Error(`Cannot make this change: ${JSON.stringify(request)}.`);}
+            if (log.has(edit.target)) {throw new Error(`"${edit.target}" has already been changed.`);}
+            if (!loaded(edit.target)) {throw new Error(`Nothing called "${edit.target}" is in the scene.`);}
+            log.set(edit.target, edit);
+            notify(new Set([edit.target]));
+            return edit;
+        },
+        reset: () =>
+        {
+            const ids = new Set(log.keys());
+            log.clear();
+            notify(ids);
+        },
+        show: on =>
+        {
+            if (on === shown) {return;}
+            shown = on;
+            notify(new Set(log.keys()));
+        },
+        list: () => [...log.values()],
+    };
+}
+
+// Round to what the code can carry, so a replay is exact.
+function settled(request: EditRequest, index: number): Edit
+{
+    if (request.kind === "clear") {return { kind: "clear", target: request.target, index };}
+    const side = (Math.round(request.side) % 360 + 360) % 360;
+    return { kind: request.kind, target: request.target, height: Math.round(request.height * 100) / 100, side, index };
+}
+
+const tree = /^t\d+(_-?\d+_-?\d+)?$/;
+const loose = /^(f\d+(_-?\d+_-?\d+)?|s\d+)$/;
+
+function valid(edit: Edit): boolean
+{
+    if (!Number.isSafeInteger(edit.index) || edit.index < 0) {return false;}
+    if (edit.kind === "clear") {return loose.test(edit.target);}
+    // A check may pass any kind; the types only hold inside the page.
+    return (edit.kind as string) === "cut" && tree.test(edit.target) && edit.height >= stumpRange.min && edit.height <= stumpRange.max &&
+        Number.isInteger(edit.side) && edit.side >= 0 && edit.side < 360;
+}
+
+/** The log as a short text of characters an address leaves alone, empty without changes. */
+export function encodeEdits(seed: number, edits: readonly Edit[]): string
+{
+    if (!edits.length) {return "";}
+    const records = edits.map(edit => edit.kind === "cut" ?
+        ["c", edit.target, Math.round(edit.height * 100), edit.side, edit.index].join("*") :
+        ["x", edit.target, edit.index].join("*"));
+    return [placementVersion, seed, ...records].join(".");
+}
+
+/** Reads a log back, or says why it cannot be replayed on this seed. */
+export function decodeEdits(code: string, seed: number): { edits: Edit[]; refused?: string }
+{
+    if (!code) {return { edits: [] };}
+    const refuse = (refused: string) => ({ edits: [], refused });
+    const [version, madeFor, ...records] = code.split(".");
+    if (!whole(version) || !whole(madeFor)) {return refuse("the list of changes is damaged");}
+    if (Number(version) !== placementVersion) {return refuse(`they were made in another version of the forest (${version}, now ${String(placementVersion)})`);}
+    if (Number(madeFor) !== seed) {return refuse(`they were made in the forest of seed ${madeFor}, not ${String(seed)}`);}
+    const edits: Edit[] = [];
+    const targets = new Set<string>();
+    for (const record of records)
+    {
+        const edit = readRecord(record);
+        // One damaged record leaves the rest in doubt too.
+        if (!edit || targets.has(edit.target) || edit.index <= (edits.at(-1)?.index ?? -1)) {return refuse("the list of changes is damaged");}
+        targets.add(edit.target);
+        edits.push(edit);
+    }
+    return { edits };
+}
+
+function whole(text: string | undefined): text is string
+{
+    return /^-?\d+$/.test(text ?? "");
+}
+
+function readRecord(record: string): Edit | undefined
+{
+    const [kind, target = "", ...fields] = record.split("*");
+    if (!fields.every(whole)) {return undefined;}
+    const [a = -1, b = -1, c = -1] = fields.map(Number);
+    let edit: Edit | undefined;
+    if (kind === "c" && fields.length === 3) {edit = { kind: "cut", target, height: a / 100, side: b, index: c };}
+    if (kind === "x" && fields.length === 1) {edit = { kind: "clear", target, index: a };}
+    return edit && valid(edit) ? edit : undefined;
+}
+
+/** What tells a streamed tile's ids from the walk's and from other tiles': its place on the grid of tiles. */
+export function tileSuffix(core: { x: number; z: number }, tile: Pick<Tile, "x" | "z">, span: number): string
+{
+    return "_" + Math.round((tile.x - core.x) / span) + "_" + Math.round((tile.z - core.z) / span);
+}

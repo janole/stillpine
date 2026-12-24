@@ -37,6 +37,14 @@ export const techniques: readonly Technique[] = [
         live: true,
     },
     {
+        name: "edits",
+        label: "Changes to the forest",
+        options: ["off", "on"],
+        labels: { off: "hidden", on: "shown" },
+        default: "on",
+        live: true,
+    },
+    {
         name: "palette",
         label: "Forest palette",
         options: ["001", "duff"],

@@ -127,6 +127,10 @@ Under **Settings → Picture → Forest colour**, keep **Current** or pick sprin
 autumn or winter. Adjust warmth and green intensity on top of any season
 (`?season=autumn&warmth=60&greens=65`). **Compare** shows the unchanged palette,
 **Restore** brings back your edits and **Reset** clears the season and both sliders.
+Changes to the forest, such as a felled tree, travel in the address as `?edits=`;
+a long list stays in the browser instead. The panel behind Tab counts them, hides
+them for comparison and has **Reset the forest**. No tool makes them yet: see
+[docs/CHECKS.md](docs/CHECKS.md) for doing it from the console.
 `?dpr=1.5` fixes the drawing buffer's pixels per CSS pixel, for timing at one
 resolution.
 

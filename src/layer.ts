@@ -2,6 +2,7 @@ import type { BufferGeometry, MeshStandardNodeMaterial, Node, PerspectiveCamera,
 
 import type { Conditions } from "./conditions.ts";
 import type { DrivingFrame } from "./driving.ts";
+import type { Edits } from "./edits.ts";
 import type { Board } from "./fx.ts";
 import type { LakeLayer } from "./lake-stream.ts";
 import type { createPalette } from "./palette.ts";
@@ -58,7 +59,9 @@ export interface LayerContext
     /** The technique switchboard: which option each technique draws and its band edges. */
     fx: Board;
     palette: ReturnType<typeof createPalette>;
-    /** Colliders a layer adds for what it draws; the physics world is built from them after every layer. */
+    /** What was changed in the seeded world. Offer what can change, and redraw it in `watch`. */
+    edits: Edits;
+    /** Colliders a layer adds for what it draws, as seeded; the change log is applied to them later. The physics world is built from them after every layer. */
     solids: Solid[];
     /** Renderers attached at the horizon and at the shorter undergrowth distance. */
     tiles: TileLayer[];

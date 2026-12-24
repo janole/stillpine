@@ -89,6 +89,46 @@ export function dimensions(birch: boolean, young: boolean)
 /** Builds one reusable tree in metres, with its origin on the soil. */
 export function treeShape(birch: boolean, young: boolean, seed: number, near: boolean)
 {
+    const tree = sprout(birch, young, seed, near);
+    trunk(tree);
+    branches(tree);
+    return { wood: tree.wood.geometry(), foliage: tree.foliage.geometry() };
+}
+
+// Growth rings from the heart to the bark, as a share of the radius: tone and paleness.
+const grain = [[0, 0x9a6b3f], [0.3, 0xb98a56], [0.42, 0xa8784a], [0.6, 0xd3ab74], [0.7, 0xc49a64], [0.88, 0xe0bf8c], [1, 0xc9a572]] as const;
+
+/**
+ * The foot of the same tree up to a cut, and the wood it bares. `height` is in the prototype's metres,
+ * `side` the angle the cut came from; the face drops that way and `random` splinters its rim.
+ */
+export function stumpShape(birch: boolean, young: boolean, seed: number, height: number, side: number, random: Random)
+{
+    const tree = sprout(birch, young, seed, true);
+    const { wood, radius, stem } = tree;
+    const splinters = Array.from({ length: detailedSides }, () => (random() - 0.5) * 0.14);
+    const rim = (i: number) => radius * ((splinters[i % detailedSides] ?? 0) - 0.16 * Math.cos(i * tau / detailedSides - side));
+    trunk(tree, [...footRings.filter(y => y < height - radius / 2), height], rim);
+    const face = new Surface();
+    const middle = stem(height);
+    const edge = wood.positions.slice(-3 * (detailedSides + 1));
+    grain.forEach(([share, tone], ring) =>
+    {
+        const colour = new Color(tone).multiplyScalar(0.9 + 0.2 * random());
+        for (let i = 0; i <= detailedSides; i++)
+        {
+            const out = new Vector3().fromArray(edge, 3 * i);
+            face.vertex(middle.clone().lerp(out, share), colour, 0, 0);
+            const j = ring * (detailedSides + 1) + i;
+            const k = j - detailedSides - 1;
+            if (ring && i < detailedSides) {face.indices.push(k, k + 1, j, k + 1, j + 1, j);}
+        }
+    });
+    return { wood: wood.geometry(), face: face.geometry() };
+}
+
+function sprout(birch: boolean, young: boolean, seed: number, near: boolean): Tree
+{
     const random = createRandom(seed);
     const { height, radius } = dimensions(birch, young);
     const wood = new Surface();
@@ -101,10 +141,7 @@ export function treeShape(birch: boolean, young: boolean, seed: number, near: bo
         return new Vector3(lean * y * t, y, 0.023 * y * Math.sin(phase + t * 6) * t);
     };
     const crown = young ? 0.13 : (birch ? 0.22 : 0.49) + random() * 0.16;
-    const tree = { wood, foliage, stem, height, radius, phase, crown, birch, young, near, random };
-    trunk(tree);
-    branches(tree);
-    return { wood: wood.geometry(), foliage: foliage.geometry() };
+    return { wood, foliage, stem, height, radius, phase, crown, birch, young, near, random };
 }
 
 interface Tree
@@ -122,14 +159,23 @@ interface Tree
     random: Random;
 }
 
-function trunk({ wood, stem, height, radius, phase, birch, near }: Tree): void
+const detailedSides = 24;
+const footRings = [-0.46, 0, 0.17, 0.44, 0.78];
+
+function stemRings({ height, near }: Tree): number[]
 {
-    const sides = near ? 24 : 6;
+    const rings = near ? [...footRings] : [-0.46, 0.44];
+    for (let i = 1; i <= 8; i++) { rings.push(height * i * 0.124); }
+    return rings.sort((a, b) => a - b);
+}
+
+// `rim` lifts the vertices of the last ring.
+function trunk(tree: Tree, rings = stemRings(tree), rim?: (i: number) => number): void
+{
+    const { wood, stem, height, radius, phase, birch, near } = tree;
+    const sides = near ? detailedSides : 6;
     const dark = new Color(birch ? 0x564738 : 0x856451);
     const light = new Color(birch ? 0xe7e3d8 : 0xcc8050);
-    const rings = near ? [-0.46, 0, 0.17, 0.44, 0.78] : [-0.46, 0.44];
-    for (let i = 1; i <= 8; i++) { rings.push(height * i * 0.124); }
-    rings.sort((a, b) => a - b);
     for (const y of rings)
     {
         const t = Math.max(0, y / height);
@@ -142,7 +188,8 @@ function trunk({ wood, stem, height, radius, phase, birch, near }: Tree): void
             const colour = dark.clone().lerp(light, Math.min(1, Math.max(0, (birch ? y * 0.82 : t * 2 - 0.28) + 0.12 * Math.sin(5 * a + phase + y))));
             colour.multiplyScalar((1 - flare * 0.57) * (0.92 + 0.08 * Math.sin(9 * a + phase)));
             const j = wood.positions.length / 3;
-            wood.vertex(stem(y).add(radial(a, r, 0)), colour, i / sides + phase, y / 4 + phase);
+            const lift = y === rings.at(-1) ? rim?.(i) ?? 0 : 0;
+            wood.vertex(stem(y).add(radial(a, r, lift)), colour, i / sides + phase, y / 4 + phase);
             if (i === sides) { wood.seams.push([j - sides, j]); }
             const k = j - sides - 1;
             if (k >= 0 && i < sides) { wood.indices.push(k, j, k + 1, k + 1, j, j + 1); }
