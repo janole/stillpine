@@ -51,9 +51,13 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 ## Axe
 
 - `src/axe.ts` - the swing on the left button while the mouse looks: its timing, the Jolt ray from the eye that says what it met, the blow into the change log and the kick of the view. `?fx=felling:off` leaves the click without an axe.
-- `src/axe-pose.ts` - how the axe is held through a swing: a rigid turn about the lower hand that brings the edge into the notch at the blow's slant.
-- `src/axe-layer.ts` - the axe in view. On a camera layer of its own, so the lake does not mirror it. `?off=axe` leaves it out.
+- `src/axe-pose.ts` - how the axe is held through a swing: a rigid turn about the lower hand that brings the edge into the notch at the blow's slant, and where the two hands hold it.
+- `src/axe-layer.ts` - the axe and the arms holding it in view. On a camera layer of their own, so the lake does not mirror them. `?off=axe` leaves both out.
 - `src/axe-shape.ts` - the head and handle, lofted from cross-sections.
+- `src/arms.ts` - the walker's sleeves and gloves as meshes, for anything held in the hands.
+- `src/arm-pose.ts` - bends an arm of fixed length from a shoulder below the view to a fist round a bar, as pure numbers.
+- `src/glove-shape.ts` - a work glove closed round a bar, meshed once from one implicit surface.
+- `src/sleeve-shape.ts` - the jacket's sleeves, laid along the bent arms every frame.
 - `src/axe-sound.ts` - the head through the air, and wood, stone and soil under it.
 - `src/notch.ts` - where a blow lands, how deep a notch gets and the hinge of wood that stays, as pure numbers.
 - `src/notch-shape.ts` - cuts notches out of a tree's bark and builds the bare wood inside them.

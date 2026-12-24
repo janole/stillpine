@@ -27,6 +27,8 @@ interface Aim
     out: readonly [number, number];
     /** For a trunk, how steeply the edge comes down into it, in radians from level. */
     slant?: number;
+    /** For a trunk, how far above its foot, in metres. */
+    above?: number;
 }
 
 /** The axe as it is drawn. */
@@ -99,12 +101,12 @@ export function createAxe(physics: Pick<Physics, "ray">, edits: Edits, { sound, 
         const cut = trunk.id === undefined ? undefined : edits.of(trunk.id);
         const open = cut?.kind === "notch" ? openedBy(cut.marks, { height, side: sideOf(ox, oz) }) : undefined;
         const slant = slants[(open?.hits ?? 0) % 2 === 0 ? 0 : 1];
-        if (!open) {return { at: [trunk.x + out[0] * radius, trunk.y + height, trunk.z + out[1] * radius], out, slant };}
+        if (!open) {return { at: [trunk.x + out[0] * radius, trunk.y + height, trunk.z + out[1] * radius], out, slant, above: height };}
         // Into the bottom of the notch, the way it was opened.
         const angle = open.side * Math.PI / 180;
         const facing = [Math.cos(angle), Math.sin(angle)] as const;
         const left = radius - notchDepth(open.hits, radius);
-        return { at: [trunk.x + facing[0] * left, trunk.y + open.height, trunk.z + facing[1] * left], out: facing, slant };
+        return { at: [trunk.x + facing[0] * left, trunk.y + open.height, trunk.z + facing[1] * left], out: facing, slant, above: open.height };
     };
 
     const strike = (contact: Contact | undefined): Strike =>
