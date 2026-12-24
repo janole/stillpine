@@ -40,6 +40,14 @@ const same = 0.05;
 
 const apart = ([ax, az]: Point, [bx, bz]: Point): number => Math.hypot(bx - ax, bz - az);
 
+// Every corner is held against every other, so rule out most without the root.
+const meets = (a: Point, b: Point): boolean => Math.abs(b[0] - a[0]) < same && Math.abs(b[1] - a[1]) < same && apart(a, b) < same;
+
+/** Whether a point lies in the box around a piece. */
+const beside = (point: Point, a: Point, b: Point): boolean =>
+    point[0] > Math.min(a[0], b[0]) - same && point[0] < Math.max(a[0], b[0]) + same &&
+    point[1] > Math.min(a[1], b[1]) - same && point[1] < Math.max(a[1], b[1]) + same;
+
 /** How far along a to b the point lies, 0 to 1, and its distance from there. */
 function project([px, pz]: Point, [ax, az]: Point, [bx, bz]: Point): { t: number; distance: number }
 {
@@ -56,10 +64,12 @@ function split(path: readonly Point[], others: readonly Point[]): Point[]
     {
         const last = path[i - 1];
         if (!last) {return [corner];}
-        const between = others.filter(other => apart(other, last) > same && apart(other, corner) > same)
+        const between = others.filter(other => beside(other, last, corner) && apart(other, last) > same && apart(other, corner) > same)
             .map(other => ({ other, ...project(other, last, corner) }))
             .filter(({ distance }) => distance < same)
-            .sort((a, b) => a.t - b.t);
+            .sort((a, b) => a.t - b.t)
+            // Two roads may start from the same place.
+            .filter(({ other }, n, sorted) => !sorted.slice(0, n).some(known => meets(known.other, other)));
         return [...between.map(({ other }) => other), corner];
     });
 }
@@ -68,7 +78,7 @@ function split(path: readonly Point[], others: readonly Point[]): Point[]
 export function roadGraph(links: readonly RoadLink[]): Way[]
 {
     const nodes: Node[] = [];
-    const known = (at: Point): Node | undefined => nodes.find(node => apart(node.at, at) < same);
+    const known = (at: Point): Node | undefined => nodes.find(node => meets(node.at, at));
     const mark = (at: Point): void => { if (!known(at)) {nodes.push({ at, ways: [] });} };
     const paths = links.map(link => split(link.path, links.flatMap(other => other === link ? [] : other.path)));
     // Ways stop where a link ends or two links share a corner.
@@ -76,7 +86,7 @@ export function roadGraph(links: readonly RoadLink[]): Way[]
     {
         path.forEach((corner, n) =>
         {
-            if (n === 0 || n === path.length - 1 || paths.some((other, j) => j !== i && other.some(point => apart(point, corner) < same))) {mark(corner);}
+            if (n === 0 || n === path.length - 1 || paths.some((other, j) => j !== i && other.some(point => meets(point, corner)))) {mark(corner);}
         });
     });
     const ways: Way[] = [];

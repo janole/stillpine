@@ -2,6 +2,8 @@ import type { Survey } from "./map-survey.ts";
 import { shoreline } from "./map-survey.ts";
 import type { MapView } from "./map-view.ts";
 import { labelSpots, scaleBar, toCanvas } from "./map-view.ts";
+import type { Landmark } from "./outer-ring.ts";
+import { landmarks } from "./outer-ring.ts";
 import type { Condition, RoadLink } from "./roads.ts";
 import type { Terrain } from "./terrain.ts";
 
@@ -16,7 +18,7 @@ const roadNames: Record<string, string> = {
     cut: "Hakkuutie", marsh: "Suotie", climb: "Mäkitie", ford: "Kahluutie", ridge: "Harjutie",
 };
 
-/** What the maps call a link. */
+/** What the maps call a link. The outer roads go by their names already. */
 export function roadName(link: string): string
 {
     return roadNames[link] ?? link;
@@ -36,6 +38,8 @@ const surfaces: Record<Condition, { fill: string; mark?: string }> = {
     rutted: { fill: "#c99a6b", mark: "#6d4422" },
     wet: { fill: "#e4f1f6", mark: "#3d86ad" },
 };
+
+const landColours: Record<Landmark["kind"], string> = { hill: "#4b5b36", bog: "#2f6361", "clear-cut": "#6a5a27" };
 
 type Pen = CanvasRenderingContext2D;
 
@@ -157,10 +161,11 @@ export function mapPainter(terrain: Terrain)
     const places = [
         ...terrain.lakes.map(({ x, z, name }) => ({ x, z, text: name, colour: "#235a7c" })),
         { x: home.x, z: home.z + 60, text: "Ford", colour: "#235a7c" },
-        { x: 295, z: 330, text: "Kurkisuo", colour: "#2f6361" },
-        { x: -455, z: -150, text: "Länsiaukea", colour: "#6a5a27" },
-        { x: 560, z: -470, text: "Palokangas", colour: "#6a5a27" },
-        { x: -340, z: -20, text: "Kotkanmäki", colour: "#4b5b36" },
+        { x: 295, z: 330, text: "Kurkisuo", colour: landColours.bog },
+        { x: -455, z: -150, text: "Länsiaukea", colour: landColours["clear-cut"] },
+        { x: 560, z: -470, text: "Palokangas", colour: landColours["clear-cut"] },
+        { x: -340, z: -20, text: "Kotkanmäki", colour: landColours.hill },
+        ...landmarks.map(({ x, z, name, kind }) => ({ x, z, text: name, colour: landColours[kind] })),
     ];
     let base: ReturnType<typeof baseMap> | undefined;
     let bank: Path2D | undefined;
