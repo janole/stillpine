@@ -1,5 +1,5 @@
-import { radiusAlong } from "./lakes.ts";
-import { createNoise2, createRandom } from "./noise.ts";
+import { drawnRadius, radiusAlong, shorelines } from "./lakes.ts";
+import { createNoise2, createRandom, smoothstep } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
 import type { WaterSampler } from "./water-sampler.ts";
@@ -24,17 +24,18 @@ function species(short: boolean, choice: number): Species
 /** Grow small colonies on sand and taller stands on the silty slope outside the lip. */
 export function rootedPlants(terrain: Terrain, water: WaterSampler, height: Terrain["height"], stones: readonly Footprint[], sparse: boolean)
 {
-    const random = createRandom(terrain.seed + 851);
-    const patch = createNoise2(terrain.seed + 852);
-    const roots: Root[] = [];
     const { lake } = water;
-    for (let i = 0; i < 540; i++)
+    const random = createRandom(lake.seed + 851);
+    const patch = createNoise2(lake.seed + 852);
+    const roots: Root[] = [];
+    const colonies = shorelines(lake).flatMap(side => Array.from({ length: Math.ceil(540 * side.outline.radius / drawnRadius) }, () => side));
+    for (const { outline, water: wet } of colonies)
     {
         const angle = random() * Math.PI * 2;
-        const bank = radiusAlong(lake.bank, Math.cos(angle), Math.sin(angle));
-        const radius = bank - random() * 11;
-        const cx = lake.x + radius * Math.cos(angle);
-        const cz = lake.z + radius * Math.sin(angle);
+        const bank = radiusAlong(outline, Math.cos(angle), Math.sin(angle));
+        const radius = bank + wet * random() * 11;
+        const cx = outline.x + radius * Math.cos(angle);
+        const cz = outline.z + radius * Math.sin(angle);
         const short = -water.bankDistance(cx, cz) < terrain.shelfWidth(cx, cz);
         const kind = species(short, random());
         const count = short ? 62 : 14;
@@ -60,9 +61,9 @@ export function rootedPlants(terrain: Terrain, water: WaterSampler, height: Terr
 }
 
 /** One sheltered bay beside the approach, with gaps between the little rafts. */
-export function lilyPads(seed: number, water: WaterSampler, approach: Pose, stones: readonly Footprint[], sparse: boolean)
+export function lilyPads(water: WaterSampler, approach: Pose, stones: readonly Footprint[], sparse: boolean)
 {
-    const random = createRandom(seed + 853);
+    const random = createRandom(water.lake.seed + 853);
     const pads: Pad[] = [];
     const sin = Math.sin(approach.yaw);
     const cos = Math.cos(approach.yaw);
@@ -85,4 +86,42 @@ export function lilyPads(seed: number, water: WaterSampler, approach: Pose, ston
         }
     }
     return { centre, pads };
+}
+
+/** The square of water the rafts are stamped onto: texels and metres across. */
+export const padSheet = { size: 1024, span: 10 };
+
+/**
+ * Stamps the rafts into a single local field for the displaced surface itself. Red and green
+ * store premultiplied leaf pigment, blue shelters nearby water, alpha covers it.
+ */
+export function padPixels(centre: Point, pads: readonly Pad[])
+{
+    const { size, span } = padSheet;
+    const pixels = new Uint8Array(size * size * 4);
+    for (const pad of pads)
+    {
+        const cx = (0.5 + (pad.x - centre.x) / span) * size - 0.5;
+        const cz = (0.5 + (pad.z - centre.z) / span) * size - 0.5;
+        const radius = pad.radius * size / span;
+        const extent = radius * 2.4;
+        for (let j = Math.floor(cz - extent); j <= cz + extent; j++)
+        {
+            for (let i = Math.floor(cx - extent); i <= cx + extent; i++)
+            {
+                const n = (j * size + i) * 4;
+                const d = Math.hypot(i - cx, j - cz) / radius;
+                pixels[n + 2] = Math.max(pixels[n + 2] ?? 0, 245 * smoothstep(2.4, 0.85, d));
+                const angle = Math.atan2(j - cz, i - cx) - pad.turn;
+                const edge = 0.94 + 0.06 * Math.cos(angle * 2) + 0.025 * Math.sin(angle * 7);
+                if (d > edge || (d > 0.16 && Math.cos(angle) > 0.985)) {continue;}
+                const vein = Math.max(0, Math.cos(angle * 11 + d * 1.4)) ** 9;
+                const light = (0.63 + 0.42 * d + 0.25 * vein + (d > edge - 0.07 ? 0.24 : 0)) * (0.7 + 0.6 * pad.tone);
+                pixels[n] = light * (15 + 13 * pad.tone);
+                pixels[n + 1] = light * 42;
+                pixels[n + 3] = 255;
+            }
+        }
+    }
+    return pixels;
 }

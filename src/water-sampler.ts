@@ -1,8 +1,13 @@
 import { createDisturbances } from "./disturbances.ts";
-import { shoreField, windFetch } from "./shoaling.ts";
+import { lakeApproach } from "./route.ts";
+import type { FetchMap } from "./shoaling.ts";
+import { windFetch } from "./shoaling.ts";
 import type { Terrain } from "./terrain.ts";
+import type { Pose } from "./walker.ts";
 import type { WaterConditions } from "./water.ts";
-import { waterGrid } from "./water-grid.ts";
+import { waterGrid, waterSurface } from "./water-grid.ts";
+import type { Point, WaterShape } from "./water-shape.ts";
+import { shapeWater } from "./water-shape.ts";
 
 // The basin belongs to the terrain. Walkers and plant roots use its mean shoreline
 // even when the surface used for floating contacts moves.
@@ -21,13 +26,29 @@ export interface WaterSample
     flow: [number, number];
 }
 
-/** Shared queries of one lake's moving water, with a cheap shoreline lookup. `sample` and the still surface also answer beside the other lakes. */
-export function createWaterSampler(terrain: Terrain, conditions?: WaterConditions, lake = terrain.home)
+/** What a worker has prepared for a sampler. */
+export interface WaterData
 {
-    const fetch = windFetch(lake);
-    const field = conditions?.shore === "fetch" || conditions?.shore === "shoal"
-        ? shoreField(terrain, lake, fetch, conditions.shore === "shoal") : undefined;
-    const grid = conditions?.displacement === "mesh" ? waterGrid(terrain, lake, conditions, field) : undefined;
+    shape?: WaterShape;
+    fetch?: FetchMap;
+}
+
+/** Where the finest cells of the surface lie at first: 5 m ahead of whoever stands at the lake. */
+function ahead({ x, z, yaw }: Pose): Point
+{
+    return { x: x - 5 * Math.sin(yaw), z: z - 5 * Math.cos(yaw) };
+}
+
+/** Shared queries of one lake's moving water, with a cheap shoreline lookup. `sample` and the still surface also answer beside the other lakes. */
+export function createWaterSampler(terrain: Terrain, conditions?: WaterConditions, lake = terrain.home, ready: WaterData = {})
+{
+    const fetch = windFetch(lake, 2, ready.fetch);
+    function lay(shape: WaterShape, water: WaterConditions)
+    {
+        const drawn = waterSurface(shape, lake, fetch);
+        return { shape, drawn, grid: waterGrid(shape, drawn, lake, water, terrain.seed) };
+    }
+    let laid = conditions && lay(ready.shape ?? shapeWater(terrain, lake, conditions, fetch, ahead(lakeApproach(terrain, lake))), conditions);
     function sample(x: number, z: number): WaterSample
     {
         const { height: bed, shore: bankDistance } = terrain.surface(x, z);
@@ -40,11 +61,19 @@ export function createWaterSampler(terrain: Terrain, conditions?: WaterCondition
 
     function surface(x: number, z: number, time: number)
     {
-        return grid?.contact(x, z, time) ?? { height: terrain.lakeAt(x, z).level, normal: [0, 1, 0] as const };
+        return laid?.grid?.contact(x, z, time) ?? { height: terrain.lakeAt(x, z).level, normal: [0, 1, 0] as const };
     }
 
     const disturbances = conditions?.disturbances && conditions.disturbances !== "off" ? createDisturbances(sample) : undefined;
-    return { lake, disturbances, meanLevel: lake.level, bankDistance: lake.shore, fetch, field, sample, surface, grid };
+    return {
+        lake, disturbances, meanLevel: lake.level, bankDistance: lake.shore, fetch, sample, surface,
+        /** The surface as drawn, whether or not it moves. */
+        get drawn() {return laid?.drawn;},
+        get shape() {return laid?.shape;},
+        get grid() {return laid?.grid;},
+        /** Replaces the surface with one that is finest elsewhere. */
+        reshape: (shape: WaterShape) => { laid = conditions && lay(shape, conditions); },
+    };
 }
 
 /** Mean water columns and instantaneous contact surfaces shared by scene layers. */

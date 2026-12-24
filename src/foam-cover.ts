@@ -3,16 +3,14 @@ import type { Node } from "three/webgpu";
 import { Vector4 } from "three/webgpu";
 
 import { createFoam, foamCapacity, rockWash } from "./foam.ts";
-import type { shoreRocks } from "./lakebed-placement.ts";
+import type { LakeData } from "./lake-data.ts";
 import type { WaterConditions } from "./water.ts";
 import type { WaterSampler } from "./water-sampler.ts";
 
-/** Pack active patches for a single water draw, independent of the screen and mirror sizes. */
-export function foamCover(water: WaterSampler, conditions: WaterConditions, rocks: ReturnType<typeof shoreRocks>)
+/** Pack active patches for a single water draw, independent of the screen and mirror sizes. `attach` moves the foam to a lake. */
+export function foamCover(conditions: WaterConditions)
 {
-    if (!conditions.foam || conditions.foam === "off") {return undefined;}
     const history = conditions.foam === "history";
-    const foam = createFoam(history, water.sample, water.disturbances, rockWash(rocks, water));
     const slots = Array.from({ length: foamCapacity }, () => new Vector4());
     const offsets = slots.map(() => new Vector4());
     const drift = uniformArray<"vec4">(offsets, "vec4");
@@ -20,8 +18,15 @@ export function foamCover(water: WaterSampler, conditions: WaterConditions, rock
     const bounds = uniform(new Vector4());
     const count = uniform(0, "int");
 
+    let foam: ReturnType<typeof createFoam> | undefined;
     let last = Number.NaN;
     let wind = Number.NaN;
+    function attach(water: WaterSampler, { rocks }: NonNullable<LakeData["foam"]>)
+    {
+        foam = createFoam(history, water.sample, water.disturbances, rockWash(rocks, water));
+        last = Number.NaN;
+    }
+
     function update(time: number)
     {
         if (time === last && wind === conditions.wind) {return;}
@@ -29,7 +34,7 @@ export function foamCover(water: WaterSampler, conditions: WaterConditions, rock
         wind = conditions.wind;
         const box = bounds.value.set(1e6, 1e6, -1e6, -1e6);
         count.value = 0;
-        foam.update(time, conditions.wind, ({ x, z, radius, strength }, vx, vz) =>
+        foam?.update(time, conditions.wind, ({ x, z, radius, strength }, vx, vz) =>
         {
             if (count.value >= slots.length) {return;}
             box.x = Math.min(box.x, x - radius);
@@ -77,5 +82,5 @@ export function foamCover(water: WaterSampler, conditions: WaterConditions, rock
             return amount.mul(froth).mul(wet).mul(0.86);
         })();
     }
-    return { coverage, update };
+    return { attach, coverage, update };
 }

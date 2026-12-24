@@ -4,8 +4,8 @@ import { Vector4 } from "three/webgpu";
 import { disturbanceCapacity } from "./disturbances.ts";
 import type { WaterSampler } from "./water-sampler.ts";
 
-/** Pack active wave fronts for both backends. Width sets the spacing of trailing crests. */
-export function disturbanceSlopes(events: NonNullable<WaterSampler["disturbances"]>)
+/** Pack active wave fronts for both backends. Width sets the spacing of trailing crests. `attach` moves them to a lake. */
+export function disturbanceSlopes()
 {
     const vectors = () => Array.from({ length: disturbanceCapacity }, () => new Vector4());
     const centres = vectors();
@@ -13,10 +13,11 @@ export function disturbanceSlopes(events: NonNullable<WaterSampler["disturbances
     const waves = uniformArray<"vec4">(centres, "vec4");
     const paths = uniformArray<"vec4">(trails, "vec4");
     const count = uniform(0, "int");
+    let events: WaterSampler["disturbances"];
 
     function update(time: number)
     {
-        const packets = events.at(time);
+        const packets = events?.at(time) ?? [];
         count.value = packets.length;
         for (const [i, packet] of packets.entries())
         {
@@ -60,5 +61,5 @@ export function disturbanceSlopes(events: NonNullable<WaterSampler["disturbances
         });
         return sum.mul(smoothstep(0, 0.12, attribute("bankDistance", "float")));
     })();
-    return { update, slope };
+    return { attach: (from: WaterSampler["disturbances"]) => { events = from; }, update, slope };
 }

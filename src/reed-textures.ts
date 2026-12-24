@@ -3,11 +3,10 @@ import { CanvasTexture, SRGBColorSpace } from "three/webgpu";
 import type { Random } from "./noise.ts";
 import { createRandom } from "./noise.ts";
 import type { Clump } from "./reed-placement.ts";
+import { kinds, variants } from "./reed-placement.ts";
 
 // Draw in a metre-wide strip, from the roots upwards. The taller species
 // need more vertical texels to keep their fine seed heads at arm's length.
-export const kinds = ["reed", "clubrush", "horsetail", "sedge"] as const;
-export const variants = 4;
 
 /** Seeded silhouettes shared by the crossed cards and distant impostors. */
 export function reedAtlas(seed: number)

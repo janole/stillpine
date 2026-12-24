@@ -5,13 +5,13 @@ import { buildTile } from "./world-tile.ts";
 
 // One sampler per page. Only the next few nearest tiles are in flight.
 let terrain: Terrain | undefined;
-addEventListener("message", (event: MessageEvent<{ seed: number; bed: BedProfile; tile: Tile }>) =>
+addEventListener("message", (event: MessageEvent<{ seed: number; bed: BedProfile; gravel: boolean; tile: Tile }>) =>
 {
-    const { seed, bed, tile } = event.data;
+    const { seed, bed, gravel, tile } = event.data;
     terrain ??= createTerrain(seed, bed);
-    const data = buildTile(terrain, tile);
+    const data = buildTile(terrain, tile, gravel);
     const { grid, roots } = data;
     const transfer = [roots.buffer];
-    if (grid) {transfer.push(grid.positions.buffer, grid.samples.heights.buffer, grid.surface.buffer, grid.damp.buffer, grid.normals.buffer);}
+    if (grid) {transfer.push(grid.positions.buffer, grid.samples.heights.buffer, grid.surface.buffer, grid.damp.buffer, grid.exposure.buffer, grid.normals.buffer);}
     postMessage(data, { transfer });
 });

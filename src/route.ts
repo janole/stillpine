@@ -1,3 +1,4 @@
+import type { Lake } from "./lakes.ts";
 import type { Terrain } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
 import { wrapAngle } from "./walker.ts";
@@ -54,7 +55,7 @@ export function namedViews(terrain: Terrain): Record<ViewName, Pose>
     const verge = beside(terrain, 12, 1.7);
     const grove = beside(terrain, 8, -10);
     const lake = beside(terrain, terrain.walk.end, 0.6);
-    const shore = bank(terrain);
+    const shore = bank(terrain.roadPoint(terrain.walk.end), terrain.home);
     return {
         bend: { ...bend, yaw: towards(bend, beside(terrain, 34, 0)), pitch: -0.05 },
         verge: { ...verge, yaw: wrapAngle(terrain.roadPoint(12).yaw - 1.25), pitch: -0.85 },
@@ -62,6 +63,22 @@ export function namedViews(terrain: Terrain): Record<ViewName, Pose>
         lake: { ...lake, yaw: towards(lake, terrain.home), pitch: -0.08 },
         shore: { ...shore, yaw: towards(shore, terrain.home), pitch: shorePitch },
     };
+}
+
+/** Where to stand and look at a lake: the `shore` view, or the bank nearest a road. */
+export function lakeApproach(terrain: Terrain, lake: Lake): Pose
+{
+    if (lake === terrain.home) {return namedViews(terrain).shore;}
+    let from = { x: lake.x + 2 * lake.radius, z: lake.z };
+    for (const { path } of terrain.links)
+    {
+        for (const [x, z] of path)
+        {
+            if (Math.hypot(x - lake.x, z - lake.z) < Math.hypot(from.x - lake.x, from.z - lake.z)) {from = { x, z };}
+        }
+    }
+    const at = bank(from, lake);
+    return { ...at, yaw: towards(at, lake), pitch: shorePitch };
 }
 
 /** The scripted walk's pose at a time in seconds, clamped to the route. */
@@ -105,21 +122,21 @@ function trapezoid(t: number): number
 }
 
 /**
- * The point `shoreStand` metres from the waterline on the line from the end of the walk to the
- * lake's centre: down the open slope the lake view looks across, inside its cleared sightline.
+ * The point `shoreStand` metres from the outer waterline on the line from a road to the lake's
+ * centre. From the end of the walk it lies down the open slope the lake view looks across, inside
+ * its cleared sightline.
  */
-function bank(terrain: Terrain): { x: number; z: number }
+function bank(from: { x: number; z: number }, lake: Lake): { x: number; z: number }
 {
-    const from = terrain.roadPoint(terrain.walk.end);
-    const at = (u: number) => ({ x: from.x + (terrain.home.x - from.x) * u, z: from.z + (terrain.home.z - from.z) * u });
-    // The road end is on land and the centre under water, so bisect for the stand-off distance.
+    const at = (u: number) => ({ x: from.x + (lake.x - from.x) * u, z: from.z + (lake.z - from.z) * u });
+    // The road is on land and the centre under water, so bisect for the stand-off distance.
     let dry = 0;
     let wet = 1;
     for (let i = 0; i < 40; i++)
     {
         const mid = (dry + wet) / 2;
         const { x, z } = at(mid);
-        if (terrain.shore(x, z) > shoreStand) {dry = mid;}
+        if (lake.bank.distance(x, z) > shoreStand) {dry = mid;}
         else {wet = mid;}
     }
     return at(dry);

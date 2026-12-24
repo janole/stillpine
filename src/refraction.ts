@@ -7,8 +7,11 @@ import { viewingOptics, waterIndex } from "./water-optics.ts";
 
 // March in metres. A visible rock can intercept the ray well above the terrain.
 // A single depth layer cannot reveal the back of an occluder or anything off screen.
-function trace(scene: SceneCopy, ray: Node<"vec3">)
+function trace(scene: SceneCopy, direction: Node<"vec3">)
 {
+    // Settle the ray first. Left to its first use inside a loop that breaks, the water's normal would be
+    // worked out there at every step, from screen derivatives that are undefined at the edges of things.
+    const ray = direction.toVar();
     const point = (t: Node<"float">) => positionWorld.add(ray.mul(t));
     const gap = (t: Node<"float">) =>
     {

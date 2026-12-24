@@ -37,6 +37,8 @@ export interface Outline extends Circle
 export interface Lake extends Circle
 {
     name: string;
+    /** Places the stones and plants. The world's own seed for the lake at the walk. */
+    seed: number;
     /** Height of the water surface. */
     level: number;
     /** The outer shoreline, as if there were no islands. */
@@ -44,6 +46,8 @@ export interface Lake extends Circle
     islands: readonly Outline[];
     /** Signed horizontal distance to the nearest shoreline: positive on land, negative in the water. Without the outline's bays beyond 100 m. */
     shore: (x: number, z: number) => number;
+    /** Points towards open water from the nearest shoreline: the lake's middle, or away from an island's. Not a unit vector. */
+    offshore: (x: number, z: number) => [number, number];
     /** Radial width of the littoral shelf, in metres. */
     shelfWidth: (x: number, z: number) => number;
     /** Depth of the bed at `distance` metres from the shore. */
@@ -58,8 +62,16 @@ const wander = 14;
 const basin = 60;
 // Beyond this distance nothing asks for more than the nominal circle, which spares distant tiles the noise.
 const roughly = 100;
-// The size the outline's bays were drawn for.
-const drawnRadius = 48;
+/** Outline seed of the lake at the end of the walk. */
+export const homeSeed = 202;
+/** The size the outline's bays and the counts along the bank were chosen for. */
+export const drawnRadius = 48;
+
+/** The outer bank and those of the islands, with the sign of the way to the water along a radius. */
+export function shorelines({ bank, islands }: Lake)
+{
+    return [{ outline: bank, water: -1 }, ...islands.map(outline => ({ outline, water: 1 }))];
+}
 
 /** The outline's radius along a unit direction from its middle. */
 export function radiusAlong({ x, z, radius, distance }: Outline, dx: number, dz: number): number
@@ -111,6 +123,13 @@ export function createLake(spec: LakeSpec & { level: number }, seed: number, bed
         return islands.reduce((distance, island) => Math.max(distance, -island.distance(x, z)), toBank(x, z));
     };
 
+    const offshore = (x: number, z: number): [number, number] =>
+    {
+        const bank = islands.length ? toBank(x, z) : 0;
+        const island = islands.find(({ distance }) => -distance(x, z) > bank);
+        return island ? [x - island.x, z - island.z] : [midX - x, midZ - z];
+    };
+
     // Sample along a circle so each radial profile has one shelf width, even deep in the basin.
     const shelfWidth = (x: number, z: number): number =>
     {
@@ -129,7 +148,10 @@ export function createLake(spec: LakeSpec & { level: number }, seed: number, bed
         return shallow + (deep - shallow) * smoothstep(width, width + 11, distance);
     };
 
-    return { name, x: midX, z: midZ, radius, level, bank: { x: midX, z: midZ, radius, distance: toBank }, islands, shore, shelfWidth, bedDepth };
+    return {
+        name, x: midX, z: midZ, radius, level, seed: seed + Math.imul(spec.seed - homeSeed, 7919),
+        bank: { x: midX, z: midZ, radius, distance: toBank }, islands, shore, offshore, shelfWidth, bedDepth,
+    };
 }
 
 /** A water level below all the ground around a lake, out to the corners of its square of water. */

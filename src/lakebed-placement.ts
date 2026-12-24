@@ -1,4 +1,4 @@
-import { radiusAlong } from "./lakes.ts";
+import { drawnRadius, radiusAlong, shorelines } from "./lakes.ts";
 import { createNoise2, createRandom, smoothstep } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
@@ -10,9 +10,9 @@ import type { WaterSampler } from "./water-sampler.ts";
 /** Submerged stones and fallen limbs anchored to the ground triangles. */
 export function placeLakebed(terrain: Terrain, trees: readonly TreeSpot[], height: Terrain["height"], { lake, fetch }: Pick<WaterSampler, "lake" | "fetch">)
 {
-    const { shore, seed } = terrain;
-    const random = createRandom(seed + 810);
-    const scatter = createNoise2(seed + 811);
+    const { shore } = terrain;
+    const random = createRandom(lake.seed + 810);
+    const scatter = createNoise2(lake.seed + 811);
     const stones = [];
     const span = lake.radius + 16;
     for (let i = -span; i < span; i += 0.5)
@@ -41,7 +41,8 @@ export function placeLakebed(terrain: Terrain, trees: readonly TreeSpot[], heigh
     {
         const bank = shore(tree.x, tree.z);
         if (bank > 8 || tree.height < bank + 5 || random() > 0.16) {continue;}
-        const heading = Math.atan2(lake.z - tree.z, lake.x - tree.x) + (random() - 0.5) * 0.5;
+        const [dx, dz] = lake.offshore(tree.x, tree.z);
+        const heading = Math.atan2(dz, dx) + (random() - 0.5) * 0.5;
         const point = (d: number) =>
         {
             const x = tree.x + d * Math.cos(heading);
@@ -59,23 +60,26 @@ export function placeLakebed(terrain: Terrain, trees: readonly TreeSpot[], heigh
 }
 
 /** Share the original shoreline erratics and their random sequence with plant placement. */
-export function shoreRocks({ seed, roadAt }: Terrain, water: WaterSampler)
+export function shoreRocks({ roadAt }: Terrain, water: WaterSampler)
 {
     const { lake } = water;
     const rocks = [];
-    const random = createRandom(seed + 642);
-    for (let i = 0; i < 320; i++)
+    const random = createRandom(lake.seed + 642);
+    for (const { outline, water: wet } of shorelines(lake))
     {
-        const angle = Math.floor(i / 10) * 2.4 + (random() - 0.5) * 0.19;
-        const dx = Math.cos(angle);
-        const dz = Math.sin(angle);
-        const radius = radiusAlong(lake.bank, dx, dz) + 4 * random() - 1.5;
-        const x = lake.x + dx * radius;
-        const z = lake.z + dz * radius;
-        const size = 0.23 + random() ** 3 * 1.55;
-        const y = water.sample(x, z).bed;
-        const rotation = [random() * 0.4, random() * Math.PI, random() * 0.45] as const;
-        rocks.push({ x, y, z, radius: size, rotation, scale: 0.35 + random() * 0.38, tone: 0.5 + random() });
+        for (let i = 0; i < 320 * outline.radius / drawnRadius; i++)
+        {
+            const angle = Math.floor(i / 10) * 2.4 + (random() - 0.5) * 0.19;
+            const dx = Math.cos(angle);
+            const dz = Math.sin(angle);
+            const radius = radiusAlong(outline, dx, dz) - wet * 4 * random() + wet * 1.5;
+            const x = outline.x + dx * radius;
+            const z = outline.z + dz * radius;
+            const size = 0.23 + random() ** 3 * 1.55;
+            const y = water.sample(x, z).bed;
+            const rotation = [random() * 0.4, random() * Math.PI, random() * 0.45] as const;
+            rocks.push({ x, y, z, radius: size, rotation, scale: 0.35 + random() * 0.38, tone: 0.5 + random() });
+        }
     }
     // Thin after drawing all random numbers to keep the other banks unchanged.
     return rocks.filter(rock => roadAt(rock.x, rock.z).edge > rock.radius);
@@ -86,8 +90,7 @@ export function bankExposure({ lake, fetch }: Pick<WaterSampler, "lake" | "fetch
 {
     if (shore > -1)
     {
-        const dx = lake.x - x;
-        const dz = lake.z - z;
+        const [dx, dz] = lake.offshore(x, z);
         const scale = (shore + 1) / Math.hypot(dx, dz);
         x += dx * scale;
         z += dz * scale;
@@ -98,20 +101,19 @@ export function bankExposure({ lake, fetch }: Pick<WaterSampler, "lake" | "fetch
 /** Fixed aprons around erratics, with gaps and a few independent pockets between them. */
 export function shorePebbles(terrain: Terrain, water: WaterSampler, height: Terrain["height"])
 {
-    const random = createRandom(terrain.seed + 813);
     const { lake } = water;
+    const random = createRandom(lake.seed + 813);
     const stones: ReturnType<typeof placeLakebed>["stones"] = [];
     const rocks = shoreRocks(terrain, water);
-    for (let i = 0; i < rocks.length + 160; i++)
+    const pockets = shorelines(lake).flatMap(({ outline }) => Array.from({ length: Math.ceil(160 * outline.radius / drawnRadius) }, () => outline));
+    for (const around of [...rocks, ...pockets])
     {
-        const rock = rocks[i];
         const angle = random() * Math.PI * 2;
         const dx = Math.cos(angle);
         const dz = Math.sin(angle);
-        const distance = rock ? rock.radius + 0.15
-            : radiusAlong(lake.bank, dx, dz) + random() * 3 - 1.5;
-        const cx = (rock?.x ?? lake.x) + dx * distance;
-        const cz = (rock?.z ?? lake.z) + dz * distance;
+        const distance = "distance" in around ? radiusAlong(around, dx, dz) + random() * 3 - 1.5 : around.radius + 0.15;
+        const cx = around.x + dx * distance;
+        const cz = around.z + dz * distance;
         const open = bankExposure(water, cx, cz, terrain.shore(cx, cz));
         const count = 2 + random() * (5 + 6 * open);
         for (let n = 0; n < count; n++)

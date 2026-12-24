@@ -73,6 +73,15 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   menu does, and `stillpine.light()` names it. The next
   frame compiles the new shaders. Add `&shafts=off` to leave out the beams, for
   comparing the picture and the GPU time.
+- **Lakes.** `stillpine.lake()` names the loaded lake and says how far off its
+  bank is, whether it is `ready` and `visible`, and what loading it cost: the
+  worker's `buildMs`, then `attachMs` over `attachFrames` with the worst step.
+  `stillpine.memory()` counts three.js's geometries, textures and programs and
+  their bytes. Move with `stillpine.place({ x, z, yaw, pitch })`: small steps
+  load in the background, a jump builds the lake at once. To test one that
+  doesn't ship, add it to `furtherLakes` in `src/lakes.ts` locally. Compare
+  frame times with the same path without it, and the memory at one far place
+  before and after ten visits, once `stillpine.stream().waiting` is 0.
 - **Physics.** `stillpine.physics` reports Jolt's `loadMs`, the `waitMs` the
   page spent waiting for it, the world's `buildMs`, and `stepTime()` (CPU time
   per 60 Hz step over the last 600 steps). `physics.drop(x, z)` drops a 20 cm

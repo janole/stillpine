@@ -112,12 +112,12 @@ function startle(school: School, eye: Point, bank: number)
     }
 }
 
-/** Fixed steps make a paused frame and a replay independent of display refresh. */
-export function createShoals(seed: number, shore: Pose, water: WaterSampler)
+/** Fixed steps make a paused frame and a replay independent of display refresh. `start` is the scene clock when the shoals appear. */
+export function createShoals(seed: number, shore: Pose, water: WaterSampler, start = 0)
 {
     const initial = populate(seed, shore, water);
     let schools = structuredClone(initial);
-    let tick = 0;
+    let tick = Math.floor(start * rate);
     let retract: (() => void) | undefined;
 
     function update(time: number, eye: Point)

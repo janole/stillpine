@@ -1,7 +1,12 @@
 import { moistureField } from "./floor-placement.ts";
+import { groundGrid } from "./ground-grid.ts";
+import { bankExposure } from "./lakebed-placement.ts";
+import type { Lake } from "./lakes.ts";
 import { createRandom, smoothstep } from "./noise.ts";
+import { windFetch } from "./shoaling.ts";
 import type { Terrain } from "./terrain.ts";
-import { placeTrees } from "./tree-placement.ts";
+import type { TreeSpot } from "./tree-placement.ts";
+import { placeTrees, placeWalkTrees } from "./tree-placement.ts";
 
 // Ten tiles span the resident walk. Both sides share the last row of samples,
 // with an extra unused row and column for Jolt's even block count.
@@ -32,13 +37,35 @@ export function distanceTo(tile: Tile, x: number, z: number): number
     return Math.hypot(Math.max(tile.x - x, x - tile.x - span, 0), Math.max(tile.z - z, z - tile.z - span, 0));
 }
 
-function ground(terrain: Terrain, tile: Tile)
+/** Sediment reflects prevailing exposure, from zero in the lee to one. `bank` carries it up the dry bank for the gravel there. */
+export function sedimentExposure(lake: Lake, fetch: ReturnType<typeof windFetch>, bank: boolean)
+{
+    return (x: number, y: number, z: number, shore: number) =>
+    {
+        if (bank && shore < 5 && shore > -1) {return bankExposure({ lake, fetch }, x, z, shore);}
+        return y < lake.level ? Math.min(1, fetch(x, z) / lake.radius) : 0;
+    };
+}
+
+// Metre rows are fine enough for the sediment and quick enough not to hold up the next tiles.
+const winds = new WeakMap<Lake, ReturnType<typeof windFetch>>();
+function windAt(lake: Lake)
+{
+    const known = winds.get(lake) ?? windFetch(lake, 1);
+    winds.set(lake, known);
+    return known;
+}
+
+function ground(terrain: Terrain, tile: Tile, gravel: boolean)
 {
     const count = side + 1;
     const heights = new Float32Array(count * count);
     const positions = new Float32Array(side * side * 3);
     const surface = new Float32Array(side * side * 4);
     const damp = new Float32Array(side * side);
+    const exposure = new Float32Array(side * side);
+    const lake = terrain.lakeAt(tile.x + span / 2, tile.z + span / 2);
+    const exposed = sedimentExposure(lake, windAt(lake), gravel);
     const normals = new Float32Array(positions.length);
     const moisture = moistureField(terrain);
     for (let j = 0; j < side; j++)
@@ -53,6 +80,7 @@ function ground(terrain: Terrain, tile: Tile)
             positions.set([x, height, z], k * 3);
             surface.set([road.edge, road.track, road.damp, shore], k * 4);
             damp[k] = moisture(x, z, shore);
+            if (shore < 5) {exposure[k] = exposed(x, height, z, shore);}
         }
     }
     // Central differences on both sides of each seam, using a half-step halo.
@@ -69,7 +97,7 @@ function ground(terrain: Terrain, tile: Tile)
         }
     }
     const samples = { heights, count, spacing: 0.5, origin: { x: tile.x, z: tile.z } };
-    return { samples, positions, surface, damp, normals };
+    return { samples, positions, surface, damp, exposure, normals };
 }
 
 /** Height on the same diagonal as Jolt's top-left to bottom-right split. */
@@ -79,19 +107,76 @@ export function tileHeight(tile: Tile, positions: Float32Array, x: number, z: nu
     const v = (z - tile.z) * 2;
     const i = Math.min(intervals - 1, Math.floor(u));
     const j = Math.min(intervals - 1, Math.floor(v));
-    const sample = (a: number, b: number) => positions[((j + b) * side + i + a) * 3 + 1] ?? 0;
-    const s = u - i;
-    const t = v - j;
+    return onTriangles((a, b) => positions[((j + b) * side + i + a) * 3 + 1] ?? 0, u - i, v - j);
+}
+
+function onTriangles(sample: (a: number, b: number) => number, s: number, t: number)
+{
     return sample(0, 0) * (1 - Math.max(s, t)) + sample(1, 1) * Math.min(s, t) +
         (s > t ? sample(1, 0) * (s - t) : sample(0, 1) * (t - s));
 }
 
+/** Height of the drawn ground anywhere: the walk's own grid, and beyond it the triangles of the tiles. */
+export function drawnHeight(terrain: Terrain)
+{
+    const { core } = terrain;
+    const corners = new Map<string, number>();
+    let walk: ReturnType<typeof groundGrid>["meshHeight"] | undefined;
+    const corner = (i: number, j: number) =>
+    {
+        const key = i + "," + j;
+        const known = corners.get(key);
+        if (known !== undefined) {return known;}
+        const height = Math.fround(terrain.height(i / 2, j / 2));
+        corners.set(key, height);
+        return height;
+    };
+    return (x: number, z: number) =>
+    {
+        if (Math.max(Math.abs(x - core.x), Math.abs(z - core.z)) < core.radius)
+        {
+            walk ??= groundGrid(terrain).meshHeight;
+            return walk(x, z);
+        }
+        const i = Math.floor(2 * x);
+        const j = Math.floor(2 * z);
+        return onTriangles((a, b) => corner(i + a, j + b), 2 * x - i, 2 * z - j);
+    };
+}
+
+/** The trees within `reach` metres of a lake's nominal circle, as the walk and the tiles have them. */
+export function treesAround(terrain: Terrain, { x, z, radius }: Lake, reach: number): TreeSpot[]
+{
+    const near = (tree: TreeSpot) => Math.hypot(tree.x - x, tree.z - z) < radius + reach;
+    const trees: TreeSpot[] = [];
+    const steps = Math.ceil((radius + reach) / span) + 1;
+    const middle = tileAt(terrain, x, z);
+    let core = false;
+    for (let i = -steps; i <= steps; i++)
+    {
+        for (let j = -steps; j <= steps; j++)
+        {
+            const tile = tileAt(terrain, middle.x + i * span, middle.z + j * span);
+            const distance = Math.hypot(tile.x + span / 2 - x, tile.z + span / 2 - z);
+            if (Math.abs(distance - radius) > reach + span) {continue;}
+            core ||= tile.core;
+            if (!tile.core) {trees.push(...tileTrees(terrain, tile));}
+        }
+    }
+    return [...core ? placeWalkTrees(terrain) : [], ...trees].filter(near);
+}
+
+function tileTrees(terrain: Terrain, tile: Tile)
+{
+    return placeTrees(terrain, [], [], { x: tile.x + span / 2, z: tile.z + span / 2, radius: span / 2 });
+}
+
 /** Seed a tile independently of travel direction and worker queue order. */
-export function buildTile(terrain: Terrain, tile: Tile)
+export function buildTile(terrain: Terrain, tile: Tile, gravel = false)
 {
     const start = performance.now();
-    const grid = tile.core ? undefined : ground(terrain, tile);
-    const trees = tile.core ? [] : placeTrees(terrain, [], [], { x: tile.x + span / 2, z: tile.z + span / 2, radius: span / 2 });
+    const grid = tile.core ? undefined : ground(terrain, tile, gravel);
+    const trees = tile.core ? [] : tileTrees(terrain, tile);
     const random = createRandom(terrain.seed + Math.imul(tile.x, 3571) + Math.imul(tile.z, 9001));
     // Pack plant roots for transfer. Thin the new grass into the walk's existing planting.
     const roots = [];
@@ -100,7 +185,7 @@ export function buildTile(terrain: Terrain, tile: Tile)
         const x = tile.x + random() * span;
         const z = tile.z + random() * span;
         const road = terrain.roadAt(x, z);
-        if (road.edge < 0 || (tile.core && terrain.shore(x, z) < 1)) {continue;}
+        if (road.edge < 0 || terrain.shore(x, z) < 1) {continue;}
         const walk = Math.hypot(road.distance, Math.max(0, -road.along, road.along - terrain.walk.end));
         if (tile.core && road.link === "bend" && random() > smoothstep(19, 30, walk)) {continue;}
         if (trees.some(tree => (tree.x - x) ** 2 + (tree.z - z) ** 2 < (tree.radius + 0.17) ** 2)) {continue;}

@@ -1,5 +1,5 @@
 import { attribute, color, float, mix, mx_noise_float, normalWorld, positionWorld, smoothstep, texture, transformNormalToView, vec3 } from "three/tsl";
-import type { DataTexture } from "three/webgpu";
+import type { DataTexture, Node } from "three/webgpu";
 
 import type { LayerContext } from "./layer.ts";
 
@@ -7,11 +7,10 @@ import type { LayerContext } from "./layer.ts";
 // stretching the UVs keeps individual chips still across exposure gradients.
 
 /** Blend exposed chip tops into sand, then let sheltered fines bury the relief. */
-export function dressBank(ground: NonNullable<LayerContext["ground"]>, level: number, tile: DataTexture)
+export function dressBank(ground: NonNullable<LayerContext["ground"]>, depth: Node<"float">, tile: DataTexture)
 {
     const { material } = ground;
     const surface = attribute("surface", "vec4");
-    const depth = float(level).sub(positionWorld.y);
     const xz = positionWorld.xz;
     const chips = texture(tile, xz.mul(0.64));
     const grit = texture(tile, xz.yx.mul(2.27));
