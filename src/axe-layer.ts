@@ -1,9 +1,11 @@
-import { Group, Matrix4, Mesh, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
+import { Group, Matrix4, Mesh, Vector3 } from "three/webgpu";
 
 import { createArms } from "./arms.ts";
 import { axeArms, axeHold, upperHand } from "./axe-pose.ts";
 import { axeShape, gripBelow } from "./axe-shape.ts";
+import { wornAsh, wornSteel } from "./axe-wear.ts";
 import type { Layer } from "./layer.ts";
+import { reflectedLight } from "./reflected-light.ts";
 
 // The axe in view and the arms that hold it (`axe.ts` swings it, `axe-pose.ts` holds it). A camera
 // layer of their own keeps them out of the lake's mirror, where they would float without a body, and
@@ -12,13 +14,13 @@ import type { Layer } from "./layer.ts";
 /** The axe held by the walker. */
 export const axeLayer: Layer = {
     name: "axe",
-    add: ({ scene, camera, fx }) =>
+    add: ({ scene, camera, conditions, fx }) =>
     {
         const shape = axeShape();
-        const steel = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.35 });
-        const ash = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.62 });
+        const light = reflectedLight(conditions.current().daylight);
+        conditions.watch(({ daylight }) => { light.set(daylight); });
         const axe = new Group();
-        for (const [geometry, material] of [[shape.head, steel], [shape.handle, ash]] as const)
+        for (const [geometry, material] of [[shape.head, wornSteel(light)], [shape.handle, wornAsh(light)]] as const)
         {
             const mesh = new Mesh(geometry, material);
             mesh.receiveShadow = true;

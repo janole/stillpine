@@ -36,7 +36,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/vehicle-parts.ts` - batches the rigid parts of a body or wheel into one coloured mesh.
 - `src/panel-mesh.ts` - trims body panels out of one implicit surface, with normals from that surface and rolled edges.
 - `src/wagon-body.ts` - curved bonnet and the panels around all four wheels of the 4×4, drawn unless `?off=bodywork` is set.
-- `src/wagon-paint.ts` - clear coat for the 4×4 with a procedural forest and sky reflection, shared with the glass and misty in the morning, drawn unless `?off=paint` is set.
+- `src/wagon-paint.ts` - clear coat for the 4×4 that mirrors forest and sky, drawn unless `?off=paint` is set.
+- `src/reflected-light.ts` - the procedural forest and sky that paint, glass and the axe's steel mirror, misty in the morning.
 - `src/running-gear.ts` - tread, steel wheels and moving contact shade on the terrain.
 - `src/instruments.ts` - printed dial textures, pivoting needles and a gear display updated on shifts.
 - `src/wagon-cockpit.ts` - utility cabin trim, instrument placement and steering column driven by the front wheel angle.
@@ -54,6 +55,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/axe-pose.ts` - how the axe is held through a swing: a rigid turn about the lower hand that brings the edge into the notch at the blow's slant, and where the two hands hold it.
 - `src/axe-layer.ts` - the axe and the arms holding it in view. On a camera layer of their own, so the lake does not mirror them. `?off=axe` leaves both out.
 - `src/axe-shape.ts` - the head and handle, lofted from cross-sections.
+- `src/axe-wear.ts` - its worn steel and ash, and the shade head and handle throw on each other where they meet.
 - `src/arms.ts` - the walker's sleeves and gloves as meshes, for anything held in the hands.
 - `src/arm-pose.ts` - bends an arm of fixed length from a shoulder below the view to a fist round a bar, as pure numbers.
 - `src/glove-shape.ts` - a work glove closed round a bar, meshed once from one implicit surface.
