@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { furtherLakes, mistLevel, openness, radiusAlong } from "../src/lakes.ts";
+import { footprintsNear } from "../src/footprints.ts";
+import { furtherLakes, lowGround, mistLevel, radiusAlong } from "../src/lakes.ts";
 import { surveyWorld } from "../src/map-survey.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { lakeOpenings } from "../src/tree-placement.ts";
 import { createWaterSampler } from "../src/water-sampler.ts";
 import { buildTile, tileAt, treesAround } from "../src/world-tile.ts";
 
-// Six lakes from 25 to 150 m in radius around the one at the walk, more than the world has yet.
+// Six lakes from 25 to 150 m in radius around the one at the walk, placed as in the world but without its openings and dressing.
 
 const further = [
     { name: "opening", x: -455, z: 478, radius: 60, seed: 901 },
@@ -27,9 +28,9 @@ const terrain = createTerrain(1, "shelf", further);
 const named = name => terrain.lakes.find(lake => lake.name === name);
 const bearings = Array.from({ length: 72 }, (_, i) => [Math.cos(i * Math.PI / 36), Math.sin(i * Math.PI / 36)]);
 
-test("the world has two lakes and the list keeps the one at the walk first", () =>
+test("the world has seven lakes and the list keeps the one at the walk first", () =>
 {
-    assert.deepEqual(createTerrain(1, "shelf").lakes.map(({ name }) => name), ["Hopealampi", "Kuikkajärvi"]);
+    assert.deepEqual(createTerrain(1, "shelf").lakes.map(({ name }) => name), ["Hopealampi", "Kuikkajärvi", "Siikajärvi", "Kaakkurilampi", "Haukijärvi", "Suurselkä", "Mustalampi"]);
     assert.deepEqual(plain.lakes.map(({ name }) => name), ["Hopealampi"]);
     assert.equal(plain.lakes[0], plain.home);
     assert.equal(terrain.lakes[0], terrain.home);
@@ -108,7 +109,8 @@ test("land beside a new lake stays above it without cliffs and meets the old gro
                     assert.ok(height > lake.level, `${lake.name} spills at ${x}, ${z}`);
                 }
                 const slope = Math.hypot(terrain.height(x + 0.5, z) - height, terrain.height(x, z + 0.5) - height) * 2;
-                assert.ok(slope < 1, `slope ${slope} beside ${lake.name}`);
+                // A road cut level into the slope steepens the bank beside it a little.
+                assert.ok(slope < 1.1, `slope ${slope} beside ${lake.name}`);
             }
         }
     }
@@ -181,6 +183,19 @@ test("the mist lies on each lake and glides between their levels", () =>
         }
         near(last, home.level, 1e-9, "arrived");
     }
+    // A local lake keeps its mist to itself.
+    const world = createTerrain(1, "shelf");
+    const [, kuikkajarvi, ...local] = world.lakes;
+    for (const lake of local)
+    {
+        const at = distance => [lake.x + lake.radius + distance, lake.z];
+        assert.equal(mistLevel(world.lakes, ...at(50)), lake.level);
+        const without = mistLevel([world.home, kuikkajarvi], ...at(310));
+        assert.equal(mistLevel(world.lakes, ...at(310)), without);
+        near(mistLevel(world.lakes, ...at(299)), without, 0.05, "end of its reach");
+        const half = mistLevel(world.lakes, ...at(180));
+        assert.ok(half > Math.min(lake.level, without) && half < Math.max(lake.level, without));
+    }
 });
 
 test("a sampler reads the moving water of its lake and the still columns of the others", () =>
@@ -223,7 +238,7 @@ test("Kuikkajärvi opens straight ahead at the foot of the hill road", () =>
     {
         const world = createTerrain(seed, "shelf");
         const [, lake] = world.lakes;
-        const unopened = createTerrain(seed, "shelf", [{ ...spec, opening: undefined }]);
+        const unopened = createTerrain(seed, "shelf", [{ ...spec, openings: [] }]);
         const before = treesAround(unopened, unopened.lakes[1], 60);
         const trees = treesAround(world, lake, 60);
         assert.ok(trees.length < before.length && trees.length > before.length * 0.8, `${before.length - trees.length} of ${before.length} trees cleared`);
@@ -253,11 +268,118 @@ test("Kuikkajärvi opens straight ahead at the foot of the hill road", () =>
 test("an opening fades out beside its corridor and ends in the water", () =>
 {
     const world = createTerrain(1, "shelf");
-    const [home, lake] = world.lakes;
-    assert.equal(openness(home, home.x, home.z + 50), 0);
-    assert.equal(openness(lake, -458, 400), 1);
-    assert.equal(openness(lake, -400, 400), 0);
-    assert.equal(openness(lake, lake.x, lake.z + 70), 0);
-    assert.equal(lakeOpenings(world).length, 1);
+    const [home, lake, siikajarvi] = world.lakes;
+    assert.equal(lowGround(home, home.x, home.z + 50), 0);
+    assert.equal(lowGround(lake, -458, 400), 15);
+    assert.equal(lowGround(lake, -400, 400), 0);
+    assert.equal(lowGround(lake, lake.x, lake.z + 70), 0);
+    assert.equal(lowGround(siikajarvi, 0, -1303), 25);
+    assert.equal(lakeOpenings(world).length, furtherLakes.flatMap(({ openings = [] }) => openings).length);
     assert.equal(lakeOpenings(plain).length, 0);
+});
+
+test("roads beside the lakes stay dry and gentle, whatever the seed", () =>
+{
+    for (const seed of [1, 7, 42])
+    {
+        const world = createTerrain(seed, "shelf");
+        const seen = new Set();
+        for (const { name, path } of world.links)
+        {
+            const ground = [];
+            for (let i = 1; i < path.length; i++)
+            {
+                const [[ax, az], [bx, bz]] = [path[i - 1], path[i]];
+                const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 2);
+                for (let s = 0; s < steps; s++) {ground.push([ax + (bx - ax) * s / steps, az + (bz - az) * s / steps]);}
+            }
+            for (let i = 3; i < ground.length; i++)
+            {
+                const [x, z] = ground[i];
+                const lake = world.lakeAt(x, z);
+                if (lake === world.home || world.shore(x, z) > lake.basin) {continue;}
+                seen.add(lake.name);
+                const height = world.height(x, z);
+                assert.ok(height > lake.level + 0.3, `seed ${seed}: ${name} is wet at ${x}, ${z}`);
+                const [px, pz] = ground[i - 3];
+                const grade = (height - world.height(px, pz)) / Math.hypot(x - px, z - pz);
+                assert.ok(Math.abs(grade) < 0.16, `seed ${seed}: ${name} climbs ${grade} at ${x}, ${z}`);
+            }
+        }
+        assert.equal(seen.size, 6, "every new lake has a road beside it");
+        for (const lake of world.lakes.slice(1))
+        {
+            const reach = lake.radius + 75;
+            for (let x = lake.x - reach; x <= lake.x + reach; x += 5)
+            {
+                for (let z = lake.z - reach; z <= lake.z + reach; z += 5)
+                {
+                    if (world.shore(x, z) < 1) {continue;}
+                    const height = world.height(x, z);
+                    const slope = Math.hypot(world.height(x + 0.5, z) - height, world.height(x, z + 0.5) - height) * 2;
+                    assert.ok(slope < 1.1, `seed ${seed}: slope ${slope} beside ${lake.name} at ${x}, ${z}`);
+                }
+            }
+        }
+    }
+});
+
+test("every opening shows water from the road, past the trees", () =>
+{
+    for (const seed of [1, 7, 42])
+    {
+        const world = createTerrain(seed, "shelf");
+        for (const lake of world.lakes.slice(1))
+        {
+            const trees = lake.openings.length ? treesAround(world, lake, 60) : [];
+            for (const { x, z } of lake.openings)
+            {
+                const from = world.height(x, z) + 1.4;
+                const length = Math.hypot(lake.x - x, lake.z - z);
+                const [dx, dz] = [(lake.x - x) / length, (lake.z - z) / length];
+                // The first water that nothing hides, out to where the haze takes it.
+                let steepest = -Infinity;
+                let seen = Infinity;
+                let ashore = true;
+                for (let d = 4; d < 170 && seen === Infinity; d++)
+                {
+                    const at = [x + dx * d, z + dz * d];
+                    // Past the bank, an island may bring its own trees.
+                    ashore &&= world.shore(...at) > 0;
+                    assert.ok(!ashore || trees.every(tree => Math.hypot(tree.x - at[0], tree.z - at[1]) > 1), `seed ${seed}: a tree before ${lake.name}`);
+                    if (world.shore(...at) < 0 && (lake.level - from) / d >= steepest) {seen = d;}
+                    steepest = Math.max(steepest, (world.height(...at) - from) / d);
+                }
+                assert.ok(seen < 130, `seed ${seed}: ${lake.name} is hidden from ${x}, ${z}`);
+            }
+        }
+    }
+});
+
+test("Suurselkä's islands stand near the road and keep their trees", () =>
+{
+    const world = createTerrain(1, "shelf");
+    const lake = world.lakes.find(({ name }) => name === "Suurselkä");
+    const { path } = world.links.find(({ name }) => name === "Selkätie");
+    assert.equal(lake.islands.length, 3);
+    for (const island of lake.islands)
+    {
+        assert.ok(Math.min(...path.map(([x, z]) => Math.hypot(x - island.x, z - island.z))) < 125);
+        const trees = treesAround(world, island, 20).filter(tree => island.distance(tree.x, tree.z) < 0);
+        assert.ok(trees.length, `no trees at ${island.x}, ${island.z}`);
+    }
+});
+
+test("plants ask only the stones that may touch them", () =>
+{
+    const stones = Array.from({ length: 300 }, (_, i) => ({ x: Math.sin(i * 12.9) * 20, z: Math.cos(i * 78.2) * 20, radius: 0.1 + i % 30 / 10 }));
+    const nearby = footprintsNear(stones);
+    for (let i = 0; i < 500; i++)
+    {
+        const [x, z] = [Math.sin(i * 3.7) * 22, Math.cos(i * 5.3) * 22];
+        const touching = stones.filter(stone => Math.hypot(stone.x - x, stone.z - z) < stone.radius + 0.2);
+        const found = nearby(x, z);
+        assert.ok(touching.every(stone => found.includes(stone)));
+        assert.ok(found.length < stones.length / 2);
+    }
 });

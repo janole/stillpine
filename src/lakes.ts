@@ -20,6 +20,12 @@ export interface LakeSpec extends Circle
     level?: number;
     /** Metres below that ground, just enough to hold the water if left out. A deeper lake shows more of itself from a road. */
     below?: number;
+    /** How far beyond the bank the ground is shaped, in metres. Shorter spares a road beside it, at the price of a steeper slope. */
+    basin?: number;
+    /** Height of the low bank along the water, in metres. */
+    rise?: number;
+    /** Whether its mist stays around it. Otherwise it also counts towards the level of the mist everywhere else. */
+    local?: boolean;
     /** The page's own profile if left out. */
     bed?: BedProfile;
     /** Nominal island outlines in world metres, inside the bank. */
@@ -27,7 +33,21 @@ export interface LakeSpec extends Circle
     /** Keeps the southern bank round for a road that wades across it. */
     ford?: boolean;
     /** Where the stand opens onto the water. */
-    opening?: Opening;
+    openings?: readonly Opening[];
+    dressing?: Partial<Dressing>;
+}
+
+/** What grows and lies along a lake's banks. The numbers are one at the lake the walk leads to. */
+export interface Dressing
+{
+    /** How far the reed beds spread into the open. */
+    reeds: number;
+    /** Whether reeds and clubrush stand in the water, or only sedge and horsetail along its edge. */
+    tall: boolean;
+    /** Number of stones, on the bank and under the water. */
+    stones: number;
+    /** Width of the shallow shelf before the bed drops. */
+    shelf: number;
 }
 
 /** A gap in the trees towards the lake's middle: where it starts, half its width there and how much that grows per metre. */
@@ -37,6 +57,8 @@ export interface Opening
     z: number;
     width: number;
     spread: number;
+    /** Metres from the water on which the ground stays low in it, 15 if left out. */
+    low?: number;
 }
 
 /** A closed outline that wobbles around a circle. */
@@ -54,7 +76,12 @@ export interface Lake extends Circle
     seed: number;
     /** Height of the water surface. */
     level: number;
-    opening?: Opening;
+    basin: number;
+    rise: number;
+    /** Whether it leaves the mist alone beyond its surroundings. */
+    local: boolean;
+    openings: readonly Opening[];
+    dressing: Dressing;
     /** The outer shoreline, as if there were no islands. */
     bank: Outline;
     islands: readonly Outline[];
@@ -71,12 +98,31 @@ export interface Lake extends Circle
 /** The lakes besides the one at the end of the walk. */
 export const furtherLakes: readonly LakeSpec[] = [
     // Straight ahead at the foot of the hill road, beyond its junction with the marsh road.
-    { name: "Kuikkajärvi", x: -455, z: 478, radius: 60, seed: 947, below: 2.4, opening: { x: -460, z: 360, width: 6, spread: 0.3 } },
+    { name: "Kuikkajärvi", x: -455, z: 478, radius: 60, seed: 947, below: 2.4, openings: [{ x: -460, z: 360, width: 6, spread: 0.3 }] },
+    // A clear forest lake over a wide sandy shelf. From the south it shows ahead through a gap, elsewhere between the trunks.
+    {
+        name: "Siikajärvi", x: 126, z: -1330, radius: 95, seed: 934, local: true, below: 3,
+        openings: [{ x: -14, z: -1300, width: 12, spread: 0.3, low: 25 }],
+        dressing: { reeds: 0.6, stones: 0.6, shelf: 1.5 },
+    },
+    // A pond behind the trees where the road up Korkeavaara begins, ringed by sedge.
+    { name: "Kaakkurilampi", x: -1105, z: -1395, radius: 25, seed: 934, local: true, below: 2.2, dressing: { reeds: 2, tall: false, stones: 0.5, shelf: 0.8 } },
+    // Shallow and overgrown, seen from a road that bends round it on the slope above.
+    { name: "Haukijärvi", x: -1390, z: 420, radius: 72, seed: 924, local: true, basin: 50, dressing: { reeds: 3, stones: 0.3, shelf: 1.4 } },
+    // Open water without a far bank, between boulders. It appears all at once where the road leaves the forest.
+    {
+        name: "Suurselkä", x: 1425, z: 120, radius: 150, seed: 912, local: true, below: 1.8, basin: 50,
+        // Near enough to the road to tell how far the water goes on behind them.
+        islands: [{ x: 1345, z: 95, radius: 17 }, { x: 1322, z: 182, radius: 11 }, { x: 1474, z: 14, radius: 13 }],
+        openings: [{ x: 1224, z: 232, width: 14, spread: 0.35 }, { x: 1239, z: 82, width: 10, spread: 0.3 }, { x: 1440, z: -88, width: 12, spread: 0.3, low: 20 }],
+        dressing: { reeds: 0.35, stones: 1.6, shelf: 1.2 },
+    },
+    // Black water in the open bog, a step below the peat and deep right from its edge.
+    { name: "Mustalampi", x: 985, z: 1300, radius: 25, seed: 935, local: true, basin: 45, rise: 0.5, dressing: { reeds: 3, tall: false, stones: 0, shelf: 0.35 } },
 ];
 
-/** The farthest the bank wanders from its circle, and how far the basin reaches beyond the bank. */
+/** The farthest the bank wanders from its circle. */
 const wander = 14;
-const basin = 60;
 // Beyond this distance nothing asks for more than the nominal circle, which spares distant tiles the noise.
 const roughly = 100;
 /** Outline seed of the lake at the end of the walk. */
@@ -97,7 +143,7 @@ export function radiusAlong({ x, z, radius, distance }: Outline, dx: number, dz:
 }
 
 /** How far from a lake's middle its basin shapes the ground. */
-export function basinReach({ radius }: Circle): number
+export function basinReach({ radius, basin }: Lake): number
 {
     return radius + wander + basin;
 }
@@ -111,6 +157,7 @@ export function createLake(spec: LakeSpec & { level: number }, seed: number, bed
     const depth = Math.min(1, radius / drawnRadius);
     const count = Math.max(1, radius / drawnRadius);
     const profile = spec.bed ?? bed;
+    const dressing = { reeds: 1, tall: true, stones: 1, shelf: 1, ...spec.dressing };
 
     const toBank = (x: number, z: number): number =>
     {
@@ -151,7 +198,7 @@ export function createLake(spec: LakeSpec & { level: number }, seed: number, bed
     const shelfWidth = (x: number, z: number): number =>
     {
         const angle = Math.atan2(z - midZ, x - midX);
-        return 4 + 6 * smoothstep(-0.55, 0.55, outline(17 + 4 * Math.cos(angle), 4 * Math.sin(angle)));
+        return (4 + 6 * smoothstep(-0.55, 0.55, outline(17 + 4 * Math.cos(angle), 4 * Math.sin(angle)))) * dressing.shelf;
     };
 
     const bedDepth = (x: number, z: number, distance: number): number =>
@@ -166,7 +213,7 @@ export function createLake(spec: LakeSpec & { level: number }, seed: number, bed
     };
 
     return {
-        name, x: midX, z: midZ, radius, level, opening: spec.opening, seed: seed + Math.imul(spec.seed - homeSeed, 7919),
+        name, x: midX, z: midZ, radius, level, basin: spec.basin ?? 60, rise: spec.rise ?? 1.2, local: spec.local ?? false, openings: spec.openings ?? [], dressing, seed: seed + Math.imul(spec.seed - homeSeed, 7919),
         bank: { x: midX, z: midZ, radius, distance: toBank }, islands, shore, offshore, shelfWidth, bedDepth,
     };
 }
@@ -190,31 +237,35 @@ export function levelBelow({ x, z, radius, below = 0.6 }: LakeSpec, land: (x: nu
     return lowest - below;
 }
 
-/** How far a point lies inside a lake's opening, from zero in the stand beside it to one. */
-export function openness({ x: midX, z: midZ, opening }: Lake, x: number, z: number): number
+/** Metres from the water on which the ground stays low for the view from a point: none in the stand beside an opening. */
+export function lowGround({ x: midX, z: midZ, openings }: Pick<Lake, "x" | "z" | "openings">, x: number, z: number): number
 {
-    if (!opening) {return 0;}
-    const ex = midX - opening.x;
-    const ez = midZ - opening.z;
-    const length = Math.hypot(ex, ez);
-    const along = ((x - opening.x) * ex + (z - opening.z) * ez) / length;
-    // The far bank lies behind the middle.
-    if (along > length) {return 0;}
-    const across = Math.abs((x - opening.x) * ez - (z - opening.z) * ex) / length;
-    const half = opening.width + Math.max(0, along) * opening.spread;
-    return smoothstep(half + 15, half, across);
+    let most = 0;
+    for (const opening of openings)
+    {
+        const ex = midX - opening.x;
+        const ez = midZ - opening.z;
+        const length = Math.hypot(ex, ez);
+        const along = ((x - opening.x) * ex + (z - opening.z) * ez) / length;
+        // The far bank lies behind the middle.
+        if (along > length) {continue;}
+        const across = Math.abs((x - opening.x) * ez - (z - opening.z) * ex) / length;
+        const half = opening.width + Math.max(0, along) * opening.spread;
+        most = Math.max(most, (opening.low ?? 15) * smoothstep(half + 15, half, across));
+    }
+    return most;
 }
 
 /**
- * The ground `shore` metres from a lake at `level`: a low bank that eases into the `land` around it,
- * later where the view is `open`, so that no rise hides the water. A road keeps its `profile` of ruts
+ * The ground `shore` metres from a lake: a low bank that eases into the `land` around it from
+ * `low` metres on, so that no rise hides the water in an opening. A road keeps its `profile` of ruts
  * and crown on top.
  */
-export function basinHeight(level: number, shore: number, land: number, profile: number, open = 0): number
+export function basinHeight({ level, basin, rise }: Lake, shore: number, land: number, profile: number, low = 0): number
 {
     if (shore >= basin) {return land;}
-    const bank = 1.2 * (1 - Math.exp(-shore / 6));
-    return level + bank + (land - profile - level - bank) * smoothstep(15 * open, basin, shore) + profile;
+    const bank = rise * (1 - Math.exp(-shore / 6));
+    return level + bank + (land - profile - level - bank) * smoothstep(low, basin, shore) + profile;
 }
 
 /** The lake whose nominal bank is nearest. */
@@ -236,20 +287,35 @@ export function nearestLake<T extends Circle>(first: T, lakes: readonly T[], x: 
 
 /**
  * The height the mist settles at, seen from (x, z): a lake's own level near it, and between lakes a
- * mean weighted by closeness, so it glides from one level to the next.
+ * mean weighted by closeness, so it glides from one level to the next. A local lake draws it to its
+ * level only from 300 m on, so that many lakes don't raise the mist on roads far from all of them.
  */
 export function mistLevel(lakes: readonly Lake[], x: number, z: number): number
 {
     const own = 60;
+    const reach = 300;
     let sum = 0;
     let total = 0;
+    let level = 0;
+    let pull = 0;
     for (const lake of lakes)
     {
-        const distance = Math.hypot(x - lake.x, z - lake.z) - lake.radius - own;
-        if (distance <= 0) {return lake.level;}
-        const weight = 1 / distance ** 2;
+        const distance = Math.hypot(x - lake.x, z - lake.z) - lake.radius;
+        if (distance <= own) {return lake.level;}
+        if (lake.local)
+        {
+            // Lakes lie too far apart to reach the same place.
+            if (distance < reach)
+            {
+                level = lake.level;
+                pull = smoothstep(reach, own, distance);
+            }
+            continue;
+        }
+        const weight = 1 / (distance - own) ** 2;
         sum += lake.level * weight;
         total += weight;
     }
-    return sum / total;
+    const mean = sum / total;
+    return mean + (level - mean) * pull;
 }

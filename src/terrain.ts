@@ -1,5 +1,5 @@
 import type { Lake, LakeSpec } from "./lakes.ts";
-import { basinHeight, basinReach, createLake, furtherLakes, homeSeed, levelBelow, nearestLake, openness } from "./lakes.ts";
+import { basinHeight, basinReach, createLake, furtherLakes, homeSeed, levelBelow, lowGround, nearestLake } from "./lakes.ts";
 import { createNoise2, fbm, smoothstep } from "./noise.ts";
 import { outerGround } from "./outer-ring.ts";
 import type { Alignment, RoadLink } from "./roads.ts";
@@ -262,7 +262,18 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
     {
         if (toShore < 0) {return lake.level - lake.bedDepth(x, z, -toShore);}
         const land = landHeight(x, z, road);
-        return lake === home ? homeHeight(x, z, land, toShore, road) : basinHeight(lake.level, toShore, land, road.offset, openness(lake, x, z));
+        if (lake === home) {return homeHeight(x, z, land, toShore, road);}
+        let distance = toShore;
+        let low = lowGround(lake, x, z);
+        // Close above a lake a road is cut into the slope, so that it doesn't lean towards the water or dip at an opening.
+        if (road.distance < 15 && toShore < lake.basin)
+        {
+            const beside = lake.shore(road.x, road.z);
+            const cut = smoothstep(57, 50, beside);
+            distance += (beside - toShore) * smoothstep(7, 3, road.distance) * cut;
+            low *= 1 - smoothstep(15, 3, road.distance) * cut;
+        }
+        return basinHeight(lake, distance, land, road.offset, low);
     };
 
     const surface = (x: number, z: number) =>

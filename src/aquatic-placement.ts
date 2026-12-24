@@ -1,3 +1,4 @@
+import { footprintsNear } from "./footprints.ts";
 import { drawnRadius, radiusAlong, shorelines } from "./lakes.ts";
 import { createNoise2, createRandom, smoothstep } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
@@ -27,6 +28,7 @@ export function rootedPlants(terrain: Terrain, water: WaterSampler, height: Terr
     const { lake } = water;
     const random = createRandom(lake.seed + 851);
     const patch = createNoise2(lake.seed + 852);
+    const near = footprintsNear(stones);
     const roots: Root[] = [];
     const colonies = shorelines(lake).flatMap(side => Array.from({ length: Math.ceil(540 * side.outline.radius / drawnRadius) }, () => side));
     for (const { outline, water: wet } of colonies)
@@ -52,7 +54,7 @@ export function rootedPlants(terrain: Terrain, water: WaterSampler, height: Terr
             if (patch(x * 0.74, z * 0.74) < -0.15) {continue;}
             const y = height(x, z);
             const depth = water.meanLevel - y;
-            if (depth < 0.16 || depth > 2.7 || !clear(x, z, 0.045, stones)) {continue;}
+            if (depth < 0.16 || depth > 2.7 || !clear(x, z, 0.045, near(x, z))) {continue;}
             const length = short ? (kind === "quillwort" ? 0.19 : 0.12) * (0.54 + 0.46 * size) : depth * (0.48 + 0.43 * size);
             roots.push({ kind, x, y, z, height: Math.min(depth - 0.06, length), tone, turn });
         }
