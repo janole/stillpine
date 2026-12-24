@@ -1,4 +1,4 @@
-import { Break, cameraPosition, dot, float, Fn, If, Loop, mix, positionWorld, refract, screenUV, smoothstep, vec4 } from "three/tsl";
+import { Break, float, Fn, If, Loop, mix, positionWorld, refract, screenUV, smoothstep, vec4 } from "three/tsl";
 import type { Node } from "three/webgpu";
 
 import type { SceneCopy } from "./renderer.ts";
@@ -13,25 +13,23 @@ function trace(scene: SceneCopy, direction: Node<"vec3">)
     // worked out there at every step, from screen derivatives that are undefined at the edges of things.
     const ray = direction.toVar();
     const point = (t: Node<"float">) => positionWorld.add(ray.mul(t));
-    const gap = (t: Node<"float">) =>
-    {
-        const p = point(t);
-        const hit = scene.position(scene.project(p).clamp());
-        return dot(p.sub(hit), p.sub(cameraPosition));
-    };
+    // A straight ray stays straight in clip space, so a step costs one depth sample and no matrices.
+    const from = scene.toClip(vec4(positionWorld, 1)).toVar();
+    const along = scene.toClip(vec4(ray, 0)).toVar();
+    const reached = (t: Node<"float">) => scene.hidden(from.add(along.mul(t)));
     const near = float(0).toVar();
     const far = float(0).toVar();
     // Concentrate steps at the surface and cover the full basin at normal incidence.
     Loop(12, ({ i }) =>
     {
         far.assign(float(i).add(1).pow(2).mul(0.1));
-        If(gap(far).greaterThanEqual(0), () => {Break();});
+        If(reached(far), () => {Break();});
         near.assign(far);
     });
     Loop(5, () =>
     {
         const mid = near.add(far).mul(0.5).toVar();
-        If(gap(mid).greaterThanEqual(0), () => {far.assign(mid);}).Else(() => {near.assign(mid);});
+        If(reached(mid), () => {far.assign(mid);}).Else(() => {near.assign(mid);});
     });
     const target = point(far);
     const uv = scene.project(target);

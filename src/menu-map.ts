@@ -26,7 +26,7 @@ export interface MapNow
 const onRoad = 15;
 
 /** Where along a road its name stands, as a share of its length, for those whose middle is crowded. */
-const nameSpots: Record<string, number> = { straight: 0.3, north: 0.78, cut: 0.12, marsh: 0.35 };
+const nameSpots: Record<string, number> = { straight: 0.3, north: 0.78, west: 0.32, cut: 0.12, marsh: 0.35, climb: 0.25, ford: 0.9 };
 
 /** The point a share of the way along a path. */
 function along(path: readonly (readonly [number, number])[], share: number): [number, number]
@@ -80,7 +80,8 @@ export function createMapPanel(terrain: Terrain, painter: ReturnType<typeof mapP
             if (name === "bend") {continue;}
             const [x, y] = toCanvas(view, ...at);
             const right = x > width * 0.75;
-            pen.text(roadName(name), right ? x - 8 : x + 8, y - 6, 15, name === here ? "main" : "ink", { align: right ? "right" : "left", strong: false });
+            // Below the road where the top edge would cut the name off.
+            pen.text(roadName(name), right ? x - 8 : x + 8, y < 24 ? y + 20 : y - 6, 15, name === here ? "main" : "ink", { align: right ? "right" : "left", strong: false });
         }
         for (const lake of terrain.lakes)
         {

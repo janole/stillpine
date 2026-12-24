@@ -1,6 +1,7 @@
 import type { Lake, LakeSpec } from "./lakes.ts";
 import { basinHeight, basinReach, createLake, furtherLakes, homeSeed, levelBelow, nearestLake, openness } from "./lakes.ts";
 import { createNoise2, fbm, smoothstep } from "./noise.ts";
+import { outerGround } from "./outer-ring.ts";
 import type { Alignment, RoadLink } from "./roads.ts";
 import { roadNetwork } from "./roads.ts";
 
@@ -194,9 +195,11 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
 
     const fordZ = home.z + 47.25;
     const { links, nearest } = roadNetwork(points, roadStart, fordZ);
-    const bog = (x: number, z: number) => smoothstep(1, 0.45, Math.hypot((x - 295) / 58, (z - 360) / 42) + detail(x / 11, z / 11) * 0.1);
+    const beyond = outerGround(relief, detail);
+    const bog = (x: number, z: number) => beyond.bog(x, z) ||
+        smoothstep(1, 0.45, Math.hypot((x - 295) / 58, (z - 360) / 42) + detail(x / 11, z / 11) * 0.1);
     const clearCut = (x: number, z: number) => bog(x, z) > 0.08 ||
-        Math.hypot(x + 420, z + 108) < 87 || Math.hypot(x - 560, z + 420) < 100;
+        Math.hypot(x + 420, z + 108) < 87 || Math.hypot(x - 560, z + 420) < 100 || beyond.clearCut(x, z);
 
     const bend = roadPoint(26);
     const clearing: Circle = { x: bend.x - Math.cos(bend.yaw) * 14, z: bend.z + Math.sin(bend.yaw) * 14, radius: 8 };
@@ -207,7 +210,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
         // Leave the original crowned bed and bank at the walk.
         const outer = smoothstep(40, 100, Math.max(Math.abs(x - 15), Math.abs(z + 26) * 0.6));
         const hill = 38 * smoothstep(-149, -67, z) * smoothstep(112, 52, Math.abs(x + 420)) * smoothstep(170, 35, z);
-        const grade = 6 + 8 * relief(x / 210, z / 210) + hill;
+        const grade = beyond.grade(6 + 8 * relief(x / 210, z / 210) + hill, x, z);
         const country = grade + road.offset + smoothstep(3, 9, road.distance) *
             (1.7 * relief(x / 34, z / 34) + 0.28 * detail(x / 7, z / 7) - 0.65 * bog(x, z));
         if (outer === 1) {return country;}
@@ -291,7 +294,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
         lakeAt,
         clearing,
         core: { x: 40, z: -40, radius: 170 },
-        bounds: { x: 0, z: 0, radius: 1024 },
+        bounds: { x: 0, z: 0, radius: 2048 },
         clearCut,
         bog,
         roadPoint,

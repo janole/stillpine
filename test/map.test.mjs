@@ -10,7 +10,7 @@ const near = (a, b, tolerance = 1e-9) => assert.ok(Math.abs(a - b) <= tolerance,
 test("the drawn links are the roads under the wheels", () =>
 {
     const terrain = createTerrain(1, "shelf");
-    assert.equal(terrain.links.length, 10);
+    assert.equal(terrain.links.length, 25);
     for (const link of terrain.links)
     {
         for (const { x, z } of labelSpots(link.path, 25))
@@ -46,13 +46,13 @@ test("the lake outlines follow the waterline and the drop for each seed and lake
 
 test("the base map repeats and tells forest, clear-cut and bog apart", () =>
 {
-    const size = 256;
+    const size = 512;
     const { pixels } = surveyWorld(createTerrain(1, "shelf"), size);
     assert.deepEqual(surveyWorld(createTerrain(1, "shelf"), size).pixels, pixels);
     // Average nine pixels to see past the grain. Rows run from north to south.
     const colour = (x, z) =>
     {
-        const [i, j] = [x, z].map(v => Math.floor((v + 1024) * size / 2048));
+        const [i, j] = [x, z].map(v => Math.floor((v + 2048) * size / 4096));
         return [0, 1, 2].map(c =>
         {
             let sum = 0;

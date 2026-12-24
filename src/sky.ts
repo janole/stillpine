@@ -1,4 +1,4 @@
-import { cameraPosition, color, dot, exp, float, Fn, max, mix, mx_fractal_noise_float, positionWorld, pow, smoothstep, vec3 } from "three/tsl";
+import { cameraPosition, color, dot, exp, float, Fn, If, max, mix, mx_fractal_noise_float, positionWorld, pow, smoothstep, vec3 } from "three/tsl";
 import type { Node } from "three/webgpu";
 
 import type { Daylight } from "./daylight.ts";
@@ -40,7 +40,10 @@ export function plainAir(daylight: Daylight): Air
 
         // Cloud texture projected onto a flat deck, fading towards the horizon where it would alias.
         const deck = direction.xz.div(max(up, 0.06)).mul(0.9);
-        const clouds = mx_fractal_noise_float(deck, 4, 2, 0.5).mul(smoothstep(0.02, 0.25, up));
+        // Haze over the ground and the water looks level or down, where there are no clouds to work out.
+        const clouds = float(0).toVar();
+        const shown = smoothstep(0.02, 0.25, up);
+        If(shown.greaterThan(0), () => { clouds.assign(mx_fractal_noise_float(deck, 4, 2, 0.5).mul(shown)); });
 
         const towardsSun = max(dot(direction, sun), 0);
         // A wide warm lift where the cloud thins, and a tighter bright patch at the break itself.

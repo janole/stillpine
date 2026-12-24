@@ -18,8 +18,8 @@ const load = (x, z) => buildTile(terrain, tileAt(terrain, x, z));
 
 test("the bend connects to the long straight, both loops and their different surfaces", () =>
 {
-    assert.ok(canStand(terrain, -1000, 1000));
-    assert.ok(!canStand(terrain, 1025, 0));
+    assert.ok(canStand(terrain, -2030, 2030));
+    assert.ok(!canStand(terrain, 2049, 0));
     for (let z = 0; z <= 800; z += 1)
     {
         const sample = terrain.roadAt(0, z);

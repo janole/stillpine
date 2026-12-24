@@ -1,4 +1,4 @@
-import { dot, float, fwidth, mx_noise_float, smoothstep, vec2 } from "three/tsl";
+import { dot, float, Fn, fwidth, If, mx_noise_float, smoothstep, vec2 } from "three/tsl";
 import type { Node } from "three/webgpu";
 
 import { createRandom } from "./noise.ts";
@@ -26,9 +26,23 @@ export function fineRipples(p: Node<"vec2">, clock: Node<"float">, wind: Node<"f
         const uv = vec2(dot(p, direction).sub(clock.mul(speed)), dot(p, across).mul(0.45)).div(length);
         const resolved = smoothstep(0.14, 0.6, fwidth(uv).length()).oneMinus();
         const amplitude = 0.123 * 0.9 ** i;
-        slope = slope.add(direction.mul(mx_noise_float(uv).mul(resolved).mul(amplitude)));
+        const noise = noiseWhere(uv, resolved);
+        slope = slope.add(direction.mul(noise.mul(amplitude)));
         // Mean square of the 2D gradient noise, estimated with waveNoise.
         lost = lost.add(resolved.mul(resolved).oneMinus().mul(0.1 * amplitude ** 2));
     }
     return { slope: slope.mul(strength), variance: lost.mul(strength).mul(strength) };
+}
+
+/** Noise times `weight`, worked out only where that isn't zero: far water resolves none of it. */
+export function noiseWhere(uv: Node<"vec2">, weight: Node<"float">)
+{
+    return Fn(() =>
+    {
+        const at = uv.toVar();
+        const share = weight.toVar();
+        const noise = float(0).toVar();
+        If(share.greaterThan(0), () => { noise.assign(mx_noise_float(at).mul(share)); });
+        return noise;
+    })();
 }

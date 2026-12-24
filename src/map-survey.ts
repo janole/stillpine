@@ -77,7 +77,7 @@ function lakeOutlines({ height }: Terrain, lake: Lake): LakeOutlines
 }
 
 /** Sample the whole world for the terrain's seed and lakebed, at two metres per pixel by default. */
-export function surveyWorld(terrain: Terrain, size = 1024): Survey
+export function surveyWorld(terrain: Terrain, size = 2048): Survey
 {
     const start = performance.now();
     const { x: midX, z: midZ, radius } = terrain.bounds;

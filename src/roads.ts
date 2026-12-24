@@ -1,3 +1,5 @@
+import { outerRoads } from "./outer-ring.ts";
+
 // Fixed junctions keep the drive reproducible across seeds. Distances on the walking
 // alignment continue through zero, so the existing route and its gravel keep their phase.
 type Point = readonly [number, number];
@@ -37,12 +39,12 @@ interface Line
     link: string;
 }
 
-/** Index the original bend, two loops and their connecting tracks in 16 m cells. */
+/** Index the original bend, two loops, their connecting tracks and the roads beyond in cells. */
 export function roadNetwork(walk: { x: number; z: number }[], start: number, fordZ: number)
 {
     const lines: Line[] = [];
     const links: RoadLink[] = [];
-    function add(link: string, condition: Condition, width: number, path: Point[], along = 0)
+    function add(link: string, condition: Condition, width: number, path: readonly Point[], along = 0)
     {
         links.push({ name: link, condition, width, path });
         let last: Point | undefined;
@@ -73,29 +75,38 @@ export function roadNetwork(walk: { x: number; z: number }[], start: number, for
     add("climb", "washboard", 4.2, [[-420, -300], [-420, 40], [-460, 360]]);
     add("ford", "wet", 4, [[0, 68], [45, 54], [72, fordZ], [134, fordZ], [190, 62], [360, 120], [360, 360]]);
     add("ridge", "smooth", 5, [[360, 120], [520, -420]]);
+    for (const { name, condition, width, path } of outerRoads()) {add(name, condition, width, path);}
 
     // Keep every segment that could win anywhere in the cell. The nearest distance
     // changes by at most half a diagonal from the centre, as does each competitor.
-    const cells = new Map<number, Line[]>();
+    // A few wide cells sort out most of the network once for all the small ones in them.
     const project = (line: Line, x: number, z: number) =>
         Math.max(0, Math.min(1, ((x - line.x) * line.dx + (z - line.z) * line.dz) / (line.length * line.length)));
-    const candidates = (i: number, j: number) =>
+    const sorted = (size: number, from: (x: number, z: number) => readonly Line[]) =>
     {
-        const key = i * 4096 + j;
-        const known = cells.get(key);
-        if (known) {return known;}
-        const x = i * 16 + 8;
-        const z = j * 16 + 8;
-        const distances = lines.map(line =>
+        const cells = new Map<number, readonly Line[]>();
+        return (x: number, z: number): readonly Line[] =>
         {
-            const t = project(line, x, z);
-            return Math.hypot(x - line.x - line.dx * t, z - line.z - line.dz * t);
-        });
-        const limit = Math.min(...distances) + 16 * Math.SQRT2;
-        const selected = lines.filter((_, n) => (distances[n] ?? Infinity) <= limit);
-        cells.set(key, selected);
-        return selected;
+            const i = Math.floor(x / size);
+            const j = Math.floor(z / size);
+            const key = i * 4096 + j;
+            const known = cells.get(key);
+            if (known) {return known;}
+            const midX = (i + 0.5) * size;
+            const midZ = (j + 0.5) * size;
+            const choice = from(midX, midZ);
+            const distances = choice.map(line =>
+            {
+                const t = project(line, midX, midZ);
+                return Math.hypot(midX - line.x - line.dx * t, midZ - line.z - line.dz * t);
+            });
+            const limit = distances.reduce((least, distance) => Math.min(least, distance), Infinity) + size * Math.SQRT2;
+            const selected = choice.filter((_, n) => (distances[n] ?? Infinity) <= limit);
+            cells.set(key, selected);
+            return selected;
+        };
     };
+    const candidates = sorted(16, sorted(256, () => lines));
 
     const nearest = (x: number, z: number): Alignment =>
     {
@@ -103,7 +114,7 @@ export function roadNetwork(walk: { x: number; z: number }[], start: number, for
         let winner: Line | undefined;
         let side = 0;
         let along = 0;
-        for (const line of candidates(Math.floor(x / 16), Math.floor(z / 16)))
+        for (const line of candidates(x, z))
         {
             const t = project(line, x, z);
             const dx = x - line.x - line.dx * t;
