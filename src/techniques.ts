@@ -50,6 +50,15 @@ export const techniques: readonly Technique[] = [
         live: true,
     },
     {
+        name: "verge",
+        label: "Roadside",
+        options: ["001", "bands"],
+        labels: { "001": "as in the forest", bands: "ferns, shrubs, sedge in clumps" },
+        default: "001",
+        needs: { technique: "plants", options: ["mixed"] },
+        live: true,
+    },
+    {
         name: "edits",
         label: "Changes to the forest",
         options: ["off", "on"],

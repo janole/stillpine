@@ -95,6 +95,13 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   farther off, the tiles held and `waiting`, and the worker's `buildMs` for the
   last tile. Wait for `waiting` to be 0 after a jump. `&band=plants:far24`
   brings every plant's limit in.
+- **Roadside.** `?fx=plants:mixed,verge:bands` or `stillpine.setFx("verge:bands")`
+  plants the roadsides in clumps of ferns, shrubs, bracken, sedge, heather and
+  moss, drawn up to 56 m off; `001` is the forest's own planting up to the
+  gravel, and `verge` does nothing without `plants:mixed`. On seed 1 the `bend`
+  is full of ferns, `stillpine.place({ x: 0.5, z: 440, yaw: 0.1, pitch: -0.12 })`
+  shows heather, `{ x: 300, z: 361, yaw: 1.4, pitch: -0.12 }` sedge and bracken
+  on the bog and `{ x: 64.5, z: -288, yaw: 0.15, pitch: -0.12 }` a junction.
 - **Lakes.** `stillpine.lake()` names the loaded lake and says how far off its
   bank is, whether it is `ready` and `visible`, and what loading it cost: the
   worker's `buildMs`, then `attachMs` over `attachFrames` with the worst step.

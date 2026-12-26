@@ -8,14 +8,14 @@ import type { TreeSpot } from "./tree-placement.ts";
 import type { Tile } from "./world-tile.ts";
 import { drawnHeight, shelterAround, span, treesNear } from "./world-tile.ts";
 
-// Where the ferns, bracken, heather, lingonberry and moss of `?fx=plants:mixed` grow. A `PlantRule`
+// Where the ferns, bracken, heather, lingonberry, moss, shrubs and sedge of `?fx=plants:mixed` grow. A `PlantRule`
 // says how many plants of a kind a place carries per square metre and how large they get, so another
 // planting is another rule. Each kind has a lattice of its own over the whole world and each cell its
 // own random numbers: a plant depends on neither the tile that asked for it nor the other kinds, so
 // tiles agree at their seams and changing one kind leaves the rest in place. Pure, for the Node tests.
 
 /** The kinds a rule can plant. */
-export const plantKinds = ["fern", "bracken", "heather", "lingonberry", "moss"] as const;
+export const plantKinds = ["fern", "bracken", "heather", "lingonberry", "moss", "shrub", "sedge"] as const;
 export type PlantKind = typeof plantKinds[number];
 
 /** How many shapes each kind has. */
@@ -26,6 +26,8 @@ export interface Growth
 {
     density: number;
     size: number;
+    /** Stretches the distance at which the kind is gone, up to `farReach`. */
+    reach?: number;
 }
 
 /** What a rule can go by. */
@@ -66,10 +68,15 @@ export const habits: Record<PlantKind, Habit> = {
     heather: { cells: 76, most: 4.8, reach: [13, 28], lean: 0.6 },
     lingonberry: { cells: 100, most: 8, reach: [8, 19], lean: 1 },
     moss: { cells: 64, most: 3.4, reach: [10, 24], lean: 1 },
+    shrub: { cells: 56, most: 2.6, reach: [16, 36], lean: 0.3 },
+    sedge: { cells: 76, most: 4.8, reach: [14, 30], lean: 0.2 },
 };
 
-/** The farthest any plant is drawn, in metres. */
+/** The farthest any plant is drawn, in metres, unless its rule stretches that. */
 export const plantReach = 36;
+
+/** How far a rule may stretch a kind's reach. */
+export const farReach = 1.55;
 
 /** One plant rooted at the drawn ground. */
 export interface Plant
@@ -95,8 +102,11 @@ export function naturalPlanting(terrain: Terrain): PlantRule
 {
     const noise = (salt: number): Noise2 => createNoise2(terrain.seed + salt);
     const [ferns, brackens, heathers, berries, ragged] = [noise(1409), noise(1423), noise(1427), noise(1429), noise(1433)];
-    return (kind, { x, z, road, moisture, light, trunk, shore }) =>
+    return (kind, site) =>
     {
+        // Left to the floor's own bilberry and grass.
+        if (kind === "shrub" || kind === "sedge") {return { density: 0, size: 1 };}
+        const { x, z, road, moisture, light, shore } = site;
         const edge = ragged(x / 1.6, z / 1.6);
         const bog = smoothstep(1.1, 1.6, moisture);
         // Plants stay smaller and thinner where the road is kept clear.
@@ -131,7 +141,7 @@ export function naturalPlanting(terrain: Terrain): PlantRule
             default:
             {
                 const damp = smoothstep(0.35, 0.9, moisture);
-                const foot = smoothstep(1.1, 0.15, trunk);
+                const foot = smoothstep(1.1, 0.15, site.trunk);
                 return { density: (1.3 * damp * (1 - 0.6 * light) + 1.9 * foot) * smoothstep(-0.5, 0.3, edge) * verge * bank, size: 0.65 + 0.45 * damp };
             }
         }
@@ -166,9 +176,15 @@ export function placePlants(terrain: Terrain, tile: Tile, rule: PlantRule = natu
             if (road.edge < 0.1 || road.track > 0) {continue;}
             const shore = terrain.shore(x, z);
             if (shore < 0.8) {continue;}
-            const trunk = barkDistance(trees, x, z);
-            if (trunk < 0.06) {continue;}
-            const { density, size } = rule(kind, { x, z, road, shore, trunk, moisture: moisture(x, z, shore), light: 1 - shelter(x, z) });
+            // Looked up only by the rules that ask.
+            const site: PlantSite = {
+                x, z, road, shore,
+                get moisture() { return moisture(x, z, shore); },
+                get light() { return 1 - shelter(x, z); },
+                get trunk() { return barkDistance(trees, x, z); },
+            };
+            const { density, size, reach: stretch = 1 } = rule(kind, site);
+            if (needed >= density || site.trunk < 0.06) {continue;}
             const y = height(x, z);
             const dx = (height(x + 0.15, z) - y) / 0.15;
             const dz = (height(x, z + 0.15) - y) / 0.15;
@@ -182,7 +198,7 @@ export function placePlants(terrain: Terrain, tile: Tile, rule: PlantRule = natu
                 z,
                 turn: random() * 2 * Math.PI,
                 scale: size * (0.72 + 0.56 * random()),
-                limit: reach[0] + (reach[1] - reach[0]) * rank,
+                limit: (reach[0] + (reach[1] - reach[0]) * rank) * stretch,
                 slope: [dx * lean, dz * lean],
                 tone: random(),
                 age: random(),
