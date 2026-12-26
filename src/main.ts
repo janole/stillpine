@@ -269,6 +269,8 @@ interface CheckHandle
     swing?: () => void;
     /** Wood chips drawn now, on the ground and in the air; absent with `?off=chips`. */
     chips?: LayerContext["chips"];
+    /** Drops, grit and clouds in the air that the wheels threw; absent without a vehicle or with `?off=spray`. */
+    spray?: LayerContext["spray"];
     /** Records a change and shows it: `{ kind: "cut", target: "t1234", height: 0.4, side: 90 }` or `{ kind: "clear", target: "f12" }`; `kind: "notch"` is one blow of the axe, and the last of them fells the tree. Throws if it cannot be made. */
     applyEdit: (edit: EditRequest) => Edit;
     /** Forgets every change, as the panel's Reset does. */
@@ -313,6 +315,7 @@ const wantsMap = kind === "offroad" && !settings.off.includes("map");
 // Fetch the 4×4 alongside Jolt, so the scene never waits for one after the other. The uses below
 // handle a failure.
 if (kind === "offroad" && !settings.off.includes("model")) {import("./wagon.ts").catch(() => undefined);}
+if (chosen) {import("./spray.ts").catch(() => undefined);}
 if (wantsMap) {import("./world-map.ts").catch(() => undefined);}
 const bed = settings.off.includes("lakebed") ? "001" : settings.water.bed ?? "001";
 const physicsLoading = Promise.all([joltLoading, sampleGround(settings.seed, bed)]).then(
@@ -345,7 +348,13 @@ try
         return undefined;
     }) : undefined;
     const vehicleLayer = chosen ? await createVehicleLayer(chosen.kind, settings, chosen.opening, worldMap?.dash) : undefined;
-    const active = activeLayers(vehicleLayer ? [...layers, vehicleLayer] : layers, settings);
+    // Only a page with a vehicle needs the code for what its wheels throw up.
+    const sprayLayer = chosen && vehicleLayer ? await import("./spray.ts").then(module => module.createSprayLayer(chosen.kind)).catch((error: unknown) =>
+    {
+        console.warn("Driving without spray", error);
+        return undefined;
+    }) : undefined;
+    const active = activeLayers([...layers, ...vehicleLayer ? [vehicleLayer] : [], ...sprayLayer ? [sprayLayer] : []], settings);
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
     const solids: ForestSolid[] = [];
@@ -377,7 +386,7 @@ try
     const weather = createWeather(settings.precipitation);
     const wetness = createWetness(weather.rain(), settings.wetness);
     const surfaces = wetSurfaces(wetness, fx);
-    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids, curves: new Map() };
+    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [] };
     const stand: Trunk[] = trees.map(tree => ({ id: tree.id, x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunkList = createTrunkList(edits);
     if (active.includes(treesLayer)) {trunkList.add(stand);}
@@ -401,7 +410,7 @@ try
     // At the north road the 4×4 waits behind the walker, within reach of its door; otherwise beside the opening walk.
     const onNorthRoad = settings.view === "spruces" ? { ...stretchPoint(terrain, 2.4, 0.2), pitch: 0 } : undefined;
     if (onNorthRoad) {stream.ensure(onNorthRoad.x, onNorthRoad.z);}
-    const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? onNorthRoad ?? roadsidePose(terrain, stand) : undefined) : undefined;
+    const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? onNorthRoad ?? roadsidePose(terrain, stand) : undefined, context.vehicleSteps) : undefined;
     // Only the 4×4 is heavy enough, and what it breaks must be on show: otherwise young trunks are solid.
     const impacts = physics && driving && kind === "offroad" && active.includes(treesLayer) ? createImpacts(physics, edits, driving.hull) : undefined;
     const switchImpacts = (): void => { impacts?.enable(shown() && fx.option("impacts") === "on"); };
@@ -824,6 +833,7 @@ try
         swing: axe?.swing,
         chips: context.chips,
         plants: context.plants,
+        spray: context.spray,
         applyEdit: request =>
         {
             const edit = edits.apply(request);

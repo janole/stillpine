@@ -3,7 +3,7 @@ import type { BufferGeometry, MeshStandardNodeMaterial, Node, PerspectiveCamera,
 import type { AxeFrame } from "./axe.ts";
 import type { Curve } from "./bow.ts";
 import type { Conditions } from "./conditions.ts";
-import type { DrivingFrame } from "./driving.ts";
+import type { DrivingFrame, VehicleStep } from "./driving.ts";
 import type { Edits } from "./edits.ts";
 import type { FellingFrame } from "./felling.ts";
 import type { ForestSolid } from "./forest-solids.ts";
@@ -94,6 +94,10 @@ export interface LayerContext
     chips?: () => { lying: number; flying: number };
     /** The mixed plants drawn, for the checks. */
     plants?: () => { near: number; far: number; deadwood: number; tiles: number; waiting: number; buildMs: number };
+    /** The pieces in the air that the wheels threw and all those thrown since the last reset, for the checks. */
+    spray?: () => { flecks: number; clouds: number; thrown: number };
+    /** Called at every physics step while driving. Add to it while the layers are built. */
+    vehicleSteps: ((step: VehicleStep) => void)[];
     views: Record<ViewName, Pose>;
     /** Tree footprints shared by everything that must agree with the stand. */
     trees: readonly TreeSpot[];
