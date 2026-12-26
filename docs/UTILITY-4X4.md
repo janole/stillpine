@@ -79,14 +79,15 @@ Use live hub positions and steering angles. The front pair turns through
 including intermediate angles. Leave the sides of the arches open.
 
 The 3,400 kg wagon splits torque evenly between two limited-slip axles
-before slip correction. On seed 1 it stops from 60 km/h in 19.21 m on the
-dry straight and 22.80 m on the wet link. The washboard climb from Z −155
-to −65 takes 13.58 s with steering corrections. See the Node tests for
+before slip correction. On seed 1 it stops from 60 km/h in 17.2 m on the
+dry straight, averaged over 12 starts because a stop takes about 16.5 or
+19 m depending on where the brakes go on. The wet link takes 22.80 m. The
+washboard climb from Z −155 to −65 takes 13.70 s with steering corrections. See the Node tests for
 the level setup, braking runs, hill, side slope and ford.
 
-With the default shelf lakebed, the production replay reaches 6.73 m/s
-at 8 s. At 14 s the box centre is (34.937, −0.865, −51.407) with yaw
-−0.7630 rad. Compare at the same seed and lakebed. The Node replay uses
+With the default shelf lakebed, the production replay reaches 6.56 m/s
+at 8 s. At 14 s the box centre is (34.371, −0.842, −50.620) with yaw
+−0.8109 rad. Compare at the same seed and lakebed. The Node replay uses
 road stones alone and allows 2 cm around its measured endpoint.
 
 ## Curved bodywork
@@ -122,6 +123,15 @@ Within 0.4 s of the rear wheels clearing it, the body stays within 5 mm
 and 0.1° of its settled height and pitch. Alternating turns still lean the
 body about 3°. Run `node --test test/offroad.test.mjs` to repeat these checks.
 
+On gravel the tyres hold less sideways (`sideways` in `src/car.ts`) than they
+do braking or climbing. At full grip the cornering force came close to the
+wagon's tipping point, so washboard that unloaded the inside wheels could roll
+it at 45–60 km/h. Now it slides wide first. Of 138 full steering reversals
+between 45 and 62 km/h on the western washboard, 18 tipped before and none do
+now. Moss, mud and wet gravel already gave less grip than the limit, so steep
+banks still roll the wagon. A softer or firmer damper only moves which speeds
+tip, so the ride is unchanged.
+
 ## From the seat
 
 Press **V** at the paused eight-second bend. The cockpit uses a 55° vertical
@@ -133,7 +143,7 @@ to the road, with the bend ahead to the right.
 
 The closer view crops the lower dials and can hide the gear display. Set
 **Field of view** to 75° in the seat or add `&cockpitFov=75` to see the full
-cluster. The left dial reads about 2,041 rpm, the right reads 24 km/h and
+cluster. The left dial reads about 2,029 rpm, the right reads 24 km/h and
 the amber display beside the wheel shows first gear. The steering wheel
 makes three turns lock to lock, following the interpolated front hub.
 The fixed seat and physical dials mean zooming in to 30° frames the

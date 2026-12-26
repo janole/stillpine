@@ -173,7 +173,7 @@ for (const kind of Object.keys(vehicles))
         assert.ok(stopped.speed < 0.1);
         if (kind === "offroad" || kind === "car")
         {
-            const [x, z] = kind === "car" ? [29.740, -46.592] : [34.935, -51.405];
+            const [x, z] = kind === "car" ? [29.740, -46.592] : [33.927, -50.138];
             assert.ok(Math.hypot(stopped.x - x, stopped.z - z) < 0.02);
             t.diagnostic(`8 s: ${moving.speed.toFixed(2)} m/s, 14 s: (${stopped.x.toFixed(3)}, ${stopped.y.toFixed(3)}, ${stopped.z.toFixed(3)}), yaw ${stopped.yaw.toFixed(4)}`);
         }
