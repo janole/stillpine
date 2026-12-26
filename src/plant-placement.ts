@@ -154,7 +154,8 @@ export function placePlants(terrain: Terrain, tile: Tile, rule: PlantRule = natu
     const moisture = moistureField(terrain);
     const shelter = shelterAround(terrain);
     // Moss climbs the foot of a rock as it does a trunk's, whose flare counts as part of it.
-    const trees = [...treesNear(terrain, tile), ...rocksNear(terrain, tile).map(({ x, z, radius }) => ({ x, z, radius: radius / flare }))];
+    // The ferns leave a margin about a rock, or none would be seen from the road.
+    const trees = [...treesNear(terrain, tile), ...rocksNear(terrain, tile).map(({ x, z, radius }) => ({ x, z, radius: 1.45 * radius / flare }))];
     const plants: Plant[] = [];
     for (const [order, kind] of plantKinds.entries())
     {

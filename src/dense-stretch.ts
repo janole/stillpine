@@ -92,9 +92,10 @@ export function planStretch(terrain: Terrain, standing: readonly TreeSpot[]): { 
         for (let u = side > 0 ? 24 : 40; u < stretchLength - 12; u += 27)
         {
             const random = own(1, u, side);
-            const { x, z, yaw } = at(u + 10 * (random() - 0.5), side, 2.1 + 1.3 * random());
+            const scale = 1.25 + 0.65 * random();
+            const { x, z, yaw } = at(u + 10 * (random() - 0.5), side, 1.1 * scale + 0.6 + 0.6 * random());
             const shape = ledges[Math.floor(random() * ledges.length)] ?? 3;
-            lay({ x, z, shape, scale: 1.1 + 0.6 * random(), turn: yaw + Math.PI / 2 + 0.5 * (random() - 0.5) + (random() < 0.5 ? Math.PI : 0), tone: random() }, 0.7);
+            lay({ x, z, shape, scale, turn: yaw + Math.PI / 2 + 0.5 * (random() - 0.5) + (random() < 0.5 ? Math.PI : 0), tone: random() }, 0.45);
         }
         // Boulders lie in heaps, a large one with others fallen about it.
         for (let i = 0; i * 7 < stretchLength; i++)
@@ -105,7 +106,7 @@ export function planStretch(terrain: Terrain, standing: readonly TreeSpot[]): { 
             const pile = random() < 0.66 * closed(u) ? 1 + Math.floor(4.2 * random()) : 0;
             for (let n = 0; n < pile; n++)
             {
-                const scale = n ? 0.26 + 0.42 * random() ** 1.5 : 0.8 + 1.1 * random();
+                const scale = n ? 0.26 + 0.42 * random() ** 1.5 : 1 + 1.05 * random();
                 const away = n ? 0.9 + 1.5 * random() : 0;
                 const angle = random() * 2 * Math.PI;
                 const { x, z } = at(u + Math.cos(angle) * away, side, Math.max(scale + 0.5, e + Math.sin(angle) * away));
@@ -159,7 +160,7 @@ export function planStretch(terrain: Terrain, standing: readonly TreeSpot[]): { 
                 const e = 5.8 + (j + 0.1 + 0.8 * random()) * 3;
                 const size = random();
                 const turn = random() * 2 * Math.PI;
-                if (random() > closed(u) * (0.94 - 0.13 * j)) {continue;}
+                if (random() > closed(u) * (0.97 - 0.09 * j)) {continue;}
                 grow({ ...at(u, side, e), radius: 0.1 + 0.08 * size, height: 10 + 8 * size, turn, young: false, ...j > 1 && { shaded: true } }, half + 2000 + 200 * j + i, 5, 1.7);
             }
         }

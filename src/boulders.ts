@@ -91,12 +91,12 @@ function rock({ palette, wetness, terrain }: LayerContext): MeshStandardNodeMate
     const weights = share.div(share.x.add(share.y).add(share.z));
     const sampled = (scale: number): Node<"float"> => texture(grain, positionWorld.zy.mul(scale)).r.mul(weights.x)
         .add(texture(grain, positionWorld.xz.mul(scale)).r.mul(weights.y)).add(texture(grain, positionWorld.xy.mul(scale)).r.mul(weights.z));
-    const coarse = sampled(0.47).toVar();
-    const fine = sampled(2.1).mul(0.45).add(sampled(9.3).mul(0.55)).toVar();
+    const coarse = sampled(0.3).toVar();
+    const fine = sampled(1.4).mul(0.45).add(sampled(9.3).mul(0.55)).toVar();
     // Grey granite: dark mica, pale feldspar, and lichen in round patches.
-    const stone = mix(vec3(0.055, 0.054, 0.048), vec3(0.18, 0.169, 0.148), smoothstep(0.22, 0.8, fine.mul(0.62).add(coarse.mul(0.38))));
+    const stone = mix(vec3(0.15, 0.154, 0.15), vec3(0.265, 0.268, 0.26), smoothstep(0.22, 0.8, fine.mul(0.62).add(coarse.mul(0.38))));
     const lichen = smoothstep(0.6, 0.72, coarse.add(fine.mul(0.22)));
-    const bare = mix(stone, vec3(0.23, 0.235, 0.185), lichen.mul(0.45));
+    const bare = mix(stone, vec3(0.3, 0.315, 0.27), lichen.mul(0.3));
     const pile = fine.mul(0.6).add(coarse.mul(0.4)).toVar();
     const green = mix(palette.swatch("moss", 0x1c2a15, 0x1a2514), palette.swatch("moss", 0x4c6028, 0x42542a), smoothstep(0.3, 0.75, pile));
     // The attribute draws the outline and the grain frays it.

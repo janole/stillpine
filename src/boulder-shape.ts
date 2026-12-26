@@ -25,7 +25,7 @@ export function boulderShape(shape: number, seed: number, near: boolean): Buffer
     const lean = (scale: number) => (random() - 0.5) * scale;
     const planes = Array.from({ length: 6 }, (_, side) =>
     {
-        const axis = new Vector3(lean(0.5), lean(0.36), lean(0.5));
+        const axis = new Vector3(lean(0.7), lean(0.8), lean(0.7));
         axis.setComponent(Math.floor(side / 2), side % 2 ? 1 : -1);
         return { axis: axis.normalize(), depth: 0.52 + 0.22 * random() };
     });

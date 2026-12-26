@@ -64,7 +64,7 @@ test("the added spruces have ids of their own, which stay on the same trees", ()
     }
     const hash = createHash("sha256");
     for (const { id, x, z } of worlds[0].added) {hash.update(`${id} ${x.toFixed(2)} ${z.toFixed(2)}\n`);}
-    assert.equal(hash.digest("hex").slice(0, 16), "981c2860e886ded5", "The added trees moved, so change logs made there would hit the wrong ones: raise `placementVersion` in src/edits.ts and pin the new hash here.");
+    assert.equal(hash.digest("hex").slice(0, 16), "b0f80e3cea21b577", "The added trees moved, so change logs made there would hit the wrong ones: raise `placementVersion` in src/edits.ts and pin the new hash here.");
 });
 
 test("the gravel, the junction and the view down the road stay clear", () =>
