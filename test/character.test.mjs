@@ -4,11 +4,12 @@ import { test } from "node:test";
 import initJolt from "jolt-physics/wasm";
 
 import { characterShape, physicsWalker } from "../src/character.ts";
+import { walkGround } from "../src/walk-ground.ts";
 import { placeFloor } from "../src/floor-placement.ts";
 import { placeStones } from "../src/gravel.ts";
-import { createPhysics } from "../src/physics.ts";
+import { createForestPhysics } from "../src/forest-physics.ts";
 import { namedViews, startPose, viewNames } from "../src/route.ts";
-import { floorStoneSolids, roadStoneSolids, trunkSolids } from "../src/solids.ts";
+import { floorStoneSolids, roadStoneSolids, trunkSolids } from "../src/forest-solids.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { lakeSightlines, placeTrees } from "../src/tree-placement.ts";
 import { eyeHeight } from "../src/walker.ts";
@@ -24,7 +25,7 @@ const views = namedViews(terrain);
 const trees = placeTrees(terrain, Object.values(views).map(pose => ({ x: pose.x, z: pose.z, radius: 2.5 })), lakeSightlines(terrain));
 const trunks = trunkSolids(trees, height);
 const solids = [...roadStoneSolids(placeStones(terrain, height)), ...floorStoneSolids(placeFloor(terrain, trees, height)), ...trunks];
-const physics = createPhysics(jolt, terrain, solids);
+const physics = createForestPhysics(jolt, terrain, solids);
 const forward = { forward: 1, strafe: 0, turn: 0, run: false };
 const still = { forward: 0, strafe: 0, turn: 0, run: false };
 // Collision is tested at full speed at once and with the eye on the feet; the gait has its own tests.
@@ -48,7 +49,7 @@ function walk(walker, seconds, input = forward)
 test("the character walks the road at walking pace with the eye at eye height", () =>
 {
     const start = startPose(terrain);
-    const walker = physicsWalker(physics, terrain, start, instant);
+    const walker = physicsWalker(physics, walkGround(terrain), start, instant);
     assert.deepEqual(walker.pose(), start);
     const path = walk(walker, 5);
     const end = walker.pose();
@@ -61,7 +62,7 @@ test("the character walks the road at walking pace with the eye at eye height", 
 
 test("placed poses hold while standing, and the same walk ends at the same spot", () =>
 {
-    const walker = physicsWalker(physics, terrain, startPose(terrain), instant);
+    const walker = physicsWalker(physics, walkGround(terrain), startPose(terrain), instant);
     const placed = [];
     for (const name of viewNames)
     {
@@ -89,13 +90,13 @@ function ledge(rise)
     // The unit icosahedron's top vertices are this high; the slab is thin, so its faces are steeper than the slope limit.
     const top = 0.851;
     const stone = { kind: "stone", x: 0, y: terrain.height(0, -3), z: -3, scale: [1.5, rise / top, 0.1], rotation: [0, 0, 0] };
-    return { stone, world: createPhysics(jolt, terrain, [stone]) };
+    return { stone, world: createForestPhysics(jolt, terrain, [stone]) };
 }
 
 test("the character steps onto a 20 cm stone and walks on", () =>
 {
     const { stone, world } = ledge(0.2);
-    const walker = physicsWalker(world, terrain, startPose(terrain), instant);
+    const walker = physicsWalker(world, walkGround(terrain), startPose(terrain), instant);
     const path = walk(walker, 5);
     const lift = Math.max(...path.map(([x, y, z]) => y - eyeHeight - terrain.height(x, z)));
     assert.ok(lift > 0.15, `never rose onto the stone (${lift} m)`);
@@ -107,7 +108,7 @@ test("the character steps onto a 20 cm stone and walks on", () =>
 test("a 45 cm stone is too tall to step onto, so the character goes round it", () =>
 {
     const { stone, world } = ledge(0.45);
-    const walker = physicsWalker(world, terrain, startPose(terrain), instant);
+    const walker = physicsWalker(world, walkGround(terrain), startPose(terrain), instant);
     const path = walk(walker, 5);
     const lift = Math.max(...path.map(([x, y, z]) => y - eyeHeight - terrain.height(x, z)));
     assert.ok(lift < characterShape.stepUp, `climbed ${lift} m`);
@@ -125,7 +126,7 @@ test("walking almost straight into a trunk slides around it and never passes thr
         const road = terrain.roadAt(solid.x, solid.z);
         return solid.bottomRadius > 0.2 && road.distance > 4 && road.distance < 20 && road.along > 0 && road.along < 50;
     });
-    const walker = physicsWalker(physics, terrain, { x: trunk.x + 2, z: trunk.z + 0.05, yaw: Math.PI / 2, pitch: 0 }, instant);
+    const walker = physicsWalker(physics, walkGround(terrain), { x: trunk.x + 2, z: trunk.z + 0.05, yaw: Math.PI / 2, pitch: 0 }, instant);
     const path = walk(walker, 4);
     const closest = Math.min(...path.map(([x, , z]) => Math.hypot(x - trunk.x, z - trunk.z)));
     assert.ok(closest >= trunk.bottomRadius + characterShape.radius - 0.02, `came within ${closest} m of the trunk`);
@@ -136,7 +137,7 @@ test("walking almost straight into a trunk slides around it and never passes thr
 test("the bank's steep face is too steep to climb and the character slides back", () =>
 {
     // Below the face that hides the lake, facing up it (+z).
-    const walker = physicsWalker(physics, terrain, { x: 14, z: -25, yaw: Math.PI, pitch: 0 }, instant);
+    const walker = physicsWalker(physics, walkGround(terrain), { x: 14, z: -25, yaw: Math.PI, pitch: 0 }, instant);
     const path = walk(walker, 8);
     const heights = path.map(([, y]) => y - eyeHeight);
     const top = Math.max(...heights);
@@ -148,7 +149,7 @@ test("the bank's steep face is too steep to climb and the character slides back"
 test("the character stops at the waterline", () =>
 {
     const { home: lake } = terrain;
-    const walker = physicsWalker(physics, terrain, { x: lake.x - lake.radius - 25, z: lake.z, yaw: -Math.PI / 2, pitch: 0 }, instant);
+    const walker = physicsWalker(physics, walkGround(terrain), { x: lake.x - lake.radius - 25, z: lake.z, yaw: -Math.PI / 2, pitch: 0 }, instant);
     walk(walker, 60, { ...forward, run: true });
     const shore = terrain.shore(walker.pose().x, walker.pose().z);
     assert.ok(shore >= 0.3 && shore < 1, `stopped ${shore} m from the water`);
@@ -159,11 +160,11 @@ test("over a step the eye glides after the feet instead of jumping with them", (
 {
     // A thin slab with a sharp top edge, the quickest rise a stone gives the round foot.
     const stone = { kind: "stone", x: 0, y: terrain.height(0, -3), z: -3, scale: [1.5, 0.2 / 0.851, 0.03], rotation: [0, 0, 0] };
-    const world = createPhysics(jolt, terrain, [stone]);
+    const world = createForestPhysics(jolt, terrain, [stone]);
     const rises = {};
     for (const ease of [false, true])
     {
-        const walker = physicsWalker(world, terrain, startPose(terrain), { ...instant, ease });
+        const walker = physicsWalker(world, walkGround(terrain), startPose(terrain), { ...instant, ease });
         const path = walk(walker, 4);
         rises[ease] = Math.max(...path.slice(1).map(([, y], i) => y - path[i][1]));
         const [x, y, z] = path.at(-1);

@@ -6,8 +6,9 @@ import type { Lens, Settings } from "./settings.ts";
 import type { Terrain } from "./terrain.ts";
 import type { DriverInput, VehicleKind, VehicleState } from "./vehicle.ts";
 import { createVehicle, released, vehicles } from "./vehicle.ts";
+import { walkGround } from "./walk-ground.ts";
 import type { Pose, Trunk } from "./walker.ts";
-import { canStand, wrapAngle } from "./walker.ts";
+import { wrapAngle } from "./walker.ts";
 
 // The walker and the driver never consume the same frame of input. The scripted driver
 // uses the very same pedals and steering as the keys, sampled once per physics step.
@@ -51,6 +52,7 @@ export function exitPose(terrain: Terrain, trunks: readonly Trunk[], at: Pose, k
     const { width, length } = vehicles[kind];
     const c = Math.cos(at.yaw);
     const s = Math.sin(at.yaw);
+    const ground = walkGround(terrain);
     for (const angle of [0, Math.PI, Math.PI / 2, -Math.PI / 2])
     {
         const reach = (Math.abs(Math.cos(angle)) * width + Math.abs(Math.sin(angle)) * length) / 2 + 0.85;
@@ -58,7 +60,7 @@ export function exitPose(terrain: Terrain, trunks: readonly Trunk[], at: Pose, k
         const back = reach * Math.sin(angle);
         const x = at.x + right * c + back * s;
         const z = at.z - right * s + back * c;
-        if (canStand(terrain, x, z) && trunks.every(t => Math.hypot(t.x - x, t.z - z) > t.radius + 0.35))
+        if (ground.canStand(x, z) && trunks.every(t => Math.hypot(t.x - x, t.z - z) > t.radius + 0.35))
         {
             return { x, z, yaw: Math.atan2(x - at.x, z - at.z), pitch: -0.3 };
         }

@@ -2,9 +2,8 @@ import type { GaitFeel } from "./gait.ts";
 import { standing, stepGait } from "./gait.ts";
 import type { Physics } from "./physics.ts";
 import { layerMoving } from "./physics.ts";
-import type { Terrain } from "./terrain.ts";
-import type { Pose, Walker } from "./walker.ts";
-import { canStand, eyeHeight, turnPose } from "./walker.ts";
+import type { Ground, Pose, Walker } from "./walker.ts";
+import { eyeHeight, turnPose } from "./walker.ts";
 
 // The `physics` walker: a Jolt virtual character (CharacterVirtual, from Jolt Physics, MIT) in the
 // physics world. A capsule the height and width of a walker meets the height field, trunks and
@@ -12,8 +11,8 @@ import { canStand, eyeHeight, turnPose } from "./walker.ts";
 // steeper, steps up onto stones and roots, and slides along trunks and rocks too tall to step on.
 // It moves at the world's fixed 60 Hz on its own clock, so it walks while the scene is paused, and
 // the eye is blended between its last two steps. Its speed and turns come from the gait; over a
-// sudden step up or down, the eye glides after the feet rather than jumping. The world's edge and the waterline still come
-// from the sampler, as for the `simple` walker. Standing still on walkable ground it does not
+// sudden step up or down, the eye glides after the feet rather than jumping. Where it may stand at all, as on land, comes
+// from the game's `Ground`, as for the `simple` walker, and its gravity is the world's. Standing still on walkable ground it does not
 // update at all, so a pose it was placed at holds exactly.
 
 /** The capsule and how it meets the ground; each number with its reason. */
@@ -45,11 +44,10 @@ export const characterShape = {
 } as const;
 
 const stepSeconds = 1 / 60;
-const gravity = 9.81;
 // A long stall must not turn into a burst of catch-up steps, as in the world's own clock.
 const maxStepsPerMove = 6;
 const tolerance = 1e-9;
-// Placed this far above the sampled ground, it settles onto the height field within a few steps.
+// Placed this far above the ground, it settles onto the height field within a few steps.
 const placeLift = 0.1;
 const settleDepth = 0.5;
 // A contact whose normal rises less than this is a wall, such as a trunk's side.
@@ -58,9 +56,9 @@ const wallRise = 0.3;
 const easeDone = 1e-4;
 
 /** The `physics` walker in a world, standing at `start`. */
-export function physicsWalker(physics: Physics, terrain: Terrain, start: Pose, feel: GaitFeel): Walker & { dispose: () => void }
+export function physicsWalker(physics: Pick<Physics, "jolt" | "world" | "gravity">, ground: Ground, start: Pose, feel: GaitFeel): Walker & { dispose: () => void }
 {
-    const { jolt, world } = physics;
+    const { jolt, world, gravity } = physics;
     const { height, radius, maxSlope, stepUp, stickDown, padding, slideAngle, slideShare, easeTime } = characterShape;
 
     const settings = new jolt.CharacterVirtualSettings();
@@ -78,7 +76,7 @@ export function physicsWalker(physics: Physics, terrain: Terrain, start: Pose, f
     const up = new jolt.Vec3(0, 1, 0);
     const support = new jolt.Plane(up, -radius);
     settings.mSupportingVolume = support;
-    const origin = new jolt.RVec3(start.x, terrain.height(start.x, start.z), start.z);
+    const origin = new jolt.RVec3(start.x, ground.height(start.x, start.z), start.z);
     const character = new jolt.CharacterVirtual(settings, origin, turn, world.GetPhysicsSystem());
 
     const update = new jolt.ExtendedUpdateSettings();
@@ -142,16 +140,16 @@ export function physicsWalker(physics: Physics, terrain: Terrain, start: Pose, f
         return [vx, vz];
     };
 
-    // One fixed step: the asked-for ground velocity, kept on land, plus gravity off walkable ground. Returns whether it ran.
+    // One fixed step: the asked-for ground velocity, kept where it can stand, plus gravity off walkable ground. Returns whether it ran.
     const step = (vx: number, vz: number): boolean =>
     {
         const [x, y, z] = feet();
         const idle = vx === 0 && vz === 0;
         if (idle && onGround()) {return false;}
-        // Into the water or off the world's edge, keep only the part of the motion that stays on land.
+        // Where it may not stand, such as in water, keep only the part of the motion that stays off it.
         const [sx, sz] = slide(vx, vz);
         const candidates: [number, number][] = [[sx, sz], [sx, 0], [0, sz], [0, 0]];
-        const [mx, mz] = candidates.find(([cx, cz]) => canStand(terrain, x + cx * stepSeconds, z + cz * stepSeconds)) ?? [0, 0];
+        const [mx, mz] = candidates.find(([cx, cz]) => ground.canStand(x + cx * stepSeconds, z + cz * stepSeconds)) ?? [0, 0];
         velocity.Set(mx, 0, mz);
         const desired = character.CancelVelocityTowardsSteepSlopes(velocity);
         // On walkable ground the walker carries no fall speed; anywhere else gravity accumulates, so it slides off steep banks.
@@ -160,7 +158,7 @@ export function physicsWalker(physics: Physics, terrain: Terrain, start: Pose, f
         character.SetLinearVelocity(velocity);
         extended();
         const [nx, , nz] = feet();
-        if (!canStand(terrain, nx, nz))
+        if (!ground.canStand(nx, nz))
         {
             position.Set(x, y, z);
             character.SetPosition(position);
@@ -172,7 +170,7 @@ export function physicsWalker(physics: Physics, terrain: Terrain, start: Pose, f
 
     const place = (pose: Pose): void =>
     {
-        position.Set(pose.x, terrain.height(pose.x, pose.z) + placeLift, pose.z);
+        position.Set(pose.x, ground.height(pose.x, pose.z) + placeLift, pose.z);
         character.SetPosition(position);
         velocity.Set(0, 0, 0);
         character.SetLinearVelocity(velocity);

@@ -5,7 +5,8 @@ import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames 
 import { readSettings, viewSearch } from "../src/settings.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { lakeSightlines, placeTrees } from "../src/tree-placement.ts";
-import { canStand, clearTrunks, eyeHeight, eyePosition, stepPose, turnPose } from "../src/walker.ts";
+import { walkGround } from "../src/walk-ground.ts";
+import { clearTrunks, eyeHeight, eyePosition, stepPose, turnPose } from "../src/walker.ts";
 import { readWater } from "../src/water.ts";
 
 // Walking follows the ground at eye height, can leave the road, stops at the water; the views and
@@ -18,7 +19,7 @@ test("walking forward for a second covers walking pace along the road", () =>
 {
     const start = startPose(terrain);
     let pose = start;
-    for (let i = 0; i < 60; i++) {pose = stepPose(terrain, pose, forward, 1 / 60);}
+    for (let i = 0; i < 60; i++) {pose = stepPose(walkGround(terrain), pose, forward, 1 / 60);}
     assert.ok(Math.abs(Math.hypot(pose.x - start.x, pose.z - start.z) - 1.4) < 1e-9);
     assert.ok(pose.z < start.z, "forward at the start is down -z");
     const [, y] = eyePosition(terrain, pose);
@@ -28,7 +29,7 @@ test("walking forward for a second covers walking pace along the road", () =>
 test("the walker can step several metres off the road and back", () =>
 {
     let pose = turnPose(startPose(terrain), Math.PI / 2, 0);
-    for (let i = 0; i < 6 * 60; i++) {pose = stepPose(terrain, pose, forward, 1 / 60);}
+    for (let i = 0; i < 6 * 60; i++) {pose = stepPose(walkGround(terrain), pose, forward, 1 / 60);}
     const off = terrain.roadAt(pose.x, pose.z);
     assert.ok(off.distance > 7, `only ${off.distance} m off the road`);
     assert.ok(off.side < 0, "turning left should leave on the left");
@@ -38,8 +39,8 @@ test("the walker stops at the waterline", () =>
 {
     const { home: lake } = terrain;
     let pose = { x: lake.x - lake.radius - 25, z: lake.z, yaw: -Math.PI / 2, pitch: 0 };
-    assert.ok(canStand(terrain, pose.x, pose.z));
-    for (let i = 0; i < 60 * 60; i++) {pose = stepPose(terrain, pose, { ...forward, run: true }, 1 / 60);}
+    assert.ok(walkGround(terrain).canStand(pose.x, pose.z));
+    for (let i = 0; i < 60 * 60; i++) {pose = stepPose(walkGround(terrain), pose, { ...forward, run: true }, 1 / 60);}
     assert.ok(terrain.shore(pose.x, pose.z) >= 0.3, "walked into the lake");
     assert.ok(terrain.shore(pose.x, pose.z) < 1, "stopped short of the water");
 });
@@ -59,7 +60,7 @@ test("the five named views stand on dry ground and are reproducible", () =>
     for (const name of viewNames)
     {
         const view = views[name];
-        assert.ok(canStand(terrain, view.x, view.z), `${name} is not walkable`);
+        assert.ok(walkGround(terrain).canStand(view.x, view.z), `${name} is not walkable`);
     }
     assert.ok(terrain.roadAt(views.grove.x, views.grove.z).distance > 6, "the grove is not among the trees");
     assert.ok(views.verge.pitch < -0.5, "the verge view does not look down");
@@ -125,11 +126,11 @@ test("walking into a trunk slides around it and never passes through", () =>
     const tree = trunks[Math.floor(trunks.length / 2)];
     // Two metres from the trunk, aimed a hand's width beside its centre.
     let pose = { x: tree.x + 2, z: tree.z + 0.05, yaw: Math.PI / 2, pitch: 0 };
-    assert.ok(canStand(terrain, pose.x, pose.z));
+    assert.ok(walkGround(terrain).canStand(pose.x, pose.z));
     let closest = Infinity;
     for (let i = 0; i < 4 * 60; i++)
     {
-        pose = stepPose(terrain, pose, forward, 1 / 60, trunks);
+        pose = stepPose(walkGround(terrain), pose, forward, 1 / 60, trunks);
         closest = Math.min(closest, Math.hypot(pose.x - tree.x, pose.z - tree.z));
     }
     assert.ok(closest >= tree.radius + 0.3 - 1e-9, "the walker entered the trunk");

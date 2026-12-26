@@ -6,10 +6,10 @@ import initJolt from "jolt-physics/wasm";
 import { cameraLens, chooseVehicle, createDriving, driveDuration, driverCamera, exitPose, vehicleKind } from "../src/driving.ts";
 import { fxSearch } from "../src/fx.ts";
 import { placeStones } from "../src/gravel.ts";
-import { createPhysics } from "../src/physics.ts";
+import { createForestPhysics } from "../src/forest-physics.ts";
 import { startPose } from "../src/route.ts";
 import { readSettings, viewSearch } from "../src/settings.ts";
-import { roadStoneSolids } from "../src/solids.ts";
+import { roadStoneSolids } from "../src/forest-solids.ts";
 import { techniques } from "../src/techniques.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { released, vehicles } from "../src/vehicle.ts";
@@ -22,7 +22,7 @@ const start = startPose(terrain);
 
 function setup(t, kind = "car")
 {
-    const physics = createPhysics(jolt, terrain, stones);
+    const physics = createForestPhysics(jolt, terrain, stones);
     const driver = createDriving(physics, terrain, [], kind);
     t.after(() =>
     {

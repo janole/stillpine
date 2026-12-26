@@ -1,9 +1,10 @@
 import { Euler, Quaternion, Vector3 } from "three/webgpu";
 
 import { carHandling, estate, tuneCar, wagon } from "./car.ts";
+import { layerHeavy, layerHeavyWheels } from "./forest-physics.ts";
 import type { Hull } from "./impacts.ts";
 import type { Physics } from "./physics.ts";
-import { layerHeavy, layerHeavyWheels, layerMoving } from "./physics.ts";
+import { layerMoving } from "./physics.ts";
 import type { Terrain } from "./terrain.ts";
 import { wheelSurface } from "./terrain.ts";
 import type { Pose } from "./walker.ts";

@@ -2,9 +2,10 @@ import { Quaternion, Vector3 } from "three/webgpu";
 
 import type { Edits } from "./edits.ts";
 import { gone } from "./edits.ts";
-import type { Physics } from "./physics.ts";
-import { created, layerFalling, layerSettling } from "./physics.ts";
-import type { TrunkSolid } from "./solids.ts";
+import type { ForestPhysics } from "./forest-physics.ts";
+import { layerFalling, layerSettling } from "./forest-physics.ts";
+import type { TreeSolid } from "./forest-solids.ts";
+import { created } from "./physics.ts";
 import { breakHeight, brushRadius, bumperHeight, flat, laidLean, lieAt, pressed, sideOf, snapImpulse, snapLean, snapSpeed, stemForce, stemMass, tipped } from "./stem.ts";
 
 // The 4×4 against young trees. They are no wall to it (`physics.blockHeavy`): each step this
@@ -62,7 +63,7 @@ export interface ImpactFrame
 
 interface Stem
 {
-    solid: TrunkSolid;
+    solid: TreeSolid;
     id: string;
     radius: number;
     height: number;
@@ -93,8 +94,8 @@ interface Leaning
 interface Falling
 {
     stem: Stem;
-    body: InstanceType<Physics["jolt"]["BodyID"]>;
-    hinge?: InstanceType<Physics["jolt"]["TwoBodyConstraint"]>;
+    body: InstanceType<ForestPhysics["jolt"]["BodyID"]>;
+    hinge?: InstanceType<ForestPhysics["jolt"]["TwoBodyConstraint"]>;
     age: number;
     still: number;
     now: { position: Vector3; rotation: Quaternion };
@@ -128,7 +129,7 @@ function touch(right: number, back: number, { width, length }: Hull): Contact
 }
 
 /** Lets the vehicle `hull` returns flatten and break young trees, recording each in the change log. */
-export function createImpacts(physics: Physics, edits: Edits, hull: () => Hull)
+export function createImpacts(physics: ForestPhysics, edits: Edits, hull: () => Hull)
 {
     const { jolt, world, stepSeconds } = physics;
     const system = world.GetPhysicsSystem();

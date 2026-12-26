@@ -4,7 +4,7 @@ import { test } from "node:test";
 import initJolt from "jolt-physics/wasm";
 
 import { createDriving, driverCamera } from "../src/driving.ts";
-import { createPhysics } from "../src/physics.ts";
+import { createForestPhysics } from "../src/forest-physics.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { createVehicle, released, vehicles } from "../src/vehicle.ts";
 import { wrapAngle } from "../src/walker.ts";
@@ -19,7 +19,7 @@ const flat = {
 
 function setup(t, ground, x = 0, z = 0, yaw = 0)
 {
-    const physics = createPhysics(jolt, ground, []);
+    const physics = createForestPhysics(jolt, ground, []);
     const wagon = createVehicle(physics, ground, "offroad", { x, z, yaw, pitch: 0 });
     t.after(() =>
     {
@@ -132,7 +132,7 @@ function ride(t, height, controls = () => released)
         ...flat, core: { x: 0, z: 0, radius: 70 }, height,
         roadPoint: () => ({ x: 0, z: 30, yaw: 0 }), bog: () => 0,
     };
-    const physics = createPhysics(jolt, ground, []);
+    const physics = createForestPhysics(jolt, ground, []);
     const driver = createDriving(physics, ground, [], "offroad");
     t.after(() =>
     {

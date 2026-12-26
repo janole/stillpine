@@ -21,6 +21,10 @@ import { attachEditsPanel } from "./edits-panel.ts";
 import { createFelling } from "./felling.ts";
 import { fishLayer } from "./fish.ts";
 import { floorLayer } from "./floor.ts";
+import type { ForestPhysics } from "./forest-physics.ts";
+import { createForestPhysics } from "./forest-physics.ts";
+import type { ForestSolid } from "./forest-solids.ts";
+import { solidAfter } from "./forest-solids.ts";
 import type { FxState, Preset } from "./fx.ts";
 import { createBoard, fxSearch, presetNames, readFx } from "./fx.ts";
 import { attachFxPanel } from "./fx-panel.ts";
@@ -32,7 +36,7 @@ import { nextMode } from "./hud-modes.ts";
 import type { DrawMode } from "./idle.ts";
 import { drawMode, frameDue, watchAttention } from "./idle.ts";
 import { createImpacts } from "./impacts.ts";
-import { loadJolt, sampleGround } from "./jolt.ts";
+import { loadJolt } from "./jolt.ts";
 import { attachKeyPrompts } from "./key-prompts.ts";
 import { lakeLayer } from "./lake.ts";
 import type { LakePlan } from "./lake-data.ts";
@@ -52,8 +56,7 @@ import { controlsPanel, creditsPanel } from "./menu-pages.ts";
 import { createSettingsPanel } from "./menu-settings.ts";
 import { mistyAir } from "./mist.ts";
 import { createPalette } from "./palette.ts";
-import type { Physics, Probe } from "./physics.ts";
-import { createPhysics } from "./physics.ts";
+import type { Probe } from "./physics.ts";
 import { recapture } from "./pointer-lock.ts";
 import { probesLayer } from "./probes.ts";
 import { roadsidePose } from "./recovery.ts";
@@ -63,12 +66,11 @@ import { startView } from "./renderer.ts";
 import { roadLayer } from "./road.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "./route.ts";
+import { sampleGround } from "./sample-ground.ts";
 import type { Scans } from "./scans.ts";
 import type { ForestColour, Lens } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
 import { plainAir } from "./sky.ts";
-import type { Solid } from "./solids.ts";
-import { solidAfter } from "./solids.ts";
 import { attachSound } from "./sound.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import { streamWorld } from "./stream.ts";
@@ -80,6 +82,7 @@ import { placeWalkTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
 import { createTrunkList } from "./trunk-list.ts";
 import { createVehicleLayer } from "./vehicle-layer.ts";
+import { walkGround } from "./walk-ground.ts";
 import type { Pose, Trunk, Walker } from "./walker.ts";
 import { eyeHeight, eyePosition, simpleWalker } from "./walker.ts";
 import { depthBelow } from "./water-optics.ts";
@@ -325,7 +328,7 @@ try
     const active = activeLayers(vehicleLayer ? [...layers, vehicleLayer] : layers, settings);
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
-    const solids: Solid[] = [];
+    const solids: ForestSolid[] = [];
     if (!active.includes(tilingLayer) || !active.includes(groundLayer)) {delete choice.options.tiling;}
     const scans = needsScans(choice) ? await view.preloadScans().catch((error: unknown) =>
     {
@@ -360,7 +363,7 @@ try
     const waiting = performance.now();
     const loaded = await physicsLoading;
     const waitMs = performance.now() - waiting;
-    const physics = loaded ? createPhysics(loaded.jolt, terrain, solids, loaded.ground, solidAfter(edits, terrain.height, context.curves)) : undefined;
+    const physics = loaded ? createForestPhysics(loaded.jolt, terrain, solids, loaded.ground, solidAfter(edits, terrain.height, context.curves)) : undefined;
     if (physics) {edits.watch(physics.refresh);}
 
     const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? roadsidePose(terrain, stand) : undefined) : undefined;
@@ -381,7 +384,8 @@ try
     let direction: RouteDirection = settings.route ?? "down";
     // The route's pose; free walking keeps its own in the walker.
     let pose = opening;
-    const walker: Walker = physics && settings.walker === "physics" ? physicsWalker(physics, terrain, pose, settings.walk) : simpleWalker(terrain, pose, trunks, settings.walk);
+    const ground = walkGround(terrain);
+    const walker: Walker = physics && settings.walker === "physics" ? physicsWalker(physics, ground, pose, settings.walk) : simpleWalker(ground, pose, trunks, settings.walk);
     // The eye's step and head motion, only while walking freely, so the scripted walk compares across builds.
     let bob = stillBob;
     let head = stillHead;
@@ -921,7 +925,7 @@ function samePose(a: Pose, b: Pose): boolean
     return a.x === b.x && a.z === b.z && a.yaw === b.yaw && a.pitch === b.pitch;
 }
 
-function physicsCheck(physics: Physics, terrain: Terrain, loadMs: number, waitMs: number): PhysicsCheck
+function physicsCheck(physics: ForestPhysics, terrain: Terrain, loadMs: number, waitMs: number): PhysicsCheck
 {
     const probes: Probe[] = [];
     return {

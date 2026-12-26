@@ -4,10 +4,10 @@ import { test } from "node:test";
 import initJolt from "jolt-physics/wasm";
 
 import { createDriving, exitPose } from "../src/driving.ts";
-import { createPhysics } from "../src/physics.ts";
+import { createForestPhysics } from "../src/forest-physics.ts";
 import { roadsidePose } from "../src/recovery.ts";
 import { namedViews, startPose } from "../src/route.ts";
-import { trunkSolids } from "../src/solids.ts";
+import { trunkSolids } from "../src/forest-solids.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { lakeSightlines, placeTrees } from "../src/tree-placement.ts";
 import { gearLabel, released } from "../src/vehicle.ts";
@@ -26,7 +26,7 @@ function setup(t, trunks = [], yaw = 0, slope = 0)
         height: x => slope * x, shore: () => 10,
         surface: () => terrain.surface(0, 700),
     };
-    const physics = createPhysics(jolt, ground, trunks.map(({ x, z, radius }) => ({
+    const physics = createForestPhysics(jolt, ground, trunks.map(({ x, z, radius }) => ({
         kind: "trunk", x, z, y: 0, length: 10, bottomRadius: radius, topRadius: radius,
     })));
     const driver = createDriving(physics, ground, trunks, "offroad");
@@ -185,7 +185,7 @@ test("from the roadside the wagon pulls out, recovers onto the road and replays 
     const at = roadsidePose(terrain, trunks);
     const [driver, usual] = [at, undefined].map(parked =>
     {
-        const physics = createPhysics(jolt, terrain, trunkSolids(trees, terrain.height));
+        const physics = createForestPhysics(jolt, terrain, trunkSolids(trees, terrain.height));
         const driving = createDriving(physics, terrain, trunks, "offroad", parked);
         t.after(() =>
         {

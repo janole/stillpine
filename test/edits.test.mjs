@@ -9,8 +9,8 @@ import { createEdits, decodeEdits, encodeEdits, placementVersion } from "../src/
 import { placeFloor } from "../src/floor-placement.ts";
 import { placeStones } from "../src/gravel.ts";
 import { createRandom } from "../src/noise.ts";
-import { createPhysics } from "../src/physics.ts";
-import { solidAfter, trunkSolids } from "../src/solids.ts";
+import { createForestPhysics } from "../src/forest-physics.ts";
+import { solidAfter, trunkSolids } from "../src/forest-solids.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { placeWalkTrees } from "../src/tree-placement.ts";
 import { stumpShape } from "../src/tree-shape.ts";
@@ -160,7 +160,7 @@ test("cutting a tree swaps its trunk for a stump in Jolt, live, replayed and aft
     {
         const edits = createEdits(start);
         edits.offer(() => stand);
-        const physics = createPhysics(jolt, flat, stand, samples, solidAfter(edits));
+        const physics = createForestPhysics(jolt, flat, stand, samples, solidAfter(edits));
         edits.watch(physics.refresh);
         return { edits, physics };
     };
@@ -198,7 +198,7 @@ test("a streamed tile keeps its stumps and forgets them with the tile", async ()
     const { tile, grid, trees: stand } = far[0];
     const [tree] = stand.filter(({ young }) => !young);
     const edits = createEdits([{ kind: "cut", target: tree.id, height: 0.5, side: 0, index: 0 }]);
-    const physics = createPhysics(jolt, terrain, [], undefined, solidAfter(edits));
+    const physics = createForestPhysics(jolt, terrain, [], undefined, solidAfter(edits));
     edits.watch(physics.refresh);
     const system = physics.world.GetPhysicsSystem();
     const before = system.GetNumBodies();

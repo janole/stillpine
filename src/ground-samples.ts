@@ -1,17 +1,9 @@
+import type { GroundSamples } from "./physics.ts";
 import type { Terrain } from "./terrain.ts";
 
 // The physics ground: the shared terrain sampler's heights on a half-metre grid over the resident
 // walk and lake. Fine enough for the road's crown and ditches, and the same numbers whether a
 // worker samples them for the page or a Node test does. Pure.
-
-/** Ground heights, row-major along x then z, `count` per side from `origin` every `spacing` metres. */
-export interface GroundSamples
-{
-    heights: Float32Array;
-    count: number;
-    spacing: number;
-    origin: { x: number; z: number };
-}
 
 const spacing = 0.5;
 

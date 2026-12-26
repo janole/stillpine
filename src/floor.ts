@@ -7,9 +7,9 @@ import { createFlattening } from "./flattening.ts";
 import type { Patch } from "./floor-placement.ts";
 import { moistureField, placeFloor } from "./floor-placement.ts";
 import { floorShape } from "./floor-shape.ts";
+import { floorStoneSolids } from "./forest-solids.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom, smoothstep as fade } from "./noise.ts";
-import { floorStoneSolids } from "./solids.ts";
 import { span as tileSpan } from "./world-tile.ts";
 
 // The road dresses the same surface last, breaking the moss up with its own gravel mask.

@@ -203,19 +203,25 @@ only for a moment after a change. A row that changes the picture dispatches
 
 ## Physics
 
-- `src/physics.ts` - the Jolt world: height-field ground, tiled static trunks and stones, a fixed 60 Hz step with interpolation. Young trees, broken wood and falling trees have object layers of their own: young trees stop the walker but not the 4×4, broken wood carries feet and wheels but not its chassis, and a falling tree lands on everything but young trees and never throws the 4×4.
-- `src/solids.ts` - trunk and stone colliders in the same transforms as their meshes, added by the layers that draw them, and what a change leaves of each.
+The modules marked "any game" import only each other, `gait.ts` and `walker.ts`. Farfall, a sister game, carries identical copies, so what only this game needs stays outside them and is passed in.
+
+- `src/physics.ts` - any game: the Jolt world. Height-field ground, there from the start or streamed in tiles, tiled static solids, a fixed 60 Hz step with interpolation, rays, any gravity and room for a game's own object layers.
+- `src/solids.ts` - any game: the shapes of static colliders.
+- `src/jolt.ts` - any game: loads Jolt's WASM build from the site's own files.
+- `src/forest-physics.ts` - that world over the terrain, with object layers for young trees, broken wood and falling trees: young trees stop the walker but not the 4×4, broken wood carries feet and wheels but not its chassis, and a falling tree lands on everything but young trees and never throws the 4×4.
+- `src/forest-solids.ts` - trunk and stone colliders in the same transforms as their meshes, added by the layers that draw them, and what a change leaves of each.
 - `src/ground-samples.ts` - the terrain sampler's heights on the half-metre grid the height field uses.
 - `src/ground-worker.ts` - samples that grid off the main thread while the scene builds.
-- `src/jolt.ts` - loads Jolt's WASM build from the site's own files and starts the ground worker.
+- `src/sample-ground.ts` - starts that worker.
 
 ## Walking
 
-- `src/walker.ts` - poses, the walker contract, and the `simple` walker gliding over the terrain and sliding around trunks.
+- `src/walker.ts` - any game: poses, the walker and ground contracts, and the `simple` walker gliding over the ground and sliding around trunks.
+- `src/walk-ground.ts` - the terrain as ground for a walker: short of the world's edge and of the water.
 - `src/trunk-list.ts` - the trunks that still stand, as circles for the `simple` walker, getting out of a vehicle, its recovery and the sound of a strike.
-- `src/gait.ts` - the walking body: speeds per direction, start, stop and turn ramps, and the eye's step bob, in one table.
-- `src/head.ts` - the head on the walking body: a spring over footfalls and drops, the gaze held on a point ahead, nod, roll, lean into turns and the speed change within a step.
-- `src/character.ts` - the `physics` walker: a Jolt virtual character with slope limit, step-up and trunk sliding.
+- `src/gait.ts` - any game: the walking body: speeds per direction, start, stop and turn ramps, and the eye's step bob, in one table.
+- `src/head.ts` - any game: the head on the walking body: a spring over footfalls and drops, the gaze held on a point ahead, nod, roll, lean into turns and the speed change within a step.
+- `src/character.ts` - any game: the `physics` walker: a Jolt virtual character with slope limit, step-up and trunk sliding.
 - `src/footsteps.ts` - sample the landing foot’s surface and synthesise a fresh impact and scuff.
 - `src/sound.ts` - unlock Web Audio on the first click, mix steps, wind, a stem snapping, a tree falling and optional driving sounds, and muffle the forest inside the cabin.
 - `src/controls.ts` - keyboard, pointer-locked mouse look, reset, mute and the keys for the HUD, the list of controls and the menu.
