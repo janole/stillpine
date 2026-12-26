@@ -105,6 +105,14 @@ export const techniques: readonly Technique[] = [
         live: true,
     },
     {
+        name: "wetness",
+        label: "Wet surfaces",
+        options: ["off", "on"],
+        labels: { off: "always dry", on: "from rain" },
+        default: "on",
+        live: true,
+    },
+    {
         name: "nearSoil",
         label: "Near soil",
         options: ["normal", "parallax", "displaced"],

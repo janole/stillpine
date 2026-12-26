@@ -10,6 +10,7 @@ import { floorShape } from "./floor-shape.ts";
 import { floorStoneSolids } from "./forest-solids.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom, smoothstep as fade } from "./noise.ts";
+import { soakedTints, wetMaterial } from "./wet-surfaces.ts";
 import { span as tileSpan } from "./world-tile.ts";
 
 // The road dresses the same surface last, breaking the moss up with its own gravel mask.
@@ -18,7 +19,7 @@ import { span as tileSpan } from "./world-tile.ts";
 /** Moss and duff on the terrain, with instanced undergrowth and fallen litter. */
 export const floorLayer: Layer = {
     name: "floor",
-    add: ({ scene, terrain, trees, ground, solids, fx, palette, cover, edits }) =>
+    add: ({ scene, terrain, trees, ground, solids, fx, palette, cover, edits, wetness }) =>
     {
         if (!ground) {return undefined;}
         const patches = placeFloor(terrain, trees, ground.meshHeight);
@@ -44,6 +45,7 @@ export const floorLayer: Layer = {
             const tint = coverTints[kind];
             if (kind === "grass" || kind === "bilberry") {palette.tint(material.color, kind, new Color(), tint);}
             else {palette.watch(duff => duff ? material.color.copy(tint) : material.color.setScalar(1));}
+            wetMaterial(wetness, material, soakedTints[wetTints[kind]], 0.5);
             const shape = floorShape(kind, terrain.seed + 426);
             if (kind === "grass" || kind === "bilberry")
             {
@@ -139,6 +141,8 @@ export const floorLayer: Layer = {
         };
     },
 };
+
+const wetTints = { grass: "undergrowth", bilberry: "undergrowth", twig: "pine", stone: "stone" } as const;
 
 // Linear multipliers on the prototype colours, including the warm cast of the stones.
 const coverTints = {

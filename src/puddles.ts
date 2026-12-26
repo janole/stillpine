@@ -1,27 +1,30 @@
-import { attribute, Break, cameraPosition, float, Fn, fwidth, If, Loop, mix, mx_noise_float, positionLocal, positionWorld, reflect, sin, smoothstep, texture, uniform, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, cameraPosition, float, Fn, fwidth, If, mix, mx_noise_float, positionLocal, positionWorld, reflect, sin, smoothstep, transformNormalToView, uniform, vec2, vec3 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { Box3, BufferGeometry, Float32BufferAttribute, Frustum, Matrix4, Mesh, MeshBasicNodeMaterial, Vector3 } from "three/webgpu";
+import { Box3, BufferGeometry, Float32BufferAttribute, Frustum, Group, Matrix4, Mesh, MeshBasicNodeMaterial, Vector3 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
 import { fillHollows } from "./hollows.ts";
-import type { GroundChannels, Layer, LayerContext } from "./layer.ts";
-import type { Mirror, SceneCopy } from "./renderer.ts";
+import type { GroundFinish, Layer, LayerContext } from "./layer.ts";
+import { reflected, trace } from "./road-reflections.ts";
 import type { Air } from "./sky.ts";
+import { standingWater } from "./standing-water.ts";
+import { groundPieces, wetRoad } from "./wet-road.ts";
 
 // One transparent batch for the walk. The bed stays visible through the film. Only the nearest
 // visible pool gets a second camera, and every missing reflection falls back to the same sky.
+// Once the ground is wet, wet-road.ts takes over from this batch: its water covers the hollows too.
 
 /** Seeded pools in the wheel tracks, built on first use and switched live. */
 export const puddlesLayer: Layer = {
     name: "puddles",
     add: context =>
     {
-        const { ground, fx } = context;
+        const { ground, fx, wetness } = context;
         if (!ground?.roadCover || !ground.geometry.index) {return undefined;}
-        const { geometry, material } = ground;
-        const { colorNode, roughnessNode, normalNode } = material;
-        const base = { colorNode, roughnessNode, normalNode };
+        const { geometry } = ground;
         let batch: ReturnType<typeof puddles> | undefined;
+        const pieces = groundPieces(context);
+        let wet = false;
         const apply = () =>
         {
             const option = fx.option("puddles");
@@ -30,26 +33,36 @@ export const puddlesLayer: Layer = {
             {
                 const filled = fillHollows(geometry.getAttribute("position").array, geometry.getAttribute("surface").array, geometry.index.array);
                 ground.addField("poolBed", filled.bed, 2);
-                batch = puddles(context, filled);
+                batch = puddles(context, pieces, filled);
             }
             batch?.choose(option);
-            const finish = option === "off" ? undefined : wetGravel;
-            if (ground.finish === finish) {return;}
-            ground.finish = finish;
-            if (ground.refresh) {ground.refresh(addedField);}
-            else
-            {
-                Object.assign(material, { positionNode: null }, finish?.(base) ?? base);
-                material.needsUpdate = true;
-            }
+            // The wet ground brings the lanes, unless `?off=wetness` left it out.
+            const addedLanes = wet && option !== "off" && ground.addLanes();
+            ground.treat("puddles", option === "off" ? undefined : wet ? flooded : muddy, addedField || addedLanes);
+        };
+        const flooded: GroundFinish = (channels, position) =>
+        {
+            const base = muddy(channels, position);
+            const water = standingWater(context);
+            return {
+                ...base,
+                colorNode: base.colorNode.mul(mix(vec3(1), vec3(0.42, 0.4, 0.4), water)),
+                roughnessNode: mix(base.roughnessNode ?? float(0.9), 0.1, water),
+                normalNode: base.normalNode && mix(base.normalNode, transformNormalToView(vec3(0, 1, 0)), water.mul(0.97)).normalize(),
+            };
         };
         fx.watch("puddles", apply);
-        apply();
+        // After the wet ground has added what the water reads.
+        wetness.watch(on =>
+        {
+            wet = on;
+            apply();
+        });
         return ({ time }) => batch?.update(time);
     },
 };
 
-function wetGravel(base: GroundChannels, position: Node<"vec3"> = positionLocal)
+const muddy: GroundFinish = (base, position = positionLocal) =>
 {
     const bed = attribute("poolBed", "vec2");
     const mud = mx_noise_float(positionWorld.xz.mul(24));
@@ -60,10 +73,11 @@ function wetGravel(base: GroundChannels, position: Node<"vec3"> = positionLocal)
         colorNode: base.colorNode.mul(mix(vec3(1), vec3(0.52, 0.4, 0.32), wet)),
         roughnessNode: mix(base.roughnessNode ?? float(0.9), 0.14, wet),
     };
-}
+};
 
-function puddles({ scene, camera, conditions, fx, addMirror, sceneCopy }: LayerContext, { water, depths, pools }: ReturnType<typeof fillHollows>)
+function puddles(context: LayerContext, pieces: ReturnType<typeof groundPieces>, { water, depths, pools }: ReturnType<typeof fillHollows>)
 {
+    const { scene, camera, conditions, fx, wetness, addMirror, sceneCopy } = context;
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new Float32BufferAttribute(water, 3));
     geometry.setAttribute("poolDepth", new Float32BufferAttribute(depths, 1));
@@ -79,13 +93,18 @@ function puddles({ scene, camera, conditions, fx, addMirror, sceneCopy }: LayerC
     });
     const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
     const mesh = new Mesh(geometry, material);
-    scene.add(mesh);
-    const mirror = addMirror(mesh);
+    // One mirror serves the pools and the wet road, and must see neither.
+    const surfaces = new Group();
+    surfaces.add(mesh);
+    scene.add(surfaces);
+    const mirror = addMirror(surfaces);
     const screen = sceneCopy();
+    const road = wetRoad(context, pieces, { surfaces, mirror, screen });
     const clock = uniform(0);
     const near = uniform(0);
     const far = uniform(0);
     const chosen = uniform(-1);
+    const drowned = uniform(0);
     const pool = attribute("poolIndex", "float");
     const ids = new Float32Array(depths.length);
     pools.forEach(({ start, end }, i) => ids.fill(i, start, end));
@@ -106,7 +125,7 @@ function puddles({ scene, camera, conditions, fx, addMirror, sceneCopy }: LayerC
     const rim = smoothstep(0, fwidth(depth).max(0.003), depth.sub(grit.abs()));
     const grazing = ray.y.clamp().oneMinus().pow(5);
     const fade = (edge: Node<"float">) => smoothstep(edge.mul(0.75), edge.max(0.001), distance).oneMinus();
-    material.opacityNode = rim.mul(fade(far)).mul(grazing.mul(0.89).add(0.11));
+    material.opacityNode = rim.mul(fade(far)).mul(drowned.oneMinus()).mul(grazing.mul(0.89).add(0.11));
     let mode = "off";
     const shade = (air: Air) =>
     {
@@ -124,7 +143,8 @@ function puddles({ scene, camera, conditions, fx, addMirror, sceneCopy }: LayerC
         }
         if (mode === "planar" && mirror)
         {
-            const match = pool.sub(chosen).abs().lessThan(0.5);
+            // The wet road's mirror is near enough for every pool.
+            const match = pool.sub(chosen).abs().lessThan(0.5).or(chosen.lessThan(-1.5));
             return mix(sky, reflected(mirror, ray), match.select(fade(near), 0));
         }
         return sky;
@@ -142,8 +162,10 @@ function puddles({ scene, camera, conditions, fx, addMirror, sceneCopy }: LayerC
         {
             if (option === mode) {return;}
             mode = option;
+            surfaces.visible = option !== "off";
             mesh.visible = false;
             if (mirror) {mirror.regions = [];}
+            road.choose(option);
             if (option !== "off") {refresh();}
         },
         update: (time: number) =>
@@ -159,12 +181,17 @@ function puddles({ scene, camera, conditions, fx, addMirror, sceneCopy }: LayerC
             let closest = near.value;
             chosen.value = -1;
             if (mirror) {mirror.regions = [];}
+            const level = wetness.level();
+            drowned.value = Math.min(1, Math.max(0, (level - 0.08) / 0.3));
+            const mirrored = road.update(time, far.value, frustum);
+            if (mirrored) {chosen.value = -2;}
+            if (drowned.value === 1) {return;}
             regions.forEach((box, i) =>
             {
                 const metres = box.distanceToPoint(camera.position);
                 if (metres >= far.value || box.min.y >= camera.position.y || !frustum.intersectsBox(box)) {return;}
                 mesh.visible = true;
-                if (mode !== "planar" || !mirror || metres >= closest) {return;}
+                if (mode !== "planar" || !mirror || mirrored || metres >= closest) {return;}
                 closest = metres;
                 chosen.value = i;
                 mirror.level = box.min.y;
@@ -172,43 +199,4 @@ function puddles({ scene, camera, conditions, fx, addMirror, sceneCopy }: LayerC
             });
         },
     };
-}
-
-function reflected(mirror: Mirror, ray: Node<"vec3">)
-{
-    const clip = uniform(mirror.projection).mul(vec4(ray, 0));
-    const uv = clip.xy.div(clip.w.max(0.001)).mul(vec2(0.5, -0.5)).add(0.5);
-    return texture(mirror.texture, uv.clamp()).level(float(0.65)).rgb;
-}
-
-// Step out from the gravel in clip space. Refine the first crossing and reject silhouettes,
-// the bed itself and rays leaving the screen before they reach a visible surface.
-function trace(scene: SceneCopy, direction: Node<"vec3">)
-{
-    const ray = direction.toVar();
-    const from = scene.toClip(vec4(positionWorld, 1)).toVar();
-    const along = scene.toClip(vec4(ray, 0)).toVar();
-    const clip = (t: Node<"float">) => from.add(along.mul(t));
-    const low = float(0).toVar();
-    const high = float(0).toVar();
-    Loop(20, ({ i }) =>
-    {
-        high.assign(float(i).add(1).pow(2).mul(0.1));
-        const point = clip(high).toVar();
-        If(point.x.abs().max(point.y.abs()).greaterThanEqual(point.w), () => {high.assign(low); Break();});
-        If(scene.hidden(point), () => {Break();});
-        low.assign(high);
-    });
-    Loop(6, () =>
-    {
-        const mid = low.add(high).mul(0.5).toVar();
-        If(scene.hidden(clip(mid)), () => {high.assign(mid);}).Else(() => {low.assign(mid);});
-    });
-    const target = positionWorld.add(ray.mul(high));
-    const uv = scene.project(target).clamp();
-    const hit = scene.position(uv);
-    const edge = uv.sub(0.5).abs();
-    const valid = high.greaterThan(low).and(hit.y.greaterThan(positionWorld.y.add(0.02)));
-    const confidence = smoothstep(0.43, 0.5, edge.x.max(edge.y)).oneMinus().mul(smoothstep(0.05, 0.24, hit.distance(target)).oneMinus());
-    return vec3(uv, valid.select(confidence, 0));
 }

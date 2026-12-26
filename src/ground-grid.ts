@@ -19,6 +19,7 @@ export function groundGrid(terrain: Terrain)
     const stride = size * divisions + 1;
     const positions: number[] = [];
     const surface: number[] = [];
+    const lanes: number[] = [];
     const indices: number[] = [];
     const vertices = new Map<number, number>();
     const vertex = (i: number, j: number): number =>
@@ -32,6 +33,7 @@ export function groundGrid(terrain: Terrain)
         const index = positions.length / 3;
         positions.push(x, height, z);
         surface.push(road.edge, road.track, road.damp, shore);
+        lanes.push(road.lane, road.along);
         vertices.set(key, index);
         return index;
     };
@@ -133,5 +135,5 @@ export function groundGrid(terrain: Terrain)
         const { corners: [a, b, c], weights: [u, v, w] } = point;
         return coordinate(a * 3 + 1) * u + coordinate(b * 3 + 1) * v + coordinate(c * 3 + 1) * w;
     };
-    return { positions, surface, indices, locate, meshHeight };
+    return { positions, surface, lanes, indices, locate, meshHeight };
 }

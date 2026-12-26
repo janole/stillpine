@@ -156,6 +156,13 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/road.ts` - gravel shading, damp wheel tracks and instanced stones. `?off=road` leaves the terrain profile intact.
 - `src/hollows.ts` - fills connected wheel-track depressions to their lowest outlet on the resident ground mesh.
 - `src/puddles.ts` - muddy gravel, breeze ripples and live sky, screen-space or nearest-pool planar reflections.
+- `src/wetness.ts` - pure: how wet the open ground is, apart from the rain that soaks it. `?wetness=` holds a level.
+- `src/shelter.ts` - pure: how much rain the crowns keep off any point, the same on both sides of a tile seam.
+- `src/wet-surfaces.ts` - what other layers read, `context.wetness`: the level, and `wetMaterial`, which darkens and smooths a material. Dry nodes stay in place until the ground first gets wet. `?fx=wetness:off` keeps them.
+- `src/wet-ground.ts` - the ground's own wet look, for the walk and streamed tiles.
+- `src/standing-water.ts` - where water stands in the wheel tracks at a wetness, and the rings of drops in it.
+- `src/wet-road.ts` - the reflecting film over the road's standing water, in pieces that follow the ground's triangles. It is a mesh of its own because the ground is itself seen in the mirror.
+- `src/road-reflections.ts` - screen-space and mirror lookups shared by puddles and the wet road.
 - `src/tree-placement.ts` - seeded tree footprints, kept off the road, clearing and sightlines.
 - `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail.
 - `src/wreckage.ts` - a stand's young trees that gave way: broken ones in five instanced meshes, flattened ones merged, and a mesh of its own for each stem leaning right now.

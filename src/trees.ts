@@ -16,6 +16,7 @@ import { createSplinters } from "./splinters.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import { dimensions, stemBow, stumpShape, treeShape } from "./tree-shape.ts";
 import { barkTexture, sprayTexture } from "./tree-textures.ts";
+import { soakedTints, trunkExposure, wetMaterial } from "./wet-surfaces.ts";
 import { horizon, span, tileHeight } from "./world-tile.ts";
 import { createWreckage } from "./wreckage.ts";
 
@@ -36,6 +37,7 @@ export const treesLayer: Layer = {
         {
             const map = barkTexture(birch);
             const wood = new MeshStandardNodeMaterial({ map, bumpMap: map, bumpScale: birch ? 0.002 : 0.012, vertexColors: true, roughness: 0.94 });
+            wetMaterial(context.wetness, wood, soakedTints[birch ? "birch" : "pine"], 0.5, trunkExposure());
             const foliage = crownLeaves(context, birch);
             for (const young of [false, true])
             {
