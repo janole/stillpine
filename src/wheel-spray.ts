@@ -109,7 +109,7 @@ export function flow({ road, speed, drift }: Pick<TreadContact, "road" | "speed"
         grit: grit * (go * (2.5 + 9 * film) + 13 * Math.max(0, skid - 0.5)) * (1 - 0.8 * water),
         mist: go * (1.5 * film + 0.8 * pool + 1.2 * deep),
         dust: dust * (go * 0.95 + 1.6 * Math.max(0, skid - 0.8)),
-        sheets: go * (6 * pool + 7.5 * deep),
+        sheets: go * (3.5 * pool + 7.5 * deep),
         fan: 0.08 + 0.72 * water,
     };
 }
@@ -259,7 +259,7 @@ export function createWheelSpray(seed: number, terrain: Terrain, { radius, tyreW
             {
                 const life = Math.min(0.75, lands(up, 0) * 0.85);
                 write(clouds, origin, velocity(ahead, up, side * reach, life),
-                    [0.07 + 0.05 * random(), 0.3 + 0.35 * random() + 0.2 * deep, (0.07 + 0.2 * random()) * surge, random()],
+                    [0.07 + 0.05 * random(), 0.3 + 0.35 * random() + 0.2 * deep, (0.05 + 0.13 * random()) * surge, random()],
                     [cloudKinds.sheet, ground.light, wind, origin[1]]);
                 return;
             }
@@ -273,7 +273,7 @@ export function createWheelSpray(seed: number, terrain: Terrain, { radius, tyreW
             const origin = place(at, -sense * radius * (0.5 + random()), 0.08 + 0.22 * random(), spread() * tyreWidth, born);
             const life = dusty ? 2.2 + 2.6 * random() : 0.9 + 1.3 * random();
             write(clouds, origin, velocity(pull, 0.5 + (0.5 + 0.09 * pace) * random(), spread() * (0.5 + 0.05 * pace), life),
-                [0.16 + 0.12 * random(), dusty ? 1.3 + 1.3 * random() : 1.1 + 1 * random(), (dusty ? 0.42 : 0.3) * (0.6 + 0.4 * random()) * clamp(pace / 11, 0.35), random()],
+                [0.16 + 0.12 * random(), dusty ? 1.3 + 1.3 * random() : 0.8 + 0.7 * random(), (dusty ? 0.42 : 0.15) * (0.6 + 0.4 * random()) * clamp(pace / 11, 0.35), random()],
                 [dusty ? cloudKinds.dust : cloudKinds.mist, dusty ? 0.5 + 0.5 * ground.light : ground.light, wind, at.y]);
         };
 

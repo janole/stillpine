@@ -238,7 +238,7 @@ export function createSprayLayer(kind: VehicleKind): Layer
                         .mul(smoothstep(mix(float(0.15), float(0.4), sheet), 1, life).oneMinus())
                         .mul(smoothstep(1, 3.6, distance.sub(size.mul(0.5)))).mul(look.z).toVar();
                     density.assign(seen);
-                    const colour = mix(white, white.mul(vec3(...tones.dust)).mul(1.4), dusty);
+                    const colour = mix(white.mul(0.78), white.mul(vec3(...tones.dust)).mul(1.4), dusty);
                     shade.assign(colour.mul(air.y));
                     const { x, y } = positionGeometry;
                     return centre.add(right.mul(x).add(up.mul(y)).mul(size)).mul(step(0.002, seen)).add(eye);
