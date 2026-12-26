@@ -33,7 +33,7 @@ import { readWetness } from "./wetness.ts";
 // CSS pixel (the menu switches these three). `?vehicle=` names what to drive (driving.ts reads it);
 // without it the 4×4 stands beside the road, except at a named view or on the scripted walk.
 // `?light=morning` swaps the overcast for a low sun and mist, `rainy` for a dark sky and thick haze,
-// and `changing` lets rain and low sun take turns from place to place (daylight.ts, weather-state.ts). `?precipitation=rain` lets it rain in any of them, `rain:0.3` more lightly (precipitation.ts), `?wetness=0.7` holds the ground at a wetness instead of following the rain (wetness.ts), and `?shafts=off` leaves out the morning's beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
+// and `changing` lets rain and low sun take turns from place to place (daylight.ts, weather-state.ts). `?precipitation=rain` lets it rain in any of them, `rain:0.3` more lightly (precipitation.ts), `?puddles=on` or `off` says whether that rain brings puddles (without it a rainy link has none, see `Settings.puddles`), `?wetness=0.7` holds the ground at a wetness instead of following the rain (wetness.ts), and `?shafts=off` leaves out the morning's beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
 // or `off` how much of it shows; the H key writes that one. `?hudmap=off` leaves its map out and
 // `?hudsize=90` scales it in percent. The menu (menu-settings.ts) changes all of these. Pure, for the Node tests.
 
@@ -97,6 +97,8 @@ export interface Settings
     light: DaylightName;
     /** What falls from the sky and how hard, which the menu changes. */
     precipitation: Precipitation;
+    /** Whether puddles come with the rain, which the menu changes. Undefined for a link with rain that does not mention them: it was made without them and keeps its picture. */
+    puddles: boolean | undefined;
     /** A level the ground's wetness is held at; undefined follows the rain. */
     wetness: number | undefined;
     /** Whether beams of sunlight show in the mist. */
@@ -132,7 +134,7 @@ export interface Settings
 }
 
 /** The settings the menu changes in place. */
-export type ViewSettings = Pick<Settings, Lens | "eye" | "walk" | "forest" | "water" | "fps" | "rest" | "pixels" | "light" | "precipitation" | "look" | "hud" | "hudMap" | "hudSize">;
+export type ViewSettings = Pick<Settings, Lens | "eye" | "walk" | "forest" | "water" | "fps" | "rest" | "pixels" | "light" | "precipitation" | "puddles" | "look" | "hud" | "hudMap" | "hudSize">;
 
 /** Reads the settings, falling back to seed 1 at the start pose, with 2048² shadow maps and the physics walker, for anything missing or invalid. */
 export function readSettings(search: string): Settings
@@ -142,6 +144,7 @@ export function readSettings(search: string): Settings
     const view = query.get("view") ?? "";
     const time = Number.parseFloat(query.get("t") ?? "");
     const light = readDaylight(query.get("light"));
+    const precipitation = readPrecipitation(query.get("precipitation"));
     const mapSize = Number.parseInt(query.get("shadowmap") ?? "", 10);
     return {
         seed: Number.isSafeInteger(seed) ? seed : 1,
@@ -153,7 +156,8 @@ export function readSettings(search: string): Settings
         on: (query.get("on") ?? "").split(",").filter(Boolean),
         shadowMapSize: shadowMapSizes.includes(mapSize) ? mapSize : 2048,
         light,
-        precipitation: readPrecipitation(query.get("precipitation")),
+        precipitation,
+        puddles: readPuddles(query.get("puddles"), precipitation),
         wetness: readWetness(query.get("wetness")),
         shafts: query.get("shafts") !== "off",
         look: readLook(query.get("look")),
@@ -188,13 +192,15 @@ function readLens(query: URLSearchParams): Pick<Settings, Lens | "eye">
 }
 
 /** The query string with the view settings written in place of any given, defaults left out and everything else kept. */
-export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, walk, forest, water, fps, rest, pixels, light, precipitation, look, hud, hudMap, hudSize }: ViewSettings): string
+export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, walk, forest, water, fps, rest, pixels, light, precipitation, puddles, look, hud, hudMap, hudSize }: ViewSettings): string
 {
     const query = new URLSearchParams(search);
-    for (const name of ["season", "warmth", "greens", "fov", "chaseFov", "cockpitFov", "eye", "walk", "water", "bob", "fps", "rest", "pixels", "light", "precipitation", "look", "hud", "hudmap", "hudsize"]) {query.delete(name);}
+    for (const name of ["season", "warmth", "greens", "fov", "chaseFov", "cockpitFov", "eye", "walk", "water", "bob", "fps", "rest", "pixels", "light", "precipitation", "puddles", "look", "hud", "hudmap", "hudsize"]) {query.delete(name);}
     if (light !== "overcast") {query.set("light", light);}
     const falling = writePrecipitation(precipitation);
     if (falling) {query.set("precipitation", falling);}
+    // While it is dry, puddles with the next rain are the default.
+    if (puddles === false || puddles && falling) {query.set("puddles", puddles ? "on" : "off");}
     if (look !== defaultLook) {query.set("look", look);}
     if (hud !== "full") {query.set("hud", hud);}
     if (!hudMap) {query.set("hudmap", "off");}
@@ -222,6 +228,13 @@ export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, wal
     // Keep bare flags such as `?pause` and `?route` bare, and the commas readable.
     const text = query.toString().replaceAll("=&", "&").replace(/=$/, "").replaceAll("%2C", ",").replaceAll("%3A", ":");
     return text ? `?${text}` : "";
+}
+
+/** `on` or `off`; otherwise wanted, unless the link already rains without them. */
+function readPuddles(value: string | null, { kind }: Precipitation): boolean | undefined
+{
+    if (value === "on" || value === "off") {return value === "on";}
+    return kind === "off" ? true : undefined;
 }
 
 /** The ways to draw less, each left out while off. */

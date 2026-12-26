@@ -83,7 +83,7 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   turn at a clearing of 0.16, where no directional light is left to show it.
 - **Rain.** `stillpine.setPrecipitation("rain", 0.3)` lets it rain at an
   intensity from 0.05 to 1, as the menu does, `("off")` stops it and
-  `stillpine.precipitation()` reports it. The drops follow from the seed, the
+  `stillpine.precipitation()` reports it. Switching rain on also brings puddles. The drops follow from the seed, the
   scene time and the place, so `?precipitation=rain:1&view=bend&t=8&pause`
   always shows the same ones. A frame paused at the wheel keeps the streaks of
   its speed; `?vehicle=offroad&drive&t=6&pause` opens with them.
@@ -95,7 +95,7 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `stillpine.setFx("wetness:off")` gives the dry picture, pixel for pixel. Look at
   `?light=rainy&precipitation=rain:0.8&fx=puddles:planar` at the `bend`, from the
   4×4's seat past the opening walk, and under the trees in `grove`.
-  Standing water needs `puddles` on: without it the ground is dark and smooth.
+  Standing water needs puddles: without them the ground is dark and smooth.
 - **Wheel spray.** `?fx=spray:on` or `stillpine.setFx("spray:on")` lets the
   tyres throw dust on dry gravel, grit and drops on a wet road, and fans of
   water from the puddles and the ford. `stillpine.spray()` counts the flecks and
@@ -154,6 +154,16 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `stillpine.setFx("trunks:simple")` switches techniques, live where it can
   and by reloading the address otherwise. Time a technique with `gpuTime()`
   before and after `setFx` at a paused view.
+- **Quality and puddles.** Settings → Picture chooses `?preset=low` or `medium`;
+  High is the default and leaves the parameter out. All levels switch live, as
+  does `stillpine.setQuality("low")`, and `stillpine.quality()` names the level,
+  or nothing when single `?fx=` options make it another picture. Puddles come with
+  rain chosen in the menu or by `setPrecipitation`: none at Low, `probe` at
+  Medium, `planar` at High. The address then says `puddles=on`, and
+  `puddles=off` or `stillpine.setPuddles(false)` keeps them away. A link with
+  rain and no `puddles` has none, and `?fx=puddles:` wins over both until the
+  menu changes one of them. A level replaces single options only of the
+  techniques the levels decide, so `stretch`, `plants` and the like stay.
 - **Road puddles.** Try `?view=bend&pause&fx=puddles:planar` or switch live
   with `stillpine.setFx("puddles:ssr")`. Choices are `off` (default), `probe`
   (sky), `ssr` (visible hits, sky on misses) and `planar` (nearest visible

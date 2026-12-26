@@ -34,6 +34,8 @@ export interface Technique
     default: string;
     /** The option each preset picks, where it is not the default. */
     presets?: Readonly<Partial<Record<Preset, string>>>;
+    /** What it draws instead while a player's setting asks for it (`Board.ask`). The address then spells out any single option, even the default. */
+    asked?: { default: string; presets?: Readonly<Partial<Record<Preset, string>>> };
     /** The band edges it declares; the address and the panel can move them. */
     band?: Readonly<Band>;
     /** Another technique's options this one builds on; with any other it draws nothing of its own. */
@@ -102,7 +104,7 @@ export function fxSearch(techniques: readonly Technique[], search: string, choic
     for (const technique of techniques)
     {
         const option = choice.options[technique.name];
-        if (option !== undefined && option !== presetOption(technique, choice.preset)) {options.push(`${technique.name}:${option}`);}
+        if (option !== undefined && (technique.asked || option !== presetOption(technique, choice.preset))) {options.push(`${technique.name}:${option}`);}
         const moved = bandEdges.filter(edge =>
         {
             const metres = choice.bands[technique.name]?.[edge];
@@ -116,10 +118,11 @@ export function fxSearch(techniques: readonly Technique[], search: string, choic
     return text ? `?${text}` : "";
 }
 
-/** The option a preset picks, or the default without one. */
-export function presetOption(technique: Technique, preset: Preset | undefined): string
+/** The option a preset picks, or the default without one; `asked` while a player's setting asks for the technique. */
+export function presetOption(technique: Technique, preset: Preset | undefined, asked = false): string
 {
-    return (preset && technique.presets?.[preset]) ?? technique.default;
+    const picks = asked && technique.asked ? technique.asked : technique;
+    return (preset && picks.presets?.[preset]) ?? picks.default;
 }
 
 /** The option a backend draws for the one chosen. */
@@ -176,8 +179,12 @@ export interface Board
     set: (name: string, option: string) => boolean;
     /** Moves a band edge in metres. */
     setBand: (name: string, edge: BandEdge, metres: number) => void;
-    /** Chooses a preset, clearing single options; returns whether the page must reload. */
-    setPreset: (preset: Preset | undefined) => boolean;
+    /** Drops a single option, back to what the preset picks; returns whether the page must reload. */
+    clear: (name: string) => boolean;
+    /** Turns on what a technique draws when a player's setting asks for it, or off again. Single options win over it. Returns whether the page must reload. */
+    ask: (name: string, on: boolean) => boolean;
+    /** Chooses a preset, clearing single options, or only those of the techniques `clears` names; returns whether the page must reload. */
+    setPreset: (preset: Preset | undefined, clears?: (technique: Technique) => boolean) => boolean;
     /** Swaps a live technique to its cheaper option until `release`; false if it cannot. */
     hold: (name: string) => boolean;
     release: () => void;
@@ -192,6 +199,7 @@ export function createBoard(techniques: readonly Technique[], start: FxChoice, b
     const choice: FxChoice = { preset: start.preset, options: { ...start.options }, bands: structuredClone(start.bands) };
     const watchers = new Map<string, (() => void)[]>();
     const listeners: (() => void)[] = [];
+    const asked = new Set<string>();
     let held: string | undefined;
     const find = (name: string): Technique =>
     {
@@ -199,7 +207,7 @@ export function createBoard(techniques: readonly Technique[], start: FxChoice, b
         if (!technique) {throw new Error(`No technique called "${name}" is registered.`);}
         return technique;
     };
-    const chosen = (technique: Technique): string => choice.options[technique.name] ?? presetOption(technique, choice.preset);
+    const chosen = (technique: Technique): string => choice.options[technique.name] ?? presetOption(technique, choice.preset, asked.has(technique.name));
     const option = (name: string): string =>
     {
         const technique = find(name);
@@ -240,10 +248,20 @@ export function createBoard(techniques: readonly Technique[], start: FxChoice, b
             notify(name);
             for (const listener of listeners) {listener();}
         },
-        setPreset: preset => change(all, () =>
+        clear: name => change([name], () => { choice.options = without(choice.options, known => known === name); }),
+        ask: (name, on) =>
+        {
+            if (asked.has(name) === on) {return false;}
+            return change([name], () =>
+            {
+                if (on) {asked.add(name);}
+                else {asked.delete(name);}
+            });
+        },
+        setPreset: (preset, clears = () => true) => change(all, () =>
         {
             choice.preset = preset;
-            choice.options = {};
+            choice.options = without(choice.options, name => clears(find(name)));
         }),
         hold: name =>
         {
@@ -271,6 +289,11 @@ export function createBoard(techniques: readonly Technique[], start: FxChoice, b
             })),
         }),
     };
+}
+
+function without(options: Record<string, string>, drops: (name: string) => boolean): Record<string, string>
+{
+    return Object.fromEntries(Object.entries(options).filter(([name]) => !drops(name)));
 }
 
 /** `name:option` pairs, comma-separated. */

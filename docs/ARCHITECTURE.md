@@ -122,6 +122,7 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/menu.ts` - the shell: entries, panels, keys, focus, opening and closing, and the button that keeps out of posed pictures. It knows nothing about Stillpine and can be copied to another game.
 - `src/menu-rows.ts` - slider, choice, switch and action rows.
 - `src/menu-settings.ts` - the settings in five tabs, applied live and written back to the address. A player's setting goes here; a technique to compare goes on the switchboard.
+- `src/quality.ts` - the player's Quality (`?preset=`) and Puddles (`?puddles=`) between the menu and the switchboard. They decide how things are drawn and leave alone what describes the scene (light, rain, planting, roads); a change of scene sets those and calls `follow`.
 - `src/menu-map.ts` - the world's roads and lakes as bright lines, and the way to the full map.
 - `src/menu-pages.ts` - the controls and the credits.
 
