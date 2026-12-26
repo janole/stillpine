@@ -273,7 +273,7 @@ export function createSprayLayer(kind: VehicleKind): Layer
                     scene.add(mesh);
                 }
                 camera.layers.enable(1);
-                conditions.watch(({ daylight }) =>
+                conditions.follow(({ daylight }) =>
                 {
                     const light = lit(daylight);
                     white.value.copy(light.white);

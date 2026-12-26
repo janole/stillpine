@@ -52,7 +52,7 @@ class LeafMaterial extends MeshLambertNodeMaterial
  * through them, and they drop the sheen: seen against the sun it would turn whole crowns white.
  * `grown` foliage keeps the shape's own normals on both of its sides.
  */
-export function leafMaterial(look: MeshLambertNodeMaterialParameters, sun: Daylight["sun"], leaves?: LeafConditions, grown = false): MeshLambertNodeMaterial | MeshStandardNodeMaterial
+export function leafMaterial(look: MeshLambertNodeMaterialParameters, sun: Daylight["sun"], leaves?: Omit<LeafConditions, "lean"> & { lean: number | Node<"float"> }, grown = false): MeshLambertNodeMaterial | MeshStandardNodeMaterial
 {
     if (!leaves)
     {

@@ -2,6 +2,8 @@
 // the water and the paint so they agree. The address (`?light=morning`) and the menu choose one, and conditions.ts carries it to every reader; a new condition is another entry in
 // `daylights`. Colours are linear RGB, so intensities multiply them directly. Pure, for the Node tests.
 
+import { smoothstep } from "./noise.ts";
+
 /** Linear RGB, 0 to 1 per channel before intensity. */
 export type Rgb = readonly [number, number, number];
 
@@ -68,8 +70,11 @@ export interface Daylight
     haze: { distance: number; max: number; shade?: Rgb };
     /** Replaces the plain haze. */
     mist?: MistConditions;
-    /** `direction` is the unit vector towards the sun. */
-    sun: { direction: Vec3; colour: Rgb; intensity: number };
+    /**
+     * `direction` is the unit vector towards the sun, which the sky, the mist and mirrors glow around.
+     * `from`, if given, is where the light and its shadows come from instead: a bright patch of cloud.
+     */
+    sun: { direction: Vec3; from?: Vec3; colour: Rgb; intensity: number };
     /** Sky fill from above and dark bounce from the forest floor. */
     fill: { sky: Rgb; ground: Rgb; intensity: number };
     /** Fixed exposure for Neutral tone mapping, so the image never adapts while walking. */
@@ -83,6 +88,8 @@ export interface Daylight
     leaves?: LeafConditions;
     /** Strength of the sun's highlight on car paint, 1 unless given. The mirrored surroundings keep theirs. */
     paintHighlight?: number;
+    /** In the changing light, how far the mist and the clear sky have replaced the grey ones, from 0 to 1. */
+    cleared?: number;
 }
 
 /**
@@ -111,7 +118,7 @@ const overcast: Daylight = {
  * bend, so the walk and the drive into the bend look partly towards it and the shadows cross the
  * road. It clears the bank beside the road by a few degrees.
  */
-const morning: Daylight = {
+const morning: Daylight & Required<Pick<Daylight, "leaves" | "mist" | "paintHighlight">> = {
     sky: {
         zenith: [0.28, 0.46, 0.7],
         horizon: [0.86, 0.84, 0.78],
@@ -168,8 +175,53 @@ const rainy: Daylight = {
     paintHighlight: 0,
 };
 
-/** The conditions `?light=` chooses from. */
-export const daylights = { overcast, morning, rainy } as const;
+/**
+ * A break in the rain: the misty morning with a more golden sun, a little lower and in line with
+ * the north road, so that it shines down the wet gravel between the trees.
+ */
+const clear = {
+    ...morning,
+    sky: { ...morning.sky, horizon: [0.9, 0.81, 0.68], glow: [1, 0.68, 0.36] },
+    mist: { ...morning.mist, ground: 0.028, towards: [0.62, 0.54, 0.44], glow: [1, 0.68, 0.36], tight: 2 },
+    sun: { direction: fromBearing(-0.015, 10.5), colour: [1, 0.68, 0.38], intensity: 11 },
+} as const satisfies Daylight;
+
+/** Where in a clearing the cloud's light has gone, the sun takes its place, and the mist begins. */
+const turn = { gone: 0.13, over: 0.16, sunny: 0.19 } as const;
+
+/**
+ * The light between the rainy forest at 0 and low sun in golden mist at 1. The sun never moves
+ * across the sky: the cloud's faint light fades out, and only at no strength at all do the shadows
+ * turn to the low sun, which then grows from nothing, slower than the mist: wet gravel glints early.
+ */
+export function changingDaylight(clearing: number): Daylight
+{
+    const cleared = smoothstep(turn.sunny, 1, clearing);
+    const sunny = clearing > turn.over;
+    const { leaves, mist, shadows } = clear;
+    const between = (from: Rgb, to: Rgb, share: number): Rgb => [lerp(from[0], to[0], share), lerp(from[1], to[1], share), lerp(from[2], to[2], share)];
+    const band = (name: "zenith" | "horizon" | "ground" | "glow"): Rgb => between(rainy.sky[name], clear.sky[name], cleared);
+    return {
+        sky: { zenith: band("zenith"), horizon: band("horizon"), ground: band("ground"), glow: band("glow"), texture: lerp(rainy.sky.texture, clear.sky.texture, cleared) },
+        haze: rainy.haze,
+        mist: { ...mist, air: mist.air * cleared, ground: mist.ground * cleared, lake: mist.lake * cleared },
+        sun: sunny
+            ? { direction: clear.sun.direction, colour: clear.sun.colour, intensity: clear.sun.intensity * cleared ** 1.6 }
+            : { direction: clear.sun.direction, from: rainy.sun.direction, colour: rainy.sun.colour, intensity: rainy.sun.intensity * (1 - smoothstep(0, turn.gone, clearing)) },
+        fill: { sky: between(rainy.fill.sky, clear.fill.sky, clearing), ground: between(rainy.fill.ground, clear.fill.ground, clearing), intensity: lerp(rainy.fill.intensity, clear.fill.intensity, clearing) },
+        exposure: lerp(rainy.exposure, clear.exposure, clearing),
+        shadows: sunny ? shadows : { reach: shadows.reach, penumbra: rainy.shadows.penumbra, lift: 1.5 },
+        leaves: { ...leaves, lean: leaves.lean * cleared },
+        paintHighlight: lerp(0, clear.paintHighlight, cleared),
+        cleared,
+    };
+}
+
+/** The two conditions the changing light goes between. */
+export const changingBetween = { grey: rainy, clear } as const;
+
+/** The conditions `?light=` chooses from. `changing` stands for its start: conditions.ts moves it on. */
+export const daylights = { overcast, morning, rainy, changing: changingDaylight(0) } as const;
 
 export type DaylightName = keyof typeof daylights;
 
@@ -212,6 +264,11 @@ function fromBearing(yaw: number, elevation: number): Vec3
 {
     const up = elevation * Math.PI / 180;
     return [-Math.sin(yaw) * Math.cos(up), Math.sin(up), -Math.cos(yaw) * Math.cos(up)];
+}
+
+function lerp(from: number, to: number, share: number): number
+{
+    return from * (1 - share) + to * share;
 }
 
 function dot(a: Vec3, b: Vec3): number

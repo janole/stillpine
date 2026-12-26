@@ -18,7 +18,7 @@ export const axeLayer: Layer = {
     {
         const shape = axeShape();
         const light = reflectedLight(conditions.current().daylight);
-        conditions.watch(({ daylight }) => { light.set(daylight); });
+        conditions.follow(({ daylight }) => { light.set(daylight); });
         const axe = new Group();
         for (const [geometry, material] of [[shape.head, wornSteel(light)], [shape.handle, wornAsh(light)]] as const)
         {

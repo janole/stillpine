@@ -55,10 +55,10 @@ export const lakeLayer: Layer = {
         const disturbances = drops || (hasFish(settings) && options.disturbances !== "off") ? disturbanceSlopes() : undefined;
         conditions.watch(({ daylight, air }) =>
         {
-            options.sky = daylight.sky;
             material.colorNode = waterColour(clock, options, basin, mirror, settings.off.includes("light") ? undefined : air, daylight.sun.direction, reedCover, pads, disturbances?.slope, foam, transmission);
             material.needsUpdate = true;
         });
+        conditions.follow(({ daylight }) => { options.sky = daylight.sky; });
         // Stays in the scene with nothing to draw between lakes.
         mesh.frustumCulled = false;
         mesh.count = 0;
@@ -221,7 +221,7 @@ function waterColour(clock: Node<"float">, water: WaterConditions, basin: Basin,
 
     const skyWeight = reflectedSkyWeight(ray, detail?.variance, reedCover);
     const mirrored = mirror ? reflectedScene(mirror, incident, ray, cloud, detail?.variance ?? float(0)) : undefined;
-    const scene = mirrored && air?.beyondWater ? hazedBody(mirrored, true, air) : mirrored;
+    const scene = mirrored && air?.beforeWater ? hazed(mirrored, air.beforeWater()) : mirrored;
     const cosine = dot(incident.negate(), normal).clamp();
     const reflected = scene ?? cloud.mul(skyWeight);
     const { cover, transparent } = surfaceCover(pads, reflected, cosine, foam?.coverage(compression),
@@ -274,7 +274,7 @@ function surfaceNormal(basin: Basin, water: WaterConditions, clock: Node<"float"
 function surfaceCover(pads: LayerContext["pads"], reflected: Node<"vec3">, cosine: Node<"float">, bubbles: Node<"float"> | undefined, manualFog: boolean, air: Air | undefined)
 {
     const white = bubbles ? hazedBody(color(0xdce6dd).rgb, manualFog, air) : undefined;
-    const pad = pads && air?.beyondWater ? hazedBody(pads.colour, manualFog, air) : pads?.colour;
+    const pad = pads && manualFog && air?.beforeWater ? hazed(pads.colour, air.beforeWater()) : pads?.colour;
     const leaf = pad ? mix(pad, reflected, cosine.oneMinus().pow(5).mul(0.48).add(0.045)) : undefined;
     function cover(base: Node<"vec3">)
     {
@@ -306,8 +306,12 @@ function reflectedSkyWeight(ray: Node<"vec3">, variance?: Node<"float">, reedCov
 function hazedBody(body: Node<"vec3">, manualFog: boolean, air: Air | undefined)
 {
     if (!manualFog || !air) {return body;}
-    const haze = air.surfaceHaze();
-    return mix(body, haze.colour, haze.amount);
+    return hazed(body, air.surfaceHaze());
+}
+
+function hazed(body: Node<"vec3">, { colour, amount }: ReturnType<Air["surfaceHaze"]>)
+{
+    return mix(body, colour, amount);
 }
 
 function reflectedScene(mirror: Mirror, incident: Node<"vec3">, ray: Node<"vec3">, sky: Node<"vec3">, variance: Node<"float">)

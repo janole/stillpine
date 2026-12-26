@@ -74,6 +74,13 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   place, as the menu does, and `stillpine.light()` names it. The next
   frame compiles the new shaders. Add `&shafts=off` to leave out the beams, for
   comparing the picture and the GPU time.
+- **Changing light.** `?view=spruces&vehicle=offroad&light=changing&precipitation=rain:0.8&fx=puddles:planar,stretch:dense`,
+  then drive north: the sun breaks through from about z −530, is full at −640 and
+  gone again by −800. `stillpine.weather()` gives `clearing` and `rain` where you
+  are; `stillpine.setWeather({ clearing: 0.5, rain: 0.5 })` holds them everywhere,
+  also while paused, and without a state the place decides again. The state
+  depends on the place alone, so nothing may move or flicker while parked. The shadows
+  turn at a clearing of 0.16, where no directional light is left to show it.
 - **Rain.** `stillpine.setPrecipitation("rain", 0.3)` lets it rain at an
   intensity from 0.05 to 1, as the menu does, `("off")` stops it and
   `stillpine.precipitation()` reports it. The drops follow from the seed, the

@@ -32,8 +32,8 @@ import { readWetness } from "./wetness.ts";
 // while standing still, and `?pixels=1.5` caps the drawing resolution below two device pixels per
 // CSS pixel (the menu switches these three). `?vehicle=` names what to drive (driving.ts reads it);
 // without it the 4×4 stands beside the road, except at a named view or on the scripted walk.
-// `?light=morning` swaps the overcast for a low sun and mist, `rainy` for a dark sky and thick haze
-// (daylight.ts). `?precipitation=rain` lets it rain in any of them, `rain:0.3` more lightly (precipitation.ts), `?wetness=0.7` holds the ground at a wetness instead of following the rain (wetness.ts), and `?shafts=off` leaves out the morning's beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
+// `?light=morning` swaps the overcast for a low sun and mist, `rainy` for a dark sky and thick haze,
+// and `changing` lets rain and low sun take turns from place to place (daylight.ts, weather-state.ts). `?precipitation=rain` lets it rain in any of them, `rain:0.3` more lightly (precipitation.ts), `?wetness=0.7` holds the ground at a wetness instead of following the rain (wetness.ts), and `?shafts=off` leaves out the morning's beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
 // or `off` how much of it shows; the H key writes that one. `?hudmap=off` leaves its map out and
 // `?hudsize=90` scales it in percent. The menu (menu-settings.ts) changes all of these. Pure, for the Node tests.
 

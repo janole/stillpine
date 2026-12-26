@@ -18,8 +18,8 @@ import type { View } from "./renderer.ts";
 const steps = 20;
 const height = 216;
 
-/** Adds the passes that light the mist, until disposed. `maps` lists the shadow maps, nearest first, once they exist. */
-export function addShafts(mist: ShaftMist, camera: PerspectiveCamera, maps: () => readonly LightShadow[], addScreenPass: View["addScreenPass"]): { dispose: () => void } | undefined
+/** Adds the passes that light the mist, until disposed. `maps` lists the shadow maps, nearest first, once they exist; while `idle` there is no mist to light. */
+export function addShafts(mist: ShaftMist, camera: PerspectiveCamera, maps: () => readonly LightShadow[], addScreenPass: View["addScreenPass"], idle?: () => boolean): { dispose: () => void } | undefined
 {
     const eye = uniform(new Vector3());
     const world = uniform(new Matrix4());
@@ -27,6 +27,7 @@ export function addShafts(mist: ShaftMist, camera: PerspectiveCamera, maps: () =
     let raw: Texture | undefined;
     const drawn = addScreenPass({
         height,
+        idle,
         node: () =>
         {
             const shadows = maps();
@@ -46,7 +47,7 @@ export function addShafts(mist: ShaftMist, camera: PerspectiveCamera, maps: () =
         console.warn("Drawing the mist without sunbeams: this device has no float render targets.");
         return undefined;
     }
-    const averaged = addScreenPass({ height, node: () => raw && average(raw), ready: mist.show });
+    const averaged = addScreenPass({ height, idle, node: () => raw && average(raw), ready: mist.show });
     return {
         dispose: () =>
         {

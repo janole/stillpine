@@ -214,15 +214,16 @@ only for a moment after a change. A row that changes the picture dispatches
 
 ## Daylight
 
-- `src/daylight.ts` - the lighting conditions as numbers, the overcast by default, `?light=morning` and `?light=rainy`, and texel snapping for shadow boxes. Add a condition to `daylights`; every reader takes the chosen one.
-- `src/conditions.ts` - the condition in force and its air. Layers build what depends on it in `watch`, so it can change without a reload.
-- `src/precipitation.ts` - what falls and how hard, whatever the light: `?precipitation=`, the menu's selector and `weather` in the layer context. A layer that reacts to rain reads `weather.rain()` (0–1) inside `weather.watch`.
+- `src/daylight.ts` - the lighting conditions as numbers, the overcast by default, `?light=morning` and `?light=rainy`, the blend behind `?light=changing`, and texel snapping for shadow boxes. Add a condition to `daylights`; every reader takes the chosen one. In the blend the sun never crosses the sky: the shadows turn from the cloud to the low sun while neither gives any light.
+- `src/conditions.ts` - the condition in force and its air. Layers build what depends on it in `watch`, so it can change without a reload. What only sets numbers goes in `follow`, which also runs on every move of the changing light and must not compile a shader.
+- `src/weather-state.ts` - the one state behind `?light=changing`: how far the sky has cleared and how much of the chosen rain falls. A `WeatherSource` gives it for a place and time; seeded noise and the clearing on the north road do so now. Pass `driveWeather` another source, or `hold` a state, to let the time of day or an event decide.
+- `src/precipitation.ts` - what falls and how hard, whatever the light: `?precipitation=`, the menu's selector and `weather` in the layer context. A layer that reacts to rain reads `weather.rain()` (0–1) inside `weather.watch`. `vary` lets only a share of it fall, and `soaking()` is the rain that keeps the ground wet between showers.
 - `src/rain-motion.ts` - pure: where the drops sit in their repeating box, how fast each falls and how fast the eye moves.
 - `src/rain.ts` - the rain layer: one streak per drop, as a short exposure from the moving camera would show it, and none inside or under the 4×4. `?off=rain` leaves it out.
 - `src/wheel-spray.ts` - what the tyres throw up, at each physics step: the one lookup from ground to dust, grit and water, the rates, and two rings of at most 8,192 flecks and 512 clouds. Pure, for the tests.
 - `src/spray.ts` - draws those rings in two batches, each piece placed on the GPU by its age, lit by the sky and kept out of the cabin and the mirrors. `?fx=spray:on` shows it, `?off=spray` leaves it out.
-- `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure, replaced together when the condition changes.
-- `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it, as an `Air` that a condition with mist replaces.
+- `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure, replaced together when the condition changes and only adjusted while the changing light moves.
+- `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it, as an `Air` that a condition with mist replaces. `blendedAir` lays one over the other for the changing light.
 - `src/mist.ts` - the morning's `Air`: a clear sky behind height mist with drifting patches, worked out per surface in closed form.
 - `src/shafts.ts` - beams in the mist: a 216-line march through the sun's shadow maps before the frame, off with `?shafts=off`.
 - `src/foliage.ts` - leaf material that lets sunlight through to its far side when a condition asks for it.

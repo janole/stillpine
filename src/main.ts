@@ -12,7 +12,7 @@ import type { Condition } from "./conditions.ts";
 import { createConditions } from "./conditions.ts";
 import { attachControls } from "./controls.ts";
 import type { Daylight, DaylightName } from "./daylight.ts";
-import { daylights } from "./daylight.ts";
+import { changingBetween, daylights } from "./daylight.ts";
 import { isDeadwood } from "./deadwood.ts";
 import { stretchPoint } from "./dense-stretch.ts";
 import { cameraLens, chooseVehicle, createDriving, driveDuration, driverCamera } from "./driving.ts";
@@ -78,7 +78,7 @@ import { sampleGround } from "./sample-ground.ts";
 import type { Scans } from "./scans.ts";
 import type { ForestColour, Lens } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
-import { plainAir } from "./sky.ts";
+import { blendedAir, plainAir } from "./sky.ts";
 import { attachSound } from "./sound.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import { streamWorld } from "./stream.ts";
@@ -94,6 +94,8 @@ import { walkGround } from "./walk-ground.ts";
 import type { Pose, Trunk, Walker } from "./walker.ts";
 import { eyeHeight, eyePosition, simpleWalker } from "./walker.ts";
 import { depthBelow } from "./water-optics.ts";
+import type { WeatherState } from "./weather-state.ts";
+import { driveWeather, weatherByPlace } from "./weather-state.ts";
 import { wetGroundLayer } from "./wet-ground.ts";
 import { wetSurfaces } from "./wet-surfaces.ts";
 import { createWetness, toWetness } from "./wetness.ts";
@@ -249,6 +251,9 @@ interface CheckHandle
     /** What falls and how hard, and changing it as the menu does: `setPrecipitation("rain", 0.3)`. */
     precipitation: () => Precipitation;
     setPrecipitation: (kind: Precipitation["kind"], intensity?: number) => void;
+    /** What `changing` light shows here, and holding a state everywhere: `setWeather({ clearing: 1, rain: 0 })`. Without one the place decides again. */
+    weather: () => WeatherState;
+    setWeather: (state?: WeatherState) => void;
     /** How wet the open ground is, from 0 to 1. */
     wetness: () => number;
     /** Holds a wetness from 0 to 1, or follows the rain again without one. */
@@ -377,14 +382,21 @@ try
     const cover: TileCover[] = [];
     const lakes: LakeLayer[] = [];
     const waterLevel = uniform(terrain.home.level);
-    const makeAir = (daylight: Daylight): Condition["air"] =>
+    const makeAir = (daylight: Daylight, name?: DaylightName): Condition["air"] =>
     {
         const { mist } = daylight;
+        if (name === "changing")
+        {
+            const { grey, clear } = changingBetween;
+            return blendedAir(plainAir(grey), mistyAir(clear, terrain, view.camera, settings.shafts));
+        }
         return mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts) : plainAir(daylight);
     };
     const conditions = createConditions(settings.light, makeAir);
     const weather = createWeather(settings.precipitation);
-    const wetness = createWetness(weather.rain(), settings.wetness);
+    const changing = driveWeather(conditions, weather, weatherByPlace(terrain));
+    changing.update(opening.x, opening.z, settings.time);
+    const wetness = createWetness(weather.soaking(), settings.wetness);
     const surfaces = wetSurfaces(wetness, fx);
     const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [] };
     const stand: Trunk[] = trees.map(tree => ({ id: tree.id, x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
@@ -535,8 +547,10 @@ try
         else
         {
             // A fresh scene, unlike a rain that stops, is as wet as its weather keeps it.
-            wetness.settle(weather.rain());
-            free(startPose(terrain));
+            const start = startPose(terrain);
+            changing.update(start.x, start.z, clock);
+            wetness.settle(weather.soaking());
+            free(start);
         }
     };
     const vehicleName = kind === "offroad" ? "4×4" : kind ?? "";
@@ -740,6 +754,9 @@ try
         const frame: LayerFrame = { eye: [x, y, z], time: clock, vehicle, impacts: impacts?.frame(), felling: felling?.frame(), axe: axe?.frame() };
         for (const { speed, radius } of frame.impacts?.snaps ?? []) {sound.crack(speed, radius);}
         if (frame.felling) {sound.felling(frame.felling, held);}
+        // The vehicle's place, so both of its cameras see the same weather.
+        const here = vehicle?.occupied ? vehicle : { x, z };
+        changing.update(here.x, here.z, clock);
         surfaces.update();
         for (const update of updates) {update(frame);}
         water.update(frame, step);
@@ -819,6 +836,12 @@ try
         setLight,
         precipitation: weather.current,
         setPrecipitation,
+        weather: changing.state,
+        setWeather: state =>
+        {
+            changing.hold(state);
+            redraw();
+        },
         wetness: surfaces.level,
         setWetness: level =>
         {
@@ -907,7 +930,7 @@ try
         if (!paused)
         {
             clock += step;
-            wetness.advance(step, weather.rain());
+            wetness.advance(step, weather.soaking());
         }
         if (driving?.occupied())
         {

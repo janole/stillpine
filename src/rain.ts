@@ -103,14 +103,16 @@ export const rainLayer: Layer = {
         mesh.renderOrder = 1;
         scene.add(mesh);
 
-        conditions.watch(({ daylight: { sky } }) =>
+        conditions.follow(({ daylight: { sky } }) =>
         {
             // A drop shows the bright sky above and around it upside down, whatever stands behind it.
             light.value.setRGB(...sky.horizon).lerp(new Color().setRGB(...sky.zenith), 0.4);
         });
         weather.watch(() =>
         {
-            mesh.geometry.instanceCount = Math.min(mostDrops, dropCount(weather.rain()));
+            // One drop stays between showers, so that the next does not wait for a shader.
+            const least = weather.current().kind === "rain" ? 1 : 0;
+            mesh.geometry.instanceCount = Math.max(least, Math.min(mostDrops, dropCount(weather.rain())));
             mesh.visible = mesh.geometry.instanceCount > 0;
         });
 
