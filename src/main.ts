@@ -58,8 +58,11 @@ import { mistyAir } from "./mist.ts";
 import { createPalette } from "./palette.ts";
 import type { Probe } from "./physics.ts";
 import { recapture } from "./pointer-lock.ts";
+import type { Precipitation } from "./precipitation.ts";
+import { createWeather, precipitationKinds, toIntensity } from "./precipitation.ts";
 import { probesLayer } from "./probes.ts";
 import { puddlesLayer } from "./puddles.ts";
+import { rainLayer } from "./rain.ts";
 import { roadsidePose } from "./recovery.ts";
 import { reedsLayer } from "./reeds.ts";
 import type { View } from "./renderer.ts";
@@ -236,6 +239,9 @@ interface CheckHandle
     /** The lighting condition, and changing it as the menu does. The next frame drawn shows it. */
     light: () => DaylightName;
     setLight: (name: DaylightName) => void;
+    /** What falls and how hard, and changing it as the menu does: `setPrecipitation("rain", 0.3)`. */
+    precipitation: () => Precipitation;
+    setPrecipitation: (kind: Precipitation["kind"], intensity?: number) => void;
     /** The technique switchboard: the preset, and each technique's option and band edges. */
     fx: () => FxState;
     /** The changes to the seeded forest, in order. */
@@ -264,7 +270,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, puddlesLayer, probesLayer, axeLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, puddlesLayer, probesLayer, axeLayer, rainLayer];
 
 declare global
 {
@@ -355,7 +361,8 @@ try
         return mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts) : plainAir(daylight);
     };
     const conditions = createConditions(settings.light, makeAir);
-    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids, curves: new Map() };
+    const weather = createWeather(settings.precipitation);
+    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, weather, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids, curves: new Map() };
     const stand: Trunk[] = trees.map(tree => ({ id: tree.id, x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunkList = createTrunkList(edits);
     if (active.includes(treesLayer)) {trunkList.add(stand);}
@@ -559,6 +566,15 @@ try
         menu.refresh();
         keepAddress();
     };
+    const setPrecipitation = (kind: Precipitation["kind"], intensity = settings.precipitation.intensity): void =>
+    {
+        if (!precipitationKinds.includes(kind)) {throw new Error(`No precipitation called "${kind}".`);}
+        settings.precipitation = { kind, intensity: toIntensity(intensity) };
+        weather.choose(settings.precipitation);
+        redraw();
+        menu.refresh();
+        keepAddress();
+    };
     let worn: LookName | undefined;
     const wear = (): void =>
     {
@@ -585,6 +601,7 @@ try
         apply: () =>
         {
             palette.set(settings.forest);
+            weather.choose(settings.precipitation);
             sound.update();
             view.setPixelLimit(settings.pixels);
             wear();
@@ -761,6 +778,8 @@ try
         },
         light: () => conditions.current().name,
         setLight,
+        precipitation: weather.current,
+        setPrecipitation,
         fx: fx.state,
         edits: () => ({ version: placementVersion, changes: edits.list(), code: encodeEdits(terrain.seed, edits.list()), place, refused }),
         impacts: impacts?.state,

@@ -5,6 +5,8 @@ import { hudModes, readMode } from "./hud-modes.ts";
 import { defaultLook, lookNames, looks, readLook } from "./looks.ts";
 import type { Row, SliderSpec } from "./menu-rows.ts";
 import { actionRow, button, choiceRow, element, sliderRow, switchRow } from "./menu-rows.ts";
+import type { Precipitation, PrecipitationKind } from "./precipitation.ts";
+import { defaultIntensity, intensityRange, toIntensity } from "./precipitation.ts";
 import type { ForestColour, Lens, ViewSettings } from "./settings.ts";
 import { defaultFov, defaultHudSize, eyeRange, forestColour, fovRange, hudSizeRange, limitedFps, limitedPixels, seasons } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
@@ -109,9 +111,28 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
         },
     });
 
+    const setPrecipitation = (changes: Partial<Precipitation>): void =>
+    {
+        settings.precipitation = { ...settings.precipitation, ...changes };
+        page.apply();
+    };
+
     const pages: Record<string, (Row | string)[]> = {
         Picture: [
             choiceRow({ name: "light", title: "Light", options: [["morning", "Misty morning"], ["overcast", "Overcast"], ["rainy", "Rainy"]], get: () => settings.light, set: value => page.setLight(value as DaylightName), picture: always }),
+            choiceRow({
+                name: "precipitation", title: "Precipitation", options: [["off", "Off"], ["rain", "Rain"]],
+                get: () => settings.precipitation.kind,
+                set: value => { setPrecipitation({ kind: value as PrecipitationKind }); },
+                picture: always,
+            }),
+            sliderRow({
+                name: "intensity", title: "Intensity", ...intensityRange, step: 0.01,
+                text: value => `${String(Math.round(100 * value))} %`,
+                get: () => settings.precipitation.intensity,
+                set: value => { setPrecipitation({ intensity: toIntensity(value) }); },
+                picture: () => settings.precipitation.kind !== "off",
+            }),
             lensRow("fov", "Field of view", page.lens),
             "Forest",
             choiceRow({
@@ -263,6 +284,7 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
         settings.hudSize = defaultHudSize;
         Object.assign(settings, defaultFov);
         settings.eye = eyeHeight;
+        settings.precipitation = { kind: "off", intensity: defaultIntensity };
         Object.assign(settings.walk, defaultFeel());
         for (const name of waterControls) {settings.water[name] = 1;}
         settings.fps = undefined;
