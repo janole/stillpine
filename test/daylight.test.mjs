@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createConditions } from "../src/conditions.ts";
-import { daylights, readDaylight, snapToTexels, sunElevation } from "../src/daylight.ts";
+import { changingBetween, changingDaylight, daylights, readDaylight, snapToTexels, sunElevation } from "../src/daylight.ts";
 import { activeLayers } from "../src/layer.ts";
 import { tiledNoise } from "../src/noise.ts";
 import { readSettings, viewSearch } from "../src/settings.ts";
@@ -24,7 +24,7 @@ test("the sun is a unit vector about 40° up", () =>
 
 test("the address chooses the condition and anything unknown is the overcast", () =>
 {
-    for (const name of ["morning", "rainy"]) {assert.equal(readDaylight(name), name);}
+    for (const name of ["morning", "rainy", "changing"]) {assert.equal(readDaylight(name), name);}
     for (const name of [null, "", "overcast", "noon", "toString"]) {assert.equal(readDaylight(name), "overcast");}
 });
 
@@ -141,4 +141,47 @@ test("off leaves layers out and on adds opt-in ones, in listed order", () =>
     assert.deepEqual(names({ on: [], off: [] }), ["light", "ground", "lake"]);
     assert.deepEqual(names({ on: ["probes"], off: ["ground"] }), ["light", "probes", "lake"]);
     assert.deepEqual(names({ on: ["probes"], off: ["probes"] }), ["light", "ground", "lake"]);
+});
+
+test("the changing light turns its shadows only while nothing casts one, and moves in small steps", () =>
+{
+    const steps = 2000;
+    let last = changingDaylight(0);
+    assert.deepEqual(last.sky, rainy.sky);
+    assert.deepEqual(last.fill, rainy.fill);
+    assert.equal(last.sun.intensity, rainy.sun.intensity);
+    let turns = 0;
+    for (let i = 1; i <= steps; i++)
+    {
+        const next = changingDaylight(i / steps);
+        assert.deepEqual(next.sun.direction, last.sun.direction);
+        if (Boolean(next.sun.from) !== Boolean(last.sun.from))
+        {
+            turns++;
+            assert.equal(last.sun.intensity, 0);
+            assert.equal(next.sun.intensity, 0);
+            assert.equal(next.cleared, 0);
+        }
+        assert.ok(Math.abs(next.sun.intensity - last.sun.intensity) < 0.02);
+        assert.ok(Math.abs(next.exposure - last.exposure) < 0.001);
+        assert.equal(next.shadows.reach, last.shadows.reach);
+        last = next;
+    }
+    assert.equal(turns, 1);
+    assert.equal(last.sun.intensity, changingBetween.clear.sun.intensity);
+    assert.deepEqual(last.mist, changingBetween.clear.mist);
+    assert.deepEqual(last.sky, changingBetween.clear.sky);
+});
+
+test("only the changing light moves, and a move reaches the followers alone", () =>
+{
+    const conditions = createConditions("rainy", () => ({}));
+    const heard = [];
+    conditions.watch(({ name }) => { heard.push(`watch ${name}`); });
+    conditions.follow(({ name, daylight }) => { heard.push(`follow ${name} ${String(daylight.cleared)}`); });
+    conditions.move(1);
+    conditions.choose("changing");
+    conditions.move(1);
+    conditions.move(1);
+    assert.deepEqual(heard, ["watch rainy", "follow rainy undefined", "watch changing", "follow changing 0", "follow changing 1"]);
 });

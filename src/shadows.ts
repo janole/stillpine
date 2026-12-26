@@ -1,5 +1,5 @@
 import { CSMShadowNode } from "three/addons/csm/CSMShadowNode.js";
-import { float, texture, vec2 } from "three/tsl";
+import { float, texture, uniform, vec2 } from "three/tsl";
 import type { DepthTexture, DirectionalLight, LightShadow, Node, PerspectiveCamera } from "three/webgpu";
 
 import type { Daylight, Vec3 } from "./daylight.ts";
@@ -34,14 +34,25 @@ export function shadowMode(option: string): ShadowMode
 /** Repositions the shadows for a new eye position; returns nothing to do when there are none. */
 export type ShadowUpdate = (eye: Vec3) => void;
 
-/** Sets the sun up to cast shadows the requested way. The sun must already be in the scene. `maps` lists the shadow maps, nearest first, once a frame has been drawn; disposing the sun frees the rest. */
-export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mode: ShadowMode, mapSize: number, daylight: Daylight): { follow: ShadowUpdate; maps: () => readonly LightShadow[]; dispose: () => void }
+/** Sets the sun up to cast shadows the requested way. The sun must already be in the scene. `maps` lists the shadow maps, nearest first, once a frame has been drawn; disposing the sun frees the rest. A light whose sun can hide behind the cloud takes new numbers in `turn`, all but the reach. */
+export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mode: ShadowMode, mapSize: number, daylight: Daylight): { follow: ShadowUpdate; turn: (daylight: Daylight) => void; maps: () => readonly LightShadow[]; dispose: () => void }
 {
-    const sunDirection = daylight.sun.direction;
-    const { reach, penumbra, lift } = daylight.shadows;
+    const { reach, penumbra } = daylight.shadows;
+    let sunDirection = daylight.sun.from ?? daylight.sun.direction;
+    let { lift } = daylight.shadows;
+    const radius = uniform(penumbra);
+    const changing = daylight.cleared !== undefined;
+    const turn = (next: Daylight): void =>
+    {
+        if (!changing) {return;}
+        sunDirection = next.sun.from ?? next.sun.direction;
+        ({ lift } = next.shadows);
+        radius.value = next.shadows.penumbra;
+        sun.position.set(...scaled(sunDirection, sunDistance));
+    };
     sun.position.set(...scaled(sunDirection, sunDistance));
     sun.target.position.set(0, 0, 0);
-    if (mode === "off") {return { follow: () => undefined, maps: () => [], dispose: () => undefined };}
+    if (mode === "off") {return { follow: () => undefined, turn, maps: () => [], dispose: () => undefined };}
 
     sun.castShadow = true;
     const { shadow } = sun;
@@ -52,7 +63,7 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
 
     const smooth = (map?: LightShadow): void =>
     {
-        if (lift && map) {(map as LightShadow & { filterNode?: unknown }).filterNode = evenFilter(penumbra, mapSize);}
+        if (lift && map) {(map as LightShadow & { filterNode?: unknown }).filterNode = evenFilter(changing ? radius : penumbra, mapSize);}
     };
     smooth(shadow);
 
@@ -103,7 +114,7 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
         {
             for (const node of (cascades as unknown as { _shadowNodes: { dispose: () => void }[] })._shadowNodes) {node.dispose();}
         };
-        return { follow, maps: () => cascades.lights.flatMap(({ shadow: map }) => map ?? []), dispose };
+        return { follow, turn, maps: () => cascades.lights.flatMap(({ shadow: map }) => map ?? []), dispose };
     }
 
     shadow.autoUpdate = false;
@@ -114,26 +125,27 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
     box.far = 2 * sunDistance;
     box.updateProjectionMatrix();
     const texel = 2 * singleReach / mapSize;
-    if (lift) {shadow.normalBias = lift * texel;}
     const follow = (eye: Vec3) =>
     {
+        if (lift) {shadow.normalBias = lift * texel;}
         shadow.needsUpdate = true;
         const centre = snapToTexels(eye, texel, sunDirection);
         sun.target.position.set(...centre);
         sun.position.set(...scaled(sunDirection, sunDistance, centre));
     };
-    return { follow, maps: () => [shadow], dispose: () => undefined };
+    return { follow, turn, maps: () => [shadow], dispose: () => undefined };
 }
 
 // Nine even taps instead of three's five scattered ones, whose grain shows as a weave where a low
 // sun draws each texel out over the ground.
-function evenFilter(radius: number, mapSize: number)
+function evenFilter(radius: number | Node<"float">, mapSize: number)
 {
-    const step = radius * 0.6 / mapSize;
+    const step = typeof radius === "number" ? radius * 0.6 / mapSize : radius.mul(0.6 / mapSize);
+    const offset = (x: number, y: number) => typeof step === "number" ? vec2(x * step, y * step) : vec2(x, y).mul(step);
     return ({ depthTexture, shadowCoord }: { depthTexture: DepthTexture; shadowCoord: Node<"vec3"> }) =>
     {
         const taps = [-1, 0, 1].flatMap(x => [-1, 0, 1].map(y =>
-            texture(depthTexture, shadowCoord.xy.add(vec2(x * step, y * step))).compare(shadowCoord.z).r.mul((2 - Math.abs(x)) * (2 - Math.abs(y)) / 16)));
+            texture(depthTexture, shadowCoord.xy.add(offset(x, y))).compare(shadowCoord.z).r.mul((2 - Math.abs(x)) * (2 - Math.abs(y)) / 16)));
         return taps.reduce<Node<"float">>((sum, tap) => sum.add(tap), float(0));
     };
 }

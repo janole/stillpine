@@ -165,9 +165,9 @@ export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }
     };
 
     return {
-        beyondWater: true,
         skyColour,
         surfaceHaze,
+        beforeWater: surfaceHaze,
         update: (time, [x, , z]) =>
         {
             clock.value = time;

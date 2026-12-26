@@ -64,6 +64,8 @@ export interface ScreenPass
     height: number;
     /** Builds what to draw, asked again before each frame until it has everything it reads. */
     node: () => Node<"vec4"> | undefined;
+    /** Whether the next frame can do without it. It is drawn once regardless, so that its shader is ready. */
+    idle?: () => boolean;
     /** Runs before each draw, with the camera placed. */
     update?: () => void;
     /** Receives the result's texture once it has been drawn. */
@@ -274,12 +276,13 @@ function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveC
     return Object.assign(pass, { draw });
 }
 
-function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { height, node, update, ready }: ScreenPass)
+function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { height, node, idle, update, ready }: ScreenPass)
 {
     const target = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
     let quad: QuadMesh | undefined;
     const draw = () =>
     {
+        if (quad && idle?.()) {return;}
         target.setSize(Math.max(1, Math.round(height * camera.aspect)), height);
         const first = !quad;
         if (!quad)

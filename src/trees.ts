@@ -1,3 +1,4 @@
+import { uniform } from "three/tsl";
 import type { BufferGeometry, Material } from "three/webgpu";
 import { Color, DoubleSide, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
@@ -120,11 +121,13 @@ function crownLeaves({ conditions, palette }: LayerContext, kind: Stock["kind"])
     // Linear multipliers on the seeded sprays. Retain the lighter birch tips.
     const tint = { pine: new Color(0.52, 0.61, 1.39), birch: new Color(0.58, 0.62, 1.65), spruce: new Color(1.7, 1.45, 1.2) }[kind];
     const made = new Map<string, Leaves>();
+    const lean = uniform(0);
+    conditions.follow(({ daylight }) => { lean.value = daylight.leaves?.lean ?? 0; });
     const leavesFor = ({ name, daylight }: Condition): Leaves =>
     {
         const known = made.get(name);
         if (known) {return known;}
-        const leaves = leafMaterial(look, daylight.sun, daylight.leaves, spruce);
+        const leaves = leafMaterial(look, daylight.sun, daylight.leaves && { ...daylight.leaves, lean: name === "changing" ? lean : daylight.leaves.lean }, spruce);
         palette.tint(leaves.color, kind, new Color(), tint);
         made.set(name, leaves);
         return leaves;

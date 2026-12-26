@@ -107,7 +107,9 @@ scripted test drops in the shore view; foam (`foam:local` or `history`) is still
 Inspect the sand, stones and logs with `?view=shore&off=lake`.
 **Settings → Picture → Light** changes between the overcast, a misty morning and
 a dark, rainy sky where you stand, on foot or at the wheel; `?light=morning` and
-`?light=rainy` open in them. **Precipitation** below it lets it rain in any light, from
+`?light=rainy` open in them. **Changing** (`?light=changing`) lets it vary from place to
+place: with rain chosen, the north road leads out of a dark downpour into low sun on wet
+gravel, and back into the grey. **Precipitation** below it lets it rain in any light, from
 a sparse drizzle to a downpour (`?precipitation=rain`, or `rain:0.2` for less).
 The rain soaks the road, forest floor and bark within a minute, less so under the crowns, and
 they dry over about five once it stops. With **Road puddles** on (`?fx=puddles:planar`),

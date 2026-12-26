@@ -40,12 +40,19 @@ export function writePrecipitation({ kind, intensity }: Precipitation): string |
     return intensity === defaultIntensity ? kind : `${kind}:${String(intensity)}`;
 }
 
+/** The share of the rain that the ground still holds while none falls between two showers. */
+const betweenShowers = 0.5;
+
 /** The precipitation in force and how to change it while the page runs. */
 export interface Weather
 {
     current: () => Precipitation;
-    /** How hard it rains from 0 to 1; 0 while anything else or nothing falls. */
+    /** How hard it rains here from 0 to 1; 0 while anything else or nothing falls. */
     rain: () => number;
+    /** The rain that keeps the ground wet: a gap between showers does not dry it. */
+    soaking: () => number;
+    /** Lets only a share of what was chosen fall here, from 0 to 1. */
+    vary: (share: number) => void;
     /** Calls `apply` now and after every change, in the order the layers were built. */
     watch: (apply: (precipitation: Precipitation) => void) => void;
     choose: (precipitation: Precipitation) => void;
@@ -56,9 +63,19 @@ export function createWeather(initial: Precipitation): Weather
 {
     const watchers: ((precipitation: Precipitation) => void)[] = [];
     let current = { ...initial };
+    let share = 1;
+    const falling = (part: number): number => current.kind === "rain" ? current.intensity * part : 0;
+    const tell = (): void => { for (const apply of watchers) {apply({ ...current });} };
     return {
         current: () => ({ ...current }),
-        rain: () => current.kind === "rain" ? current.intensity : 0,
+        rain: () => falling(share),
+        soaking: () => falling(Math.max(share, betweenShowers)),
+        vary: next =>
+        {
+            if (next === share) {return;}
+            share = next;
+            tell();
+        },
         watch: apply =>
         {
             watchers.push(apply);
@@ -68,7 +85,7 @@ export function createWeather(initial: Precipitation): Weather
         {
             if (next.kind === current.kind && next.intensity === current.intensity) {return;}
             current = { ...next };
-            for (const apply of watchers) {apply({ ...current });}
+            tell();
         },
     };
 }

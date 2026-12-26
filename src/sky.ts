@@ -1,4 +1,4 @@
-import { cameraPosition, color, dot, exp, float, Fn, If, max, mix, mx_fractal_noise_float, positionWorld, pow, smoothstep, vec3 } from "three/tsl";
+import { cameraPosition, color, dot, exp, float, Fn, If, max, mix, mx_fractal_noise_float, positionWorld, pow, smoothstep, uniform, vec3, vec4 } from "three/tsl";
 import type { Node } from "three/webgpu";
 
 import type { Daylight } from "./daylight.ts";
@@ -20,8 +20,8 @@ export interface Air
     skyColour: (direction: Node<"vec3">) => Node<"vec3">;
     /** What the air adds and covers between the camera and the surface being drawn. */
     surfaceHaze: () => { colour: Node<"vec3">; amount: Node<"float"> };
-    /** Set where the lake's mirror holds only the haze beyond the water, not the haze in front of it. */
-    beyondWater?: boolean;
+    /** The haze in front of the water that the lake's mirror leaves out, where it holds only what lies beyond. */
+    beforeWater?: Air["surfaceHaze"];
     /** Moves the air on to a time in seconds, seen from `eye`. */
     update?: (time: number, eye: readonly [number, number, number]) => void;
 }
@@ -69,4 +69,36 @@ export function plainAir(daylight: Daylight): Air
         return { colour: shade ? mix(vec3(...shade), sky, covered) : sky, amount: covered };
     };
     return { skyColour, surfaceHaze };
+}
+
+/** Two airs over each other, `clear` replacing `grey` by a share from 0 to 1. Only the airs that show are worked out. */
+export function blendedAir<Clear extends Air>(grey: Air, clear: Clear): Clear & { clear: (share: number) => void }
+{
+    const share = uniform(0);
+    const either = (before: () => Node<"vec4">, after: () => Node<"vec4">) => Fn(() =>
+    {
+        const sum = vec4(0).toVar();
+        If(share.lessThan(1), () => { sum.addAssign(before().mul(share.oneMinus())); });
+        If(share.greaterThan(0), () => { sum.addAssign(after().mul(share)); });
+        return sum;
+    })();
+    // Mixing what each air adds and covers gives the mix of the two pictures.
+    const covering = ({ colour, amount }: ReturnType<Air["surfaceHaze"]>) => vec4(colour.mul(amount), amount);
+    const uncover = (haze: Node<"vec4">) =>
+    {
+        const seen = haze.toVar();
+        return { colour: seen.rgb.div(seen.a.max(1e-5)), amount: seen.a };
+    };
+    const { beforeWater } = clear;
+    return {
+        ...clear,
+        skyColour: direction =>
+        {
+            const ray = direction.toVar();
+            return either(() => vec4(grey.skyColour(ray), 1), () => vec4(clear.skyColour(ray), 1)).rgb;
+        },
+        surfaceHaze: () => uncover(either(() => covering(grey.surfaceHaze()), () => covering(clear.surfaceHaze()))),
+        ...beforeWater && { beforeWater: () => uncover(either(() => vec4(0), () => covering(beforeWater()))) },
+        clear: (next: number) => { share.value = next; },
+    };
 }

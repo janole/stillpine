@@ -101,7 +101,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
             if (model)
             {
                 frame.add(model.body);
-                conditions.watch(({ daylight }) => { model.reflect(daylight); });
+                conditions.follow(({ daylight }) => { model.reflect(daylight); });
                 for (const hub of hubs) {hub.add(model.wheel.clone());}
             }
             // A failed physics start must leave the ground untouched too.
