@@ -80,6 +80,15 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   scene time and the place, so `?precipitation=rain:1&view=bend&t=8&pause`
   always shows the same ones. A frame paused at the wheel keeps the streaks of
   its speed; `?vehicle=offroad&drive&t=6&pause` opens with them.
+- **Wet surfaces.** `stillpine.wetness()` says how wet the open ground is, from
+  0 to 1, and `stillpine.setWetness(0.5)` (or `?wetness=0.5`) holds it there;
+  without a level it follows the rain again. An address with rain opens soaked,
+  `setPrecipitation` soaks or dries gradually and R skips to the end. The levels
+  need the scene clock, so nothing changes while paused.
+  `stillpine.setFx("wetness:off")` gives the dry picture, pixel for pixel. Look at
+  `?light=rainy&precipitation=rain:0.8&fx=puddles:planar` at the `bend`, from the
+  4×4's seat past the opening walk, and under the trees in `grove`.
+  Standing water needs `puddles` on: without it the ground is dark and smooth.
 - **Lakes.** `stillpine.lake()` names the loaded lake and says how far off its
   bank is, whether it is `ready` and `visible`, and what loading it cost: the
   worker's `buildMs`, then `attachMs` over `attachFrames` with the worst step.

@@ -36,7 +36,9 @@ export const puddlesLayer: Layer = {
                 batch = puddles(context, pieces, filled);
             }
             batch?.choose(option);
-            ground.treat("puddles", option === "off" ? undefined : wet ? flooded : muddy, addedField);
+            // The wet ground brings the lanes, unless `?off=wetness` left it out.
+            const addedLanes = wet && option !== "off" && ground.addLanes();
+            ground.treat("puddles", option === "off" ? undefined : wet ? flooded : muddy, addedField || addedLanes);
         };
         const flooded: GroundFinish = (channels, position) =>
         {

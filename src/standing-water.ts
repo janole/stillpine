@@ -22,8 +22,11 @@ export function standingWater({ ground, wetness }: Pick<LayerContext, "ground" |
     const across = lane.x.abs().sub(track.out).abs();
     const rut = smoothstep(0, track.half, across).oneMinus();
     // Each track has swells of its own, some metres long, with shorter breaks on top.
-    const swell = mx_noise_float(vec2(lane.x.mul(0.8), lane.y.mul(0.17)));
-    const breaks = mx_noise_float(vec2(lane.x.mul(2.1).add(31), lane.y.mul(0.75)));
+    // Where two roads meet, one triangle can span both of their lengths; it gets a plain level instead of stripes.
+    const pace = vec2(dFdx(lane.y), dFdy(lane.y)).length().div(max(dFdx(xz).length(), dFdy(xz).length()).max(1e-6));
+    const whole = smoothstep(2, 4, pace).oneMinus();
+    const swell = mx_noise_float(vec2(lane.x.mul(0.8), lane.y.mul(0.17))).mul(whole);
+    const breaks = mx_noise_float(vec2(lane.x.mul(2.1).add(31), lane.y.mul(0.75))).mul(whole);
     const edge = mx_noise_float(xz.mul(5.5));
     const chips = (ground?.chips ?? float(0.5)).sub(0.45);
     const hollow = attribute("poolBed", "vec2").y;

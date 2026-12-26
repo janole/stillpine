@@ -2,6 +2,7 @@ import { attribute, cameraPosition, float, Fn, If, mix, positionLocal, positionW
 import type { Frustum, Group } from "three/webgpu";
 import { Box3, BufferAttribute, BufferGeometry, Mesh, MeshBasicNodeMaterial, Sphere, Vector3 } from "three/webgpu";
 
+import { discard } from "./instances.ts";
 import type { LayerContext } from "./layer.ts";
 import type { Mirror, SceneCopy } from "./renderer.ts";
 import { reflected, trace } from "./road-reflections.ts";
@@ -140,7 +141,7 @@ export function wetRoad(context: LayerContext, pieces: ReturnType<typeof groundP
             for (const film of films.get(piece) ?? [])
             {
                 surfaces.remove(film);
-                film.geometry.dispose();
+                discard(film);
             }
             films.delete(piece);
         });

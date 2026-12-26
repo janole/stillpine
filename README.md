@@ -109,6 +109,9 @@ Inspect the sand, stones and logs with `?view=shore&off=lake`.
 a dark, rainy sky where you stand, on foot or at the wheel; `?light=morning` and
 `?light=rainy` open in them. **Precipitation** below it lets it rain in any light, from
 a sparse drizzle to a downpour (`?precipitation=rain`, or `rain:0.2` for less).
+The rain soaks the road, forest floor and bark within a minute, less so under the crowns, and
+they dry over about five once it stops. With **Road puddles** on (`?fx=puddles:planar`),
+water also stands in the wheel tracks and mirrors the trees.
 Leave the road wherever
 you like: you walk as a body over the ground, step onto stones, slide around
 tree trunks and back down slopes too steep to climb, and the lake's edge stops

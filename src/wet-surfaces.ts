@@ -93,5 +93,5 @@ export function trunkExposure(): Node<"float">
     const pace = Math.hypot(breeze.x, breeze.z);
     const facing = normalWorld.xz.dot(vec3(-breeze.x / pace, 0, -breeze.z / pace).xz);
     const streaks = mx_noise_float(positionWorld.mul(vec3(11, 0.7, 11))).mul(0.5);
-    return smoothstep(-1.5, 0.35, facing.add(streaks)).mul(0.7).add(0.3);
+    return smoothstep(-1.5, 0.35, facing.add(streaks)).mul(0.5).add(0.5);
 }
