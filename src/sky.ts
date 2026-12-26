@@ -62,7 +62,11 @@ export function plainAir(daylight: Daylight): Air
         const depth = distance.div(daylight.haze.distance);
         const amount = float(1).sub(exp(depth.mul(depth).negate())).min(daylight.haze.max);
         const fade = smoothstep(horizon - 35, horizon, distance);
-        return { colour: skyColour(mix(heading, toSurface.normalize(), fade).normalize()), amount: mix(amount, 1, fade) };
+        const covered = mix(amount, 1, fade);
+        const sky = skyColour(mix(heading, toSurface.normalize(), fade).normalize());
+        const { shade } = daylight.haze;
+        // Under dark crowns the near air has little light to scatter, so only a long view goes pale.
+        return { colour: shade ? mix(vec3(...shade), sky, covered) : sky, amount: covered };
     };
     return { skyColour, surfaceHaze };
 }

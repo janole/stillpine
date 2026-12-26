@@ -193,7 +193,7 @@ only for a moment after a change. A row that changes the picture dispatches
 
 ## Daylight
 
-- `src/daylight.ts` - the lighting conditions as numbers, the overcast by default and `?light=morning`, and texel snapping for shadow boxes. Add a condition to `daylights`; every reader takes the chosen one.
+- `src/daylight.ts` - the lighting conditions as numbers, the overcast by default, `?light=morning` and `?light=rainy`, and texel snapping for shadow boxes. Add a condition to `daylights`; every reader takes the chosen one.
 - `src/conditions.ts` - the condition in force and its air. Layers build what depends on it in `watch`, so it can change without a reload.
 - `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure, replaced together when the condition changes.
 - `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it, as an `Air` that a condition with mist replaces.
