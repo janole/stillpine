@@ -92,6 +92,8 @@ export interface LayerContext
     pads?: { colour: Node<"vec3">; coverage: Node<"float">; shelter: Node<"float"> };
     /** How many wood chips are drawn, for the checks. */
     chips?: () => { lying: number; flying: number };
+    /** The mixed plants drawn, for the checks. */
+    plants?: () => { near: number; far: number; deadwood: number; tiles: number; waiting: number; buildMs: number };
     views: Record<ViewName, Pose>;
     /** Tree footprints shared by everything that must agree with the stand. */
     trees: readonly TreeSpot[];
