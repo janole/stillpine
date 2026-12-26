@@ -35,7 +35,18 @@ export const groundLayer: Layer = {
             const found = tiles.get(left + "," + top);
             return found && { ...tilePoint(found.tile, x, z), geometry: found.geometry };
         };
-        context.ground = { material, geometry, meshHeight, drawn };
+        const fields = new Map<string, number>();
+        const empty = (buffer: BufferGeometry, name: string, size: number) =>
+        {
+            buffer.setAttribute(name, new BufferAttribute(new Float32Array(buffer.getAttribute("position").count * size), size));
+        };
+        const addField = (name: string, values: Float32Array, size: number) =>
+        {
+            geometry.setAttribute(name, new BufferAttribute(values, size));
+            fields.set(name, size);
+            for (const tile of tiles.values()) {empty(tile.geometry, name, size);}
+        };
+        context.ground = { material, geometry, meshHeight, drawn, addField };
         const mesh = new Mesh(geometry, material);
         mesh.receiveShadow = true;
         context.scene.add(mesh);
@@ -49,6 +60,7 @@ export const groundLayer: Layer = {
             buffer.setAttribute("exposure", new BufferAttribute(grid.exposure, 1));
             buffer.setIndex(new BufferAttribute(triangles.slice(), 1));
             buffer.setAttribute("normal", new BufferAttribute(grid.normals, 3));
+            for (const [name, size] of fields) {empty(buffer, name, size);}
             const tile = new Mesh(buffer, material);
             tile.receiveShadow = true;
             context.scene.add(tile);
