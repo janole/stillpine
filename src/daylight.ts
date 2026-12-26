@@ -1,6 +1,5 @@
 // The lighting conditions as plain numbers, shared by the sky, the haze, the lights, the shadows,
-// the water and the paint so they agree. The address (`?light=morning`) and the button on the page
-// choose one, and conditions.ts carries it to every reader; a new condition is another entry in
+// the water and the paint so they agree. The address (`?light=morning`) and the menu choose one, and conditions.ts carries it to every reader; a new condition is another entry in
 // `daylights`. Colours are linear RGB, so intensities multiply them directly. Pure, for the Node tests.
 
 /** Linear RGB, 0 to 1 per channel before intensity. */
@@ -62,8 +61,11 @@ export interface Daylight
         /** How much the cloud texture brightens or darkens the dome, as a fraction. */
         texture: number;
     };
-    /** How plain haze closes in: 1 − e^(−(d / distance)²), up to `max` at the world's edge. */
-    haze: { distance: number; max: number };
+    /**
+     * How plain haze closes in: 1 − e^(−(d / distance)²), up to `max` at the world's edge. Near
+     * haze takes the colour `shade`, if given, and reaches the sky's own only where it is thick.
+     */
+    haze: { distance: number; max: number; shade?: Rgb };
     /** Replaces the plain haze. */
     mist?: MistConditions;
     /** `direction` is the unit vector towards the sun. */
@@ -144,8 +146,30 @@ const morning: Daylight = {
     paintHighlight: 0.04,
 };
 
+/**
+ * Heavy rain cloud over a dark forest. The sky stays far brighter than the ground, so it shows in
+ * puddles and pales the road's far end, while crowns and trunks keep most of the light off the
+ * verges. No sun is drawn: the directional light stands for the brightest part of the cloud, high
+ * up, and only grounds things with a soft shadow.
+ */
+const rainy: Daylight = {
+    sky: {
+        zenith: [0.35, 0.43, 0.49],
+        horizon: [0.82, 0.92, 0.94],
+        ground: [0.3, 0.35, 0.37],
+        glow: [0, 0, 0],
+        texture: 0.22,
+    },
+    haze: { distance: 80, max: 0.98, shade: [0.09, 0.14, 0.15] },
+    sun: { direction: normalize([-0.3, 0.9, 0.35]), colour: [0.78, 0.95, 1], intensity: 0.9 },
+    fill: { sky: [0.51, 0.67, 0.73], ground: [0.15, 0.19, 0.17], intensity: 1.7 },
+    exposure: 0.85,
+    shadows: { reach: 90, penumbra: 6 },
+    paintHighlight: 0,
+};
+
 /** The conditions `?light=` chooses from. */
-export const daylights = { overcast, morning } as const;
+export const daylights = { overcast, morning, rainy } as const;
 
 export type DaylightName = keyof typeof daylights;
 

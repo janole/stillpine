@@ -111,7 +111,7 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
 
     const pages: Record<string, (Row | string)[]> = {
         Picture: [
-            choiceRow({ name: "light", title: "Light", options: [["morning", "Misty morning"], ["overcast", "Overcast"]], get: () => settings.light, set: value => page.setLight(value as DaylightName), picture: always }),
+            choiceRow({ name: "light", title: "Light", options: [["morning", "Misty morning"], ["overcast", "Overcast"], ["rainy", "Rainy"]], get: () => settings.light, set: value => page.setLight(value as DaylightName), picture: always }),
             lensRow("fov", "Field of view", page.lens),
             "Forest",
             choiceRow({

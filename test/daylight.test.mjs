@@ -10,7 +10,7 @@ import { readSettings, viewSearch } from "../src/settings.ts";
 // The sun stands where the shadows were tuned for, the shadow box moves only in whole texels, and
 // the layer switches leave in exactly the layers asked for.
 
-const { overcast, morning } = daylights;
+const { overcast, morning, rainy } = daylights;
 const sunDirection = overcast.sun.direction;
 const texel = 0.04;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -24,7 +24,7 @@ test("the sun is a unit vector about 40° up", () =>
 
 test("the address chooses the condition and anything unknown is the overcast", () =>
 {
-    assert.equal(readDaylight("morning"), "morning");
+    for (const name of ["morning", "rainy"]) {assert.equal(readDaylight(name), name);}
     for (const name of [null, "", "overcast", "noon", "toString"]) {assert.equal(readDaylight(name), "overcast");}
 });
 
@@ -48,10 +48,11 @@ test("a change of condition reaches every watcher in order, and each air is made
     assert.deepEqual(airs, [overcast, morning]);
 });
 
-test("the address keeps the morning and leaves the overcast out", () =>
+test("the address keeps the morning and the rain and leaves the overcast out", () =>
 {
     const settings = readSettings("?view=lake");
     assert.equal(viewSearch("?view=lake", { ...settings, light: "morning" }), "?view=lake&light=morning");
+    assert.equal(viewSearch("?view=lake", { ...settings, light: "rainy" }), "?view=lake&light=rainy");
     assert.equal(viewSearch("?view=lake&light=morning", settings), "?view=lake");
 });
 
@@ -63,6 +64,19 @@ test("the overcast asks for none of the morning's materials", () =>
         assert.ok(morning[key], key);
     }
     assert.equal(overcast.shadows.lift, undefined);
+    assert.equal(overcast.haze.shade, undefined);
+});
+
+test("the rainy sky is far brighter than its ground light, hides the sun and closes in sooner", () =>
+{
+    const luminance = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const lit = ({ sun, fill }) => (sun.intensity * luminance(sun.colour) * sun.direction[1] + fill.intensity * luminance(fill.sky));
+    const contrast = light => luminance(light.sky.horizon) / lit(light);
+    assert.ok(contrast(rainy) > 1.5 * contrast(overcast), `${String(contrast(rainy))} against ${String(contrast(overcast))}`);
+    assert.deepEqual(rainy.sky.glow, [0, 0, 0]);
+    assert.ok(rainy.haze.distance < overcast.haze.distance);
+    assert.ok(luminance(rainy.haze.shade) < luminance(rainy.sky.horizon) / 4);
+    assert.ok(Math.abs(Math.hypot(...rainy.sun.direction) - 1) < 1e-12);
 });
 
 test("the morning sun is a unit vector 8 to 15° up", () =>
