@@ -69,11 +69,17 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
 - **Lighting.** `?on=probes` adds a light stone, bark and dark soil in sun and
   in shade ahead of the `bend` view.
 - **Condition.** `?light=morning` swaps the overcast for a low sun with mist,
-  `?light=rainy` for a dark forest under heavy cloud (the light only, no rain).
+  `?light=rainy` for a dark forest under heavy cloud (the light only; rain is separate).
   `stillpine.setLight("morning")`, `("rainy")` or `("overcast")` changes it in
   place, as the menu does, and `stillpine.light()` names it. The next
   frame compiles the new shaders. Add `&shafts=off` to leave out the beams, for
   comparing the picture and the GPU time.
+- **Rain.** `stillpine.setPrecipitation("rain", 0.3)` lets it rain at an
+  intensity from 0.05 to 1, as the menu does, `("off")` stops it and
+  `stillpine.precipitation()` reports it. The drops follow from the seed, the
+  scene time and the place, so `?precipitation=rain:1&view=bend&t=8&pause`
+  always shows the same ones. A frame paused at the wheel keeps the streaks of
+  its speed; `?vehicle=offroad&drive&t=6&pause` opens with them.
 - **Lakes.** `stillpine.lake()` names the loaded lake and says how far off its
   bank is, whether it is `ready` and `visible`, and what loading it cost: the
   worker's `buildMs`, then `attachMs` over `attachFrames` with the worst step.

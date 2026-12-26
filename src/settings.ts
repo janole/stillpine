@@ -6,6 +6,8 @@ import type { HudMode } from "./hud-modes.ts";
 import { readMode } from "./hud-modes.ts";
 import type { LookName } from "./looks.ts";
 import { defaultLook, readLook } from "./looks.ts";
+import type { Precipitation } from "./precipitation.ts";
+import { readPrecipitation, writePrecipitation } from "./precipitation.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName } from "./route.ts";
 import { eyeHeight } from "./walker.ts";
@@ -30,7 +32,7 @@ import { readWater, waterSearch } from "./water.ts";
 // CSS pixel (the menu switches these three). `?vehicle=` names what to drive (driving.ts reads it);
 // without it the 4×4 stands beside the road, except at a named view or on the scripted walk.
 // `?light=morning` swaps the overcast for a low sun and mist, `rainy` for a dark sky and thick haze
-// (daylight.ts), and `?shafts=off` leaves out the morning's beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
+// (daylight.ts). `?precipitation=rain` lets it rain in any of them, `rain:0.3` more lightly (precipitation.ts), and `?shafts=off` leaves out the morning's beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
 // or `off` how much of it shows; the H key writes that one. `?hudmap=off` leaves its map out and
 // `?hudsize=90` scales it in percent. The menu (menu-settings.ts) changes all of these. Pure, for the Node tests.
 
@@ -92,6 +94,8 @@ export interface Settings
     shadowMapSize: number;
     /** The lighting condition, which the menu changes. */
     light: DaylightName;
+    /** What falls from the sky and how hard, which the menu changes. */
+    precipitation: Precipitation;
     /** Whether beams of sunlight show in the mist. */
     shafts: boolean;
     /** How the HUD looks and how much of it shows. */
@@ -125,7 +129,7 @@ export interface Settings
 }
 
 /** The settings the menu changes in place. */
-export type ViewSettings = Pick<Settings, Lens | "eye" | "walk" | "forest" | "water" | "fps" | "rest" | "pixels" | "light" | "look" | "hud" | "hudMap" | "hudSize">;
+export type ViewSettings = Pick<Settings, Lens | "eye" | "walk" | "forest" | "water" | "fps" | "rest" | "pixels" | "light" | "precipitation" | "look" | "hud" | "hudMap" | "hudSize">;
 
 /** Reads the settings, falling back to seed 1 at the start pose, with 2048² shadow maps and the physics walker, for anything missing or invalid. */
 export function readSettings(search: string): Settings
@@ -146,6 +150,7 @@ export function readSettings(search: string): Settings
         on: (query.get("on") ?? "").split(",").filter(Boolean),
         shadowMapSize: shadowMapSizes.includes(mapSize) ? mapSize : 2048,
         light,
+        precipitation: readPrecipitation(query.get("precipitation")),
         shafts: query.get("shafts") !== "off",
         look: readLook(query.get("look")),
         hud: readMode(query.get("hud")),
@@ -179,11 +184,13 @@ function readLens(query: URLSearchParams): Pick<Settings, Lens | "eye">
 }
 
 /** The query string with the view settings written in place of any given, defaults left out and everything else kept. */
-export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, walk, forest, water, fps, rest, pixels, light, look, hud, hudMap, hudSize }: ViewSettings): string
+export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, walk, forest, water, fps, rest, pixels, light, precipitation, look, hud, hudMap, hudSize }: ViewSettings): string
 {
     const query = new URLSearchParams(search);
-    for (const name of ["season", "warmth", "greens", "fov", "chaseFov", "cockpitFov", "eye", "walk", "water", "bob", "fps", "rest", "pixels", "light", "look", "hud", "hudmap", "hudsize"]) {query.delete(name);}
+    for (const name of ["season", "warmth", "greens", "fov", "chaseFov", "cockpitFov", "eye", "walk", "water", "bob", "fps", "rest", "pixels", "light", "precipitation", "look", "hud", "hudmap", "hudsize"]) {query.delete(name);}
     if (light !== "overcast") {query.set("light", light);}
+    const falling = writePrecipitation(precipitation);
+    if (falling) {query.set("precipitation", falling);}
     if (look !== defaultLook) {query.set("look", look);}
     if (hud !== "full") {query.set("hud", hud);}
     if (!hudMap) {query.set("hudmap", "off");}

@@ -62,7 +62,7 @@ Arrow keys, Enter and Tab reach everything in it, and **Escape** or **Continue**
 goes back to where you were. It wears the HUD's look. While you change something
 you can see, the menu makes way for the picture.
 
-**Settings** has five tabs. **Picture** has the light, the lake's wind and clarity,
+**Settings** has five tabs. **Picture** has the light, the rain, the lake's wind and clarity,
 the forest's colour and ways to draw less (60 fps, 30 fps standing still, 1.5
 pixels per point). **Walking** has the field of view, eye height, each part of the
 head's motion and the feel switches. **Driving** has the fields of view in the
@@ -107,7 +107,8 @@ scripted test drops in the shore view; foam (`foam:local` or `history`) is still
 Inspect the sand, stones and logs with `?view=shore&off=lake`.
 **Settings → Picture → Light** changes between the overcast, a misty morning and
 a dark, rainy sky where you stand, on foot or at the wheel; `?light=morning` and
-`?light=rainy` open in them.
+`?light=rainy` open in them. **Precipitation** below it lets it rain in any light, from
+a sparse drizzle to a downpour (`?precipitation=rain`, or `rain:0.2` for less).
 Leave the road wherever
 you like: you walk as a body over the ground, step onto stones, slide around
 tree trunks and back down slopes too steep to climb, and the lake's edge stops

@@ -1,0 +1,74 @@
+// What falls from the sky and how hard, apart from the light, the season and the graphics quality.
+// The address (`?precipitation=rain:0.3`) and the menu choose it. Layers read it in `watch`: the rain
+// draws it, and whatever gets wet can follow the same number. Pure, for the Node tests.
+
+/** What can fall. */
+export const precipitationKinds = ["off", "rain"] as const;
+
+export type PrecipitationKind = typeof precipitationKinds[number];
+
+/** A kind and its intensity: 0.05 is a sparse drizzle, 1 a steady downpour. The intensity outlasts `off`. */
+export interface Precipitation
+{
+    kind: PrecipitationKind;
+    intensity: number;
+}
+
+/** The intensities the address and the menu accept. */
+export const intensityRange = { min: 0.05, max: 1 } as const;
+export const defaultIntensity = 0.6;
+
+/** Limits an intensity to the range, in the slider's whole percents. */
+export function toIntensity(value: number): number
+{
+    if (!Number.isFinite(value)) {return defaultIntensity;}
+    return Math.round(100 * Math.min(intensityRange.max, Math.max(intensityRange.min, value))) / 100;
+}
+
+/** Reads `rain` or `rain:0.3`; anything unknown stays dry. */
+export function readPrecipitation(value: string | null): Precipitation
+{
+    const [name, amount] = (value ?? "").split(":");
+    const kind = precipitationKinds.find(known => known === name) ?? "off";
+    return { kind, intensity: toIntensity(Number.parseFloat(amount ?? "")) };
+}
+
+/** The address value, or nothing while it is dry. */
+export function writePrecipitation({ kind, intensity }: Precipitation): string | undefined
+{
+    if (kind === "off") {return undefined;}
+    return intensity === defaultIntensity ? kind : `${kind}:${String(intensity)}`;
+}
+
+/** The precipitation in force and how to change it while the page runs. */
+export interface Weather
+{
+    current: () => Precipitation;
+    /** How hard it rains from 0 to 1; 0 while anything else or nothing falls. */
+    rain: () => number;
+    /** Calls `apply` now and after every change, in the order the layers were built. */
+    watch: (apply: (precipitation: Precipitation) => void) => void;
+    choose: (precipitation: Precipitation) => void;
+}
+
+/** Starts with the given precipitation. */
+export function createWeather(initial: Precipitation): Weather
+{
+    const watchers: ((precipitation: Precipitation) => void)[] = [];
+    let current = { ...initial };
+    return {
+        current: () => ({ ...current }),
+        rain: () => current.kind === "rain" ? current.intensity : 0,
+        watch: apply =>
+        {
+            watchers.push(apply);
+            apply({ ...current });
+        },
+        choose: next =>
+        {
+            if (next.kind === current.kind && next.intensity === current.intensity) {return;}
+            current = { ...next };
+            for (const apply of watchers) {apply({ ...current });}
+        },
+    };
+}

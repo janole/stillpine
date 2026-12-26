@@ -144,7 +144,7 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/lake-map.ts` - a texture that follows the drawn lake without touching the shaders that read it.
 - `src/ground.ts` - the shared ground mesh and base material for surface layers.
 - `src/ground-grid.ts` - refines the road corridor and samples the triangles for stones and plant roots.
-- `src/breeze.ts` - shared direction and timing for gusts over grass and water.
+- `src/breeze.ts` - shared direction and timing for gusts over grass and water, and the air that carries whatever falls, in closed form.
 - `src/floor-placement.ts` - seeded clumps and litter shaped by the stand, road, slope and moisture.
 - `src/floor-shape.ts` - curved grass blades, leafy shoots, forked twigs and stones in metres.
 - `src/floor.ts` - moss, needles, contact shading and instanced cover in a shared breeze. Toggle with `?off=floor`.
@@ -195,6 +195,9 @@ only for a moment after a change. A row that changes the picture dispatches
 
 - `src/daylight.ts` - the lighting conditions as numbers, the overcast by default, `?light=morning` and `?light=rainy`, and texel snapping for shadow boxes. Add a condition to `daylights`; every reader takes the chosen one.
 - `src/conditions.ts` - the condition in force and its air. Layers build what depends on it in `watch`, so it can change without a reload.
+- `src/precipitation.ts` - what falls and how hard, whatever the light: `?precipitation=`, the menu's selector and `weather` in the layer context. A layer that reacts to rain reads `weather.rain()` (0–1) inside `weather.watch`.
+- `src/rain-motion.ts` - pure: where the drops sit in their repeating box, how fast each falls and how fast the eye moves.
+- `src/rain.ts` - the rain layer: one streak per drop, as a short exposure from the moving camera would show it, and none inside or under the 4×4. `?off=rain` leaves it out.
 - `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure, replaced together when the condition changes.
 - `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it, as an `Air` that a condition with mist replaces.
 - `src/mist.ts` - the morning's `Air`: a clear sky behind height mist with drifting patches, worked out per surface in closed form.

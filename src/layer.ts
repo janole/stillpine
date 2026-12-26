@@ -12,6 +12,7 @@ import type { GroundPoint } from "./ground-grid.ts";
 import type { ImpactFrame } from "./impacts.ts";
 import type { LakeLayer } from "./lake-stream.ts";
 import type { createPalette } from "./palette.ts";
+import type { Weather } from "./precipitation.ts";
 import type { Look, View } from "./renderer.ts";
 import type { ViewName } from "./route.ts";
 import type { Scans } from "./scans.ts";
@@ -45,6 +46,8 @@ export interface LayerContext
     addScreenPass: View["addScreenPass"];
     /** The lighting condition with its sky and haze or mist. What depends on it belongs in `watch`. */
     conditions: Conditions;
+    /** What falls from the sky and how hard, whatever the light. `weather.rain()` is 0 while it is dry. */
+    weather: Weather;
     sceneCopy: View["sceneCopy"];
     scans?: Scans["sets"];
     terrain: Terrain;
