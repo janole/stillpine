@@ -126,7 +126,7 @@ export function plantShape(kind: PlantKind, variant: number, seed: number, near:
 {
     const random = createRandom(seed + 2003 + 97 * variant);
     const shape = new Shape();
-    const grower = { fern, bracken, heather, lingonberry, moss }[kind];
+    const grower = { fern, bracken, heather, lingonberry, moss, shrub, sedge }[kind];
     grower(shape, random, near, variant);
     return shape.geometry();
 }
@@ -310,6 +310,77 @@ function moss(shape: Shape, random: Random, near: boolean, variant: number): voi
             const b = centre + 1 + (j - 1) * sides + (k + 1) % sides;
             if (j === 1) {shape.indices.push(centre, b, a);}
             else {shape.indices.push(a, a - sides, b, b, a - sides, b - sides);}
+        }
+    }
+}
+
+/** A knee-high bush of arching twigs in small leaves, broad enough to close up with its neighbours. */
+function shrub(shape: Shape, random: Random, near: boolean, variant: number): void
+{
+    const twigs = [15, 18, 21][variant] ?? 18;
+    const spread = [0.2, 0.26, 0.32][variant] ?? 0.26;
+    const dark = new Color(0x2f5426);
+    const fresh = new Color(0x7d9a48);
+    const wood = new Color(0x5e4a30);
+    for (let i = 0; i < twigs; i++)
+    {
+        const out = Math.sqrt((i + 0.5) / twigs);
+        const angle = i * 2.4 + random() * 0.6;
+        const length = (0.56 + 0.26 * random()) * (1 - 0.15 * out);
+        const rise = 1.45 - 0.75 * out;
+        const path = grow(outward(angle, spread * 0.35 * out, -0.02), length, 4, t => rise - 0.7 * t * t, () => angle);
+        if (near) {shape.stem([path[0], path[2], path[4]].filter(p => p !== undefined), 0.0032, wood, t => 0.3 + 0.4 * t);}
+        const leaves = 21;
+        const young = random() * 0.5;
+        for (let j = 0; j < leaves; j++)
+        {
+            const t = 0.2 + 0.8 * (j + 0.5) / leaves;
+            const heading = angle + j * 2.4 + random() * 0.6;
+            const reach = (0.044 + 0.026 * random()) * (near ? 1 : 1.75);
+            const lift = random() * 0.8 - 0.15;
+            const colour = dark.clone().lerp(fresh, young + 0.5 * t * random());
+            if (!near && j % 3 !== 1) {continue;}
+            const step = Math.min(3, Math.floor(t * 4));
+            const base = (path[step] ?? outward(angle)).clone().lerp(path[step + 1] ?? outward(angle), t * 4 - step);
+            const axis = outward(heading, Math.cos(lift) * reach, Math.sin(lift) * reach);
+            const side = outward(heading + Math.PI / 2, reach * 0.29, reach * 0.1);
+            const middle = base.clone().addScaledVector(axis, 0.5);
+            const strength = 0.32 + 0.8 * t;
+            const a = shape.vertex(base, colour, strength * 0.7);
+            const b = shape.vertex(middle.clone().sub(side), colour, strength);
+            const c = shape.vertex(base.clone().add(axis), colour, strength * 1.15);
+            const d = shape.vertex(middle.add(side), colour, strength * 1.1);
+            shape.indices.push(a, d, b, b, d, c);
+        }
+    }
+}
+
+/** A tussock of long blades that arch over, some of them straw. */
+function sedge(shape: Shape, random: Random, near: boolean, variant: number): void
+{
+    const blades = [54, 66, 78][variant] ?? 66;
+    const straw = new Color(0xb39a5e);
+    const green = new Color(0x92a552);
+    for (let i = 0; i < blades; i++)
+    {
+        const angle = random() * tau;
+        // Evenly from the upright middle to the outside, so the few blades seen from afar stand as tall.
+        const out = i / blades;
+        const length = (0.6 + 0.16 * random()) * (1 - 0.3 * out);
+        const colour = random() < 0.2 ? straw : green;
+        const light = 0.8 + 0.4 * random();
+        if (!near && i % 3) {continue;}
+        const path = grow(outward(angle, 0.1 * out, -0.02), length, near ? 4 : 2, t => 1.5 - 0.5 * out - (0.7 + out) * t * t, () => angle);
+        const side = outward(angle + Math.PI / 2, near ? 0.005 : 0.012);
+        let before = -1;
+        for (const [j, p] of path.entries())
+        {
+            const t = j / (path.length - 1);
+            const half = side.clone().multiplyScalar(1 - 0.92 * t);
+            const first = shape.vertex(p.clone().sub(half), colour, light * (0.22 + 0.85 * t));
+            shape.vertex(p.clone().add(half), colour, light * (0.28 + 0.85 * t));
+            if (before >= 0) {shape.indices.push(before, before + 1, first, first, before + 1, first + 1);}
+            before = first;
         }
     }
 }

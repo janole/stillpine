@@ -1,4 +1,5 @@
 import type { PlantBatch, PlantKind } from "./plant-placement.ts";
+import type { Verge } from "./roadside-planting.ts";
 import type { BedProfile, Terrain } from "./terrain.ts";
 import type { Tile } from "./world-tile.ts";
 import { distanceTo, span, tileAt } from "./world-tile.ts";
@@ -39,11 +40,12 @@ export function clumpId(key: string, batch: number, index: number): string
 }
 
 /** Keeps the beds within reach. `build` places a tile on the page where the worker can't. */
-export function plantBeds(terrain: Terrain, bed: BedProfile, build: (tile: Tile) => PlantBatch[])
+export function plantBeds(terrain: Terrain, bed: BedProfile, build: (tile: Tile, verge: Verge) => PlantBatch[])
 {
     const live = new Map<string, PlantBed>();
     let queue: Tile[] = [];
     let wanted = new Set<string>();
+    let verge: Verge = "001";
     let asked: string | undefined;
     let worker: Worker | undefined;
     let failed = false;
@@ -55,19 +57,22 @@ export function plantBeds(terrain: Terrain, bed: BedProfile, build: (tile: Tile)
     {
         const key = keyOf(tile);
         if (!wanted.has(key)) {return;}
+        // Named by the planting too, so that no plant lies flat for one of the other verge.
+        const name = verge + "/" + key;
         const spots = batches.flatMap(({ kind, roots }, b) => Array.from({ length: roots.length / 4 }, (_, i) =>
-            ({ id: clumpId(key, b, i), x: roots[4 * i] ?? 0, z: roots[4 * i + 2] ?? 0, kind })));
-        live.set(key, { key, batches, spots });
+            ({ id: clumpId(name, b, i), x: roots[4 * i] ?? 0, z: roots[4 * i + 2] ?? 0, kind })));
+        live.set(key, { key: name, batches, spots });
         version++;
     };
     const start = (): Worker =>
     {
         const started = new Worker(new URL("./plants-worker.ts", import.meta.url), { type: "module" });
-        started.addEventListener("message", ({ data }: MessageEvent<{ tile: Tile; batches: PlantBatch[]; buildMs: number }>) =>
+        started.addEventListener("message", ({ data }: MessageEvent<{ tile: Tile; verge: Verge; batches: PlantBatch[]; buildMs: number }>) =>
         {
             asked = undefined;
             ({ buildMs } = data);
-            settle(data.tile, data.batches);
+            if (data.verge === verge) {settle(data.tile, data.batches);}
+            else {last = { ...last, x: Infinity };}
             pump();
         });
         started.addEventListener("error", () =>
@@ -86,7 +91,7 @@ export function plantBeds(terrain: Terrain, bed: BedProfile, build: (tile: Tile)
         if (!tile) {return;}
         asked = keyOf(tile);
         worker ??= start();
-        worker.postMessage({ seed: terrain.seed, bed, tile });
+        worker.postMessage({ seed: terrain.seed, bed, verge, tile });
     };
     const plan = (x: number, z: number, reach: number): void =>
     {
@@ -118,13 +123,20 @@ export function plantBeds(terrain: Terrain, bed: BedProfile, build: (tile: Tile)
         live: live as ReadonlyMap<string, PlantBed>,
         /** Changes whenever a bed comes or goes. */
         version: () => version,
-        update: (x: number, z: number, reach: number): void =>
+        update: (x: number, z: number, reach: number, wanted: Verge): void =>
         {
+            if (wanted !== verge)
+            {
+                verge = wanted;
+                live.clear();
+                version++;
+                last = { x: Infinity, z: Infinity, reach: 0 };
+            }
             if (Math.hypot(x - last.x, z - last.z) >= 2 || reach !== last.reach) {plan(x, z, reach);}
             if (failed)
             {
                 const tile = queue.shift();
-                if (tile) {settle(tile, build(tile));}
+                if (tile) {settle(tile, build(tile, verge));}
                 return;
             }
             pump();

@@ -148,8 +148,9 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/floor-placement.ts` - seeded clumps and litter shaped by the stand, road, slope and moisture.
 - `src/floor-shape.ts` - curved grass blades, leafy shoots, forked twigs and stones in metres.
 - `src/floor.ts` - moss, needles, contact shading and instanced cover in a shared breeze. Toggle with `?off=floor`.
-- `src/plants.ts` - `?fx=plants:mixed`: ferns, bracken, heather, lingonberry, moss cushions, stumps and logs over the floor, each kind with its seasons, wind and wet look. Nothing is made until it is first chosen; `001` is the floor alone. Toggle with `?off=plants`.
+- `src/plants.ts` - `?fx=plants:mixed`: ferns, bracken, heather, lingonberry, moss cushions, shrubs, sedge, stumps and logs over the floor, each kind with its seasons, wind and wet look. Nothing is made until it is first chosen; `001` is the floor alone. Toggle with `?off=plants`.
 - `src/plant-placement.ts` - the plants' lattices and `naturalPlanting`. Another planting is another `PlantRule`: the density and size of each kind at a place, from its road, shore, moisture, light and nearest trunk.
+- `src/roadside-planting.ts` - `?fx=plants:mixed,verge:bands`: shoulder, foot and bank of every road planted in communities a few metres wide, whose odds change from stretch to stretch with the seed, moisture and light. `001` keeps `naturalPlanting` up to the gravel.
 - `src/plant-shape.ts` - near and far shapes of every plant, stump and log, growing by rules ported from rallybench-film.
 - `src/plant-textures.ts` - drawn sheets of a fern's frond, a bracken blade and a heather sprig.
 - `src/plant-beds.ts` - keeps the plants of the tiles around the eye, placed in `src/plants-worker.ts`.

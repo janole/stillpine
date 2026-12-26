@@ -11,10 +11,11 @@ import type { Layer, LayerContext } from "./layer.ts";
 import { tiledNoise } from "./noise.ts";
 import { clumpId, plantBeds } from "./plant-beds.ts";
 import type { PlantKind } from "./plant-placement.ts";
-import { packPlants, placePlants, plantKinds, plantReach, plantVariants } from "./plant-placement.ts";
+import { farReach, packPlants, placePlants, plantKinds, plantReach, plantVariants } from "./plant-placement.ts";
 import { plantPool } from "./plant-pool.ts";
 import { deadwoodShape, plantShape } from "./plant-shape.ts";
 import { plantSheet } from "./plant-textures.ts";
+import { plantings } from "./roadside-planting.ts";
 import { barkTexture } from "./tree-textures.ts";
 import { soakedTints, wetMaterial } from "./wet-surfaces.ts";
 import { walkDeadwood } from "./world-tile.ts";
@@ -58,7 +59,7 @@ export const plantsLayer: Layer = {
             };
         });
         const bed = settings.off.includes("lakebed") ? "001" : settings.water.bed ?? "001";
-        const beds = plantBeds(terrain, bed, tile => packPlants(placePlants(terrain, tile, undefined, ground.meshHeight)));
+        const beds = plantBeds(terrain, bed, (tile, verge) => packPlants(placePlants(terrain, tile, plantings[verge](terrain), ground.meshHeight)));
         const flattening = createFlattening();
         edits.watch(() => { if (!edits.list().length) {flattening.clear();} });
         const mixed = (): boolean => fx.option("plants") === "mixed";
@@ -69,7 +70,8 @@ export const plantsLayer: Layer = {
             if (!mixed()) {return;}
             garden ??= plant(context, wood, beds);
             const far = fx.option("undergrowth") === "off" ? 0 : fx.band("plants").far ?? plantReach;
-            if (far) {beds.update(x, z, far);}
+            const bands = fx.option("verge") === "bands";
+            if (far) {beds.update(x, z, far * (bands ? farReach : 1), bands ? "bands" : "001");}
             if (vehicle && impacts?.on && flattening.drive(vehicle, clumps(beds))) {garden.press();}
             garden.update({ x, z, time, share: far / plantReach, pressed: impacts?.on ? flattening.pressed : undefined });
         };
@@ -239,6 +241,17 @@ function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, sh
     lingonberry.normalNode = upward(0.4);
     wetMaterial(wetness, lingonberry, soakedTints.undergrowth, 0.3);
 
+    const shrub = new MeshStandardNodeMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.8 });
+    palette.tint(shrub.color, "bilberry", white, browned.shrub);
+    shrub.positionNode = shrunk(root.w.mul(share)).add(sway(0.5));
+    shrub.normalNode = upward(0.6);
+    wetMaterial(wetness, shrub, soakedTints.undergrowth, 0.4);
+    const sedge = new MeshStandardNodeMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.94 });
+    palette.tint(sedge.color, "grass", white, browned.sedge);
+    sedge.positionNode = shrunk(root.w.mul(share)).add(sway(1));
+    sedge.normalNode = upward(0.8);
+    wetMaterial(wetness, sedge, soakedTints.undergrowth, 0.5);
+
     const grain = noiseMap(terrain.seed + 611);
     const green = (tone: Node<"float">) => mix(palette.swatch("moss", 0x2c3a1a, 0x2a3218), palette.swatch("moss", 0x66742f, 0x5c6330), tone);
     const fuzz = (at: Node<"vec2">) => texture(grain, at.mul(13)).r.mul(0.55).add(texture(grain, at.yx.mul(1.7)).r.mul(0.45));
@@ -263,7 +276,7 @@ function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, sh
     dead.normalNode = transformNormalToView(normalWorld.add(bumps(grain, wrapped.mul(5)).mul(0.8)).normalize());
     wetMaterial(wetness, dead, soakedTints.pine, 0.45);
 
-    const kinds: Record<PlantKind, MeshStandardNodeMaterial> = { fern: leafy("fern", 0.75), bracken: leafy("bracken", 0.6), heather: leafy("heather", 0.6), lingonberry, moss };
+    const kinds: Record<PlantKind, MeshStandardNodeMaterial> = { fern: leafy("fern", 0.75), bracken: leafy("bracken", 0.6), heather: leafy("heather", 0.6), lingonberry, moss, shrub, sedge };
     return { kinds, dead };
 }
 
@@ -274,6 +287,8 @@ const browned = {
     bracken: new Color(0.66, 0.5, 0.72),
     heather: new Color(0.72, 0.62, 0.62),
     lingonberry: new Color(0.95, 0.84, 0.9),
+    shrub: new Color(0.8, 0.62, 0.8),
+    sedge: new Color(0.6, 0.46, 0.62),
 };
 
 function bumps(map: DataTexture, at: Node<"vec2">)

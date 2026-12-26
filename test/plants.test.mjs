@@ -4,9 +4,11 @@ import { test } from "node:test";
 import { deadwoodSolids, isDeadwood } from "../src/deadwood.ts";
 import { createFlattening } from "../src/flattening.ts";
 import { groundGrid } from "../src/ground-grid.ts";
-import { habits, naturalPlanting, packPlants, placePlants, plantKinds, plantReach, plantVariants } from "../src/plant-placement.ts";
+import { farReach, habits, naturalPlanting, packPlants, placePlants, plantKinds, plantReach, plantVariants } from "../src/plant-placement.ts";
 import { deadwoodShape, plantShape } from "../src/plant-shape.ts";
+import { plantings, roadsidePlanting } from "../src/roadside-planting.ts";
 import { namedViews } from "../src/route.ts";
+import { createBoard, readFx } from "../src/fx.ts";
 import { techniques } from "../src/techniques.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { placeWalkTrees } from "../src/tree-placement.ts";
@@ -47,7 +49,7 @@ test("plants repeat for a seed and stand clear of road, water and trunks on the 
         }
     }
     assert.equal(far.core, false);
-    assert.deepEqual(new Set(both.flatMap(({ plants }) => plants.map(({ kind }) => kind))), new Set(plantKinds));
+    assert.deepEqual(new Set(both.flatMap(({ plants }) => plants.map(({ kind }) => kind))), new Set(plantKinds.slice(0, 5)));
 });
 
 test("a rule sets density and size kind by kind and leaves the other kinds where they are", () =>
@@ -64,6 +66,61 @@ test("a rule sets density and size kind by kind and leaves the other kinds where
     const everywhere = place(far, kind => ({ density: kind === "moss" ? 99 : 0, size: 1 }));
     assert.ok(everywhere.every(({ kind }) => kind === "moss"));
     assert.ok(everywhere.length <= habits.moss.cells ** 2);
+});
+
+const banded = roadsidePlanting(terrain);
+
+test("the roadside stays as it was unless the bands are chosen", () =>
+{
+    const verge = techniques.find(({ name }) => name === "verge");
+    assert.equal(verge.default, "001");
+    assert.deepEqual(Object.keys(plantings), verge.options);
+    assert.equal(plantings["001"], naturalPlanting);
+    // The forest behind the verge keeps every plant.
+    const deep = plants => plants.filter(({ x, z }) => terrain.roadAt(x, z).edge > 18);
+    assert.deepEqual(deep(place(far, banded)), deep(both[1].plants));
+    const board = createBoard(techniques, readFx(techniques, "?fx=verge:bands"), "webgpu");
+    assert.equal(board.state().techniques.verge.waitsFor, "Plants");
+    board.set("plants", "mixed");
+    assert.equal(board.state().techniques.verge.waitsFor, undefined);
+});
+
+test("the bend's verges are lush with ferns up to the gravel on both sides", () =>
+{
+    for (const side of [-1, 1])
+    {
+        const verge = [near, tileAt(terrain, 20, -20), tileAt(terrain, -20, -20), tileAt(terrain, 20, -50)].flatMap(tile => place(tile, banded)).filter(({ x, z }) =>
+        {
+            const road = terrain.roadAt(x, z);
+            return road.link === "bend" && road.along > 0 && road.along < 40 && road.edge < 3 && road.side * side > 0;
+        });
+        const ferns = verge.filter(({ kind }) => kind === "fern");
+        assert.ok(ferns.length > 120, `only ${ferns.length} ferns`);
+        assert.ok(ferns.some(({ x, z }) => terrain.roadAt(x, z).edge < 0.3));
+    }
+});
+
+test("stretches of road differ, and each kind has its place", () =>
+{
+    const kinds = [[0, 60], [0, 440], [0, 260], [300, 360], [60, -240], [48, -470]].map(([x, z]) =>
+    {
+        const counts = Object.fromEntries(plantKinds.map(kind => [kind, 0]));
+        for (const plant of place(tileAt(terrain, x, z), banded)) {if (terrain.roadAt(plant.x, plant.z).edge < 5) {counts[plant.kind]++;}}
+        return counts;
+    });
+    for (const kind of plantKinds)
+    {
+        const counts = kinds.map(count => count[kind]);
+        assert.ok(Math.max(...counts) > 100, `${kind}: ${counts}`);
+        assert.ok(Math.max(...counts) > 2 * Math.min(...counts), `${kind}: ${counts}`);
+    }
+});
+
+test("verge plants are seen from farther off, within what the beds hold", () =>
+{
+    const limits = place(far, banded).map(({ limit }) => limit);
+    assert.ok(Math.max(...limits) > plantReach + 10);
+    assert.ok(Math.max(...limits) <= plantReach * farReach);
 });
 
 test("packed plants keep their roots and lie back with a slope", () =>
