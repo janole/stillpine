@@ -5,6 +5,7 @@ import { createAxe } from "./axe.ts";
 import { axeLayer } from "./axe-layer.ts";
 import type { Backend } from "./backend.ts";
 import { requestedBackend, startFailureMessage } from "./backend.ts";
+import { bouldersLayer } from "./boulders.ts";
 import { physicsWalker } from "./character.ts";
 import { chipsLayer } from "./chips.ts";
 import type { Condition } from "./conditions.ts";
@@ -13,6 +14,7 @@ import { attachControls } from "./controls.ts";
 import type { Daylight, DaylightName } from "./daylight.ts";
 import { daylights } from "./daylight.ts";
 import { isDeadwood } from "./deadwood.ts";
+import { stretchPoint } from "./dense-stretch.ts";
 import { cameraLens, chooseVehicle, createDriving, driveDuration, driverCamera } from "./driving.ts";
 import type { Edit, EditRequest, Target } from "./edits.ts";
 import { createEdits, encodeEdits, placementVersion } from "./edits.ts";
@@ -281,7 +283,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, probesLayer, axeLayer, rainLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, probesLayer, axeLayer, rainLayer];
 
 declare global
 {
@@ -324,7 +326,8 @@ const physicsLoading = Promise.all([joltLoading, sampleGround(settings.seed, bed
 
 try
 {
-    const terrain = createTerrain(settings.seed, bed);
+    const choice = readFx(techniques, location.search);
+    const terrain = createTerrain(settings.seed, bed, undefined, choice.options.stretch === "dense");
     // A lake takes about a second to lay out, so its worker starts before the renderer.
     const plan: LakePlan = { water: settings.water, layers: activeLayers(layers, settings).map(layer => layer.name) };
     const workshop = lakeWorkshop(terrain, bed, plan);
@@ -334,7 +337,6 @@ try
     const lakeLoading = firstLake && workshop.build(firstLake);
     const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
     view.setPixelLimit(settings.pixels);
-    const choice = readFx(techniques, location.search);
     const trees = placeWalkTrees(terrain);
     const query = new URLSearchParams(location.search);
     const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain, bed)).catch((error: unknown) =>
@@ -394,7 +396,12 @@ try
         fx.watch("plants", () => { physics.refresh(new Set(physics.find((solid): solid is ForestSolid => isDeadwood(solid)).map(({ id }) => id ?? ""))); });
     }
 
-    const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? roadsidePose(terrain, stand) : undefined) : undefined;
+    const gravel = !settings.off.includes("lakebed") && (settings.water.gravel ?? "off") !== "off";
+    const stream = streamWorld(terrain, bed, gravel, tiles, cover, physics, trunkList, { trees: active.includes(treesLayer), deadwood: active.includes(plantsLayer), boulders: active.includes(bouldersLayer) });
+    // At the north road the 4×4 waits behind the walker, within reach of its door; otherwise beside the opening walk.
+    const onNorthRoad = settings.view === "spruces" ? { ...stretchPoint(terrain, 2.4, 0.2), pitch: 0 } : undefined;
+    if (onNorthRoad) {stream.ensure(onNorthRoad.x, onNorthRoad.z);}
+    const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? onNorthRoad ?? roadsidePose(terrain, stand) : undefined) : undefined;
     // Only the 4×4 is heavy enough, and what it breaks must be on show: otherwise young trunks are solid.
     const impacts = physics && driving && kind === "offroad" && active.includes(treesLayer) ? createImpacts(physics, edits, driving.hull) : undefined;
     const switchImpacts = (): void => { impacts?.enable(shown() && fx.option("impacts") === "on"); };
@@ -403,9 +410,6 @@ try
     fx.watch("edits", switchImpacts);
     const felling = physics && active.includes(treesLayer) ? createFelling(physics, edits, terrain.height, context.curves) : undefined;
     const water = streamLakes(terrain, workshop, plan, lakes, view.scene, waterLevel);
-    const gravel = !settings.off.includes("lakebed") && (settings.water.gravel ?? "off") !== "off";
-    const stream = streamWorld(terrain, bed, gravel, tiles, cover, physics, trunkList, active.includes(treesLayer), active.includes(plantsLayer));
-
     const hud = wantsHud(location.search, settings) ? createHud(hudCanvas, { terrain }, settings) : undefined;
 
     let mode: "free" | "route" = settings.route ? "route" : "free";

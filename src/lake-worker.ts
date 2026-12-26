@@ -11,6 +11,7 @@ export interface LakeWorld
 {
     seed: number;
     bed: BedProfile;
+    dense: boolean;
     plan: LakePlan;
 }
 
@@ -30,7 +31,7 @@ addEventListener("message", ({ data }: MessageEvent<LakeWorld | LakeRequest>) =>
 {
     if ("seed" in data)
     {
-        const terrain = createTerrain(data.seed, data.bed);
+        const terrain = createTerrain(data.seed, data.bed, undefined, data.dense);
         world = { terrain, builder: createLakeBuilder(terrain, data.plan) };
         return;
     }

@@ -1,9 +1,10 @@
+import { stretchPoint } from "./dense-stretch.ts";
 import type { Lake } from "./lakes.ts";
 import type { Terrain } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
 import { wrapAngle } from "./walker.ts";
 
-// The reproducible camera: the start pose, five named views and a scripted walk. All follow from
+// The reproducible camera: the start pose, six named views and a scripted walk. All follow from
 // the terrain layout, so the same seed and time give the same frame on every build and backend.
 //
 // The scripted walk goes down the road from the start to the lake view at a steady walking pace,
@@ -12,7 +13,7 @@ import { wrapAngle } from "./walker.ts";
 // then holds there for the rest of the same duration.
 
 /** The named inspection views. */
-export const viewNames = ["bend", "verge", "grove", "lake", "shore"] as const;
+export const viewNames = ["bend", "verge", "grove", "lake", "shore", "spruces"] as const;
 
 /** One of the named inspection views. */
 export type ViewName = typeof viewNames[number];
@@ -48,7 +49,7 @@ export function startPose(terrain: Terrain): Pose
     return { x: start.x, z: start.z, yaw: start.yaw, pitch: routePitch };
 }
 
-/** The five named views: into the bend, down at the verge, among the trees, out at the lake and down into the water. */
+/** The six named views: into the bend, down at the verge, among the trees, out at the lake, down into the water, and up the north road where `?fx=stretch:dense` closes it in. */
 export function namedViews(terrain: Terrain): Record<ViewName, Pose>
 {
     const bend = beside(terrain, 20, 0.4);
@@ -56,12 +57,14 @@ export function namedViews(terrain: Terrain): Record<ViewName, Pose>
     const grove = beside(terrain, 8, -10);
     const lake = beside(terrain, terrain.walk.end, 0.6);
     const shore = bank(terrain.roadPoint(terrain.walk.end), terrain.home);
+    const spruces = stretchPoint(terrain, 6, 0.5);
     return {
         bend: { ...bend, yaw: towards(bend, beside(terrain, 34, 0)), pitch: -0.05 },
         verge: { ...verge, yaw: wrapAngle(terrain.roadPoint(12).yaw - 1.25), pitch: -0.85 },
         grove: { ...grove, yaw: wrapAngle(terrain.roadPoint(8).yaw + 1.2), pitch: 0.02 },
         lake: { ...lake, yaw: towards(lake, terrain.home), pitch: -0.08 },
         shore: { ...shore, yaw: towards(shore, terrain.home), pitch: shorePitch },
+        spruces: { ...spruces, pitch: 0.02 },
     };
 }
 

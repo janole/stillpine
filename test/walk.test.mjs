@@ -52,9 +52,9 @@ test("looking up and down stops short of vertical", () =>
     assert.ok(turnPose(down, 0, 20).pitch < Math.PI / 2);
 });
 
-test("the five named views stand on dry ground and are reproducible", () =>
+test("the named views stand on dry ground and are reproducible", () =>
 {
-    assert.deepEqual([...viewNames], ["bend", "verge", "grove", "lake", "shore"]);
+    assert.deepEqual([...viewNames], ["bend", "verge", "grove", "lake", "shore", "spruces"]);
     const views = namedViews(terrain);
     assert.deepEqual(namedViews(createTerrain(1)), views);
     for (const name of viewNames)

@@ -8,8 +8,17 @@ import type { Circle, Terrain } from "./terrain.ts";
 // the bend. Pure and seeded; the footprints double as trunk positions for later collision and
 // plant placement.
 
+/** What a tree grows into. */
+export interface Stock
+{
+    kind: "pine" | "birch" | "spruce";
+    young: boolean;
+    /** A spruce behind others, bare up to where the light reaches. */
+    shaded?: boolean;
+}
+
 /** A tree's footprint and size. */
-export interface TreeSpot
+export interface TreeSpot extends Stock
 {
     /** Names the tree in the change log, by its cell in the placement grid. */
     id: string;
@@ -18,8 +27,6 @@ export interface TreeSpot
     /** Trunk radius above the root flare. */
     radius: number;
     height: number;
-    young: boolean;
-    kind: "pine" | "birch";
     /** Rotation about the vertical axis, in radians. */
     turn: number;
 }

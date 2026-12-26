@@ -24,6 +24,7 @@ import { dimensions, treeShape } from "../src/tree-shape.ts";
 const pine = { id: "t1", x: 0, z: -1.5, height: 18, radius: 0.22, kind: "pine", turn: 0.7, young: false };
 const birch = { id: "t2", x: 4, z: -1.4, height: 13, radius: 0.14, kind: "birch", turn: 2, young: false };
 const sapling = { id: "t3", x: 8, z: -1.2, height: 3.4, radius: 0.047, kind: "birch", turn: 1, young: true };
+const spruce = { id: "t4", x: 12, z: -1.5, height: 14, radius: 0.16, kind: "spruce", turn: 0.4, young: false };
 const forest = [pine, birch, sapling];
 
 function log(start = [])
@@ -94,10 +95,10 @@ test("a notched tree can still be felled, and the log replays both", () =>
 
 test("a notch is hewn out of the struck side and leaves the rest of the tree where it was", () =>
 {
-    for (const { young, kind, height, radius } of forest)
+    for (const { young, kind, height, radius } of [...forest, spruce])
     {
-        const size = dimensions(kind === "birch", young);
-        const { wood } = treeShape(kind === "birch", young, 32, true);
+        const size = dimensions({ kind, young });
+        const { wood } = treeShape({ kind, young }, 32, true);
         const scale = { width: radius / size.radius, rise: height / size.height };
         const shape = (hits, angle = 1) => notchedShape(wood, scale, [{ height: 0.7, angle, hits }, { height: 0.75, angle: angle + Math.PI, hits: 1 }], radius, createRandom(5));
         assert.deepEqual(shape(2).cut.attributes.position.array, shape(2).cut.attributes.position.array);

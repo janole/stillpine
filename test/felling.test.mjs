@@ -28,6 +28,7 @@ const flat = { ...terrain, core: { x: 0, z: 0, radius: 60 }, height: () => 0, su
 const pine = { id: "t1", x: 0, z: 0, height: 18, radius: 0.22, kind: "pine", turn: 0.7, young: false };
 const birch = { id: "t2", x: 30, z: 0, height: 13, radius: 0.14, kind: "birch", turn: 2, young: false };
 const sapling = { id: "t3", x: -20, z: 0, height: 3.4, radius: 0.047, kind: "birch", turn: 1, young: true };
+const spruce = { id: "t100000", x: 0, z: 30, height: 14, radius: 0.16, kind: "spruce", turn: 0.4, young: false };
 
 function setup(t, trees)
 {
@@ -75,10 +76,10 @@ function chop(edits, target, side)
 
 test("a tree cut from both sides goes over its first notch, lies on the ground and leaves a stump", t =>
 {
-    const { edits, felling, land } = setup(t, [pine, birch, sapling]);
+    const { edits, felling, land } = setup(t, [pine, birch, sapling, spruce]);
     let records = 0;
     felling.onRecord(() => { records++; });
-    for (const [tree, side] of [[pine, 40], [birch, 200], [sapling, 300]])
+    for (const [tree, side] of [[pine, 40], [birch, 200], [sapling, 300], [spruce, 120]])
     {
         const blows = chop(edits, tree.id, side);
         assert.ok(blows >= 4 && blows <= 20, `${tree.id}: ${blows} blows`);
@@ -98,14 +99,14 @@ test("a tree cut from both sides goes over its first notch, lies on the ground a
         const solids = solidAfter(edits, flat.height)(solid);
         assert.ok(solids.length >= 4 && solids.some(({ kind }) => kind === (tree.young ? "debris" : "log")), `${tree.id}: ${JSON.stringify(solids.map(({ kind, radius }) => [kind, radius]))}`);
     }
-    assert.equal(records, 3);
+    assert.equal(records, 4);
     assert.throws(() => edits.strike({ target: "t1", height: 0.8, side: 0 }), /already/);
     // The log replays to the same wood on the ground, and a reset brings the trees back.
     const code = encodeEdits(1, edits.list());
     const replay = createEdits(decodeEdits(code, 1).edits);
     assert.deepEqual(replay.list(), edits.list());
     assert.deepEqual(replay.marks("t1"), edits.marks("t1"));
-    for (const solid of trunkSolids([pine, birch, sapling], flat.height)) {assert.deepEqual(solidAfter(replay, flat.height)(solid), solidAfter(edits, flat.height)(solid));}
+    for (const solid of trunkSolids([pine, birch, sapling, spruce], flat.height)) {assert.deepEqual(solidAfter(replay, flat.height)(solid), solidAfter(edits, flat.height)(solid));}
     edits.reset();
     assert.deepEqual(edits.marks("t1"), []);
 });
@@ -195,10 +196,10 @@ test("the walker is stopped by the trunk on the ground and gets out from under i
 
 test("both ends of the wood fit, and nothing is lost between them", () =>
 {
-    for (const { young, kind, height, radius } of [pine, birch, sapling])
+    for (const { young, kind, height, radius } of [pine, birch, sapling, spruce])
     {
-        const size = dimensions(kind === "birch", young);
-        const { wood } = treeShape(kind === "birch", young, 32, true);
+        const size = dimensions({ kind, young });
+        const { wood } = treeShape({ kind, young }, 32, true);
         const marks = [{ height: 0.7, side: 0, hits: young ? 3 : 7 }, { height: 0.8, side: 180, hits: young ? 2 : 5 }];
         const notched = notchedShape(wood, { width: radius / size.radius, rise: height / size.height }, marks.map(mark => ({ ...mark, angle: mark.side * Math.PI / 180 })), radius, createRandom(5));
         const { foot, top, limbs } = felledShape(notched, radius, (x, z) => partingHeight(marks, radius, x, z), createRandom(6));

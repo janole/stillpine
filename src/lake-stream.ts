@@ -76,7 +76,7 @@ export function lakeWorkshop(terrain: Terrain, bed: BedProfile, plan: LakePlan)
     const waiting: ((answer?: LakeAnswer) => void)[] = [];
     const builder = createLakeBuilder(terrain, plan);
     let failed = false;
-    worker.postMessage({ seed: terrain.seed, bed, plan } satisfies LakeWorld);
+    worker.postMessage({ seed: terrain.seed, bed, dense: terrain.dense, plan } satisfies LakeWorld);
     worker.addEventListener("message", (event: MessageEvent<LakeAnswer>) => { waiting.shift()?.(event.data); });
     worker.addEventListener("error", () =>
     {

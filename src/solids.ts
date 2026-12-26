@@ -18,7 +18,7 @@ export interface TrunkSolid
     length: number;
 }
 
-/** A stone: the unit icosahedron scaled per axis, then turned by a YXZ Euler rotation, as three.js does. */
+/** A stone: the unit icosahedron, or the points of `hull`, scaled per axis, then turned by a YXZ Euler rotation, as three.js does. */
 export interface StoneSolid
 {
     kind: "stone";
@@ -28,6 +28,7 @@ export interface StoneSolid
     z: number;
     scale: readonly [number, number, number];
     rotation: readonly [number, number, number];
+    hull?: readonly (readonly [number, number, number])[];
 }
 
 /** What a cut leaves of a trunk: an upright cylinder on the ground. */
@@ -78,11 +79,11 @@ const icosahedron = [
     return [x / length, y / length, z / length] as const;
 });
 
-/** A stone's hull points around its centre, scaled but not yet rotated: the vertices three.js's unit icosahedron has. */
+/** A stone's hull points around its centre, scaled but not yet rotated: unless it brings its own, the vertices three.js's unit icosahedron has. */
 export function stoneHull(stone: StoneSolid): [number, number, number][]
 {
     const [sx, sy, sz] = stone.scale;
-    return icosahedron.map(([x, y, z]) => [x * sx, y * sy, z * sz]);
+    return (stone.hull ?? icosahedron).map(([x, y, z]) => [x * sx, y * sy, z * sz]);
 }
 
 /** A YXZ Euler rotation as a quaternion [x, y, z, w], matching three.js's `Quaternion.setFromEuler`. */

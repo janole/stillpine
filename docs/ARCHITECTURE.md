@@ -133,6 +133,9 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/outer-ring.ts` - the country beyond the inner two kilometres: its roads as smooth curves, hills, bogs and clear-cuts.
 - `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and nearest segment index.
 - `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
+- `src/dense-stretch.ts` - `?fx=stretch:dense`: what closes in 185 m of the north road, spruces down to the ground with boulders and ledges between them. It only adds to the seeded forest, whose trees, ids and plants stay as they are. The world is built with it, so the switch reloads.
+- `src/boulder-shape.ts` - near and far boulders and ledges with their moss, and the hulls they collide with.
+- `src/boulders.ts` - draws those rocks: granite under moss that thickens towards the sky.
 - `src/world-worker.ts` - transfers the next tiles from a background sampler.
 - `src/stream.ts` - keeps the bend and lake resident, loads ahead of the 170 m haze and retires meshes and Jolt bodies together. `stillpine.stream()` reports tile counts, latest build and attach times in ms, and estimated current and peak streamed buffer bytes excluding shared assets, objects, WASM and GPU copies.
 - `src/lake-stream.ts` - draws at most one lake, the nearest: asked of the worker 330 m from its bank, attached in steps of about 2 ms and 600 kB a frame, shown from 198 m and released beyond 380 m. A jump builds it on the page at once. Materials are shared by all lakes, so arriving compiles nothing. A layer adds its part to `context.lakes`.
@@ -172,11 +175,13 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/wet-road.ts` - the reflecting film over the road's standing water, in pieces that follow the ground's triangles. It is a mesh of its own because the ground is itself seen in the mirror.
 - `src/road-reflections.ts` - screen-space and mirror lookups shared by puddles and the wet road.
 - `src/tree-placement.ts` - seeded tree footprints, kept off the road, clearing and sightlines.
-- `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail.
+- `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail, and the dense stretch's spruces with simpler boughs from 25 m.
 - `src/wreckage.ts` - a stand's young trees that gave way: broken ones in five instanced meshes, flattened ones merged, and a mesh of its own for each stem leaning right now.
 - `src/splinters.ts` - bark flakes and splinters from a break, on closed curves seeded by the change.
 - `src/tree-shape.ts` - seeded tapered stems, flared roots, branches and fixed foliage sprays.
-- `src/tree-textures.ts` - procedural bark relief, pine needles and birch leaves.
+- `src/spruce-shape.ts` - a spruce's drooping boughs and hanging twigs, near and far, and the bare lower stem of one that stands in shade.
+- `src/surface.ts` - collects the vertices of a grown shape.
+- `src/tree-textures.ts` - procedural bark relief, pine and spruce needles and birch leaves.
 - `src/lakebed-placement.ts` - shared shoreline rocks, seeded shelf stones and sunken wood from bank trees.
 - `src/reed-placement.ts` - sheltered stands of reed, sedge, horsetail and clubrush with gaps at rocks and the shore approach.
 - `src/reed-textures.ts` - seeded stem, leaf and flower silhouettes on a shared atlas.

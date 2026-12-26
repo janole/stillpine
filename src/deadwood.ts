@@ -1,7 +1,6 @@
 import { createRandom } from "./noise.ts";
 import type { LogSolid, Solid, StumpSolid } from "./solids.ts";
-import type { Terrain } from "./terrain.ts";
-import type { TreeSpot } from "./tree-placement.ts";
+import type { Circle, Terrain } from "./terrain.ts";
 import type { Tile } from "./world-tile.ts";
 
 // Old stumps and fallen logs of `?fx=plants:mixed`, on a lattice of their own like the plants, with
@@ -38,8 +37,8 @@ export const logSizes = [{ length: 3.4, butt: 0.16, tip: 0.11 }, { length: 2.4, 
 const sunk = 0.45;
 const cells = 8;
 
-/** The stumps and logs of a tile among its trees. Keeps them off the road, the banks and the places in `clear`. */
-export function placeDeadwood(terrain: Terrain, tile: Tile, side: number, trees: readonly TreeSpot[], height: (x: number, z: number) => number, clear: readonly { x: number; z: number }[] = []): Deadwood[]
+/** The stumps and logs of a tile among its `trees` and whatever else stands there. Keeps them off the road, the banks and the places in `clear`. */
+export function placeDeadwood(terrain: Terrain, tile: Tile, side: number, trees: readonly Circle[], height: (x: number, z: number) => number, clear: readonly { x: number; z: number }[] = []): Deadwood[]
 {
     const pitch = side / cells;
     const left = Math.round((tile.x - terrain.core.x) / side) * cells;

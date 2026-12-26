@@ -58,6 +58,7 @@ export const soakedTints = {
     gravel: [0.28, 0.3, 0.315],
     pine: [0.33, 0.45, 0.54],
     birch: [0.52, 0.55, 0.57],
+    spruce: [0.4, 0.46, 0.52],
     undergrowth: [0.5, 0.6, 0.62],
     stone: [0.62, 0.55, 0.48],
 } as const satisfies Record<string, Rgb>;

@@ -1,4 +1,4 @@
-import { diffuseColor, normalViewGeometry, normalWorld, positionViewDirection, sign, transformNormalToView, vec3 } from "three/tsl";
+import { diffuseColor, normalViewGeometry, normalWorld, normalWorldGeometry, positionViewDirection, sign, transformNormalToView, vec3 } from "three/tsl";
 import type { MeshLambertNodeMaterialParameters, Node } from "three/webgpu";
 import { MeshLambertNodeMaterial, MeshStandardNodeMaterial, PhongLightingModel } from "three/webgpu";
 
@@ -50,11 +50,17 @@ class LeafMaterial extends MeshLambertNodeMaterial
 /**
  * Leaves and needles. Under a low sun their shading leans towards it and part of its light passes
  * through them, and they drop the sheen: seen against the sun it would turn whole crowns white.
+ * `grown` foliage keeps the shape's own normals on both of its sides.
  */
-export function leafMaterial(look: MeshLambertNodeMaterialParameters, sun: Daylight["sun"], leaves?: LeafConditions): MeshLambertNodeMaterial | MeshStandardNodeMaterial
+export function leafMaterial(look: MeshLambertNodeMaterialParameters, sun: Daylight["sun"], leaves?: LeafConditions, grown = false): MeshLambertNodeMaterial | MeshStandardNodeMaterial
 {
-    if (!leaves) {return new MeshStandardNodeMaterial({ ...look, roughness: 0.95 });}
+    if (!leaves)
+    {
+        const matte = new MeshStandardNodeMaterial({ ...look, roughness: 0.95 });
+        if (grown) {matte.normalNode = normalViewGeometry;}
+        return matte;
+    }
     const material = new LeafMaterial(look, leaves.transmission);
-    material.normalNode = transformNormalToView(normalWorld.add(vec3(...sun.direction).mul(leaves.lean)).normalize());
+    material.normalNode = transformNormalToView((grown ? normalWorldGeometry : normalWorld).add(vec3(...sun.direction).mul(leaves.lean)).normalize());
     return material;
 }

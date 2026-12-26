@@ -219,11 +219,11 @@ test("a streamed tile keeps its stumps and forgets them with the tile", async ()
 
 test("a stump is the foot of its tree with a closed face at the cut", () =>
 {
-    for (const birch of [false, true])
+    for (const kind of ["pine", "birch", "spruce"])
     {
         for (const young of [false, true])
         {
-            const shape = () => stumpShape(birch, young, 32, 0.5, 1, createRandom(5));
+            const shape = () => stumpShape({ kind, young }, 32, 0.5, 1, createRandom(5));
             const { wood, face } = shape();
             assert.deepEqual(shape().face.attributes.position.array, face.attributes.position.array);
             const normal = face.attributes.normal;

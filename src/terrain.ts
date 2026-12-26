@@ -60,6 +60,8 @@ export interface Terrain
     /** Radial width of the nearest lake's littoral shelf, in metres. */
     shelfWidth: (x: number, z: number) => number;
     seed: number;
+    /** Whether spruces and rocks close in one stretch of road. The ground is the same either way. */
+    dense: boolean;
     /** Half the drivable width of the road. */
     roadHalfWidth: number;
     /** Distance along the road where the walk starts and ends. */
@@ -130,8 +132,8 @@ const roadHalfWidth = 2.2;
 // How far from its middle the ridge and the ford shape the ground around the lake at the walk.
 const homeReach = 210;
 
-/** Builds the sampler for a seed, with `further` lakes besides the one at the end of the walk. */
-export function createTerrain(seed: number, bed: BedProfile = "001", further: readonly LakeSpec[] = furtherLakes): Terrain
+/** Builds the sampler for a seed, with `further` lakes besides the one at the end of the walk, and a `dense` stretch of road or not. */
+export function createTerrain(seed: number, bed: BedProfile = "001", further: readonly LakeSpec[] = furtherLakes, dense = false): Terrain
 {
     const relief = createNoise2(seed);
     const detail = createNoise2(seed + 101);
@@ -298,6 +300,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
 
     return {
         seed,
+        dense,
         shelfWidth: (x, z) => lakeAt(x, z).shelfWidth(x, z),
         roadHalfWidth,
         walk: { start: 0, end: 50 },
