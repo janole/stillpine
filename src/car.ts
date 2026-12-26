@@ -37,6 +37,9 @@ export const wagon = {
     frontCornering: 0.94, slidingCornering: 0.65,
     // Coarse tread bites into the loose climb and keeps some purchase on the banks.
     dry: 0.96, dampLoss: 0.08, wet: 0.62, moss: 0.52, mud: 0.36,
+    // Loose gravel shears before a sideways tyre bites. Without this limit it holds almost
+    // to the tipping point and washboard trips the wagon where it should slide.
+    sideways: 0.76,
     // Driver sits outboard of the tunnel, just ahead of the axle midpoint.
     eye: [-0.65, 0.43, -0.25] as const,
 };
@@ -112,9 +115,11 @@ export function carHandling(car: Car, jolt: Jolt, constraint: InstanceType<Jolt[
     callbacks.GetCombinedFriction = (index, direction, tyre) =>
     {
         const point = constraint.GetWheel(index).GetContactPosition();
+        const ground = grip(car, terrain, point.GetX(), point.GetZ());
         // Preserve Jolt's square-root response to tyre slip, replacing uniform ground friction.
-        const friction = grip(car, terrain, point.GetX(), point.GetZ()) * Math.sqrt(tyre);
-        if (direction === jolt.ETireFrictionDirection_Longitudinal) {return friction;}
+        const response = Math.sqrt(tyre);
+        if (direction === jolt.ETireFrictionDirection_Longitudinal) {return ground * response;}
+        const friction = ("sideways" in car ? Math.min(ground, car.sideways) : ground) * response;
         if (index < 2) {return friction * car.frontCornering;}
         return controller.GetHandBrakeInput() ? friction * car.slidingCornering : friction;
     };

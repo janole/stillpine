@@ -5,6 +5,7 @@ import initJolt from "jolt-physics/wasm";
 
 import { createDriving, driverCamera } from "../src/driving.ts";
 import { createForestPhysics } from "../src/forest-physics.ts";
+import { groundSamples } from "../src/ground-samples.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { createVehicle, released, vehicles } from "../src/vehicle.ts";
 import { wrapAngle } from "../src/walker.ts";
@@ -105,6 +106,62 @@ test("the wagon traverses the side slope without rolling over", t =>
     }
     t.diagnostic(`Side slope: peak roll ${(roll * 180 / Math.PI).toFixed(1)} degrees`);
     assert.ok(roll > 0.4 && roll < 1 && slope.wagon.pose().x > -430);
+});
+
+// Launch along the road and hand over to the controls for five seconds at most.
+function overturns(ground, samples, at, launch, steps, controls)
+{
+    const physics = createForestPhysics(jolt, ground, [], samples);
+    const wagon = createVehicle(physics, ground, "offroad", { ...at, pitch: 0 });
+    const step = input =>
+    {
+        wagon.input({ ...released, ...input });
+        physics.step();
+    };
+    for (let i = 0; i < 60; i++) {step();}
+    for (let i = 0; i < 1200 && wagon.speed() * 3.6 < launch; i++) {step({ throttle: 1 });}
+    let over = false;
+    for (let i = 0; i < steps && !over; i++)
+    {
+        step(controls(i, wagon));
+        const { pitch, roll } = wagon.pose();
+        over ||= Math.cos(pitch) * Math.cos(roll) < 0;
+    }
+    wagon.dispose();
+    physics.dispose();
+    return over;
+}
+
+test("full steering reversals slide on washboard instead of tipping", t =>
+{
+    const ground = { ...terrain, core: { x: -810, z: -65, radius: 118 } };
+    const samples = groundSamples(ground);
+    let tips = 0;
+    let runs = 0;
+    for (let speed = 45; speed <= 62; speed += 0.5)
+    {
+        for (const side of [-1, 1])
+        {
+            const reversal = i => ({ throttle: 0.3, steer: i < 32 ? side : i < 96 ? -side : 0 });
+            tips += Number(overturns(ground, samples, { x: -810, z: 0, yaw: 0 }, speed, 180, reversal));
+            runs++;
+        }
+    }
+    t.diagnostic(`${tips} of ${runs} tipped`);
+    // The wagon tipped in about one run in eight before its sideways grip was limited.
+    assert.ok(tips <= 1);
+});
+
+test("leaving the road too fast into the steep bank still rolls the wagon", t =>
+{
+    const ground = { ...terrain, core: { x: 15, z: -10, radius: 60 } };
+    const samples = groundSamples(ground);
+    const rolls = [20, 30, 35, 40].filter(speed => overturns(ground, samples, { x: 0, z: 22, yaw: 0 }, speed, 300, (_, wagon) => ({
+        throttle: wagon.speed() * 3.6 < speed ? 1 : 0,
+        steer: Math.max(-1, Math.min(1, 2 * (wagon.pose().yaw + 0.35))),
+    })));
+    t.diagnostic(`rolled at ${rolls.join(", ")} km/h`);
+    assert.ok(rolls.length > 0 && !rolls.includes(20));
 });
 
 test("all four tyres wade the ford and regain wet gravel", t =>
