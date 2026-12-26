@@ -1,6 +1,7 @@
 import type { Curves } from "./bow.ts";
 import type { Fell } from "./edits.ts";
-import type { DebrisSolid, LogSolid, Sapling } from "./solids.ts";
+import type { Sapling } from "./forest-solids.ts";
+import type { DebrisSolid, LogSolid } from "./solids.ts";
 import { restingStem } from "./stem.ts";
 
 // The trunk of a felled tree as a row of round pieces along its curve: for the body that falls and

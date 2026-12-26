@@ -1,8 +1,8 @@
 import { Euler, Quaternion, Vector3 } from "three/webgpu";
 
 import type { Bend, Lie } from "./edits.ts";
+import type { Sapling } from "./forest-solids.ts";
 import { createRandom } from "./noise.ts";
-import type { Sapling } from "./solids.ts";
 
 // How a young stem gives way: how hard it holds against a bumper, how far it leans before it
 // snaps, the shape it bends into and where a broken one lies. Sizes in metres, forces in newtons.

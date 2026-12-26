@@ -1,9 +1,9 @@
 import { attribute, cameraPosition, color, dot, mix, mx_noise_float, normalWorld, positionGeometry, positionWorld, smoothstep, texture, transformNormalToView, uniform, vec3 } from "three/tsl";
 import { Color, DataTexture, IcosahedronGeometry, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, Object3D, RepeatWrapping } from "three/webgpu";
 
+import { roadStoneSolids } from "./forest-solids.ts";
 import { gravelPixels, placeStones, stoneRotation } from "./gravel.ts";
 import type { Layer } from "./layer.ts";
-import { roadStoneSolids } from "./solids.ts";
 
 // Dress the terrain itself so tyre wear and wetness follow the depressions under the walker.
 

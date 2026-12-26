@@ -4,7 +4,7 @@ import { test } from "node:test";
 import initJolt from "jolt-physics/wasm";
 
 import { createDriving } from "../src/driving.ts";
-import { createPhysics } from "../src/physics.ts";
+import { createForestPhysics } from "../src/forest-physics.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { released } from "../src/vehicle.ts";
 import { wagonCues } from "../src/wagon-sound.ts";
@@ -20,7 +20,7 @@ function setup(t, trunks = [], height = () => 0)
         roadPoint: along => ({ x: 0, z: 3.5 - along, yaw: 0 }),
         surface: () => terrain.surface(0, 700),
     };
-    const physics = createPhysics(jolt, ground, trunks.map(({ x, z, radius }) => ({
+    const physics = createForestPhysics(jolt, ground, trunks.map(({ x, z, radius }) => ({
         kind: "trunk", x, z, y: 0, length: 10, bottomRadius: radius, topRadius: radius,
     })));
     const driver = createDriving(physics, ground, trunks, "offroad");

@@ -15,9 +15,9 @@ import { createEdits, decodeEdits, encodeEdits, placementVersion } from "../src/
 import { createRandom } from "../src/noise.ts";
 import { hingeOf, notchDepth, partingHeight, severed, struck, woodLeft } from "../src/notch.ts";
 import { notchedShape } from "../src/notch-shape.ts";
-import { createPhysics } from "../src/physics.ts";
+import { createForestPhysics } from "../src/forest-physics.ts";
 import { sleeves } from "../src/sleeve-shape.ts";
-import { solidAfter, trunkSolids } from "../src/solids.ts";
+import { solidAfter, trunkSolids } from "../src/forest-solids.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { dimensions, treeShape } from "../src/tree-shape.ts";
 
@@ -132,7 +132,7 @@ test("an axe swung at eye level cuts pine, birch and sapling, and glances off th
     const terrain = { ...createTerrain(1, "shelf"), core: { x: 0, z: 0, radius: 60 }, height: () => 0 };
     const edits = log();
     const stone = { kind: "stone", id: "f1", x: 12, y: 0.1, z: -1, scale: [0.4, 0.3, 0.4], rotation: [0, 0, 0] };
-    const physics = createPhysics(jolt, terrain, [...trunkSolids(forest, () => 0), stone], undefined, solidAfter(edits));
+    const physics = createForestPhysics(jolt, terrain, [...trunkSolids(forest, () => 0), stone], undefined, solidAfter(edits));
     edits.watch(physics.refresh);
     t.after(() => { physics.dispose(); });
     const heard = [];

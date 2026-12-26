@@ -5,9 +5,10 @@ import initJolt from "jolt-physics/wasm";
 
 import { placeFloor } from "../src/floor-placement.ts";
 import { placeStones } from "../src/gravel.ts";
-import { createPhysics } from "../src/physics.ts";
+import { createForestPhysics } from "../src/forest-physics.ts";
 import { namedViews } from "../src/route.ts";
-import { eulerQuaternion, floorStoneSolids, roadStoneSolids, trunkSolids } from "../src/solids.ts";
+import { floorStoneSolids, roadStoneSolids, trunkSolids } from "../src/forest-solids.ts";
+import { eulerQuaternion } from "../src/solids.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { lakeSightlines, placeTrees } from "../src/tree-placement.ts";
 
@@ -27,7 +28,7 @@ function build(seed)
         ...floorStoneSolids(placeFloor(terrain, trees, height)),
         ...trunkSolids(trees, height),
     ];
-    return { terrain, solids, physics: createPhysics(jolt, terrain, solids) };
+    return { terrain, solids, physics: createForestPhysics(jolt, terrain, solids) };
 }
 
 
@@ -60,8 +61,8 @@ test("seed 1 builds the same world twice", () =>
 {
     const first = build(1);
     const second = build(1);
-    assert.equal(first.physics.sampleCount, second.physics.sampleCount);
-    assert.deepEqual(first.physics.samples, second.physics.samples);
+    assert.equal(first.physics.ground.count, second.physics.ground.count);
+    assert.deepEqual(first.physics.ground.heights, second.physics.ground.heights);
     assert.equal(first.physics.bodies, second.physics.bodies);
     assert.equal(first.physics.solids, second.physics.solids);
     assert.deepEqual(first.solids, second.solids);
@@ -76,14 +77,14 @@ test("seed 1 builds the same world twice", () =>
 test("the ground samples are the sampler's heights", () =>
 {
     const { physics, terrain } = build(1);
-    const count = physics.sampleCount;
+    const { count, heights, origin, spacing } = physics.ground;
     for (const [i, j] of [[0, 0], [count - 1, count - 1], [340, 420], [261, 501]])
     {
-        const x = physics.origin.x + i * physics.spacing;
-        const z = physics.origin.z + j * physics.spacing;
-        assert.equal(physics.samples[i + j * count], Math.fround(terrain.height(x, z)));
+        const x = origin.x + i * spacing;
+        const z = origin.z + j * spacing;
+        assert.equal(heights[i + j * count], Math.fround(terrain.height(x, z)));
     }
-    assert.ok(physics.origin.x + (count - 1) * physics.spacing >= terrain.core.x + terrain.core.radius);
+    assert.ok(origin.x + (count - 1) * spacing >= terrain.core.x + terrain.core.radius);
     physics.dispose();
 });
 

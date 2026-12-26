@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import initJolt from "jolt-physics/wasm";
 
-import { createPhysics } from "../src/physics.ts";
+import { createForestPhysics } from "../src/forest-physics.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { createVehicle, released } from "../src/vehicle.ts";
 import { buildTile, span, tileAt } from "../src/world-tile.ts";
@@ -15,7 +15,7 @@ const brake = { ...released, brake: 1 };
 
 test("60 km/h stops on the straight and the wet marsh road, and peak speed before the bend", t =>
 {
-    const physics = createPhysics(jolt, terrain, []);
+    const physics = createForestPhysics(jolt, terrain, []);
     t.after(() => physics.dispose());
     const add = (x, z) => physics.addTile(buildTile(terrain, tileAt(terrain, x, z)).grid.samples, []);
     for (let z = 130; z < 800; z += span) {add(0, z);}
@@ -82,7 +82,7 @@ function level(t, x, z)
         ...terrain, core: { x: 0, z: 0, radius: 65 }, height: () => 0,
         surface: () => terrain.surface(x, z), bog: () => terrain.bog(x, z),
     };
-    const physics = createPhysics(jolt, ground, []);
+    const physics = createForestPhysics(jolt, ground, []);
     const car = createVehicle(physics, ground, "car", { x: 0, z: 50, yaw: 0, pitch: 0 });
     t.after(() =>
     {

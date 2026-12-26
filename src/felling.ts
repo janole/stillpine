@@ -3,10 +3,11 @@ import { Quaternion, Vector3 } from "three/webgpu";
 import type { Curves } from "./bow.ts";
 import type { Edits, Fell } from "./edits.ts";
 import { trunkSections } from "./fallen.ts";
+import type { ForestPhysics } from "./forest-physics.ts";
+import { layerFelled } from "./forest-physics.ts";
+import type { TreeSolid } from "./forest-solids.ts";
 import { hingeOf } from "./notch.ts";
-import type { Physics } from "./physics.ts";
-import { created, layerFelled } from "./physics.ts";
-import type { TrunkSolid } from "./solids.ts";
+import { created } from "./physics.ts";
 import { lieAt, pushFrom, stemMass, tipped } from "./stem.ts";
 
 // A tree on its way down. As soon as the change log says that the axe has felled one, its trunk
@@ -29,13 +30,13 @@ export interface FellingFrame
 
 interface Falling
 {
-    solid: TrunkSolid;
+    solid: TreeSolid;
     height: number;
     mass: number;
     /** Points of the crown along the trunk, and how far their branches reach below it. */
     boughs: readonly { along: number; reach: number }[];
-    body: InstanceType<Physics["jolt"]["BodyID"]>;
-    hinge?: InstanceType<Physics["jolt"]["TwoBodyConstraint"]>;
+    body: InstanceType<ForestPhysics["jolt"]["BodyID"]>;
+    hinge?: InstanceType<ForestPhysics["jolt"]["TwoBodyConstraint"]>;
     age: number;
     still: number;
     /** Its fastest turn so far, until it has hit something. */
@@ -64,7 +65,7 @@ const friction = 0.8;
 const up = new Vector3(0, 1, 0);
 
 /** Fells the trees the change log names, `ground` being the height of the soil. */
-export function createFelling(physics: Physics, edits: Edits, ground: (x: number, z: number) => number, curves?: Curves)
+export function createFelling(physics: ForestPhysics, edits: Edits, ground: (x: number, z: number) => number, curves?: Curves)
 {
     const { jolt, world, stepSeconds } = physics;
     const system = world.GetPhysicsSystem();
@@ -94,7 +95,7 @@ export function createFelling(physics: Physics, edits: Edits, ground: (x: number
         falling.delete(id);
     };
 
-    const begin = (edit: Fell, solid: TrunkSolid) =>
+    const begin = (edit: Fell, solid: TreeSolid) =>
     {
         const { x, y, z, id, tree } = solid;
         if (!tree) {return;}

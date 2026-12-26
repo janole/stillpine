@@ -1,21 +1,25 @@
 import type { GaitFeel } from "./gait.ts";
 import { standing, stepGait, targetVelocity } from "./gait.ts";
-import type { Terrain } from "./terrain.ts";
 
-// First-person walking over the shared terrain: a pose on the ground plane plus where it looks,
+// First-person walking over any ground: a pose on the ground plane plus where it looks,
 // stepped from the keys held through the gait (`gait.ts`). This is the `simple` walker: it glides
-// over the sampled ground, and trunks are circles it slides around rather than stops at. `character.ts` is the `physics` one;
+// over the given ground, and trunks are circles it slides around rather than stops at. `character.ts` is the `physics` one;
 // both are a `Walker`, so the page swaps them with `?walker=`. Pure, so a Node test can walk off
 // the road, into a tree and back.
 
 /** Standing eye height above the ground. */
 export const eyeHeight = 1.75;
 const maxPitch = 1.45;
-// Keep clear of the world's edge and stop at the waterline.
-const edgeMargin = 12;
-const shoreMargin = 0.3;
 // Half a walker's shoulder width, kept clear of a trunk's surface.
 const bodyRadius = 0.3;
+
+/** What a walker needs to know about the ground: `y` points up, and positions are in metres. */
+export interface Ground
+{
+    height: (x: number, z: number) => number;
+    /** Whether a walker may be there, as on land and inside the world. */
+    canStand: (x: number, z: number) => boolean;
+}
 
 /** A trunk the walker cannot pass through, as a circle on the ground plane. */
 export interface Trunk
@@ -60,14 +64,14 @@ export interface Walker
     move: (look: { yaw: number; pitch: number }, input: WalkInput, seconds: number) => void;
 }
 
-/** The `simple` walker: the gait over the sampler, sliding around the given trunks. */
-export function simpleWalker(terrain: Terrain, start: Pose, trunks: readonly Trunk[], feel: GaitFeel): Walker
+/** The `simple` walker: the gait over the ground, sliding around the given trunks. */
+export function simpleWalker(ground: Ground, start: Pose, trunks: readonly Trunk[], feel: GaitFeel): Walker
 {
     let pose = start;
     let gait = standing;
     return {
         pose: () => pose,
-        eye: () => eyePosition(terrain, pose),
+        eye: () => eyePosition(ground, pose),
         place: next =>
         {
             pose = next;
@@ -79,35 +83,27 @@ export function simpleWalker(terrain: Terrain, start: Pose, trunks: readonly Tru
             const step = stepGait(gait, pose.yaw + look.yaw, input, seconds, feel);
             gait = step.gait;
             const turned = turnPose(pose, look.yaw + step.yaw, look.pitch);
-            pose = slidePose(terrain, turned, gait.vx * seconds, gait.vz * seconds, trunks);
+            pose = slidePose(ground, turned, gait.vx * seconds, gait.vz * seconds, trunks);
         },
     };
 }
 
-/** Whether a ground position is inside the walkable world. */
-export function canStand(terrain: Terrain, x: number, z: number): boolean
-{
-    const { bounds } = terrain;
-    const limit = bounds.radius - edgeMargin;
-    return Math.abs(x - bounds.x) <= limit && Math.abs(z - bounds.z) <= limit && terrain.shore(x, z) >= shoreMargin;
-}
-
-/** Moves a pose by the input at full speed over `seconds`, sliding along the world's edge, the waterline and trunks. */
-export function stepPose(terrain: Terrain, pose: Pose, input: WalkInput, seconds: number, trunks: readonly Trunk[] = []): Pose
+/** Moves a pose by the input at full speed over `seconds`, sliding along trunks and the edge of where it can stand. */
+export function stepPose(ground: Ground, pose: Pose, input: WalkInput, seconds: number, trunks: readonly Trunk[] = []): Pose
 {
     const [vx, vz] = targetVelocity(pose.yaw, input);
     if (seconds <= 0) {return pose;}
-    return slidePose(terrain, pose, vx * seconds, vz * seconds, trunks);
+    return slidePose(ground, pose, vx * seconds, vz * seconds, trunks);
 }
 
-/** Moves a pose by a ground offset, sliding along the world's edge, the waterline and trunks. */
-export function slidePose(terrain: Terrain, pose: Pose, dx: number, dz: number, trunks: readonly Trunk[] = []): Pose
+/** Moves a pose by a ground offset, sliding along trunks and the edge of where it can stand. */
+export function slidePose(ground: Ground, pose: Pose, dx: number, dz: number, trunks: readonly Trunk[] = []): Pose
 {
     if (dx === 0 && dz === 0) {return pose;}
     for (const [mx, mz] of [[dx, dz], [dx, 0], [0, dz]] as const)
     {
         const [x, z] = clearTrunks(trunks, pose.x + mx, pose.z + mz);
-        if (canStand(terrain, x, z)) {return { ...pose, x, z };}
+        if (ground.canStand(x, z)) {return { ...pose, x, z };}
     }
     return pose;
 }
@@ -138,9 +134,9 @@ export function turnPose(pose: Pose, yaw: number, pitch: number): Pose
 }
 
 /** The eye position for a pose, following the ground. */
-export function eyePosition(terrain: Terrain, pose: Pose): [number, number, number]
+export function eyePosition(ground: Pick<Ground, "height">, pose: Pose): [number, number, number]
 {
-    return [pose.x, terrain.height(pose.x, pose.z) + eyeHeight, pose.z];
+    return [pose.x, ground.height(pose.x, pose.z) + eyeHeight, pose.z];
 }
 
 /** Wraps an angle into (-π, π]. */

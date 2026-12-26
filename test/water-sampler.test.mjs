@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { createTerrain } from "../src/terrain.ts";
-import { canStand } from "../src/walker.ts";
+import { walkGround } from "../src/walk-ground.ts";
 import { createWaterSampler } from "../src/water-sampler.ts";
 
 test("the mean water column follows each seeded bank from land to the deep floor", () =>
@@ -28,8 +28,8 @@ test("the mean water column follows each seeded bank from land to the deep floor
             assert.equal(column.wet, offset < 0);
             if (offset >= 0) {assert.equal(column.depth, 0);}
         }
-        assert.ok(canStand(terrain, bank + 0.301, z));
-        assert.ok(!canStand(terrain, bank + 0.299, z));
+        assert.ok(walkGround(terrain).canStand(bank + 0.301, z));
+        assert.ok(!walkGround(terrain).canStand(bank + 0.299, z));
     }
 });
 

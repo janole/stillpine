@@ -7,10 +7,11 @@ import { physicsWalker } from "../src/character.ts";
 import { groundGrid } from "../src/ground-grid.ts";
 import { shoreRocks } from "../src/lakebed-placement.ts";
 import { createWaterSampler } from "../src/water-sampler.ts";
-import { createPhysics } from "../src/physics.ts";
-import { trunkSolids } from "../src/solids.ts";
+import { createForestPhysics } from "../src/forest-physics.ts";
+import { trunkSolids } from "../src/forest-solids.ts";
 import { createTerrain } from "../src/terrain.ts";
-import { canStand, eyeHeight } from "../src/walker.ts";
+import { walkGround } from "../src/walk-ground.ts";
+import { eyeHeight } from "../src/walker.ts";
 import { buildTile, intervals, span, tileAt, tileHeight } from "../src/world-tile.ts";
 
 const terrain = createTerrain(1, "shelf");
@@ -18,8 +19,8 @@ const load = (x, z) => buildTile(terrain, tileAt(terrain, x, z));
 
 test("the bend connects to the long straight, both loops and their different surfaces", () =>
 {
-    assert.ok(canStand(terrain, -2030, 2030));
-    assert.ok(!canStand(terrain, 2049, 0));
+    assert.ok(walkGround(terrain).canStand(-2030, 2030));
+    assert.ok(!walkGround(terrain).canStand(2049, 0));
     for (let z = 0; z <= 800; z += 1)
     {
         const sample = terrain.roadAt(0, z);
@@ -105,14 +106,14 @@ test("tiles regenerate in any order and share every edge sample with their neigh
 
 test("Jolt crosses the resident edge and a second seam, then releases the streamed bodies", async () =>
 {
-    const physics = createPhysics(await initJolt(), terrain, []);
+    const physics = createForestPhysics(await initJolt(), terrain, []);
     const system = physics.world.GetPhysicsSystem();
     const before = system.GetNumBodies();
     const releases = [load(0, 130), load(0, 164)].map(({ tile, grid, trees }) =>
         physics.addTile(grid.samples, trunkSolids(trees, (x, z) => tileHeight(tile, grid.positions, x, z))));
     // Each tile brings its ground, its solid trunks and its young ones.
     assert.equal(system.GetNumBodies(), before + 6);
-    const walker = physicsWalker(physics, terrain, { x: 0, z: 127, yaw: Math.PI, pitch: 0 }, { momentum: false, bob: 0, ease: false });
+    const walker = physicsWalker(physics, walkGround(terrain), { x: 0, z: 127, yaw: Math.PI, pitch: 0 }, { momentum: false, bob: 0, ease: false });
     for (let i = 0; i < 1800; i++)
     {
         walker.move({ yaw: 0, pitch: 0 }, { forward: 1, strafe: 0, run: false, turn: 0 }, 1 / 60);

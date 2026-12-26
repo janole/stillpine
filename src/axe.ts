@@ -1,7 +1,10 @@
 import type { AxeNoise } from "./axe-sound.ts";
 import type { Edits } from "./edits.ts";
+import type { ForestPhysics } from "./forest-physics.ts";
+import { layerFelled } from "./forest-physics.ts";
+import type { ForestSolid } from "./forest-solids.ts";
 import { choppingBand, notchDepth, openedBy } from "./notch.ts";
-import type { Contact, Physics } from "./physics.ts";
+import type { Contact } from "./physics.ts";
 
 // Swinging the axe. A swing takes the same time whatever it meets; at the moment the head comes
 // round, a ray from the eye through Jolt says what is there. A blow to a standing trunk goes into
@@ -59,7 +62,7 @@ const raising = 0.22;
 const lingering = 7;
 // Blows into one notch take turns: along its upper face, and nearly level to chip that wood out.
 const slants = [43 * Math.PI / 180, 6 * Math.PI / 180] as const;
-// Matches the root flare the trunk's collider allows for (`solids.ts`).
+// Matches the root flare the trunk's collider allows for (`forest-solids.ts`).
 const flare = 1.15;
 
 const noises: Readonly<Record<Exclude<StrikeKind, "miss">, AxeNoise>> = { notch: "wood", fell: "wood", hinge: "dull", wood: "dull", stone: "stone", ground: "ground", body: "stone" };
@@ -83,7 +86,7 @@ export function struckSide(at: readonly [number, number], eye: readonly [number,
 }
 
 /** Puts an axe into the walker's hands. */
-export function createAxe(physics: Pick<Physics, "ray">, edits: Edits, { sound, record }: { sound: (noise: AxeNoise) => void; record: () => void })
+export function createAxe(physics: Pick<ForestPhysics, "ray">, edits: Edits, { sound, record }: { sound: (noise: AxeNoise) => void; record: () => void })
 {
     let raised = 0;
     let idle = Infinity;
@@ -96,14 +99,14 @@ export function createAxe(physics: Pick<Physics, "ray">, edits: Edits, { sound, 
     // The kick as a spring let go with a speed.
     let kick = { angle: 0, speed: 0, roll: 1 };
 
-    const look = ({ eye, yaw, pitch }: Gaze): Contact | undefined =>
+    const look = ({ eye, yaw, pitch }: Gaze): Contact<ForestSolid> | undefined =>
         physics.ray(eye, [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], axeReach);
 
     const sideOn = (trunk: { x: number; z: number }, { x, z }: Pick<Contact, "x" | "z">, eye: Gaze["eye"]): number =>
         struckSide([x - trunk.x, z - trunk.z], [eye[0] - trunk.x, eye[2] - trunk.z]);
 
     /** Where on the thing the head comes down. */
-    const aimAt = ({ x, y, z, on }: Contact, { eye }: Gaze): Aim =>
+    const aimAt = ({ x, y, z, on }: Contact<ForestSolid>, { eye }: Gaze): Aim =>
     {
         const trunk = typeof on === "object" && on.kind === "trunk" ? on : undefined;
         if (!trunk)
@@ -126,10 +129,12 @@ export function createAxe(physics: Pick<Physics, "ray">, edits: Edits, { sound, 
         return { at: [trunk.x + out[0] * left, trunk.y + above, trunk.z + out[1] * left], out, slant, above };
     };
 
-    const strike = (contact: Contact | undefined, { eye }: Gaze): Strike =>
+    const strike = (contact: Contact<ForestSolid> | undefined, { eye }: Gaze): Strike =>
     {
         if (!contact) {return { kind: "miss" };}
         const { on } = contact;
+        // A tree on its way down is still wood.
+        if (contact.layer === layerFelled) {return { kind: "wood" };}
         if (typeof on === "string") {return { kind: on };}
         if (on.kind === "stone") {return { kind: "stone" };}
         if (on.kind !== "trunk" || on.id === undefined) {return { kind: "wood" };}

@@ -6,8 +6,8 @@ import initJolt from "jolt-physics/wasm";
 import { createEdits, decodeEdits, encodeEdits } from "../src/edits.ts";
 import { createFlattening } from "../src/flattening.ts";
 import { createImpacts } from "../src/impacts.ts";
-import { createPhysics } from "../src/physics.ts";
-import { solidAfter, trunkSolids } from "../src/solids.ts";
+import { createForestPhysics } from "../src/forest-physics.ts";
+import { solidAfter, trunkSolids } from "../src/forest-solids.ts";
 import { splinterAt, splinterBurst } from "../src/splinters.ts";
 import { bendStem, breakHeight, lieAt, restingStem, snapImpulse, tipped } from "../src/stem.ts";
 import { createTerrain } from "../src/terrain.ts";
@@ -25,7 +25,7 @@ function setup(t, trees, { on = true, start = [] } = {})
 {
     const edits = createEdits(start);
     edits.offer(() => trees);
-    const physics = createPhysics(jolt, flat, trunkSolids(trees, flat.height), undefined, solidAfter(edits, flat.height));
+    const physics = createForestPhysics(jolt, flat, trunkSolids(trees, flat.height), undefined, solidAfter(edits, flat.height));
     edits.watch(physics.refresh);
     const wagon = createVehicle(physics, flat, "offroad", { x: 0, z: 0, yaw: 0, pitch: 0 });
     // The momentum the stems take, apart from what the wheels lose on the broken wood.

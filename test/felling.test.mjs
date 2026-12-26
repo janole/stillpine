@@ -13,13 +13,14 @@ import { createFelling } from "../src/felling.ts";
 import { createRandom } from "../src/noise.ts";
 import { notchedShape } from "../src/notch-shape.ts";
 import { partingHeight } from "../src/notch.ts";
-import { createPhysics } from "../src/physics.ts";
-import { solidAfter, trunkSolids } from "../src/solids.ts";
+import { createForestPhysics } from "../src/forest-physics.ts";
+import { solidAfter, trunkSolids } from "../src/forest-solids.ts";
 import { restingStem } from "../src/stem.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { dimensions, stemBow, treeShape } from "../src/tree-shape.ts";
 import { createVehicle, released } from "../src/vehicle.ts";
 import { physicsWalker } from "../src/character.ts";
+import { walkGround } from "../src/walk-ground.ts";
 
 const jolt = await initJolt();
 const terrain = createTerrain(1, "shelf");
@@ -34,7 +35,7 @@ function setup(t, trees)
     edits.offer(() => trees);
     const curves = new Map(trees.map(({ id, height }) => [id, y => bowAt(stemBow(1), y, height)]));
     const solids = trunkSolids(trees, flat.height);
-    const physics = createPhysics(jolt, flat, solids, undefined, solidAfter(edits, flat.height, curves));
+    const physics = createForestPhysics(jolt, flat, solids, undefined, solidAfter(edits, flat.height, curves));
     edits.watch(physics.refresh);
     const felling = createFelling(physics, edits, flat.height, curves);
     const users = [];
@@ -172,7 +173,7 @@ test("the walker is stopped by the trunk on the ground and gets out from under i
 {
     const { edits, physics, users, land } = setup(t, [pine]);
     const dry = { ...flat, shore: () => 50 };
-    const walker = physicsWalker(physics, dry, { x: 4, z: 0, yaw: 0, pitch: 0 }, {});
+    const walker = physicsWalker(physics, walkGround(dry), { x: 4, z: 0, yaw: 0, pitch: 0 }, {});
     users.push(walker);
     chop(edits, "t1", 0);
     land();

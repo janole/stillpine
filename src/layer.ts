@@ -6,6 +6,7 @@ import type { Conditions } from "./conditions.ts";
 import type { DrivingFrame } from "./driving.ts";
 import type { Edits } from "./edits.ts";
 import type { FellingFrame } from "./felling.ts";
+import type { ForestSolid } from "./forest-solids.ts";
 import type { Board } from "./fx.ts";
 import type { GroundPoint } from "./ground-grid.ts";
 import type { ImpactFrame } from "./impacts.ts";
@@ -15,7 +16,6 @@ import type { Look, View } from "./renderer.ts";
 import type { ViewName } from "./route.ts";
 import type { Scans } from "./scans.ts";
 import type { Settings } from "./settings.ts";
-import type { Solid } from "./solids.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
@@ -86,7 +86,7 @@ export interface LayerContext
     /** What was changed in the seeded world. Offer what can change, and redraw it in `watch`. */
     edits: Edits;
     /** Colliders a layer adds for what it draws, as seeded; the change log is applied to them later. The physics world is built from them after every layer. */
-    solids: Solid[];
+    solids: ForestSolid[];
     /** Renderers attached at the horizon and at the shorter undergrowth distance. */
     tiles: TileLayer[];
     cover: TileCover[];
