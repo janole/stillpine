@@ -647,9 +647,12 @@ try
             menu.refresh();
         });
     };
+    // The level chosen in the menu until it is drawn.
+    let coming: Quality | undefined;
     const setQuality = (level: Quality): void =>
     {
         if (!qualities.includes(level)) {throw new Error(`No quality called "${level}".`);}
+        coming = undefined;
         quality.choose(level);
         redraw();
         menu.refresh();
@@ -669,15 +672,15 @@ try
         setTimeout(() =>
         {
             change();
+            const others = onDrawn;
             onDrawn = () =>
             {
+                others?.();
                 settingsPanel.say("");
                 resolve();
             };
         }, 50);
     });
-    // The level chosen in the menu until it is drawn.
-    let coming: Quality | undefined;
     const lensNow = (): Lens => cameraLens(driving?.frame());
     const settingsPanel = createSettingsPanel(settings, {
         offroad: !!driving && kind === "offroad",
@@ -711,9 +714,8 @@ try
             coming = level;
             return busyWith("Changing the quality…", () =>
             {
-                const next = coming;
-                coming = undefined;
-                if (next) {setQuality(next);}
+                // Something else may have set the quality in the meantime.
+                if (coming) {setQuality(coming);}
             });
         },
         puddles: quality.puddles,
@@ -767,6 +769,11 @@ try
             page.classList.remove("paused");
             if (resumeLooking) {void recapture(canvas);}
         },
+    });
+    fx.onChange(() =>
+    {
+        redraw();
+        menu.refresh();
     });
     const openMenu = (): void => { menu.open(); };
     menuButton.addEventListener("click", openMenu);
@@ -922,6 +929,7 @@ try
         {
             const pairs = typeof changes === "string" ? changes.split(",").filter(Boolean).map(pair => pair.split(":")) : Object.entries(changes);
             let reload = false;
+            coming = undefined;
             for (const [name = "", option = ""] of pairs)
             {
                 if (name === "preset") {reload = fx.setPreset(presetName(option)) || reload;}
@@ -1016,7 +1024,8 @@ try
             controls.release();
             controls.takeLook();
             if (driving) {sound.vehicle(driving.frame(), true);}
-            if (covered || seconds > drawUntil) {return;}
+            // Someone may be waiting for a frame that a long compile has held up.
+            if (covered || seconds > drawUntil && !onDrawn) {return;}
         }
         const step = waiting ? 0 : Math.min(delta, 0.1);
         if (!waiting) {move(step, seconds);}

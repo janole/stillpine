@@ -44,7 +44,8 @@ export function createQuality(board: Board, settings: Pick<ViewSettings, "puddle
     const available = (): boolean =>
     {
         const technique = board.techniques.find(({ name }) => name === puddles);
-        return single() !== undefined || !technique || presetOption(technique, board.choice().preset, true) !== "off";
+        const option = single();
+        return option !== undefined && option !== "off" || !technique || presetOption(technique, board.choice().preset, true) !== "off";
     };
     follow();
     return {

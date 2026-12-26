@@ -93,6 +93,13 @@ test("a low level takes the puddles away and says so, and a higher one brings th
     assert.equal(page.address(), "?precipitation=rain&puddles=on");
 });
 
+test("the switch is out of reach at a low level, unless a link draws puddles there itself", () =>
+{
+    const { available } = open("?preset=low&precipitation=rain&fx=puddles:off").quality.puddles;
+    assert.equal(available(), false);
+    assert.equal(open("?preset=low&precipitation=rain&fx=puddles:planar").quality.puddles.available(), true);
+});
+
 test("a level replaces a link's own techniques and leaves the scene's alone", () =>
 {
     const page = open("?precipitation=rain&fx=stretch:dense,plants:mixed,spray:on,trunks:simple,puddles:ssr");
