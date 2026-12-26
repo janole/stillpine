@@ -229,7 +229,8 @@ function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, sh
         palette.tint(material.color, kind, white, browned[kind]);
         material.positionNode = shrunk(root.w.mul(share)).add(sway(stiffness));
         material.normalNode = upward(0.8);
-        wetMaterial(wetness, material, soakedTints.undergrowth, 0.42);
+        // Heather's scales are too fine to shine as one.
+        wetMaterial(wetness, material, soakedTints.undergrowth, kind === "heather" ? 0.72 : 0.5);
         return material;
     };
     const lingonberry = new MeshStandardNodeMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.55 });
