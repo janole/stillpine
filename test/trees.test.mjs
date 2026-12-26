@@ -37,12 +37,12 @@ test("the mixed stand leaves the lake corridors and the clearing open", () =>
 
 test("distant trees shed wood detail without moving any foliage", () =>
 {
-    for (const birch of [false, true])
+    for (const kind of ["pine", "birch"])
     {
         for (const young of [false, true])
         {
-            const near = treeShape(birch, young, 32, true);
-            const far = treeShape(birch, young, 32, false);
+            const near = treeShape({ kind, young }, 32, true);
+            const far = treeShape({ kind, young }, 32, false);
             assert.ok(far.wood.index.count < near.wood.index.count / 2);
             for (const key of ["position", "uv", "color"])
             {
@@ -53,7 +53,7 @@ test("distant trees shed wood detail without moving any foliage", () =>
                 for (const attribute of Object.values(geometry.attributes)) {assert.ok(attribute.array.every(Number.isFinite));}
                 assert.ok(geometry.index.array.every(i => i < geometry.attributes.position.count));
             }
-            const { radius } = dimensions(birch, young);
+            const { radius } = dimensions({ kind, young });
             const p = near.wood.attributes.position;
             let flare = 0;
             for (let i = 0; i < p.count; i++)

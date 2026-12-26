@@ -91,7 +91,7 @@ export function plantBeds(terrain: Terrain, bed: BedProfile, build: (tile: Tile,
         if (!tile) {return;}
         asked = keyOf(tile);
         worker ??= start();
-        worker.postMessage({ seed: terrain.seed, bed, verge, tile });
+        worker.postMessage({ seed: terrain.seed, bed, dense: terrain.dense, verge, tile });
     };
     const plan = (x: number, z: number, reach: number): void =>
     {

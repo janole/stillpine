@@ -1,4 +1,6 @@
 import { placeDeadwood } from "./deadwood.ts";
+import type { Boulder } from "./dense-stretch.ts";
+import { boulderCircles, planStretch, stretchLength, stretchPoint, stretchReach } from "./dense-stretch.ts";
 import { moistureField } from "./floor-placement.ts";
 import type { GroundPoint } from "./ground-grid.ts";
 import { groundGrid } from "./ground-grid.ts";
@@ -7,7 +9,7 @@ import type { Lake } from "./lakes.ts";
 import { createRandom, smoothstep } from "./noise.ts";
 import { shelterField } from "./shelter.ts";
 import { windFetch } from "./shoaling.ts";
-import type { Terrain } from "./terrain.ts";
+import type { Circle, Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import { lakeOpenings, placeTrees, placeWalkTrees } from "./tree-placement.ts";
 
@@ -202,7 +204,60 @@ export function shelterAround(terrain: Terrain): (x: number, z: number) => numbe
     return known;
 }
 
-function tileTrees(terrain: Terrain, tile: Tile)
+function tileTrees(terrain: Terrain, tile: Tile): TreeSpot[]
+{
+    return [...seededTrees(terrain, tile), ...stretchIn(terrain, tile).trees];
+}
+
+const plain = { trees: [], rocks: [] };
+const stretches = new WeakMap<Terrain, Map<string, ReturnType<typeof planStretch>>>();
+
+/** What the dense stretch adds to a tile: nothing without its switch. */
+function stretchIn(terrain: Terrain, tile: Tile): ReturnType<typeof planStretch>
+{
+    if (!terrain.dense) {return plain;}
+    const known = stretches.get(terrain) ?? sharedOut(terrain);
+    stretches.set(terrain, known);
+    return known.get(tile.x + "," + tile.z) ?? plain;
+}
+
+function sharedOut(terrain: Terrain)
+{
+    const tiles = new Map<string, Tile>();
+    for (let u = -span; u <= stretchLength + span; u += span / 2)
+    {
+        for (const side of [-1, 0, 1])
+        {
+            const { x, z } = stretchPoint(terrain, u, side * (stretchReach + 4));
+            const tile = tileAt(terrain, x, z);
+            if (!tile.core) {tiles.set(tile.x + "," + tile.z, tile);}
+        }
+    }
+    const { trees, rocks } = planStretch(terrain, [...tiles.values()].flatMap(tile => seededTrees(terrain, tile)));
+    const parts = new Map<string, ReturnType<typeof planStretch>>();
+    const part = ({ x, z }: { x: number; z: number }) =>
+    {
+        const tile = tileAt(terrain, x, z);
+        const key = tile.x + "," + tile.z;
+        const found = parts.get(key) ?? { trees: [], rocks: [] };
+        parts.set(key, found);
+        return found;
+    };
+    for (const tree of trees) {part(tree).trees.push(tree);}
+    for (const rock of rocks) {part(rock).rocks.push(rock);}
+    return parts;
+}
+
+/** The ground that rocks cover in a tile and in reach of its edges. */
+export function rocksNear(terrain: Terrain, tile: Tile): Circle[]
+{
+    if (!terrain.dense) {return [];}
+    return Array.from({ length: 9 }, (_, i) => tileAt(terrain, tile.x + (i % 3 - 0.5) * span, tile.z + (Math.floor(i / 3) - 0.5) * span))
+        .flatMap(beside => stretchIn(terrain, beside).rocks.flatMap(boulderCircles))
+        .filter(({ x, z }) => distanceTo(tile, x, z) < 4);
+}
+
+function seededTrees(terrain: Terrain, tile: Tile): TreeSpot[]
 {
     return placeTrees(terrain, [], lakeOpenings(terrain), { x: tile.x + span / 2, z: tile.z + span / 2, radius: span / 2 });
 }
@@ -243,6 +298,10 @@ export function buildTile(terrain: Terrain, tile: Tile, gravel = false)
     const start = performance.now();
     const grid = tile.core ? undefined : ground(terrain, tile, gravel);
     const trees = tile.core ? [] : tileTrees(terrain, tile);
+    const rocks: readonly Boulder[] = tile.core ? [] : stretchIn(terrain, tile).rocks;
+    // The plants are numbered by their order, so those the stretch covers keep their place and shrink to nothing.
+    const seeded = trees.filter(({ kind }) => kind !== "spruce");
+    const added = [...trees.filter(({ kind }) => kind === "spruce"), ...grid ? rocksNear(terrain, tile) : []];
     const random = createRandom(terrain.seed + Math.imul(tile.x, 3571) + Math.imul(tile.z, 9001));
     // Pack plant roots for transfer. Thin the new grass into the walk's existing planting.
     const roots = [];
@@ -254,12 +313,13 @@ export function buildTile(terrain: Terrain, tile: Tile, gravel = false)
         if (road.edge < 0 || terrain.shore(x, z) < 1) {continue;}
         const walk = Math.hypot(road.distance, Math.max(0, -road.along, road.along - terrain.walk.end));
         if (tile.core && road.link === "bend" && random() > smoothstep(19, 30, walk)) {continue;}
-        if (trees.some(tree => (tree.x - x) ** 2 + (tree.z - z) ** 2 < (tree.radius + 0.17) ** 2)) {continue;}
+        if (seeded.some(tree => (tree.x - x) ** 2 + (tree.z - z) ** 2 < (tree.radius + 0.17) ** 2)) {continue;}
         const y = grid ? tileHeight(tile, grid.positions, x, z) : 0;
-        roots.push(x, y, z, random() * Math.PI * 2, 0.6 + random() * 0.7, 8 + random() ** 2 * 14, random() < 0.22 ? 1 : 0);
+        const covered = added.some(circle => (circle.x - x) ** 2 + (circle.z - z) ** 2 < (circle.radius + 0.05) ** 2);
+        roots.push(x, y, z, random() * Math.PI * 2, (0.6 + random() * 0.7) * (covered ? 0 : 1), 8 + random() ** 2 * 14, random() < 0.22 ? 1 : 0);
     }
-    const deadwood = grid ? placeDeadwood(terrain, tile, span, trees, (x, z) => tileHeight(tile, grid.positions, x, z)) : [];
-    return { tile, grid, trees, deadwood, roots: new Float32Array(roots), buildMs: performance.now() - start };
+    const deadwood = grid ? placeDeadwood(terrain, tile, span, [...seeded, ...added], (x, z) => tileHeight(tile, grid.positions, x, z)) : [];
+    return { tile, grid, trees, rocks, deadwood, roots: new Float32Array(roots), buildMs: performance.now() - start };
 }
 
 /** The arrays transferred by the worker, with the tile's stand. */

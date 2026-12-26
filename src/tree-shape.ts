@@ -1,91 +1,23 @@
-import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from "three/webgpu";
+import type { BufferGeometry } from "three/webgpu";
+import { Color, Vector3 } from "three/webgpu";
 
 import type { Bow } from "./bow.ts";
 import { bowAt, bowFrom } from "./bow.ts";
 import type { Random } from "./noise.ts";
 import { createRandom } from "./noise.ts";
+import { spruceCrown } from "./spruce-shape.ts";
+import { radial, Surface } from "./surface.ts";
+import type { Stock } from "./tree-placement.ts";
 
 // Grow wood and foliage together. Detail changes only the tessellation and fine forks,
 // never the random stream, branch endpoints or broad silhouette.
 const tau = Math.PI * 2;
-const up = new Vector3(0, 1, 0);
-
-function radial(angle: number, length: number, rise: number): Vector3
-{
-    return new Vector3(Math.cos(angle) * length, rise, Math.sin(angle) * length);
-}
-
-class Surface
-{
-    positions: number[] = [];
-    colours: number[] = [];
-    coords: number[] = [];
-    indices: number[] = [];
-
-    vertex(p: Vector3, c: Color, u: number, v: number): void
-    {
-        this.positions.push(p.x, p.y, p.z);
-        this.colours.push(c.r, c.g, c.b);
-        this.coords.push(u, v);
-    }
-
-    seams: [number, number][] = [];
-
-    geometry(): BufferGeometry
-    {
-        const g = new BufferGeometry();
-        g.setAttribute("position", new Float32BufferAttribute(this.positions, 3));
-        g.setAttribute("color", new Float32BufferAttribute(this.colours, 3));
-        g.setAttribute("uv", new Float32BufferAttribute(this.coords, 2));
-        g.setIndex(this.indices);
-        g.computeVertexNormals();
-        // Smooth across the duplicated UV seam.
-        const normal = g.getAttribute("normal");
-        for (const [a, b] of this.seams)
-        {
-            const n = new Vector3().fromBufferAttribute(normal, a).add(new Vector3().fromBufferAttribute(normal, b)).normalize();
-            normal.setXYZ(a, n.x, n.y, n.z);
-            normal.setXYZ(b, n.x, n.y, n.z);
-        }
-        return g;
-    }
-
-    // Tapered limbs with the axis chosen perpendicular to the branch.
-    limb(start: Vector3, end: Vector3, r: number, tip: number, c: Color, sides: number): void
-    {
-        const axis = end.clone().sub(start);
-        const right = axis.clone().cross(up).normalize();
-        const back = right.clone().cross(axis).normalize();
-        for (let i = 0; i <= sides; i++)
-        {
-            const a = i * tau / sides;
-            const d = right.clone().multiplyScalar(Math.cos(a)).addScaledVector(back, Math.sin(a));
-            const j = this.positions.length / 3;
-            this.vertex(start.clone().addScaledVector(d, r), c, i / sides, 0);
-            this.vertex(end.clone().addScaledVector(d, tip), c, i / sides, axis.length() / 4);
-            if (i < sides) { this.indices.push(j, j + 1, j + 2, j + 2, j + 1, j + 3); }
-        }
-    }
-
-    spray(base: Vector3, angle: number, width: number, reach: number, rise: number, c: Color): void
-    {
-        const across = radial(angle + Math.PI / 2, width / 2, 0);
-        const top = base.clone().add(radial(angle, reach, rise));
-        const j = this.positions.length / 3;
-        for (const [p, v] of [[base, 0], [top, 1]] as const)
-        {
-            this.vertex(p.clone().sub(across), c, 0, v);
-            this.vertex(p.clone().add(across), c, 1, v);
-        }
-        this.indices.push(j, j + 1, j + 2, j + 2, j + 1, j + 3);
-    }
-}
 
 /** Nominal dimensions for scaling a prototype to its footprint. */
-export function dimensions(birch: boolean, young: boolean)
+export function dimensions({ kind, young }: Stock)
 {
     if (young) { return { height: 4, radius: 0.055 }; }
-    return birch ? { height: 14, radius: 0.15 } : { height: 20, radius: 0.24 };
+    return { pine: { height: 20, radius: 0.24 }, birch: { height: 14, radius: 0.15 }, spruce: { height: 17, radius: 0.17 } }[kind];
 }
 
 /** The curve of the stem `treeShape` grows from a seed. */
@@ -95,9 +27,9 @@ export function stemBow(seed: number): Bow
 }
 
 /** Builds one reusable tree in metres, with its origin on the soil. */
-export function treeShape(birch: boolean, young: boolean, seed: number, near: boolean)
+export function treeShape(stock: Stock, seed: number, near: boolean)
 {
-    const tree = sprout(birch, young, seed, near);
+    const tree = sprout(stock, seed, near);
     trunk(tree);
     branches(tree);
     return { wood: tree.wood.geometry(), foliage: tree.foliage.geometry() };
@@ -110,9 +42,9 @@ const grain = [[0, 0x9a6b3f], [0.3, 0xb98a56], [0.42, 0xa8784a], [0.6, 0xd3ab74]
  * The foot of the same tree up to a cut, and the wood it bares. `height` is in the prototype's metres,
  * `side` the angle the cut came from; the face drops that way and `random` splinters its rim.
  */
-export function stumpShape(birch: boolean, young: boolean, seed: number, height: number, side: number, random: Random)
+export function stumpShape(stock: Stock, seed: number, height: number, side: number, random: Random)
 {
-    const tree = sprout(birch, young, seed, true);
+    const tree = sprout(stock, seed, true);
     const { wood, radius, stem } = tree;
     const splinters = Array.from({ length: detailedSides }, () => (random() - 0.5) * 0.14);
     const rim = (i: number) => radius * ((splinters[i % detailedSides] ?? 0) - 0.16 * Math.cos(i * tau / detailedSides - side));
@@ -124,16 +56,16 @@ export function stumpShape(birch: boolean, young: boolean, seed: number, height:
  * The same tree snapped at `height`, in the prototype's metres: the foot, everything above, and the
  * torn wood of both ends. The upper part keeps its place, so standing on the foot it is the whole tree.
  */
-export function brokenShape(birch: boolean, young: boolean, seed: number, height: number)
+export function brokenShape(stock: Stock, seed: number, height: number)
 {
     const random = createRandom(seed + 5003);
-    const { radius } = dimensions(birch, young);
+    const { radius } = dimensions(stock);
     // Long fibres pull out here and there; the two ends fit each other.
     const fibres = Array.from({ length: detailedSides }, () => radius * (2.4 * random() ** 3 - 0.3));
     const torn = { at: height, rim: (i: number) => fibres[i % detailedSides] ?? 0 };
-    const foot = sprout(birch, young, seed, true);
+    const foot = sprout(stock, seed, true);
     trunk(foot, [...footRings.filter(y => y < height - radius / 2), height], torn);
-    const top = sprout(birch, young, seed, true);
+    const top = sprout(stock, seed, true);
     trunk(top, [height, ...stemRings(top).filter(y => y > height + 2.2 * radius)], torn);
     const end = top.wood.positions.slice(0, 3 * (detailedSides + 1));
     branches(top);
@@ -163,10 +95,12 @@ function bareFace(edge: number[], middle: Vector3, random: Random, down = false)
     return face.geometry();
 }
 
-function sprout(birch: boolean, young: boolean, seed: number, near: boolean): Tree
+function sprout(stock: Stock, seed: number, near: boolean): Tree
 {
+    const { young } = stock;
+    const birch = stock.kind === "birch";
     const random = createRandom(seed);
-    const { height, radius } = dimensions(birch, young);
+    const { height, radius } = dimensions(stock);
     const wood = new Surface();
     const foliage = new Surface();
     const bow = bowFrom(random);
@@ -177,10 +111,11 @@ function sprout(birch: boolean, young: boolean, seed: number, near: boolean): Tr
         return new Vector3(x, y, z);
     };
     const crown = young ? 0.13 : (birch ? 0.22 : 0.49) + random() * 0.16;
-    return { wood, foliage, stem, height, radius, phase, crown, birch, young, near, random };
+    return { wood, foliage, stem, height, radius, phase, crown, stock, birch, young, near, random };
 }
 
-interface Tree
+/** A tree while it grows. */
+export interface Tree
 {
     wood: Surface;
     foliage: Surface;
@@ -189,6 +124,7 @@ interface Tree
     radius: number;
     phase: number;
     crown: number;
+    stock: Stock;
     birch: boolean;
     young: boolean;
     near: boolean;
@@ -207,13 +143,19 @@ function stemRings({ height, near }: Tree): number[]
     return rings.sort((a, b) => a - b);
 }
 
+const tones = {
+    pine: { dark: 0x856451, light: 0xcc8050 },
+    birch: { dark: 0x564738, light: 0xe7e3d8 },
+    spruce: { dark: 0x4f4943, light: 0x6f655c },
+} as const;
+
 // `torn` lifts the vertices of the ring where the wood is cut.
 function trunk(tree: Tree, rings = stemRings(tree), torn?: { at: number; rim: (i: number) => number }): void
 {
-    const { wood, stem, height, radius, phase, birch, near } = tree;
+    const { wood, stem, height, radius, phase, stock, birch, near } = tree;
     const sides = near ? detailedSides : 6;
-    const dark = new Color(birch ? 0x564738 : 0x856451);
-    const light = new Color(birch ? 0xe7e3d8 : 0xcc8050);
+    const dark = new Color(tones[stock.kind].dark);
+    const light = new Color(tones[stock.kind].light);
     for (const y of rings)
     {
         const t = Math.max(0, y / height);
@@ -237,6 +179,11 @@ function trunk(tree: Tree, rings = stemRings(tree), torn?: { at: number; rim: (i
 
 function branches(tree: Tree): void
 {
+    if (tree.stock.kind === "spruce")
+    {
+        spruceCrown(tree);
+        return;
+    }
     const { wood, stem, height, radius, crown, birch, young, near, random } = tree;
     const bark = new Color(birch ? 0x675342 : 0x865538);
     if (!young)

@@ -64,7 +64,8 @@ test("placed poses hold while standing, and the same walk ends at the same spot"
 {
     const walker = physicsWalker(physics, walkGround(terrain), startPose(terrain), instant);
     const placed = [];
-    for (const name of viewNames)
+    // The north road lies on streamed ground, which this world has none of.
+    for (const name of viewNames.filter(view => view !== "spruces"))
     {
         walker.place(views[name]);
         const here = { pose: walker.pose(), eye: walker.eye() };

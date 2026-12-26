@@ -3,10 +3,9 @@ import type { Batch } from "./instances.ts";
 import { pack } from "./instances.ts";
 import type { Noise2 } from "./noise.ts";
 import { createNoise2, createRandom, smoothstep } from "./noise.ts";
-import type { RoadSample, Terrain } from "./terrain.ts";
-import type { TreeSpot } from "./tree-placement.ts";
+import type { Circle, RoadSample, Terrain } from "./terrain.ts";
 import type { Tile } from "./world-tile.ts";
-import { drawnHeight, shelterAround, span, treesNear } from "./world-tile.ts";
+import { drawnHeight, rocksNear, shelterAround, span, treesNear } from "./world-tile.ts";
 
 // Where the ferns, bracken, heather, lingonberry, moss, shrubs and sedge of `?fx=plants:mixed` grow. A `PlantRule`
 // says how many plants of a kind a place carries per square metre and how large they get, so another
@@ -42,7 +41,7 @@ export interface PlantSite
     moisture: number;
     /** The open sky left by the crowns, from zero to one. */
     light: number;
-    /** Metres to the nearest trunk's bark, up to a few metres. */
+    /** Metres to the nearest trunk's bark or rock, up to a few metres. */
     trunk: number;
 }
 
@@ -154,7 +153,9 @@ export function placePlants(terrain: Terrain, tile: Tile, rule: PlantRule = natu
     const height = drawnHeight(terrain, walk);
     const moisture = moistureField(terrain);
     const shelter = shelterAround(terrain);
-    const trees = treesNear(terrain, tile);
+    // Moss climbs the foot of a rock as it does a trunk's, whose flare counts as part of it.
+    // The ferns leave a margin about a rock, or none would be seen from the road.
+    const trees = [...treesNear(terrain, tile), ...rocksNear(terrain, tile).map(({ x, z, radius }) => ({ x, z, radius: 1.45 * radius / flare }))];
     const plants: Plant[] = [];
     for (const [order, kind] of plantKinds.entries())
     {
@@ -208,13 +209,15 @@ export function placePlants(terrain: Terrain, tile: Tile, rule: PlantRule = natu
     return plants;
 }
 
-function barkDistance(trees: readonly TreeSpot[], x: number, z: number): number
+const flare = 1.3;
+
+function barkDistance(trees: readonly Circle[], x: number, z: number): number
 {
     let least = 4;
     for (const tree of trees)
     {
         if (Math.abs(tree.x - x) > 4 || Math.abs(tree.z - z) > 4) {continue;}
-        least = Math.min(least, Math.hypot(tree.x - x, tree.z - z) - tree.radius * 1.3);
+        least = Math.min(least, Math.hypot(tree.x - x, tree.z - z) - tree.radius * flare);
     }
     return least;
 }

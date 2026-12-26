@@ -26,7 +26,7 @@ export function plantSheet(kind: SheetKind): DataTexture
     pen.scale(width, -width);
     const random = createRandom({ fern: 311, bracken: 313, heather: 317 }[kind]);
     ({ fern: frond, bracken: blade, heather: sprig })[kind](pen, random, height / width);
-    return cut(pen.getImageData(0, 0, width, height));
+    return bled(pen.getImageData(0, 0, width, height));
 }
 
 function hsl(hue: number, saturation: number, light: number): string
@@ -168,7 +168,7 @@ function sprig(pen: Pen, random: Random, tall: number): void
 }
 
 /** The drawing with its colours carried on past its edges, so no dark fringe shows when it is filtered. */
-function cut({ data, width, height }: ImageData): DataTexture
+export function bled({ data, width, height }: ImageData): DataTexture
 {
     const pixels = new Uint8Array(data);
     const mean = [0, 0, 0];

@@ -33,6 +33,7 @@ const live = 1e12;
 const tones = {
     pine: { wood: [new Color(0xb98a56), new Color(0xe9c994)], bark: [new Color(0x4a3529), new Color(0x8a5a40)] },
     birch: { wood: [new Color(0xcdaa78), new Color(0xf0dcb4)], bark: [new Color(0x8b8175), new Color(0xe4dfd3)] },
+    spruce: { wood: [new Color(0xc6a676), new Color(0xeed9b0)], bark: [new Color(0x4b4038), new Color(0x7b685a)] },
 } as const;
 
 /** One blow's chips. */

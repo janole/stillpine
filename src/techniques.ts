@@ -59,6 +59,15 @@ export const techniques: readonly Technique[] = [
         live: true,
     },
     {
+        name: "stretch",
+        label: "North road",
+        options: ["001", "dense"],
+        labels: { "001": "as in the forest", dense: "closed in by spruces and rocks" },
+        default: "001",
+        // The trees decide the ids, the colliders and the plants beneath them.
+        live: false,
+    },
+    {
         name: "edits",
         label: "Changes to the forest",
         options: ["off", "on"],

@@ -7,7 +7,7 @@ import type { TreeSpot } from "./tree-placement.ts";
 // agree. Pure, for the Node tests.
 
 /** Metres from the stem to the drip line for a prototype's trunk radius in `dimensions`. */
-const crowns = { pine: 2.6 / 0.24, birch: 2.6 / 0.15, young: 0.9 / 0.055 } as const;
+const crowns = { pine: 2.6 / 0.24, birch: 2.6 / 0.15, spruce: 2.1 / 0.17, young: 0.9 / 0.055 } as const;
 /** The rain that a crown lets through at its stem. */
 const through = 0.15;
 const cell = 4;

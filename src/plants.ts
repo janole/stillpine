@@ -268,7 +268,7 @@ function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, sh
     const bare = attribute("bare", "float");
     const speck = fuzz(wrapped);
     const patches = texture(grain, positionWorld.xz.mul(0.37)).r;
-    const bark = mix(texture(barkTexture(false), uv()).rgb, vec3(speck.mul(0.8).add(0.4)), bare).mul(attribute("color", "vec3"));
+    const bark = mix(texture(barkTexture("pine"), uv()).rgb, vec3(speck.mul(0.8).add(0.4)), bare).mul(attribute("color", "vec3"));
     // Moss settles where the rain does, and takes the cut wood last.
     const settled = smoothstep(0.35, 0.75, normalWorld.y.mul(0.7).add(speck.sub(0.5).mul(1.6)).add(patches.sub(0.5).mul(1.4)).sub(bare.mul(0.25)).add(0.05));
     dead.colorNode = mix(bark, green(speck).mul(speck.add(0.5)), settled);
@@ -291,13 +291,15 @@ const browned = {
     sedge: new Color(0.6, 0.46, 0.62),
 };
 
-function bumps(map: DataTexture, at: Node<"vec2">)
+/** How a height map tilts the ground, for a normal in world space. */
+export function bumps(map: DataTexture, at: Node<"vec2">)
 {
     const here = texture(map, at).r;
     return vec3(here.sub(texture(map, at.add(vec3(0.012, 0, 0).xy)).r), 0, here.sub(texture(map, at.add(vec3(0, 0.012, 0).xy)).r)).mul(4);
 }
 
-function noiseMap(seed: number): DataTexture
+/** Grey noise that repeats without a seam. */
+export function noiseMap(seed: number): DataTexture
 {
     const size = 256;
     const map = new DataTexture(tiledNoise(seed, size), size, size);

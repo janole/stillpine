@@ -5,7 +5,7 @@ import type { Break, Edits } from "./edits.ts";
 import type { ImpactFrame } from "./impacts.ts";
 import { discard, instanced } from "./instances.ts";
 import { bendStem, breakHeight, laidLean, pushFrom, restingStem } from "./stem.ts";
-import type { TreeSpot } from "./tree-placement.ts";
+import type { Stock, TreeSpot } from "./tree-placement.ts";
 import type { treeShape } from "./tree-shape.ts";
 import { brokenShape, dimensions } from "./tree-shape.ts";
 import { horizon } from "./world-tile.ts";
@@ -96,9 +96,9 @@ function merged(rest: BufferGeometry, trees: readonly { tree: Tree; lean: Lean; 
 
 /** What the change log and the running impacts make of a stand's young trees. `leafTint` gives a crown its seasonal colour. */
 export function createWreckage({ scene, edits, height }: { scene: Scene; edits: Edits; height: (x: number, z: number) => number },
-    { birch, seed, full }: { birch: boolean; seed: number; full: Shape }, trees: readonly Tree[], { wood, foliage, cutWood }: Dress, leafTint: (tree: Tree, colour: Color) => Color)
+    { stock, seed, full }: { stock: Stock; seed: number; full: Shape }, trees: readonly Tree[], { wood, foliage, cutWood }: Dress, leafTint: (tree: Tree, colour: Color) => Color)
 {
-    const tall = dimensions(birch, true).height;
+    const tall = dimensions(stock).height;
     const cut = breakHeight * tall;
     const known = new Map(trees.map(tree => [tree.id, tree]));
     let shape: ReturnType<typeof brokenShape> | undefined;
@@ -169,7 +169,7 @@ export function createWreckage({ scene, edits, height }: { scene: Scene; edits: 
         }
         if (broken.length)
         {
-            shape ??= brokenShape(birch, true, seed, cut);
+            shape ??= brokenShape(stock, seed, cut);
             const tints = broken.flatMap(({ tree }) => tree.tint.toArray());
             const leaves = broken.flatMap(({ tree }) => leafTint(tree, new Color()).toArray());
             const batch = (geometry: BufferGeometry, material: Material, colours: number[]) =>

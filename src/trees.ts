@@ -13,16 +13,27 @@ import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom } from "./noise.ts";
 import { createNotched } from "./notched.ts";
 import { createSplinters } from "./splinters.ts";
-import type { TreeSpot } from "./tree-placement.ts";
+import type { Stock, TreeSpot } from "./tree-placement.ts";
 import { dimensions, stemBow, stumpShape, treeShape } from "./tree-shape.ts";
-import { barkTexture, sprayTexture } from "./tree-textures.ts";
+import { barkTexture, sprayTexture, spruceTexture } from "./tree-textures.ts";
 import { soakedTints, trunkExposure, wetMaterial } from "./wet-surfaces.ts";
 import { horizon, span, tileHeight } from "./world-tile.ts";
 import { createWreckage } from "./wreckage.ts";
 
 // The foliage stays fixed above two batches of wood. Only repack them when a tree crosses its own detail
 // threshold. Keep the decision independent of the direction the walker is looking. The `trunks`
-// technique sets the threshold (its near band edge) or draws every trunk simple.
+// technique sets the threshold (its near band edge) or draws every trunk simple. Only the spruces of
+// the dense stretch have boughs in two details as well: they stand close to the road and reach the ground.
+
+/** Metres at which a spruce changes to its simpler boughs, moved by the tree's own jitter. */
+const boughs = 25;
+
+// How many shapes a stand mixes. A tile takes one of each, but both of the first row's spruces.
+const kinds = {
+    pine: [{ young: false, variants: 4 }, { young: true, variants: 2 }],
+    birch: [{ young: false, variants: 4 }, { young: true, variants: 2 }],
+    spruce: [{ young: false, variants: 2, mixed: true }, { young: false, shaded: true, variants: 2 }, { young: true, variants: 2 }],
+} as const satisfies Record<Stock["kind"], readonly (Omit<Stock, "kind"> & { variants: number; mixed?: boolean })[]>;
 
 /** The mixed stand at the shared trunk footprints. */
 export const treesLayer: Layer = {
@@ -33,29 +44,31 @@ export const treesLayer: Layer = {
         const stands = new Set<ReturnType<typeof stand>>();
         const cutWood = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88 });
         const splinters = createSplinters(context.scene, cutWood, context.terrain.height);
-        for (const birch of [false, true])
+        for (const kind of ["pine", "birch", ...context.terrain.dense ? ["spruce"] as const : []] as const)
         {
-            const map = barkTexture(birch);
-            const wood = new MeshStandardNodeMaterial({ map, bumpMap: map, bumpScale: birch ? 0.002 : 0.012, vertexColors: true, roughness: 0.94 });
-            wetMaterial(context.wetness, wood, soakedTints[birch ? "birch" : "pine"], 0.5, trunkExposure());
-            const foliage = crownLeaves(context, birch);
-            for (const young of [false, true])
+            const map = barkTexture(kind);
+            const wood = new MeshStandardNodeMaterial({ map, bumpMap: map, bumpScale: { pine: 0.012, birch: 0.002, spruce: 0.006 }[kind], vertexColors: true, roughness: 0.94 });
+            wetMaterial(context.wetness, wood, soakedTints[kind], 0.5, trunkExposure());
+            const foliage = crownLeaves(context, kind);
+            for (const { variants, ...group } of kinds[kind])
             {
-                const spots = context.trees.filter(tree => (tree.kind === "birch") === birch && tree.young === young);
-                const variants = young ? 2 : 4;
+                const stock: Stock = { kind, ...group };
+                const mixed = "mixed" in group;
+                const belongs = (tree: Stock) => tree.kind === kind && tree.young === stock.young && !!tree.shaded === !!stock.shaded;
+                const spots = context.trees.filter(belongs);
                 for (let i = 0; i < variants; i++)
                 {
-                    const group = spots.filter((_, index) => index % variants === i);
+                    const resident = spots.filter((_, index) => index % variants === i);
                     const seed = context.terrain.seed + 31 * i;
-                    const full = treeShape(birch, young, seed, true);
-                    const simple = treeShape(birch, young, seed, false);
+                    const full = treeShape(stock, seed, true);
+                    const simple = treeShape(stock, seed, false);
                     const build = (trees: TreeSpot[], height: LayerContext["terrain"]["height"]) =>
-                        stand(context, trees, { birch, young, seed, full, simple }, { wood, foliage, cutWood }, height);
-                    stands.add(build(group, context.terrain.height));
+                        stand(context, trees, { stock, seed, full, simple }, { wood, foliage, cutWood }, height);
+                    stands.add(build(resident, context.terrain.height));
                     context.tiles.push(({ tile, grid, trees }) =>
                     {
-                        if (!grid || Math.abs(Math.floor(tile.x / span) + 3 * Math.floor(tile.z / span)) % variants !== i) {return undefined;}
-                        const batch = trees.filter(t => (t.kind === "birch") === birch && t.young === young);
+                        if (!grid || !mixed && Math.abs(Math.floor(tile.x / span) + 3 * Math.floor(tile.z / span)) % variants !== i) {return undefined;}
+                        const batch = trees.filter(tree => belongs(tree) && (!mixed || Math.floor(tree.turn * 1000) % variants === i));
                         if (!batch.length) {return undefined;}
                         const { positions } = grid;
                         const added = build(batch, (x, z) => tileHeight(tile, positions, x, z));
@@ -100,18 +113,19 @@ export const treesLayer: Layer = {
 type Leaves = ReturnType<typeof leafMaterial>;
 
 /** Keeps the crowns in the leaves of the lighting condition. Undress a crown before disposing it. */
-function crownLeaves({ conditions, palette }: LayerContext, birch: boolean)
+function crownLeaves({ conditions, palette }: LayerContext, kind: Stock["kind"])
 {
-    const look = { map: sprayTexture(birch), vertexColors: true, side: DoubleSide, alphaTest: 0.32 };
+    const spruce = kind === "spruce";
+    const look = { map: spruce ? spruceTexture() : sprayTexture(kind === "birch"), vertexColors: true, side: DoubleSide, alphaTest: 0.32 };
     // Linear multipliers on the seeded sprays. Retain the lighter birch tips.
-    const tint = birch ? new Color(0.58, 0.62, 1.65) : new Color(0.52, 0.61, 1.39);
+    const tint = { pine: new Color(0.52, 0.61, 1.39), birch: new Color(0.58, 0.62, 1.65), spruce: new Color(1.7, 1.45, 1.2) }[kind];
     const made = new Map<string, Leaves>();
     const leavesFor = ({ name, daylight }: Condition): Leaves =>
     {
         const known = made.get(name);
         if (known) {return known;}
-        const leaves = leafMaterial(look, daylight.sun, daylight.leaves);
-        palette.tint(leaves.color, birch ? "birch" : "pine", new Color(), tint);
+        const leaves = leafMaterial(look, daylight.sun, daylight.leaves, spruce);
+        palette.tint(leaves.color, kind, new Color(), tint);
         made.set(name, leaves);
         return leaves;
     };
@@ -130,8 +144,7 @@ function crownLeaves({ conditions, palette }: LayerContext, birch: boolean)
 
 interface Prototype
 {
-    birch: boolean;
-    young: boolean;
+    stock: Stock;
     seed: number;
     full: ReturnType<typeof treeShape>;
     simple: ReturnType<typeof treeShape>;
@@ -144,10 +157,11 @@ interface Dress
     cutWood: Material;
 }
 
-function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: TreeSpot[], { birch, young, seed, full, simple }: Prototype,
+function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: TreeSpot[], { stock, seed, full, simple }: Prototype,
     { wood, foliage, cutWood }: Dress, ground: LayerContext["terrain"]["height"])
 {
-    const { height, radius } = dimensions(birch, young);
+    const birch = stock.kind === "birch";
+    const { height, radius } = dimensions(stock);
     const trees = spots.map(spot =>
     {
         const { id, x, z, turn } = spot;
@@ -156,7 +170,7 @@ function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: 
         matrix.scale(new Vector3(width, spot.height / height, width));
         matrix.setPosition(x, ground(x, z), z);
         const tint = new Color().setScalar(0.82 + 0.36 * ((turn * 7) % 1));
-        return { id, x, y: ground(x, z), z, turn, size: spot, rise: spot.height / height, matrix, tint, phase: turn / (2 * Math.PI), jitter: 8 * Math.sin(turn), near: undefined as boolean | undefined };
+        return { id, x, y: ground(x, z), z, turn, size: spot, rise: spot.height / height, matrix, tint, phase: turn / (2 * Math.PI), jitter: 8 * Math.sin(turn), near: undefined as boolean | undefined, close: undefined as boolean | undefined };
     });
 
     const bow = stemBow(seed);
@@ -183,7 +197,7 @@ function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: 
         return colour;
     };
     let season: string | undefined;
-    const wreckage = young ? createWreckage({ scene, edits, height: terrain.height }, { birch, seed, full }, trees, { wood, foliage, cutWood }, leafTint) : undefined;
+    const wreckage = stock.young ? createWreckage({ scene, edits, height: terrain.height }, { stock, seed, full }, trees, { wood, foliage, cutWood }, leafTint) : undefined;
     const stands = ({ id }: { id: string }) => !edits.of(id) && !wreckage?.leans(id);
     let standing = trees.filter(stands);
     const notched = createNotched({ scene, edits }, full, radius, trees, { wood, foliage, cutWood }, leafTint, id => !!wreckage?.leans(id));
@@ -194,12 +208,12 @@ function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: 
         const mesh = new InstancedMesh(geometry, material, spots.length);
         mesh.castShadow = mesh.receiveShadow = true;
         scene.add(mesh);
-        const pack = (detailed?: boolean) =>
+        const pack = (detailed?: boolean, by: "near" | "close" = "near") =>
         {
             let count = 0;
             for (const tree of standing)
             {
-                if (detailed !== undefined && tree.near !== detailed) {continue;}
+                if (detailed !== undefined && tree[by] !== detailed) {continue;}
                 mesh.setMatrixAt(count, tree.matrix);
                 mesh.setColorAt(count, tree.tint);
                 count++;
@@ -215,8 +229,16 @@ function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: 
 
     let unwatch: (() => void) | undefined;
     const canopy = batch(full.foliage, foliage.current());
-    foliage.dress(canopy.mesh);
+    const thin = stock.kind === "spruce" ? batch(simple.foliage, foliage.current()) : undefined;
+    for (const crown of [canopy, thin]) {if (crown) {foliage.dress(crown.mesh);}}
     canopy.pack();
+    const whole = canopy.mesh.boundingSphere?.clone();
+    const packCanopy = () =>
+    {
+        canopy.pack(thin && true, "close");
+        thin?.pack(false, "close");
+        if (birch) {recolour();}
+    };
     if (birch)
     {
         unwatch = palette.watch((_, next) =>
@@ -238,6 +260,7 @@ function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: 
     }
     const near = batch(full.wood, wood);
     const far = batch(simple.wood, wood);
+    const drawn = [canopy, near, far, ...thin ? [thin] : []];
 
     // Few enough to be meshes of their own, each splintered by its change's own random numbers.
     let stumps: { mesh: InstancedMesh; x: number; z: number }[] = [];
@@ -256,7 +279,7 @@ function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: 
         {
             const edit = edits.of(id);
             if (edit?.kind !== "cut") {return [];}
-            const shape = stumpShape(birch, young, seed, edit.height / rise, edit.side * Math.PI / 180 + turn, createRandom(terrain.seed + 1701 + 7919 * edit.index));
+            const shape = stumpShape(stock, seed, edit.height / rise, edit.side * Math.PI / 180 + turn, createRandom(terrain.seed + 1701 + 7919 * edit.index));
             const place = { matrices: Float32Array.from(matrix.elements), colours: Float32Array.from(tint.toArray()) };
             return [instanced(shape.wood, wood, place), instanced(shape.face, cutWood, place)].map(mesh =>
             {
@@ -270,8 +293,7 @@ function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: 
     const repack = () =>
     {
         standing = trees.filter(stands);
-        canopy.pack();
-        recolour();
+        packCanopy();
         near.pack(true);
         far.pack(false);
         notched.sync();
@@ -291,23 +313,29 @@ function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: 
         wreckage?.show(x, z);
         notched.show(x, z);
         felled.show(x, z);
-        const sphere = canopy.mesh.boundingSphere;
-        canopy.mesh.visible = !sphere || (sphere.center.x - x) ** 2 + (sphere.center.z - z) ** 2 < (sphere.radius + horizon) ** 2;
-        canopy.mesh.visible &&= canopy.mesh.count > 0;
-        near.mesh.visible = canopy.mesh.visible && near.mesh.count > 0;
-        far.mesh.visible = canopy.mesh.visible && far.mesh.count > 0;
-        if (!canopy.mesh.visible) {return;}
+        const inReach = !whole || (whole.center.x - x) ** 2 + (whole.center.z - z) ** 2 < (whole.radius + horizon) ** 2;
+        for (const { mesh } of drawn) {mesh.visible = inReach && mesh.count > 0;}
+        if (!inReach) {return;}
         let changed = false;
+        let turned = false;
         for (const tree of standing)
         {
-            const detailed = (tree.x - x) ** 2 + (tree.z - z) ** 2 < Math.max(0, reach + tree.jitter) ** 2 && reach > 0;
+            const distance = (tree.x - x) ** 2 + (tree.z - z) ** 2;
+            const detailed = distance < Math.max(0, reach + tree.jitter) ** 2 && reach > 0;
             if (tree.near !== detailed)
             {
                 tree.near = detailed;
                 changed = true;
             }
+            const close = distance < (boughs + tree.jitter / 2) ** 2;
+            if (thin && tree.close !== close)
+            {
+                tree.close = close;
+                turned = true;
+            }
         }
         if (changed) { near.pack(true); far.pack(false); }
+        if (turned) {packCanopy();}
     };
     const fall = (felling: FellingFrame) => { felled.move(felling); };
     return { spots, update, edit, move, fall, dispose: () =>
@@ -318,9 +346,9 @@ function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: 
         felled.dispose();
         for (const { id } of trees) {curves.delete(id);}
         unwatch?.();
-        foliage.undress(canopy.mesh);
-        for (const { mesh } of [near, far, canopy])
+        for (const { mesh } of drawn)
         {
+            foliage.undress(mesh);
             scene.remove(mesh);
             mesh.dispose();
         }

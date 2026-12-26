@@ -49,7 +49,7 @@ export function chipBurst(tree: Pick<TreeSpot, "x" | "z" | "radius" | "kind">, f
     const depth = notchDepth(hit, tree.radius);
     // Bark goes with the first blows; later only a rim of it does.
     const barkShare = Math.max(0.14, 0.75 - 0.22 * hit);
-    const thin = tree.kind === "birch" ? 0.55 : 1;
+    const thin = { pine: 1, birch: 0.55, spruce: 0.7 }[tree.kind];
     return Array.from({ length: count }, () =>
     {
         const bark = random() < barkShare;

@@ -1,4 +1,6 @@
+import { boulderSolids } from "./boulder-shape.ts";
 import { deadwoodSolids } from "./deadwood.ts";
+import { boulderCircles } from "./dense-stretch.ts";
 import type { ForestPhysics } from "./forest-physics.ts";
 import { trunkSolids } from "./forest-solids.ts";
 import type { BedProfile, Terrain } from "./terrain.ts";
@@ -22,7 +24,7 @@ const ahead = 28;
 const hysteresis = 12;
 
 /** Keep rendering and collision in lockstep as the eye moves or a check jumps. */
-export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, layers: TileLayer[], cover: TileCover[], physics: ForestPhysics | undefined, trunks: Pick<TrunkList, "add">, trees: boolean, deadwood: boolean)
+export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, layers: TileLayer[], cover: TileCover[], physics: ForestPhysics | undefined, trunks: Pick<TrunkList, "add">, drawn: { trees: boolean; deadwood: boolean; boulders: boolean })
 {
     const worker = new Worker(new URL("./world-worker.ts", import.meta.url), { type: "module" });
     const live = new Map<string, { tile: Tile; plant: (distance: number) => void; release: () => void }>();
@@ -67,12 +69,14 @@ export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, 
         {
             const { positions, samples, surface, lanes, damp, exposure } = grid;
             bytes = positions.byteLength * 2 + surface.byteLength + lanes.byteLength + damp.byteLength + exposure.byteLength + (span * 2) ** 2 * 6 * 2;
-            const solids = trees ? trunkSolids(data.trees, (x, z) => tileHeight(tile, positions, x, z)) : [];
-            releases.push(trunks.add(solids.map(({ id, x, z, bottomRadius }) => ({ id, x, z, radius: bottomRadius }))));
-            if (physics) {releases.push(physics.addTile(samples, deadwood ? [...solids, ...deadwoodSolids(data.deadwood)] : solids));}
+            const height = (x: number, z: number) => tileHeight(tile, positions, x, z);
+            const solids = drawn.trees ? trunkSolids(data.trees, height) : [];
+            const rocks = drawn.boulders ? data.rocks : [];
+            releases.push(trunks.add([...solids.map(({ id, x, z, bottomRadius }) => ({ id, x, z, radius: bottomRadius })), ...rocks.flatMap(boulderCircles)]));
+            if (physics) {releases.push(physics.addTile(samples, [...solids, ...drawn.deadwood ? deadwoodSolids(data.deadwood) : [], ...boulderSolids(rocks, terrain.seed, height)]));}
         }
         // Estimate resident buffer capacity, excluding shared prototypes and WASM.
-        if (trees) {bytes += data.trees.length * 3 * 19 * 4;}
+        if (drawn.trees) {bytes += data.trees.length * 3 * 19 * 4;}
         bytes += roots.byteLength;
         const plant = planting(tile, roots);
         plant(distanceTo(tile, lastX, lastZ));
@@ -98,7 +102,7 @@ export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, 
             const tile = queue.shift();
             if (!tile) {break;}
             pending.add(key(tile));
-            worker.postMessage({ seed: terrain.seed, bed, gravel, tile });
+            worker.postMessage({ seed: terrain.seed, bed, dense: terrain.dense, gravel, tile });
         }
     };
     worker.addEventListener("message", (event: MessageEvent<TileData>) =>
