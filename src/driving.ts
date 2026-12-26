@@ -1,6 +1,6 @@
 import { Euler, Vector3 } from "three/webgpu";
 
-import type { Physics } from "./physics.ts";
+import type { ForestPhysics } from "./forest-physics.ts";
 import { wagonRecovery } from "./recovery.ts";
 import type { Lens, Settings } from "./settings.ts";
 import type { Terrain } from "./terrain.ts";
@@ -69,7 +69,7 @@ export function exitPose(terrain: Terrain, trunks: readonly Trunk[], at: Pose, k
 }
 
 /** A single vehicle and the transitions between parked, manual and replay. Replays and road recovery use the road's start wherever it is `parked`. */
-export function createDriving(physics: Physics, terrain: Terrain, trunks: readonly Trunk[], kind: VehicleKind, parked?: Pose)
+export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: readonly Trunk[], kind: VehicleKind, parked?: Pose)
 {
     const start = { ...terrain.roadPoint(terrain.walk.start + 3.5), pitch: 0 };
     const recovery = kind === "offroad" ? wagonRecovery(terrain, trunks, start) : undefined;

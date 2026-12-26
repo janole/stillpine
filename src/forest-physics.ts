@@ -104,5 +104,11 @@ export function createForestPhysics(jolt: Jolt, terrain: Terrain, solids: readon
             const solid = physics.solid(id);
             return solid?.kind === "trunk" ? solid : undefined;
         },
+        dispose: () =>
+        {
+            physics.dispose();
+            // The binding keeps every listener, and all it refers to, until told.
+            jolt.destroy(listener);
+        },
     };
 }

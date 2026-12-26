@@ -205,7 +205,7 @@ only for a moment after a change. A row that changes the picture dispatches
 
 ## Physics
 
-The modules marked "any game" import only each other, `gait.ts` and `walker.ts`. Farfall, a sister game, carries identical copies, so what only this game needs stays outside them and is passed in.
+The modules marked "any game" import only each other and Jolt. Farfall, a sister game, carries identical copies, so what only this game needs stays outside them and is passed in.
 
 - `src/physics.ts` - any game: the Jolt world. Height-field ground, there from the start or streamed in tiles, tiled static solids, a fixed 60 Hz step with interpolation, rays, any gravity and room for a game's own object layers.
 - `src/solids.ts` - any game: the shapes of static colliders.

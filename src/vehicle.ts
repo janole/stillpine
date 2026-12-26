@@ -1,9 +1,9 @@
 import { Euler, Quaternion, Vector3 } from "three/webgpu";
 
 import { carHandling, estate, tuneCar, wagon } from "./car.ts";
+import type { ForestPhysics } from "./forest-physics.ts";
 import { layerHeavy, layerHeavyWheels } from "./forest-physics.ts";
 import type { Hull } from "./impacts.ts";
-import type { Physics } from "./physics.ts";
 import { layerMoving } from "./physics.ts";
 import type { Terrain } from "./terrain.ts";
 import { wheelSurface } from "./terrain.ts";
@@ -41,7 +41,7 @@ export function gearLabel(gear: number)
 }
 
 /** Build a fresh drivetrain so replay and righting also clear the clutch and wheel impulses. */
-export function createVehicle(physics: Physics, terrain: Terrain, kind: VehicleKind, at: Pose)
+export function createVehicle(physics: ForestPhysics, terrain: Terrain, kind: VehicleKind, at: Pose)
 {
     const { jolt, world } = physics;
     const system = world.GetPhysicsSystem();
