@@ -2,7 +2,7 @@ import { attribute, dFdx, dFdy, float, Fn, mix, mx_noise_float, normalWorld, pos
 import type { CompressedTexture, Node } from "three/webgpu";
 import { MeshStandardNodeMaterial } from "three/webgpu";
 
-import type { Layer, LayerContext } from "./layer.ts";
+import type { GroundChannels as Channels, Layer } from "./layer.ts";
 import { createRandom } from "./noise.ts";
 import type { Reading } from "./scan-taps.ts";
 import { blendTaps, means, scanSpan, scanTaps } from "./scan-taps.ts";
@@ -12,8 +12,6 @@ import { soilPatch } from "./soil-patch.ts";
 
 // CC0 1.0 scans from https://ambientcg.com/a/Ground077, https://ambientcg.com/a/Gravel009
 // and https://ambientcg.com/a/Moss001. Keep the underlying palette, contact shade and tyre wear.
-type Ground = NonNullable<LayerContext["ground"]>;
-type Channels = Pick<Ground["material"], "colorNode" | "roughnessNode" | "normalNode">;
 
 /** Dress the finished terrain so switching back restores every layer, including the lake bed. */
 export const tilingLayer: Layer = {
@@ -33,26 +31,33 @@ export const tilingLayer: Layer = {
         const dense = new MeshStandardNodeMaterial();
         const patch = soilPatch(scene, ground, dense);
         let displaced = false;
-        function apply()
+        const apply = () =>
         {
             const option = fx.option("tiling");
             const seed = option === "stochastic" ? terrain.seed : undefined;
             const choice = option === "procedural" ? undefined : soilChoice(fx);
             const everywhere = option === "stochastic" ? stochastic : option === "plain" ? plain : procedural;
-            const channels = choice && scans ? banded(procedural, road, soilReading(scans, bands, choice, road, seed), duff, seed) : everywhere;
-            Object.assign(material, channels);
+            const channels = choice ? banded(procedural, road, soilReading(scans, bands, choice, road, seed), duff, seed) : everywhere;
+            Object.assign(material, { positionNode: null }, ground.finish?.(channels) ?? channels);
             displaced = choice?.near === "displaced";
             // Where the dense ground lies, the ground itself makes way.
             material.maskNode = displaced ? bands.beyondPatch : null;
             material.needsUpdate = true;
-            if (!choice || !scans || !displaced)
+            if (!choice || !displaced)
             {
                 patch.clear();
                 return;
             }
-            Object.assign(dense, channels, { emissiveNode: material.emissiveNode, positionNode: displacedPosition(scans, bands, choice, seed) });
+            const position = displacedPosition(scans, bands, choice, seed);
+            Object.assign(dense, { emissiveNode: material.emissiveNode, positionNode: position }, ground.finish?.(channels, position) ?? channels);
             dense.needsUpdate = true;
-        }
+        };
+        ground.refresh = addedField =>
+        {
+            // A new vertex field needs fresh interpolated copies.
+            if (addedField) {patch.clear();}
+            apply();
+        };
         for (const name of ["tiling", "nearSoil", "midSoil", "farSoil", "steepSoil"]) {fx.watch(name, apply);}
         apply();
         return ({ eye: [x, y, z] }) =>

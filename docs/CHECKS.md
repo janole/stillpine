@@ -106,6 +106,15 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `stillpine.setFx("trunks:simple")` switches techniques, live where it can
   and by reloading the address otherwise. Time a technique with `gpuTime()`
   before and after `setFx` at a paused view.
+- **Road puddles.** Try `?view=bend&pause&fx=puddles:planar` or switch live
+  with `stillpine.setFx("puddles:ssr")`. Choices are `off` (default), `probe`
+  (sky), `ssr` (visible hits, sky on misses) and `planar` (nearest visible
+  pool, sky elsewhere). The near band ends at 12 m and water fades by 30 m.
+  WebGL 2 without float targets uses the probe. On seed 1, look down with
+  `stillpine.place({ x: 0.22, z: -4.6, yaw: -0.51, pitch: -1.02 })` or across
+  from `{ x: -3.3, z: -5.5, yaw: -1.55, pitch: -0.5 }` for reflected trees.
+  The high-resolution road uses up to 24 mm of visual relief at dry rut lips.
+  Contacts and streamed roads stay unchanged.
 - **Changes to the forest.** `stillpine.editTargets(x, z, 5)` lists what can be
   changed within 5 m, with ids. `stillpine.applyEdit({ kind: "cut", target:
   "t2207", height: 0.5, side: 330 })` leaves a stump (height in metres, side in

@@ -25,6 +25,7 @@ export interface View
 {
     canvas: HTMLCanvasElement;
     backend: Backend;
+    floatTargets: boolean;
     scene: Scene;
     camera: PerspectiveCamera;
     /** Sets the camera's vertical field of view in degrees. */
@@ -99,7 +100,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
     const camera = new PerspectiveCamera(fov, 1, 0.05, 2000);
 
     camera.coordinateSystem = renderer.coordinateSystem;
-    let reflect: (() => void) | undefined;
+    const mirrors = new Map<Mesh, () => void>();
     const passes = new Set<ReturnType<typeof screenPass>>();
     let pixelLimit: number | undefined;
     const resize = (): void =>
@@ -116,6 +117,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
     return {
         canvas,
         backend,
+        floatTargets: !!supportsFloat,
         scene,
         camera,
         setFieldOfView: degrees =>
@@ -137,8 +139,8 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
         addMirror: surface =>
         {
             if (!supportsFloat) {return undefined;}
-            const pass = mirrorPass(renderer, scene, camera, surface);
-            reflect = pass.draw;
+            const pass = mirrorPass(renderer, scene, camera, surface, mirrors);
+            mirrors.set(surface, pass.draw);
             return pass;
         },
         addScreenPass: pass =>
@@ -167,7 +169,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             const before = renderer.info.render.drawCalls;
             if (passes.size > 0) {camera.updateMatrixWorld();}
             for (const pass of passes) {pass.draw();}
-            reflect?.();
+            for (const reflect of mirrors.values()) {reflect();}
             renderer.render(scene, camera);
             calls = renderer.info.render.drawCalls - before;
         },
@@ -193,6 +195,8 @@ export interface Mirror
 {
     texture: Texture;
     projection: Matrix4;
+    /** Override the mesh origin for a batch holding several waterlines. */
+    level?: number;
     /** Where the surface can be seen, in world metres. Nothing is reflected without any. */
     regions: readonly Box3[];
     /** Share of the view's width that is reflected. Growing it spreads what a first reflection costs over some frames. */
@@ -233,7 +237,7 @@ export function mirrorCamera(eye: PerspectiveCamera, mirror: PerspectiveCamera, 
     mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
 }
 
-function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, surface: Mesh)
+function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, surface: Mesh, mirrors: ReadonlyMap<Mesh, () => void>)
 {
     const target = new RenderTarget(1, 1, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
     const mirror = new PerspectiveCamera();
@@ -244,15 +248,18 @@ function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveC
     const pass: Mirror = { texture: target.texture, projection, regions: [], share: 1 };
     const draw = () =>
     {
+        if (!surface.visible || !pass.share || !pass.regions.length) {return;}
         camera.updateMatrixWorld();
         frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
-        if (!surface.visible || !pass.share || !pass.regions.some(region => frustum.intersectsBox(region))) {return;}
+        if (!pass.regions.some(region => frustum.intersectsBox(region))) {return;}
 
-        mirrorCamera(camera, mirror, surface.position.y, pass.share);
+        mirrorCamera(camera, mirror, pass.level ?? surface.position.y, pass.share);
         projection.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
         const { width, height } = renderer.domElement;
         target.setSize(Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
-        surface.visible = false;
+        // No water surface may read another mirror or copy the viewport during a mirror pass.
+        const visible = [...mirrors.keys()].filter(mesh => mesh.visible);
+        for (const mesh of visible) {mesh.visible = false;}
         try
         {
             renderer.setRenderTarget(target);
@@ -261,7 +268,7 @@ function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveC
         finally
         {
             renderer.setRenderTarget(null);
-            surface.visible = true;
+            for (const mesh of visible) {mesh.visible = true;}
         }
     };
     return Object.assign(pass, { draw });
