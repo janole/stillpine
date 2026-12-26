@@ -1,3 +1,4 @@
+import { placeDeadwood } from "./deadwood.ts";
 import { moistureField } from "./floor-placement.ts";
 import type { GroundPoint } from "./ground-grid.ts";
 import { groundGrid } from "./ground-grid.ts";
@@ -206,6 +207,36 @@ function tileTrees(terrain: Terrain, tile: Tile)
     return placeTrees(terrain, [], lakeOpenings(terrain), { x: tile.x + span / 2, z: tile.z + span / 2, radius: span / 2 });
 }
 
+/** The trees in a tile and in reach of its edges. */
+export function treesNear(terrain: Terrain, tile: Tile): TreeSpot[]
+{
+    const near = ({ x, z }: TreeSpot) => distanceTo(tile, x, z) < 4;
+    const trees: TreeSpot[] = [];
+    let core = false;
+    for (let i = -1; i <= 1; i++)
+    {
+        for (let j = -1; j <= 1; j++)
+        {
+            const beside = tileAt(terrain, tile.x + (i + 0.5) * span, tile.z + (j + 0.5) * span);
+            core ||= beside.core;
+            if (!beside.core) {trees.push(...tileTrees(terrain, beside));}
+        }
+    }
+    return [...core ? placeWalkTrees(terrain) : [], ...trees].filter(near);
+}
+
+/** The stumps and logs all over the resident walk, clear of the places in `clear`. */
+export function walkDeadwood(terrain: Terrain, trees: readonly TreeSpot[], height: (x: number, z: number) => number, clear: readonly { x: number; z: number }[])
+{
+    const { x, z, radius } = terrain.core;
+    const count = 2 * radius / span;
+    return Array.from({ length: count * count }, (_, i) =>
+    {
+        const tile = { x: x - radius + i % count * span, z: z - radius + Math.floor(i / count) * span, core: true };
+        return placeDeadwood(terrain, tile, span, trees.filter(tree => distanceTo(tile, tree.x, tree.z) < 1), height, clear);
+    }).flat();
+}
+
 /** Seed a tile independently of travel direction and worker queue order. */
 export function buildTile(terrain: Terrain, tile: Tile, gravel = false)
 {
@@ -227,7 +258,8 @@ export function buildTile(terrain: Terrain, tile: Tile, gravel = false)
         const y = grid ? tileHeight(tile, grid.positions, x, z) : 0;
         roots.push(x, y, z, random() * Math.PI * 2, 0.6 + random() * 0.7, 8 + random() ** 2 * 14, random() < 0.22 ? 1 : 0);
     }
-    return { tile, grid, trees, roots: new Float32Array(roots), buildMs: performance.now() - start };
+    const deadwood = grid ? placeDeadwood(terrain, tile, span, trees, (x, z) => tileHeight(tile, grid.positions, x, z)) : [];
+    return { tile, grid, trees, deadwood, roots: new Float32Array(roots), buildMs: performance.now() - start };
 }
 
 /** The arrays transferred by the worker, with the tile's stand. */

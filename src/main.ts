@@ -12,6 +12,7 @@ import { createConditions } from "./conditions.ts";
 import { attachControls } from "./controls.ts";
 import type { Daylight, DaylightName } from "./daylight.ts";
 import { daylights } from "./daylight.ts";
+import { isDeadwood } from "./deadwood.ts";
 import { cameraLens, chooseVehicle, createDriving, driveDuration, driverCamera } from "./driving.ts";
 import type { Edit, EditRequest, Target } from "./edits.ts";
 import { createEdits, encodeEdits, placementVersion } from "./edits.ts";
@@ -57,6 +58,7 @@ import { createSettingsPanel } from "./menu-settings.ts";
 import { mistyAir } from "./mist.ts";
 import { createPalette } from "./palette.ts";
 import type { Probe } from "./physics.ts";
+import { plantsLayer } from "./plants.ts";
 import { recapture } from "./pointer-lock.ts";
 import type { Precipitation } from "./precipitation.ts";
 import { createWeather, precipitationKinds, toIntensity } from "./precipitation.ts";
@@ -251,6 +253,8 @@ interface CheckHandle
     setWetness: (level?: number) => void;
     /** The technique switchboard: the preset, and each technique's option and band edges. */
     fx: () => FxState;
+    /** What the mixed plants draw now, near and farther off, and the time spent placing a tile of them; absent with `?off=plants`. */
+    plants?: LayerContext["plants"];
     /** The changes to the seeded forest, in order. */
     edits: () => EditsCheck;
     /** Young trees leaning under the 4×4 and stems still falling; absent without the 4×4 or the trees. */
@@ -277,7 +281,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, probesLayer, axeLayer, rainLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, probesLayer, axeLayer, rainLayer];
 
 declare global
 {
@@ -380,8 +384,15 @@ try
     const waiting = performance.now();
     const loaded = await physicsLoading;
     const waitMs = performance.now() - waiting;
-    const physics = loaded ? createForestPhysics(loaded.jolt, terrain, solids, loaded.ground, solidAfter(edits, terrain.height, context.curves)) : undefined;
-    if (physics) {edits.watch(physics.refresh);}
+    const afterEdits = solidAfter(edits, terrain.height, context.curves);
+    // The stumps and logs of the mixed plants are solid only while they are drawn.
+    const standing = (solid: ForestSolid): ForestSolid[] => isDeadwood(solid) && fx.option("plants") !== "mixed" ? [] : afterEdits(solid);
+    const physics = loaded ? createForestPhysics(loaded.jolt, terrain, solids, loaded.ground, standing) : undefined;
+    if (physics)
+    {
+        edits.watch(physics.refresh);
+        fx.watch("plants", () => { physics.refresh(new Set(physics.find((solid): solid is ForestSolid => isDeadwood(solid)).map(({ id }) => id ?? ""))); });
+    }
 
     const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? roadsidePose(terrain, stand) : undefined) : undefined;
     // Only the 4×4 is heavy enough, and what it breaks must be on show: otherwise young trunks are solid.
@@ -393,7 +404,7 @@ try
     const felling = physics && active.includes(treesLayer) ? createFelling(physics, edits, terrain.height, context.curves) : undefined;
     const water = streamLakes(terrain, workshop, plan, lakes, view.scene, waterLevel);
     const gravel = !settings.off.includes("lakebed") && (settings.water.gravel ?? "off") !== "off";
-    const stream = streamWorld(terrain, bed, gravel, tiles, cover, physics, trunkList, active.includes(treesLayer));
+    const stream = streamWorld(terrain, bed, gravel, tiles, cover, physics, trunkList, active.includes(treesLayer), active.includes(plantsLayer));
 
     const hud = wantsHud(location.search, settings) ? createHud(hudCanvas, { terrain }, settings) : undefined;
 
@@ -808,6 +819,7 @@ try
         axe: axe?.state,
         swing: axe?.swing,
         chips: context.chips,
+        plants: context.plants,
         applyEdit: request =>
         {
             const edit = edits.apply(request);

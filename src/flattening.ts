@@ -2,12 +2,14 @@ import type { Sphere } from "three/webgpu";
 
 import type { DrivingFrame } from "./driving.ts";
 import type { Patch } from "./floor-placement.ts";
+import type { PlantKind } from "./plant-placement.ts";
 
 // Which clumps of undergrowth a vehicle has driven over, and how flat each one lies: all the way
 // under a tyre, partly where only the belly brushed over it. Kept for the visit, not in the
 // change log.
 
-type Clump = Pick<Patch, "id" | "x" | "z" | "kind">;
+type Clump = Pick<Patch, "id" | "x" | "z"> & { kind: Patch["kind"] | PlantKind };
+const firm: readonly Clump["kind"][] = ["twig", "stone"];
 // The wheels are given in the vehicle's own frame.
 type Track = Pick<DrivingFrame, "x" | "z" | "yaw" | "dimensions"> & { wheels: readonly { centre: { x: number; z: number }; surface: string }[] };
 
@@ -44,7 +46,7 @@ export function createFlattening()
                 if (sphere && Math.hypot(sphere.center.x - x, sphere.center.z - z) > sphere.radius + size) {continue;}
                 for (const { id, x: px, z: pz, kind } of spots)
                 {
-                    if (kind !== "grass" && kind !== "bilberry" || Math.abs(px - x) > size || Math.abs(pz - z) > size) {continue;}
+                    if (firm.includes(kind) || Math.abs(px - x) > size || Math.abs(pz - z) > size) {continue;}
                     let amount = pressed.get(id) ?? 0;
                     const before = amount;
                     for (const back of stamps)

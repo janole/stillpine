@@ -1,3 +1,4 @@
+import { deadwoodSolids } from "./deadwood.ts";
 import type { ForestPhysics } from "./forest-physics.ts";
 import { trunkSolids } from "./forest-solids.ts";
 import type { BedProfile, Terrain } from "./terrain.ts";
@@ -21,7 +22,7 @@ const ahead = 28;
 const hysteresis = 12;
 
 /** Keep rendering and collision in lockstep as the eye moves or a check jumps. */
-export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, layers: TileLayer[], cover: TileCover[], physics: ForestPhysics | undefined, trunks: Pick<TrunkList, "add">, trees: boolean)
+export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, layers: TileLayer[], cover: TileCover[], physics: ForestPhysics | undefined, trunks: Pick<TrunkList, "add">, trees: boolean, deadwood: boolean)
 {
     const worker = new Worker(new URL("./world-worker.ts", import.meta.url), { type: "module" });
     const live = new Map<string, { tile: Tile; plant: (distance: number) => void; release: () => void }>();
@@ -68,7 +69,7 @@ export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, 
             bytes = positions.byteLength * 2 + surface.byteLength + lanes.byteLength + damp.byteLength + exposure.byteLength + (span * 2) ** 2 * 6 * 2;
             const solids = trees ? trunkSolids(data.trees, (x, z) => tileHeight(tile, positions, x, z)) : [];
             releases.push(trunks.add(solids.map(({ id, x, z, bottomRadius }) => ({ id, x, z, radius: bottomRadius }))));
-            if (physics) {releases.push(physics.addTile(samples, solids));}
+            if (physics) {releases.push(physics.addTile(samples, deadwood ? [...solids, ...deadwoodSolids(data.deadwood)] : solids));}
         }
         // Estimate resident buffer capacity, excluding shared prototypes and WASM.
         if (trees) {bytes += data.trees.length * 3 * 19 * 4;}
