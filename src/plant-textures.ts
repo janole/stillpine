@@ -70,7 +70,7 @@ function pinna(pen: Pen, random: Random, { x, y, angle, length, breadth, lobes, 
         }
     }
     const [tx, ty] = at(0.96);
-    line(pen, x, y, tx, ty, breadth * 0.13, hsl(hue - 12, 40, light + 9));
+    line(pen, x, y, tx, ty, breadth * 0.13, hsl(hue - 6, 40, light + 3));
 }
 
 function frond(pen: Pen, random: Random, tall: number): void
@@ -100,11 +100,12 @@ function frond(pen: Pen, random: Random, tall: number): void
 
 function blade(pen: Pen, random: Random): void
 {
-    const pairs = 12;
+    const pairs = 11;
     for (let i = pairs - 1; i >= 0; i--)
     {
-        const t = 0.06 + 0.9 * (i / pairs) ** 0.92;
-        const reach = 0.54 * (1 - t) ** 0.9 + 0.02;
+        // Far apart at the bottom and closing up towards the tip.
+        const t = 0.05 + 0.92 * (1 - (1 - i / pairs) ** 1.4);
+        const reach = 0.53 * (1 - t) ** 0.85 + 0.015;
         for (const side of [-1, 1])
         {
             const angle = side * (1.3 - 0.42 * t + 0.07 * (random() - 0.5));
@@ -119,8 +120,8 @@ function blade(pen: Pen, random: Random): void
                     const s = 0.08 + 0.9 * j / parts;
                     for (const half of [-1, 1])
                     {
-                        const length = Math.min(0.105, reach * 0.25) * (1 - s) ** 0.7 + 0.012;
-                        pinna(pen, random, { x: dx * reach * s, y: t + dy * reach * s, angle: angle + half * 1.12, length, breadth: 0.0135, lobes: 6, light: light + 4 * s });
+                        const length = (Math.min(0.074, reach * 0.19) * (1 - s) ** 0.6 + 0.008) * (0.85 + 0.3 * random());
+                        pinna(pen, random, { x: dx * reach * s, y: t + dy * reach * s, angle: angle + half * (1.08 + 0.2 * random()), length, breadth: 0.0118, lobes: 6, light: light * (0.82 + 0.3 * random()) + 5 * s });
                     }
                 }
                 line(pen, 0, t, dx * reach * 0.97, t + dy * reach * 0.97, 0.005, "hsl(64 36% 40%)");
@@ -142,7 +143,7 @@ function sprig(pen: Pen, random: Random, tall: number): void
         for (let i = 0; i < scales; i++)
         {
             const t = 0.1 + 0.9 * i / scales;
-            const bloom = flowers && t > 0.34 && random() < 0.8;
+            const bloom = flowers && t > 0.34 && random() < 0.7;
             const out = angle + (i % 2 ? 1 : -1) * (0.55 + 0.5 * random()) * (bloom ? 1.5 : 1);
             const reach = bloom ? 0.042 : 0.05;
             pen.save();
@@ -152,7 +153,7 @@ function sprig(pen: Pen, random: Random, tall: number): void
             pen.ellipse(0, reach * 0.6, bloom ? 0.021 : 0.012, reach * 0.62, 0, 0, 2 * Math.PI);
             // Many of the bells have already dried to a pale brown.
             pen.fillStyle = !bloom ? hsl(72 + 26 * random(), 26, 22 + 13 * random()) :
-                random() < 0.3 ? hsl(18, 24, 44 + 12 * random()) : hsl(318 + 16 * random(), 28 + 10 * random(), 46 + 14 * random());
+                random() < 0.4 ? hsl(22, 20, 36 + 14 * random()) : hsl(314 + 18 * random(), 16 + 10 * random(), 42 + 16 * random());
             pen.fill();
             pen.restore();
         }

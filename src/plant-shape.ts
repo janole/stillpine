@@ -174,19 +174,19 @@ function bracken(shape: Shape, random: Random, near: boolean, variant: number): 
         // The blade carries on from the stalk and turns over until it lies almost flat.
         const length = 0.52 + 0.18 * random();
         const tilt = 0.55 + 0.25 * random();
-        const blade = (heading: number, reach: number, rise: number, droop: number, rows: number) =>
+        const blade = (heading: number, reach: number, rise: number, droop: number, rows: number, breadth: number) =>
         {
             shape.strip(grow(crook, reach, rows, t => rise - droop * t, () => heading), {
                 side: outward(heading - Math.PI / 2),
-                width: t => reach * 0.98 * Math.max(0.06, Math.min(1, 6 * t + 0.1, 1.1 * (1 - t) + 0.05)),
+                width: t => reach * breadth * Math.max(0.06, Math.min(1, 6 * t + 0.1, 1.1 * (1 - t) + 0.05)),
                 fold: 0.22,
                 shade: t => light * (0.62 + 0.42 * t),
                 crease: near,
             });
         };
-        blade(angle, length, tilt, 0.95, near ? 6 : 3);
+        blade(angle, length, tilt, 0.95, near ? 6 : 3, 0.98);
         // The lowest pair is nearly a frond each and holds the blade up like a tripod.
-        for (const s of [-1, 1]) {blade(angle + s * (1.12 + 0.15 * random()), length * (0.62 + 0.1 * random()), tilt * 0.62, 0.72, near ? 4 : 2);}
+        for (const s of [-1, 1]) {blade(angle + s * (1.12 + 0.15 * random()), length * (0.62 + 0.1 * random()), tilt * 0.62, 0.72, near ? 4 : 2, 0.72);}
     }
 }
 
@@ -321,8 +321,8 @@ export function deadwoodShape(kind: Deadwood["kind"], variant: number, seed: num
     const noise = createNoise2(Math.floor(random() * 1e6));
     const shape = new Shape();
     const bare: number[] = [];
-    const bark = new Color(0.62, 0.57, 0.52);
-    const rot = new Color(0x8a7355);
+    const bark = new Color(0.23, 0.14, 0.085);
+    const rot = new Color(0x6f5c45);
     const sides = 14;
     const put = (p: Vector3, wood: boolean, strength: number, u: number, v: number) =>
     {

@@ -61,7 +61,7 @@ interface Habit
 
 /** What sets the kinds apart whatever the rule. */
 export const habits: Record<PlantKind, Habit> = {
-    fern: { cells: 48, most: 1.9, reach: [18, 36], lean: 0.3 },
+    fern: { cells: 56, most: 2.6, reach: [18, 36], lean: 0.3 },
     bracken: { cells: 40, most: 1.3, reach: [22, 36], lean: 0.1 },
     heather: { cells: 76, most: 4.8, reach: [13, 28], lean: 0.6 },
     lingonberry: { cells: 100, most: 8, reach: [8, 19], lean: 1 },
@@ -108,13 +108,13 @@ export function naturalPlanting(terrain: Terrain): PlantRule
             {
                 // The verge gets the water that runs off the road.
                 const damp = smoothstep(0.42, 0.92, moisture + 0.22 * smoothstep(5, 1, road.edge));
-                const patch = smoothstep(-0.12, 0.34, ferns(x / 7.5, z / 7.5) + 0.28 * edge);
-                return { density: 1.55 * damp * patch * (1 - 0.45 * light) * (1 - bog) * verge * bank, size: (0.62 + 0.45 * patch) * (0.7 + 0.3 * verge) };
+                const patch = smoothstep(-0.14, 0.26, ferns(x / 7.5, z / 7.5) + 0.28 * edge);
+                return { density: 2.5 * damp * patch * (1 - 0.45 * light) * (1 - bog) * verge * bank, size: (0.62 + 0.45 * patch) * (0.7 + 0.3 * verge) };
             }
             case "bracken":
             {
                 const patch = smoothstep(0.06, 0.4, brackens(x / 15, z / 15) + 0.2 * edge);
-                return { density: 1.05 * patch * (0.3 + 0.7 * light) * smoothstep(0, 0.4, moisture) * (1 - bog) * verge * bank, size: 0.7 + 0.35 * patch };
+                return { density: 1.25 * patch * (0.3 + 0.7 * light) * smoothstep(0, 0.4, moisture) * (1 - bog) * verge * bank, size: 0.7 + 0.35 * patch };
             }
             case "heather":
             {
@@ -132,7 +132,7 @@ export function naturalPlanting(terrain: Terrain): PlantRule
             {
                 const damp = smoothstep(0.35, 0.9, moisture);
                 const foot = smoothstep(1.1, 0.15, trunk);
-                return { density: (0.75 * damp * (1 - 0.6 * light) + 1.3 * foot) * smoothstep(-0.5, 0.3, edge) * verge * bank, size: 0.65 + 0.45 * damp };
+                return { density: (1.3 * damp * (1 - 0.6 * light) + 1.9 * foot) * smoothstep(-0.5, 0.3, edge) * verge * bank, size: 0.65 + 0.45 * damp };
             }
         }
     };
@@ -232,7 +232,7 @@ export function packPlants(plants: readonly Plant[]): PlantBatch[]
                 transform.scale.setScalar(scale);
                 const light = 0.8 + 0.4 * tone;
                 // A few of each kind are past their best.
-                const faded = kind === "moss" ? 0 : smoothstep(0.72, 1, age);
+                const faded = kind === "fern" || kind === "bracken" ? smoothstep(0.75, 1, age) : 0;
                 tint.setRGB(light * (1 + 0.75 * faded), light * (1 + 0.1 * faded), light * (1 - 0.2 * faded));
             }) });
         }

@@ -89,6 +89,12 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `?light=rainy&precipitation=rain:0.8&fx=puddles:planar` at the `bend`, from the
   4×4's seat past the opening walk, and under the trees in `grove`.
   Standing water needs `puddles` on: without it the ground is dark and smooth.
+- **Mixed plants.** `?fx=plants:mixed` or `stillpine.setFx("plants:mixed")` adds
+  ferns, bracken, heather, lingonberry, moss cushions, stumps and logs; `001` is
+  the floor without them. `stillpine.plants()` counts what is drawn near and
+  farther off, the tiles held and `waiting`, and the worker's `buildMs` for the
+  last tile. Wait for `waiting` to be 0 after a jump. `&band=plants:far24`
+  brings every plant's limit in.
 - **Lakes.** `stillpine.lake()` names the loaded lake and says how far off its
   bank is, whether it is `ready` and `visible`, and what loading it cost: the
   worker's `buildMs`, then `attachMs` over `attachFrames` with the worst step.

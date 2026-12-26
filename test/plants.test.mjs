@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { deadwoodSolids, isDeadwood } from "../src/deadwood.ts";
+import { createFlattening } from "../src/flattening.ts";
+import { groundGrid } from "../src/ground-grid.ts";
+import { habits, naturalPlanting, packPlants, placePlants, plantKinds, plantReach, plantVariants } from "../src/plant-placement.ts";
+import { deadwoodShape, plantShape } from "../src/plant-shape.ts";
+import { namedViews } from "../src/route.ts";
+import { techniques } from "../src/techniques.ts";
+import { createTerrain } from "../src/terrain.ts";
+import { placeWalkTrees } from "../src/tree-placement.ts";
+import { buildTile, drawnHeight, span, tileAt, tileHeight, treesNear, walkDeadwood } from "../src/world-tile.ts";
+
+// The mixed plants follow the seed alone, agree at the tiles' seams, keep off the road, the water and
+// the trunks, and sit on the drawn ground. The colliders of stumps and logs match what is drawn.
+
+const terrain = createTerrain(1, "shelf");
+const walk = groundGrid(terrain).meshHeight;
+const near = tileAt(terrain, 0, -20);
+const far = tileAt(terrain, 12, 150);
+const place = (tile, rule) => placePlants(terrain, tile, rule, walk);
+const both = [near, far].map(tile => ({ tile, plants: place(tile) }));
+
+test("today's floor stays the default", () =>
+{
+    const plants = techniques.find(({ name }) => name === "plants");
+    assert.equal(plants.default, "001");
+    assert.equal(plants.presets, undefined);
+});
+
+test("plants repeat for a seed and stand clear of road, water and trunks on the drawn ground", () =>
+{
+    assert.deepEqual(both[0].plants, place(near));
+    const height = drawnHeight(terrain, walk);
+    for (const { tile, plants } of both)
+    {
+        const trees = treesNear(terrain, tile);
+        assert.ok(plants.length > 500, `only ${plants.length} plants`);
+        for (const { x, y, z, limit, scale } of plants)
+        {
+            assert.ok(x >= tile.x && z >= tile.z && x < tile.x + span && z < tile.z + span);
+            assert.ok(terrain.roadAt(x, z).edge > 0 && terrain.shore(x, z) > 0);
+            assert.ok(trees.every(tree => Math.hypot(tree.x - x, tree.z - z) > tree.radius));
+            assert.equal(y, height(x, z));
+            assert.ok(limit <= plantReach && scale > 0.2 && scale < 2);
+        }
+    }
+    assert.equal(far.core, false);
+    assert.deepEqual(new Set(both.flatMap(({ plants }) => plants.map(({ kind }) => kind))), new Set(plantKinds));
+});
+
+test("a rule sets density and size kind by kind and leaves the other kinds where they are", () =>
+{
+    const natural = naturalPlanting(terrain);
+    const lush = both[1].plants;
+    const ferns = place(far, (kind, site) => kind === "fern" ? { density: 1, size: 2 } : natural(kind, site));
+    assert.deepEqual(ferns.filter(({ kind }) => kind !== "fern"), lush.filter(({ kind }) => kind !== "fern"));
+    const open = Array.from({ length: 900 }, (_, i) => [far.x + (i % 30 + 0.5) * span / 30, far.z + (Math.floor(i / 30) + 0.5) * span / 30])
+        .filter(([x, z]) => terrain.roadAt(x, z).edge > 0.1 && terrain.shore(x, z) > 0.8).length / 900;
+    const density = ferns.filter(({ kind }) => kind === "fern").length / (span * span * open);
+    assert.ok(density > 0.8 && density < 1.1, `asked for one fern per square metre, got ${density}`);
+    assert.ok(ferns.every(({ kind, scale }) => kind !== "fern" || scale >= 1.4));
+    const everywhere = place(far, kind => ({ density: kind === "moss" ? 99 : 0, size: 1 }));
+    assert.ok(everywhere.every(({ kind }) => kind === "moss"));
+    assert.ok(everywhere.length <= habits.moss.cells ** 2);
+});
+
+test("packed plants keep their roots and lie back with a slope", () =>
+{
+    const batches = packPlants(both[0].plants);
+    assert.equal(batches.reduce((sum, { roots }) => sum + roots.length / 4, 0), both[0].plants.length);
+    const [plant] = both[0].plants;
+    const [dx, dz] = [0.3, -0.2];
+    const [{ matrices }] = packPlants([{ ...plant, scale: 1, slope: [dx, dz] }]);
+    const up = matrices.slice(4, 7);
+    const normal = [-dx, 1, -dz].map(value => value / Math.hypot(dx, 1, dz));
+    assert.ok(up.reduce((sum, value, i) => sum + value * normal[i], 0) > 0.995);
+});
+
+test("shapes are finite, rooted, light and lighter from afar in the same outline", () =>
+{
+    for (const kind of plantKinds)
+    {
+        for (let variant = 0; variant < plantVariants; variant++)
+        {
+            const [full, simple] = [true, false].map(detail => plantShape(kind, variant, 1, detail));
+            for (const shape of [full, simple])
+            {
+                assert.ok(shape.getAttribute("position").array.every(Number.isFinite));
+                assert.ok(shape.getAttribute("normal").array.every(Number.isFinite));
+                shape.computeBoundingBox();
+            }
+            assert.ok(full.index.count / 3 < 1900, `${kind} has ${full.index.count / 3} triangles`);
+            assert.ok(simple.index.count < full.index.count / 2);
+            assert.ok(full.boundingBox.min.y < 0.02);
+            assert.ok(Math.abs(full.boundingBox.max.y - simple.boundingBox.max.y) < 0.06, `${kind} ${variant}`);
+        }
+    }
+});
+
+test("stumps and logs lie clear and their colliders match the drawn shapes", () =>
+{
+    const trees = placeWalkTrees(terrain);
+    const views = Object.values(namedViews(terrain));
+    const wood = walkDeadwood(terrain, trees, walk, views);
+    assert.deepEqual(wood, walkDeadwood(terrain, trees, walk, views));
+    assert.equal(new Set(wood.map(({ id }) => id)).size, wood.length);
+    const solids = deadwoodSolids(wood);
+    assert.ok(solids.every(isDeadwood));
+    for (const [i, { kind, variant, x, y, z, turn, pitch, scale }] of wood.entries())
+    {
+        assert.ok(terrain.roadAt(x, z).edge > 1 && views.every(view => Math.hypot(view.x - x, view.z - z) > 1.5));
+        const solid = solids[i];
+        if (kind === "stump")
+        {
+            assert.equal(y, walk(x, z));
+            continue;
+        }
+        const shape = deadwoodShape(kind, variant, 1);
+        shape.computeBoundingBox();
+        const half = shape.boundingBox.max.x * scale;
+        const tip = [x + Math.cos(turn) * Math.cos(pitch) * half, y + Math.sin(pitch) * half, z - Math.sin(turn) * Math.cos(pitch) * half];
+        assert.ok(Math.abs(Math.hypot(...tip.map((value, k) => value - solid.to[k])) - solid.radii[1]) < 0.08);
+        for (const end of [solid.from, solid.to]) {assert.ok(Math.abs(end[1] - walk(end[0], end[2])) < 0.25);}
+    }
+    const data = buildTile(terrain, far);
+    for (const { kind, x, y, z } of data.deadwood) {assert.ok(kind === "log" || y === tileHeight(far, data.grid.positions, x, z));}
+});
+
+test("the 4x4 flattens ferns but no stone", () =>
+{
+    const flattening = createFlattening();
+    const spots = ["fern", "moss", "stone"].map((kind, i) => ({ id: kind, x: 0, z: 1 + i / 10, kind }));
+    const vehicle = z => ({ x: 0, z, yaw: 0, dimensions: { width: 1.8, length: 4.6 }, wheels: [] });
+    const batches = [{ mesh: { boundingSphere: null }, spots }];
+    flattening.drive(vehicle(0), batches);
+    flattening.drive(vehicle(0.5), batches);
+    assert.deepEqual([...flattening.pressed.keys()], ["fern", "moss"]);
+});

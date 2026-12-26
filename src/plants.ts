@@ -239,24 +239,27 @@ function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, sh
     wetMaterial(wetness, lingonberry, soakedTints.undergrowth, 0.3);
 
     const grain = noiseMap(terrain.seed + 611);
-    const green = (tone: Node<"float">) => mix(palette.swatch("moss", 0x3b4d22, 0x39451f), palette.swatch("moss", 0x8a9440, 0x7d8443), tone);
-    const fuzz = (at: Node<"vec2">) => texture(grain, at.mul(3.1)).r.mul(0.6).add(texture(grain, at.yx.mul(0.7)).r.mul(0.4));
+    const green = (tone: Node<"float">) => mix(palette.swatch("moss", 0x2c3a1a, 0x2a3218), palette.swatch("moss", 0x66742f, 0x5c6330), tone);
+    const fuzz = (at: Node<"vec2">) => texture(grain, at.mul(13)).r.mul(0.55).add(texture(grain, at.yx.mul(1.7)).r.mul(0.45));
     const moss = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 1 });
-    const pile = fuzz(positionWorld.xz.add(positionWorld.y));
+    // Seen from above, but unrolled down the sides, where that alone would smear.
+    const wrapped = positionWorld.xz.add(normalWorld.xz.mul(positionWorld.y.sub(root.y)).mul(1.4));
+    const pile = fuzz(wrapped);
     moss.colorNode = green(smoothstep(0.25, 0.8, pile)).mul(pile.add(0.45));
     moss.positionNode = shrunk(root.w.mul(share));
-    moss.normalNode = transformNormalToView(normalWorld.add(bumps(grain, positionWorld.xz.mul(3.1)).mul(1.3)).normalize());
+    moss.normalNode = transformNormalToView(normalWorld.add(bumps(grain, wrapped.mul(9)).mul(1.1)).normalize());
     wetMaterial(wetness, moss, soakedTints.ground, 0.6);
 
     const dead = new MeshStandardNodeMaterial({ roughness: 0.95 });
     const bare = attribute("bare", "float");
-    const speck = fuzz(positionWorld.xz.add(positionWorld.y.mul(0.8)));
+    const speck = fuzz(wrapped);
+    const patches = texture(grain, positionWorld.xz.mul(0.37)).r;
     const bark = mix(texture(barkTexture(false), uv()).rgb, vec3(speck.mul(0.8).add(0.4)), bare).mul(attribute("color", "vec3"));
     // Moss settles where the rain does, and takes the cut wood last.
-    const settled = smoothstep(0.35, 0.75, normalWorld.y.mul(0.75).add(speck.sub(0.5).mul(1.7)).sub(bare.mul(0.25)).add(0.12));
+    const settled = smoothstep(0.35, 0.75, normalWorld.y.mul(0.7).add(speck.sub(0.5).mul(1.6)).add(patches.sub(0.5).mul(1.4)).sub(bare.mul(0.25)).add(0.05));
     dead.colorNode = mix(bark, green(speck).mul(speck.add(0.5)), settled);
     dead.positionNode = shrunk(root.w);
-    dead.normalNode = transformNormalToView(normalWorld.add(bumps(grain, positionWorld.xz.mul(2.3).add(positionWorld.y)).mul(0.9)).normalize());
+    dead.normalNode = transformNormalToView(normalWorld.add(bumps(grain, wrapped.mul(5)).mul(0.8)).normalize());
     wetMaterial(wetness, dead, soakedTints.pine, 0.45);
 
     const kinds: Record<PlantKind, MeshStandardNodeMaterial> = { fern: leafy("fern", 0.75), bracken: leafy("bracken", 0.6), heather: leafy("heather", 0.6), lingonberry, moss };
@@ -266,9 +269,9 @@ function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, sh
 const white = new Color(1, 1, 1);
 // Linear multipliers under the browner palette, as for the grass in floor.ts.
 const browned = {
-    fern: new Color(0.92, 0.84, 0.86),
-    bracken: new Color(1, 0.84, 0.82),
-    heather: new Color(0.95, 0.84, 0.86),
+    fern: new Color(0.62, 0.5, 0.78),
+    bracken: new Color(0.66, 0.5, 0.72),
+    heather: new Color(0.72, 0.62, 0.62),
     lingonberry: new Color(0.95, 0.84, 0.9),
 };
 
