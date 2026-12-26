@@ -12,6 +12,6 @@ addEventListener("message", (event: MessageEvent<{ seed: number; bed: BedProfile
     const data = buildTile(terrain, tile, gravel);
     const { grid, roots } = data;
     const transfer = [roots.buffer];
-    if (grid) {transfer.push(grid.positions.buffer, grid.samples.heights.buffer, grid.surface.buffer, grid.damp.buffer, grid.exposure.buffer, grid.normals.buffer);}
+    if (grid) {transfer.push(grid.positions.buffer, grid.samples.heights.buffer, grid.surface.buffer, grid.lanes.buffer, grid.damp.buffer, grid.exposure.buffer, grid.normals.buffer);}
     postMessage(data, { transfer });
 });

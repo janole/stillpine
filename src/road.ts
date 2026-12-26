@@ -4,13 +4,15 @@ import { Color, DataTexture, IcosahedronGeometry, InstancedMesh, LinearFilter, L
 import { roadStoneSolids } from "./forest-solids.ts";
 import { gravelPixels, placeStones, stoneRotation } from "./gravel.ts";
 import type { Layer } from "./layer.ts";
+import type { WetSurfaces } from "./wet-surfaces.ts";
+import { soakedTints, wetMaterial } from "./wet-surfaces.ts";
 
 // Dress the terrain itself so tyre wear and wetness follow the depressions under the walker.
 
 /** Gravel, wheel tracks and loose stones on the shared ground. */
 export const roadLayer: Layer = {
     name: "road",
-    add: ({ scene, terrain, ground, solids, conditions, edits }) =>
+    add: ({ scene, terrain, ground, solids, conditions, edits, wetness }) =>
     {
         if (!ground) {return undefined;}
         const surface = attribute("surface", "vec4");
@@ -24,6 +26,7 @@ export const roadLayer: Layer = {
         const edge = surface.x.add(breakup);
         const cover = smoothstep(-0.49, 0.38, edge).oneMinus();
         ground.roadCover = cover;
+        ground.chips = chips.r;
         const track = smoothstep(0.05, 0.95, surface.y.add(breakup));
         const wet = smoothstep(0.32, 0.9, surface.z.add(breakup).add(mottling.mul(0.16)));
         const loose = track.mul(-0.62).add(1);
@@ -48,7 +51,7 @@ export const roadLayer: Layer = {
         conditions.watch(({ daylight }) => { sky.value.setRGB(...daylight.sky.horizon); });
         ground.material.emissiveNode = sky.rgb.mul(grazing).mul(wet.pow(2)).mul(0.13);
         const stones = placeStones(terrain, ground.meshHeight);
-        const batch = stoneMesh(stones, map);
+        const batch = stoneMesh(stones, map, wetness);
         const lay = () => { batch.lay(stones.filter(({ id }) => !edits.of(id))); };
         lay();
         scene.add(batch.mesh);
@@ -72,12 +75,13 @@ function gravelMap(seed: number): DataTexture
     return map;
 }
 
-function stoneMesh(stones: ReturnType<typeof placeStones>, map: DataTexture)
+function stoneMesh(stones: ReturnType<typeof placeStones>, map: DataTexture, wetness: WetSurfaces)
 {
     const material = new MeshStandardNodeMaterial({ roughness: 0.83, flatShading: true });
     const mineral = texture(map, positionWorld.xz.mul(2.4));
     const contact = smoothstep(0.1, 0.64, positionGeometry.y).mul(0.64).add(0.36);
     material.colorNode = mix(color(0x897664), color(0x807e7b), mineral.a).mul(contact).mul(mineral.r.mul(0.6).add(0.72));
+    wetMaterial(wetness, material, soakedTints.stone, 0.4);
     const mesh = new InstancedMesh(new IcosahedronGeometry(1), material, stones.length);
     const transform = new Object3D();
     const tint = new Color();

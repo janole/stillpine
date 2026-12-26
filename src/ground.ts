@@ -1,11 +1,12 @@
-import { attribute, color, mix, mx_noise_float, positionWorld, smoothstep } from "three/tsl";
+import { attribute, color, mix, mx_noise_float, positionLocal, positionWorld, smoothstep } from "three/tsl";
 import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial } from "three/webgpu";
 
 import { groundGrid } from "./ground-grid.ts";
 import { discard } from "./instances.ts";
-import type { Layer, LayerContext } from "./layer.ts";
+import type { GroundChannels, GroundFinish, Layer, LayerContext } from "./layer.ts";
+import { groundFinishes } from "./layer.ts";
 import type { Tile } from "./world-tile.ts";
-import { horizon, intervals, tileAt, tilePoint } from "./world-tile.ts";
+import { horizon, intervals, shelterAround, tileAt, tilePoint } from "./world-tile.ts";
 
 // One continuous surface. Later layers can dress the same material without an overlapping mesh.
 
@@ -14,7 +15,7 @@ export const groundLayer: Layer = {
     name: "ground",
     add: context =>
     {
-        const { positions, surface, indices, locate, meshHeight } = groundGrid(context.terrain);
+        const { positions, surface, lanes, indices, locate, meshHeight } = groundGrid(context.terrain);
         const geometry = new BufferGeometry();
         geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
         geometry.setAttribute("surface", new Float32BufferAttribute(surface, 4));
@@ -46,7 +47,37 @@ export const groundLayer: Layer = {
             fields.set(name, size);
             for (const tile of tiles.values()) {empty(tile.geometry, name, size);}
         };
-        context.ground = { material, geometry, meshHeight, drawn, addField };
+        const addLanes = () =>
+        {
+            if (geometry.hasAttribute("lane")) {return false;}
+            const shelter = shelterAround(context.terrain);
+            const values = new Float32Array(positions.length);
+            for (let i = 0; i < values.length; i += 3)
+            {
+                values.set([lanes[i / 3 * 2] ?? 0, lanes[i / 3 * 2 + 1] ?? 0, shelter(positions[i] ?? 0, positions[i + 2] ?? 0)], i);
+            }
+            geometry.setAttribute("lane", new BufferAttribute(values, 3));
+            return true;
+        };
+        const finishes = new Map<typeof groundFinishes[number], GroundFinish>();
+        let base: GroundChannels | undefined;
+        const ground: NonNullable<LayerContext["ground"]> = { material, geometry, meshHeight, drawn, addField, addLanes, treat: (name, finish, addedField = false) =>
+        {
+            base ??= { colorNode: material.colorNode, roughnessNode: material.roughnessNode, normalNode: material.normalNode };
+            if (finishes.get(name) === finish) {return;}
+            if (finish) {finishes.set(name, finish);}
+            else {finishes.delete(name);}
+            const active = groundFinishes.flatMap(known => finishes.get(known) ?? []);
+            ground.finish = active.length ? (channels, position = positionLocal) =>
+                active.reduce((all, next) => next(all, all.positionNode), { ...channels, positionNode: position }) : undefined;
+            if (ground.refresh) {ground.refresh(addedField);}
+            else
+            {
+                Object.assign(material, { positionNode: null }, ground.finish?.(base) ?? base);
+                material.needsUpdate = true;
+            }
+        } };
+        context.ground = ground;
         const mesh = new Mesh(geometry, material);
         mesh.receiveShadow = true;
         context.scene.add(mesh);
@@ -56,6 +87,7 @@ export const groundLayer: Layer = {
             const buffer = new BufferGeometry();
             buffer.setAttribute("position", new BufferAttribute(grid.positions, 3));
             buffer.setAttribute("surface", new BufferAttribute(grid.surface, 4));
+            buffer.setAttribute("lane", new BufferAttribute(grid.lanes, 3));
             buffer.setAttribute("moisture", new BufferAttribute(grid.damp, 1));
             buffer.setAttribute("exposure", new BufferAttribute(grid.exposure, 1));
             buffer.setIndex(new BufferAttribute(triangles.slice(), 1));

@@ -32,6 +32,8 @@ export interface RoadSample extends Alignment
 {
     /** Signed distance from the broken gravel edge, positive outside. */
     edge: number;
+    /** Metres across the road from the middle between the two wheel tracks. */
+    lane: number;
     /** Wheel compaction and local pooling, each from zero to one. */
     track: number;
     damp: number;
@@ -158,7 +160,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
         const margin = distance - halfWidth;
         if (margin >= 2)
         {
-            return { ...alignment, edge: margin, track: 0, damp: 0, growth: 1, offset: 0 };
+            return { ...alignment, edge: margin, lane: side, track: 0, damp: 0, growth: 1, offset: 0 };
         }
 
         const edge = margin - (1 - smoothstep(1, 2, margin)) *
@@ -176,7 +178,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
         const ripple = condition === "washboard" ? 0.045 * Math.sin(along * Math.PI * 1.25) : 0;
         const offset = (shoulder - crown - rut * track - 0.024 * damp + ripple) * (1 - smoothstep(0.15, 1.35, edge));
         const growth = (1 - track) * (0.045 + 0.955 * smoothstep(-0.75, 0.45, edge));
-        return { ...alignment, edge, track, damp, growth, offset };
+        return { ...alignment, edge, lane: side - axle, track, damp, growth, offset };
     };
 
     // The lake sits ahead and to the right of the end of the walk, below the road.

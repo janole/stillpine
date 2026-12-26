@@ -90,6 +90,9 @@ import { walkGround } from "./walk-ground.ts";
 import type { Pose, Trunk, Walker } from "./walker.ts";
 import { eyeHeight, eyePosition, simpleWalker } from "./walker.ts";
 import { depthBelow } from "./water-optics.ts";
+import { wetGroundLayer } from "./wet-ground.ts";
+import { wetSurfaces } from "./wet-surfaces.ts";
+import { createWetness, toWetness } from "./wetness.ts";
 import type { WorldMap } from "./world-map.ts";
 
 // Starts the renderer, builds the scene from one seeded terrain, and runs the frame loop that
@@ -242,6 +245,10 @@ interface CheckHandle
     /** What falls and how hard, and changing it as the menu does: `setPrecipitation("rain", 0.3)`. */
     precipitation: () => Precipitation;
     setPrecipitation: (kind: Precipitation["kind"], intensity?: number) => void;
+    /** How wet the open ground is, from 0 to 1. */
+    wetness: () => number;
+    /** Holds a wetness from 0 to 1, or follows the rain again without one. */
+    setWetness: (level?: number) => void;
     /** The technique switchboard: the preset, and each technique's option and band edges. */
     fx: () => FxState;
     /** The changes to the seeded forest, in order. */
@@ -270,7 +277,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, puddlesLayer, probesLayer, axeLayer, rainLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, probesLayer, axeLayer, rainLayer];
 
 declare global
 {
@@ -362,7 +369,9 @@ try
     };
     const conditions = createConditions(settings.light, makeAir);
     const weather = createWeather(settings.precipitation);
-    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, weather, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids, curves: new Map() };
+    const wetness = createWetness(weather.rain(), settings.wetness);
+    const surfaces = wetSurfaces(wetness, fx);
+    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids, curves: new Map() };
     const stand: Trunk[] = trees.map(tree => ({ id: tree.id, x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunkList = createTrunkList(edits);
     if (active.includes(treesLayer)) {trunkList.add(stand);}
@@ -499,7 +508,12 @@ try
     {
         if (canRecover()) {controls.release();}
         if (driving?.occupied()) {driving.right(road);}
-        else {free(startPose(terrain));}
+        else
+        {
+            // A fresh scene, unlike a rain that stops, is as wet as its weather keeps it.
+            wetness.settle(weather.rain());
+            free(startPose(terrain));
+        }
     };
     const vehicleName = kind === "offroad" ? "4×4" : kind ?? "";
     const abilities = { vehicle: driving && vehicleName, offroad: kind === "offroad", map: !!worldMap, hud: !!hud, axe: !!axe && axeOut() };
@@ -702,6 +716,7 @@ try
         const frame: LayerFrame = { eye: [x, y, z], time: clock, vehicle, impacts: impacts?.frame(), felling: felling?.frame(), axe: axe?.frame() };
         for (const { speed, radius } of frame.impacts?.snaps ?? []) {sound.crack(speed, radius);}
         if (frame.felling) {sound.felling(frame.felling, held);}
+        surfaces.update();
         for (const update of updates) {update(frame);}
         water.update(frame, step);
         const scripted = mode === "route" || !!vehicle?.scripted;
@@ -780,6 +795,12 @@ try
         setLight,
         precipitation: weather.current,
         setPrecipitation,
+        wetness: surfaces.level,
+        setWetness: level =>
+        {
+            wetness.hold(level === undefined ? undefined : toWetness(level));
+            redraw();
+        },
         fx: fx.state,
         edits: () => ({ version: placementVersion, changes: edits.list(), code: encodeEdits(terrain.seed, edits.list()), place, refused }),
         impacts: impacts?.state,
@@ -857,7 +878,11 @@ try
         const activity = controls.takeActivity();
         const button = controls.takeSwing();
         if (axe && (mode !== "free" || driving?.occupied() || !axeOut())) {axe.putAway();}
-        if (!paused) {clock += step;}
+        if (!paused)
+        {
+            clock += step;
+            wetness.advance(step, weather.rain());
+        }
         if (driving?.occupied())
         {
             controls.takeLook();

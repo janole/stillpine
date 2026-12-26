@@ -64,8 +64,8 @@ export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, 
         let bytes = 0;
         if (grid)
         {
-            const { positions, samples, surface, damp, exposure } = grid;
-            bytes = positions.byteLength * 2 + surface.byteLength + damp.byteLength + exposure.byteLength + (span * 2) ** 2 * 6 * 2;
+            const { positions, samples, surface, lanes, damp, exposure } = grid;
+            bytes = positions.byteLength * 2 + surface.byteLength + lanes.byteLength + damp.byteLength + exposure.byteLength + (span * 2) ** 2 * 6 * 2;
             const solids = trees ? trunkSolids(data.trees, (x, z) => tileHeight(tile, positions, x, z)) : [];
             releases.push(trunks.add(solids.map(({ id, x, z, bottomRadius }) => ({ id, x, z, radius: bottomRadius }))));
             if (physics) {releases.push(physics.addTile(samples, solids));}

@@ -21,6 +21,7 @@ import type { TileCover, TileLayer } from "./stream.ts";
 import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import type { Pose } from "./walker.ts";
+import type { WetSurfaces } from "./wet-surfaces.ts";
 
 // The one seam every feature enters the scene through. A feature module exports a `Layer`; main.ts
 // lists them in one place, so replacing a feature means pointing its entry at another module that
@@ -33,6 +34,12 @@ export interface GroundChannels
     roughnessNode: Node<"float"> | null;
     normalNode: Node<"vec3"> | null;
 }
+
+/** Changes the finished ground, whichever scans or dense copy it wears. */
+export type GroundFinish = (base: GroundChannels, position?: Node<"vec3">) => GroundChannels & { positionNode: Node<"vec3"> };
+
+/** The treatments of the finished ground, in the order they apply. */
+export const groundFinishes = ["wetness", "puddles"] as const;
 
 /** What a layer is built from: the scene, the shared world data and the address settings. */
 export interface LayerContext
@@ -48,6 +55,8 @@ export interface LayerContext
     conditions: Conditions;
     /** What falls from the sky and how hard, whatever the light. `weather.rain()` is 0 while it is dry. */
     weather: Weather;
+    /** How wet the open ground is, whether or not it rains now. */
+    wetness: WetSurfaces;
     sceneCopy: View["sceneCopy"];
     scans?: Scans["sets"];
     terrain: Terrain;
@@ -63,10 +72,16 @@ export interface LayerContext
         needles?: Node<"float">;
         /** Extend the resident ground, supplying zeros on the coarser streamed tiles. */
         addField: (name: string, values: Float32Array, size: number) => void;
-        /** Reapply a surface treatment after switching scans or rebuilding the dense copy. */
-        finish?: (base: GroundChannels, position?: Node<"vec3">) => GroundChannels & { positionNode: Node<"vec3"> };
+        /** The gravel's own brightness from 0 to 1, whose dark gaps lie lowest; absent with the road disabled. */
+        chips?: Node<"float">;
+        /** Sets or removes one treatment. Call it once every layer that dresses the ground is built. */
+        treat: (name: typeof groundFinishes[number], finish: GroundFinish | undefined, addedField?: boolean) => void;
+        /** All treatments in force as one, for whoever switches scans or rebuilds the dense copy. */
+        finish?: GroundFinish;
         refresh?: (addedField: boolean) => void;
         geometry: BufferGeometry;
+        /** Gives the resident ground its `lane` attribute, which streamed tiles bring along: metres across the road from between the wheel tracks, metres along it, and the crowns' shelter from the rain. False if it was there. */
+        addLanes: () => boolean;
         meshHeight: (x: number, z: number) => number;
         /** The drawn triangle at a point, on the walk or a streamed tile, or nothing while no ground is loaded there. */
         drawn: (x: number, z: number) => GroundPoint & { geometry: BufferGeometry } | undefined;

@@ -13,6 +13,7 @@ import { isViewName } from "./route.ts";
 import { eyeHeight } from "./walker.ts";
 import type { WaterConditions } from "./water.ts";
 import { readWater, waterSearch } from "./water.ts";
+import { readWetness } from "./wetness.ts";
 
 // What the address asks for, so any frame can be reproduced from a link: `?seed=` picks the
 // world, `?view=` one of the named views, `?route` the scripted walk (`?route=back` walks it from
@@ -32,7 +33,7 @@ import { readWater, waterSearch } from "./water.ts";
 // CSS pixel (the menu switches these three). `?vehicle=` names what to drive (driving.ts reads it);
 // without it the 4×4 stands beside the road, except at a named view or on the scripted walk.
 // `?light=morning` swaps the overcast for a low sun and mist, `rainy` for a dark sky and thick haze
-// (daylight.ts). `?precipitation=rain` lets it rain in any of them, `rain:0.3` more lightly (precipitation.ts), and `?shafts=off` leaves out the morning's beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
+// (daylight.ts). `?precipitation=rain` lets it rain in any of them, `rain:0.3` more lightly (precipitation.ts), `?wetness=0.7` holds the ground at a wetness instead of following the rain (wetness.ts), and `?shafts=off` leaves out the morning's beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
 // or `off` how much of it shows; the H key writes that one. `?hudmap=off` leaves its map out and
 // `?hudsize=90` scales it in percent. The menu (menu-settings.ts) changes all of these. Pure, for the Node tests.
 
@@ -96,6 +97,8 @@ export interface Settings
     light: DaylightName;
     /** What falls from the sky and how hard, which the menu changes. */
     precipitation: Precipitation;
+    /** A level the ground's wetness is held at; undefined follows the rain. */
+    wetness: number | undefined;
     /** Whether beams of sunlight show in the mist. */
     shafts: boolean;
     /** How the HUD looks and how much of it shows. */
@@ -151,6 +154,7 @@ export function readSettings(search: string): Settings
         shadowMapSize: shadowMapSizes.includes(mapSize) ? mapSize : 2048,
         light,
         precipitation: readPrecipitation(query.get("precipitation")),
+        wetness: readWetness(query.get("wetness")),
         shafts: query.get("shafts") !== "off",
         look: readLook(query.get("look")),
         hud: readMode(query.get("hud")),

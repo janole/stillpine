@@ -1,5 +1,5 @@
 import { cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, cameraWorldMatrix, getScreenPosition, getViewPosition, screenUV, texture, vec2, vec4, viewportDepthTexture, viewportSharedTexture } from "three/tsl";
-import type { Box3, Mesh, Node, Texture, ToneMapping } from "three/webgpu";
+import type { Box3, Node, Object3D, Texture, ToneMapping } from "three/webgpu";
 import { Frustum, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, PerspectiveCamera, Plane, QuadMesh, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
 
 import type { Backend, BackendRequest } from "./backend.ts";
@@ -34,8 +34,8 @@ export interface View
     setPixelLimit: (limit: number | undefined) => void;
     /** Sets the tone mapping and exposure every frame is drawn with. */
     setLook: (look: Look) => void;
-    /** Registers a horizontal mirror. */
-    addMirror: (surface: Mesh) => Mirror | undefined;
+    /** Registers a horizontal mirror: a mesh, or a group of them with one reflection. */
+    addMirror: (surface: Object3D) => Mirror | undefined;
     /** Capture linear colour and depth before a transparent draw when supported. */
     sceneCopy: () => SceneCopy | undefined;
     /** Draws a node over the whole view into a small linear texture before every frame, until disposed. Nothing when the device can't. */
@@ -100,7 +100,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
     const camera = new PerspectiveCamera(fov, 1, 0.05, 2000);
 
     camera.coordinateSystem = renderer.coordinateSystem;
-    const mirrors = new Map<Mesh, () => void>();
+    const mirrors = new Map<Object3D, () => void>();
     const passes = new Set<ReturnType<typeof screenPass>>();
     let pixelLimit: number | undefined;
     const resize = (): void =>
@@ -237,7 +237,7 @@ export function mirrorCamera(eye: PerspectiveCamera, mirror: PerspectiveCamera, 
     mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
 }
 
-function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, surface: Mesh, mirrors: ReadonlyMap<Mesh, () => void>)
+function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, surface: Object3D, mirrors: ReadonlyMap<Object3D, () => void>)
 {
     const target = new RenderTarget(1, 1, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
     const mirror = new PerspectiveCamera();

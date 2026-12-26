@@ -4,6 +4,7 @@ import { groundGrid } from "./ground-grid.ts";
 import { bankExposure } from "./lakebed-placement.ts";
 import type { Lake } from "./lakes.ts";
 import { createRandom, smoothstep } from "./noise.ts";
+import { shelterField } from "./shelter.ts";
 import { windFetch } from "./shoaling.ts";
 import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
@@ -67,6 +68,8 @@ function ground(terrain: Terrain, tile: Tile, gravel: boolean)
     const exposure = new Float32Array(side * side);
     const lake = terrain.lakeAt(tile.x + span / 2, tile.z + span / 2);
     const exposed = sedimentExposure(lake, windAt(lake), gravel);
+    const lanes = new Float32Array(side * side * 3);
+    const shelter = shelterAround(terrain);
     const normals = new Float32Array(positions.length);
     const moisture = moistureField(terrain);
     for (let j = 0; j < side; j++)
@@ -80,6 +83,7 @@ function ground(terrain: Terrain, tile: Tile, gravel: boolean)
             const k = i + j * side;
             positions.set([x, height, z], k * 3);
             surface.set([road.edge, road.track, road.damp, shore], k * 4);
+            lanes.set([road.lane, road.along, shelter(x, z)], k * 3);
             damp[k] = moisture(x, z, shore);
             if (shore < 5) {exposure[k] = exposed(x, height, z, shore);}
         }
@@ -98,7 +102,7 @@ function ground(terrain: Terrain, tile: Tile, gravel: boolean)
         }
     }
     const samples = { heights, count, spacing: 0.5, origin: { x: tile.x, z: tile.z } };
-    return { samples, positions, surface, damp, exposure, normals };
+    return { samples, positions, surface, lanes, damp, exposure, normals };
 }
 
 /** The triangle of a tile's drawn grid under a point inside it. */
@@ -180,6 +184,21 @@ export function treesAround(terrain: Terrain, { x, z, radius }: Lake, reach: num
         }
     }
     return [...core ? placeWalkTrees(terrain) : [], ...trees].filter(near);
+}
+
+// A tile's crowns reach over its neighbours, which soon need the same stand themselves.
+const shelters = new WeakMap<Terrain, ReturnType<typeof shelterField>>();
+
+/** The crowns' shelter over any point, from the walk's stand and the tiles'. */
+export function shelterAround(terrain: Terrain): (x: number, z: number) => number
+{
+    const known = shelters.get(terrain) ?? shelterField(span, terrain.core, (x, z) =>
+    {
+        const tile = tileAt(terrain, x, z);
+        return tile.core ? undefined : tileTrees(terrain, tile);
+    }, () => placeWalkTrees(terrain));
+    shelters.set(terrain, known);
+    return known;
 }
 
 function tileTrees(terrain: Terrain, tile: Tile)
