@@ -141,6 +141,14 @@ export const techniques: readonly Technique[] = [
         live: true,
     },
     {
+        name: "spray",
+        label: "Wheel spray",
+        options: ["off", "on"],
+        labels: { off: "none", on: "dust, grit and water" },
+        default: "off",
+        live: true,
+    },
+    {
         name: "nearSoil",
         label: "Near soil",
         options: ["normal", "parallax", "displaced"],

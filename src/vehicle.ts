@@ -32,6 +32,20 @@ export interface DriverInput
     handbrake: boolean;
 }
 
+/** Where a tyre meets the ground, the level direction it rolls in (`ax`, `az`) and its motion in m/s. */
+export interface TreadContact
+{
+    x: number;
+    y: number;
+    z: number;
+    ax: number;
+    az: number;
+    /** The wheel's speed over the ground, its tread's speed around the hub, and its slide to the right. */
+    road: number;
+    speed: number;
+    drift: number;
+}
+
 export const released: DriverInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 
 /** The automatic transmission display shared by the instruments and telemetry. */
@@ -187,6 +201,7 @@ export function createVehicle(physics: ForestPhysics, terrain: Terrain, kind: Ve
                 const point = contact ? wheel.GetContactPosition() : undefined;
                 let slip = 0;
                 let scrub = 0;
+                let tread: TreadContact | undefined;
                 if (point)
                 {
                     const longitudinal = wheel.GetContactLongitudinal();
@@ -197,9 +212,15 @@ export function createVehicle(physics: ForestPhysics, terrain: Terrain, kind: Ve
                     const sliding = wheel.GetAngularVelocity() * radius - roadSpeed;
                     slip = sliding / Math.max(1, Math.abs(roadSpeed));
                     scrub = Math.hypot(sliding, velocity.Dot(lateral) - ground.Dot(lateral));
+                    const level = Math.max(1e-3, Math.hypot(longitudinal.GetX(), longitudinal.GetZ()));
+                    const [ax, az] = [longitudinal.GetX() / level, longitudinal.GetZ() / level];
+                    tread = {
+                        x: point.GetX(), y: point.GetY(), z: point.GetZ(), ax, az, road: roadSpeed, speed: roadSpeed + sliding,
+                        drift: velocity.GetZ() * ax - velocity.GetX() * az,
+                    };
                 }
                 const impulse = contact ? wheel.GetLongitudinalLambda() : 0;
-                return { label, ...wheelPose(entry), slip, scrub, impulse, surface: point ? wheelSurface(terrain, point.GetX(), point.GetZ()).name : "air" };
+                return { label, ...wheelPose(entry), slip, scrub, tread, impulse, surface: point ? wheelSurface(terrain, point.GetX(), point.GetZ()).name : "air" };
             }),
         };
     };

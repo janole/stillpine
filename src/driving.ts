@@ -68,8 +68,17 @@ export function exitPose(terrain: Terrain, trunks: readonly Trunk[], at: Pose, k
     return undefined;
 }
 
-/** A single vehicle and the transitions between parked, manual and replay. Replays and road recovery use the road's start wherever it is `parked`. */
-export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: readonly Trunk[], kind: VehicleKind, parked?: Pose)
+/** One physics step while driving: the state it starts from, the physics clock, and the `run` that a reset or a seek begins. */
+export interface VehicleStep
+{
+    read: () => VehicleState;
+    seconds: number;
+    stepSeconds: number;
+    run: number;
+}
+
+/** A single vehicle and the transitions between parked, manual and replay. Replays and road recovery use the road's start wherever it is `parked`. `listeners` hear of every step while driving. */
+export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: readonly Trunk[], kind: VehicleKind, parked?: Pose, listeners: readonly ((step: VehicleStep) => void)[] = [])
 {
     const start = { ...terrain.roadPoint(terrain.walk.start + 3.5), pitch: 0 };
     const recovery = kind === "offroad" ? wagonRecovery(terrain, trunks, start) : undefined;
@@ -151,6 +160,7 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
     const beforeStep = () =>
     {
         previous = vehicle.motion();
+        for (const listener of listeners) {listener({ read: vehicle.state, seconds: physics.steps() * physics.stepSeconds, stepSeconds: physics.stepSeconds, run });}
         if (recovery && physics.steps() % 6 === 0) {recovery.remember(previous, vehicle.angularSpeed());}
         const { bounds } = terrain;
         if (Math.max(Math.abs(previous.x - bounds.x), Math.abs(previous.z - bounds.z)) >= bounds.radius - 12)
@@ -217,7 +227,7 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
         const seconds = (physics.steps() + blend) * physics.stepSeconds;
         return {
             ...state, camera, occupied, scripted: ticks !== undefined, reference,
-            dimensions: vehicles[kind], run, running, seconds, throttle: input.throttle, handbrake: input.handbrake,
+            dimensions: vehicles[kind], run, running, seconds, stepSeconds: physics.stepSeconds, throttle: input.throttle, handbrake: input.handbrake,
         };
     };
     return {

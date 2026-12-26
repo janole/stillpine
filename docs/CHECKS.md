@@ -89,6 +89,13 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `?light=rainy&precipitation=rain:0.8&fx=puddles:planar` at the `bend`, from the
   4×4's seat past the opening walk, and under the trees in `grove`.
   Standing water needs `puddles` on: without it the ground is dark and smooth.
+- **Wheel spray.** `?fx=spray:on` or `stillpine.setFx("spray:on")` lets the
+  tyres throw dust on dry gravel, grit and drops on a wet road, and fans of
+  water from the puddles and the ford. `stillpine.spray()` counts the flecks and
+  clouds in the air and all pieces `thrown` since the last reset. Look at
+  `?view=spruces&vehicle=offroad&light=rainy&precipitation=rain:0.8&fx=puddles:planar,stretch:dense,spray:on`
+  from 30 to 60 km/h in both cameras; the ford lies on the lake's southern
+  causeway. The counts fall to 0 within five seconds of stopping and at R.
 - **Mixed plants.** `?fx=plants:mixed` or `stillpine.setFx("plants:mixed")` adds
   ferns, bracken, heather, lingonberry, moss cushions, stumps and logs; `001` is
   the floor without them. `stillpine.plants()` counts what is drawn near and
