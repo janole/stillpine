@@ -25,6 +25,14 @@ import type { Pose } from "./walker.ts";
 // lists them in one place, so replacing a feature means pointing its entry at another module that
 // honours the same contract, and `?off=` / `?on=` switch layers by name for comparisons.
 
+/** Ground channels shared by the resident mesh and its dense copy. */
+export interface GroundChannels
+{
+    colorNode: Node<"vec3">;
+    roughnessNode: Node<"float"> | null;
+    normalNode: Node<"vec3"> | null;
+}
+
 /** What a layer is built from: the scene, the shared world data and the address settings. */
 export interface LayerContext
 {
@@ -45,11 +53,16 @@ export interface LayerContext
     waterLevel: Node<"float">;
     /** Base material supplied by the ground layer for subsequent surface treatments. */
     ground?: {
-        material: MeshStandardNodeMaterial & { colorNode: Node<"vec3">; normalNode: Node<"vec3"> | null; roughnessNode: Node<"float"> | null };
+        material: MeshStandardNodeMaterial & GroundChannels;
         /** Coverage at the broken gravel edge, absent with the road disabled. */
         roadCover?: Node<"float">;
         /** Filtered litter strokes for sheltered deposits along the bank. */
         needles?: Node<"float">;
+        /** Extend the resident ground, supplying zeros on the coarser streamed tiles. */
+        addField: (name: string, values: Float32Array, size: number) => void;
+        /** Reapply a surface treatment after switching scans or rebuilding the dense copy. */
+        finish?: (base: GroundChannels, position?: Node<"vec3">) => GroundChannels & { positionNode: Node<"vec3"> };
+        refresh?: (addedField: boolean) => void;
         geometry: BufferGeometry;
         meshHeight: (x: number, z: number) => number;
         /** The drawn triangle at a point, on the walk or a streamed tile, or nothing while no ground is loaded there. */

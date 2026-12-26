@@ -96,6 +96,15 @@ export const techniques: readonly Technique[] = [
         live: false,
     },
     {
+        name: "puddles",
+        label: "Road puddles",
+        options: ["off", "probe", "ssr", "planar"],
+        labels: { probe: "sky probe", ssr: "screen space", planar: "nearest mirror" },
+        default: "off",
+        band: { near: 12, far: 30 },
+        live: true,
+    },
+    {
         name: "nearSoil",
         label: "Near soil",
         options: ["normal", "parallax", "displaced"],
@@ -138,9 +147,14 @@ export const techniques: readonly Technique[] = [
 ];
 
 /** Loading the maps once makes both scan modes and the procedural comparison live. */
-export function groundTechniques(loaded: boolean): readonly Technique[]
+export function groundTechniques(loaded: boolean, floatTargets = true): readonly Technique[]
 {
-    return loaded ? techniques.map(t => t.name === "tiling" ? { ...t, live: true } : t) : techniques;
+    return techniques.map(t =>
+    {
+        if (loaded && t.name === "tiling") {return { ...t, live: true };}
+        if (!floatTargets && t.name === "puddles") {return { ...t, webgl: { ssr: "probe", planar: "probe" } };}
+        return t;
+    });
 }
 
 /** All presets stay procedural unless a scan treatment or an explicit preload is requested. */

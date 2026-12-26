@@ -59,6 +59,7 @@ import { createPalette } from "./palette.ts";
 import type { Probe } from "./physics.ts";
 import { recapture } from "./pointer-lock.ts";
 import { probesLayer } from "./probes.ts";
+import { puddlesLayer } from "./puddles.ts";
 import { roadsidePose } from "./recovery.ts";
 import { reedsLayer } from "./reeds.ts";
 import type { View } from "./renderer.ts";
@@ -263,7 +264,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, probesLayer, axeLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, roadLayer, lakebedLayer, treesLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, puddlesLayer, probesLayer, axeLayer];
 
 declare global
 {
@@ -336,7 +337,7 @@ try
         delete choice.options.scans;
         console.warn("Using procedural materials after scan preload failed", error);
     }) : undefined;
-    const fx = createBoard(groundTechniques(!!scans), choice, view.backend);
+    const fx = createBoard(groundTechniques(!!scans, view.floatTargets), choice, view.backend);
     const fxAddress = (): string => `${location.pathname}${fxSearch(techniques, location.search, fx.choice())}${location.hash}`;
     fx.onChange(() => { history.replaceState(history.state, "", fxAddress()); });
     const palette = createPalette(fx, settings.forest);

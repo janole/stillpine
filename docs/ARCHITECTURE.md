@@ -154,6 +154,8 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/soil.ts` - the scanned ground's distance bands: displaced near, parallax between, flat far, and the triplanar banks.
 - `src/soil-patch.ts` - the dense mesh around the walker that the near band displaces, cut from the drawn triangles.
 - `src/road.ts` - gravel shading, damp wheel tracks and instanced stones. `?off=road` leaves the terrain profile intact.
+- `src/hollows.ts` - fills connected wheel-track depressions to their lowest outlet on the resident ground mesh.
+- `src/puddles.ts` - muddy gravel, breeze ripples and live sky, screen-space or nearest-pool planar reflections.
 - `src/tree-placement.ts` - seeded tree footprints, kept off the road, clearing and sightlines.
 - `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail.
 - `src/wreckage.ts` - a stand's young trees that gave way: broken ones in five instanced meshes, flattened ones merged, and a mesh of its own for each stem leaning right now.
