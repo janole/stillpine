@@ -15,7 +15,7 @@ export const techniques: readonly Technique[] = [
         labels: { off: "off", single: "one 80 m map", cascades: "three cascades" },
         default: "cascades",
         presets: { low: "single", medium: "single" },
-        live: false,
+        live: true,
         alias: "shadows",
     },
     {
@@ -129,6 +129,8 @@ export const techniques: readonly Technique[] = [
         options: ["off", "probe", "ssr", "planar"],
         labels: { probe: "sky probe", ssr: "screen space", planar: "nearest mirror" },
         default: "off",
+        // For Puddles in the menu, while it rains (quality.ts). A preset alone never brings them.
+        asked: { default: "planar", presets: { low: "off", medium: "probe" } },
         band: { near: 12, far: 30 },
         live: true,
     },

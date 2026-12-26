@@ -62,7 +62,8 @@ Arrow keys, Enter and Tab reach everything in it, and **Escape** or **Continue**
 goes back to where you were. It wears the HUD's look. While you change something
 you can see, the menu makes way for the picture.
 
-**Settings** has five tabs. **Picture** has the light, the rain, the lake's wind and clarity,
+**Settings** has five tabs. **Picture** has the quality (Low, Medium or High), the light,
+the rain and its puddles, which Low leaves out, the lake's wind and clarity,
 the forest's colour and ways to draw less (60 fps, 30 fps standing still, 1.5
 pixels per point). **Walking** has the field of view, eye height, each part of the
 head's motion and the feel switches. **Driving** has the fields of view in the

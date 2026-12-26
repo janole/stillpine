@@ -23,6 +23,13 @@ interface Common<Value>
     picture?: () => boolean;
 }
 
+/** A choice that cannot do anything for now. */
+interface Limited
+{
+    /** Why the row cannot be changed now, or nothing while it can. */
+    unavailable?: () => string | undefined;
+}
+
 /** A number on a scale. */
 export interface SliderSpec extends Common<number>
 {
@@ -33,7 +40,7 @@ export interface SliderSpec extends Common<number>
 }
 
 /** One of a few named options. */
-export interface ChoiceSpec extends Common<string>
+export interface ChoiceSpec extends Common<string>, Limited
 {
     options: readonly (readonly [value: string, label: string])[];
 }
@@ -104,26 +111,39 @@ export function sliderRow(spec: SliderSpec): Row
 /** Radio buttons side by side. */
 export function choiceRow(spec: ChoiceSpec): Row
 {
-    const { name, title, options, get } = spec;
+    const { name, title, options, get, unavailable } = spec;
     const inputs = options.map(([value]) =>
     {
         const input = element("input");
         Object.assign(input, { type: "radio", name, value });
         return input;
     });
-    const choices = element("div", "choices", options.map(([, label], i) => element("label", "", [inputs[i] ?? "", element("span", "", [label])])));
+    const reason = element("p", "reason");
+    const choices = element("div", "choices", [reason, ...options.map(([, label], i) => element("label", "", [inputs[i] ?? "", element("span", "", [label])]))]);
     const row = element("div", "row", [element("span", "", [title]), choices]);
     row.role = "radiogroup";
     row.ariaLabel = title;
     row.addEventListener("input", event =>
     {
-        if (event.target instanceof HTMLInputElement) {write(spec, event.target.value, row);}
+        if (event.target instanceof HTMLInputElement && !unavailable?.()) {write(spec, event.target.value, row);}
+        refresh();
     });
-    return { element: row, refresh: () => { for (const input of inputs) {input.checked = input.value === get();} } };
+    const refresh = (): void =>
+    {
+        for (const input of inputs) {input.checked = input.value === get();}
+        const why = unavailable?.() ?? "";
+        reason.textContent = why;
+        reason.hidden = !why;
+        row.ariaLabel = why ? `${title}: ${why}` : title;
+        // Not `disabled`, which would take the row and its reason away from the arrow keys.
+        row.ariaDisabled = String(!!why);
+    };
+    refresh();
+    return { element: row, refresh };
 }
 
 /** A choice between off and on. */
-export function switchRow({ get, set, ...rest }: Common<boolean>): Row
+export function switchRow({ get, set, ...rest }: Common<boolean> & Limited): Row
 {
     return choiceRow({ ...rest, options: [["off", "Off"], ["on", "On"]], get: () => get() ? "on" : "off", set: value => set(value === "on") });
 }

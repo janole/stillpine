@@ -7,6 +7,8 @@ import type { Row, SliderSpec } from "./menu-rows.ts";
 import { actionRow, button, choiceRow, element, sliderRow, switchRow } from "./menu-rows.ts";
 import type { Precipitation, PrecipitationKind } from "./precipitation.ts";
 import { defaultIntensity, intensityRange, toIntensity } from "./precipitation.ts";
+import type { Quality } from "./quality.ts";
+import { qualities } from "./quality.ts";
 import type { ForestColour, Lens, ViewSettings } from "./settings.ts";
 import { defaultFov, defaultHudSize, eyeRange, forestColour, fovRange, hudSizeRange, limitedFps, limitedPixels, seasons } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
@@ -31,6 +33,15 @@ export interface SettingsPage
     apply: () => void;
     /** Changes the light; resolves once a frame shows it. */
     setLight: (name: DaylightName) => Promise<void>;
+    /** How finely the scene is drawn, if it is one of the levels. */
+    quality: () => Quality | undefined;
+    /** Changes it; resolves once a frame shows it. */
+    setQuality: (level: Quality) => Promise<void>;
+    /** Whether puddles come with the rain, and whether the quality draws any. */
+    puddles: { shown: () => boolean; available: () => boolean };
+    setPuddles: (on: boolean) => void;
+    /** Puts quality and puddles back. */
+    resetQuality: () => void;
     muted: () => boolean;
     setMuted: (muted: boolean) => void;
 }
@@ -119,6 +130,12 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
 
     const pages: Record<string, (Row | string)[]> = {
         Picture: [
+            choiceRow({
+                name: "quality", title: "Quality", options: qualities.map(name => [name, name.charAt(0).toUpperCase() + name.slice(1)] as const),
+                get: () => page.quality() ?? "",
+                set: value => page.setQuality(value as Quality),
+                picture: always,
+            }),
             choiceRow({ name: "light", title: "Light", options: [["morning", "Misty morning"], ["overcast", "Overcast"], ["rainy", "Rainy"], ["changing", "Changing"]], get: () => settings.light, set: value => page.setLight(value as DaylightName), picture: always }),
             choiceRow({
                 name: "precipitation", title: "Precipitation", options: [["off", "Off"], ["rain", "Rain"]],
@@ -132,6 +149,13 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
                 get: () => settings.precipitation.intensity,
                 set: value => { setPrecipitation({ intensity: toIntensity(value) }); },
                 picture: () => settings.precipitation.kind !== "off",
+            }),
+            switchRow({
+                name: "puddles", title: "Puddles in rain",
+                get: page.puddles.shown,
+                set: page.setPuddles,
+                picture: () => settings.precipitation.kind !== "off",
+                unavailable: () => page.puddles.available() ? undefined : "Not drawn at Low quality",
             }),
             lensRow("fov", "Field of view", page.lens),
             "Forest",
@@ -285,6 +309,7 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
         Object.assign(settings, defaultFov);
         settings.eye = eyeHeight;
         settings.precipitation = { kind: "off", intensity: defaultIntensity };
+        page.resetQuality();
         Object.assign(settings.walk, defaultFeel());
         for (const name of waterControls) {settings.water[name] = 1;}
         settings.fps = undefined;

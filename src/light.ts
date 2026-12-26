@@ -21,11 +21,13 @@ export const lightLayer: Layer = {
     add: context =>
     {
         let lit: ReturnType<typeof illuminate> | undefined;
-        context.conditions.watch(condition =>
+        const relight = (condition: Condition): void =>
         {
             lit?.dispose();
             lit = illuminate(context, condition);
-        });
+        };
+        context.conditions.watch(relight);
+        context.fx.watch("shadows", () => { relight(context.conditions.current()); });
         context.conditions.follow(({ daylight }) => { lit?.adjust(daylight); });
         return frame => { lit?.update(frame); };
     },

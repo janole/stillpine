@@ -336,6 +336,22 @@
     opacity: 0.45;
     cursor: default;
 }
+.menu .row .reason {
+    align-self: center;
+    margin: 0 8px 0 0;
+    font-size: 15px;
+    color: var(--dim);
+}
+.menu .row .reason[hidden] {
+    display: none;
+}
+.menu .row[aria-disabled="true"] label {
+    opacity: 0.45;
+    cursor: default;
+}
+.menu .row[aria-disabled="true"] input {
+    cursor: default;
+}
 .menu .choices input:checked + span {
     background: var(--main);
     color: var(--plate);
