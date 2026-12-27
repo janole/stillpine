@@ -1,6 +1,7 @@
 import { CSMShadowNode } from "three/addons/csm/CSMShadowNode.js";
 import { float, texture, uniform, vec2 } from "three/tsl";
 import type { DepthTexture, DirectionalLight, LightShadow, Node, PerspectiveCamera } from "three/webgpu";
+import { Quaternion, Vector3 } from "three/webgpu";
 
 import type { Daylight, Vec3 } from "./daylight.ts";
 import { snapToTexels } from "./daylight.ts";
@@ -11,7 +12,7 @@ import { snapToTexels } from "./daylight.ts";
 // - `cascades` (the default): three maps split along the view as far as the daylight asks, fading into each
 //   other, so the verge at one's feet gets centimetre texels and far trunks still stand in their
 //   shade. three.js's CSMShadowNode (MIT, from the three.js addons) places them and snaps each to
-//   its texel grid.
+//   its texel grid. In the changing light the two far maps take turns.
 // - `single`: one 80 m box around the walker, snapped to its texel grid; cheaper, but shadows end
 //   40 m out.
 // - `off`: no shadows, for measuring what they cost.
@@ -89,6 +90,7 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
         shadow.shadowNode = cascades;
         // The cascades are cut from the camera's frustum, so they follow a resize.
         let { aspect, fov } = camera;
+        const turns = takingTurns();
         const follow = () =>
         {
             // The overcast keeps the cascades of its first field of view, and its frames with them.
@@ -97,13 +99,14 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
                 ({ aspect, fov } = camera);
                 cascades.updateFrustums();
             }
+            const due = changing ? turns(camera, `${String(sunDirection)} ${String(cascades.lights.length)} ${String(aspect)} ${String(fov)}`) : undefined;
             // Both views use the same maps. Refresh once per scene update.
-            for (const light of cascades.lights)
+            for (const [index, light] of cascades.lights.entries())
             {
                 if (light.shadow)
                 {
                     light.shadow.autoUpdate = false;
-                    light.shadow.needsUpdate = true;
+                    light.shadow.needsUpdate ||= due?.(index) ?? true;
                     const { left, right } = light.shadow.camera;
                     if (lift) {light.shadow.normalBias = lift * (right - left) / mapSize;}
                 }
@@ -134,6 +137,33 @@ export function castShadows(sun: DirectionalLight, camera: PerspectiveCamera, mo
         sun.position.set(...scaled(sunDirection, sunDistance, centre));
     };
     return { follow, turn, maps: () => [shadow], dispose: () => undefined };
+}
+
+// Metres and radians the camera may move in one frame before every map is drawn, so none falls behind the view.
+const strayed = { distance: 1.5, angle: 0.03 };
+
+/**
+ * Which maps to draw in each frame of the changing light: always the nearest, which holds the 4×4,
+ * and one of the others in turn, since a low sun brings far more trees into each. A map keeps the
+ * matrix it was drawn with, so one that is a frame old still lies right on the ground. A jump, a
+ * quick turn or another `setup` draws them all.
+ */
+export function takingTurns(): (camera: Pick<PerspectiveCamera, "position" | "quaternion">, setup: string) => (index: number) => boolean
+{
+    const position = new Vector3();
+    const quaternion = new Quaternion();
+    let known: string | undefined;
+    let turn = 0;
+    return (camera, setup) =>
+    {
+        const all = setup !== known || position.distanceTo(camera.position) > strayed.distance || quaternion.angleTo(camera.quaternion) > strayed.angle;
+        known = setup;
+        position.copy(camera.position);
+        quaternion.copy(camera.quaternion);
+        turn = 1 - turn;
+        const odd = turn;
+        return index => all || index === 0 || index % 2 === odd;
+    };
 }
 
 // Nine even taps instead of three's five scattered ones, whose grain shows as a weave where a low

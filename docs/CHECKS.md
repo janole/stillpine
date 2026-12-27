@@ -63,7 +63,9 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
 - **GPU time.** Frame times are capped by the display's refresh rate. For GPU
   cost below that cap, add `?gputime` and run `await stillpine.gpuTime(200)` at
   a paused pose: it draws that many frames and returns the median and p95 GPU
-  time from timestamp queries. It is reliable on WebGPU; on WebGL 2 in Chrome
+  time from timestamp queries. Drawn outside the page's own loop, these frames
+  reuse the shadow maps, so what shadows cost is missing here and in
+  `drawCalls()` afterwards. It is reliable on WebGPU; on WebGL 2 in Chrome
   on macOS the timer reads the same with and without the work, so don't trust
   it there.
 
