@@ -232,6 +232,8 @@ async function checkCards(run: CheckRun): Promise<void>
         else {localStorage.setItem(slot, last);}
     };
     run.signal.addEventListener("abort", restore);
+    // The last scene played is chosen first, and from the end of a row the arrow key goes nowhere.
+    localStorage.removeItem(slot);
     const opened = await open(run, "");
     const { page, until, key } = opened;
     await until("showing the cards", () => page.document.activeElement?.matches(".first-screen .card") ?? false);
