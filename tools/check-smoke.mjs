@@ -11,6 +11,14 @@ import { serveDist } from "./serve-dist.mjs";
 // turned off, where the page must show its start failure instead of a blank canvas. The canvas is
 // read back in the same task that draws it, before the browser clears it, by copying it into a 2D
 // canvas.
+
+if (process.env.GITHUB_ACTIONS !== "true")
+{
+    // Without a GPU the forest is drawn on the CPU, which takes every core for many minutes.
+    console.error("smoke:check draws the forest on the CPU and runs only on GitHub: gh workflow run ci.yml --ref <branch>. To check the built site here, open it in a real browser (pnpm run build && pnpm run preview); see \"Checking in a browser\" in AGENTS.md.");
+    process.exit(1);
+}
+
 const sizes = [{ width: 960, height: 540 }, { width: 640, height: 400 }];
 // Software WebGL draws the whole forest in seconds per frame, so waits on frames allow minutes.
 const frameWait = 240_000;
@@ -110,7 +118,7 @@ async function check(browser, query)
     return { backend, frames, walk };
 }
 
-// Software WebGL, so the check also runs on machines without a GPU, such as CI.
+// Software WebGL, because GitHub's runners have no GPU.
 const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
 const noGpu = await chromium.launch({ args: ["--disable-webgl", "--disable-webgpu"] });
 try

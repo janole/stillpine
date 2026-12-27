@@ -173,8 +173,9 @@ backend in use shows in the top right corner and in the console.
 ## Checks
 
 `pnpm run ok` builds, type-checks, lints and runs the Node tests.
-`pnpm run smoke:check` opens the built site in headless Chromium; it is slow
-and heavy, so it is paused for now: CI runs it only when started by hand. See
+`pnpm run smoke:check` opens the built site in headless Chromium, which draws
+the forest on the CPU. It runs only on GitHub, when the CI workflow is started
+by hand, and refuses to start on your own machine. See
 [docs/CHECKS.md](docs/CHECKS.md) for what each check covers and how to repeat them.
 
 ## License
