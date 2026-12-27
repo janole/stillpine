@@ -1,0 +1,421 @@
+/* The scenes as cards (src/scene-cards.ts), on the first screen and in the pause menu, and the
+   picture that covers the page while one loads (src/scene-cover.ts). Colours and the typeface come
+   from the HUD's look, as in menu.css. */
+.scenes {
+    --lead: min(calc((100% - 16px) / 2), 81vh);
+    --lead-height: 39vh;
+    --card: min(calc((100% - 32px) / 3), 55vh);
+    --card-height: 28.5vh;
+    --edge: 30px;
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+}
+.scenes h3 {
+    margin: 0 0 7px;
+    font-size: 15px;
+    font-weight: var(--strong);
+    line-height: 1.3;
+    color: var(--main);
+}
+.scenes .group {
+    min-width: 0;
+}
+/* A row reaches into the margins on both sides, where the next card shows once it is full. */
+.scenes .cards {
+    display: flex;
+    gap: 16px;
+    margin-inline: calc(-1 * var(--edge));
+    padding: 4px var(--edge);
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--edge);
+    scrollbar-width: none;
+}
+.scenes .card {
+    position: relative;
+    flex: none;
+    box-sizing: border-box;
+    width: max(210px, var(--card));
+    height: max(116px, var(--card-height));
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    background: #0b110e;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    scroll-margin-block: 50px 24px;
+}
+.scenes .group:first-child .card {
+    width: max(270px, var(--lead));
+    height: max(150px, var(--lead-height));
+}
+.scenes .card img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: brightness(0.86) saturate(0.95);
+    transition:
+        filter 0.2s,
+        transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.scenes .card.chosen img {
+    filter: none;
+    transform: scale(1.035);
+}
+.scenes .card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--rule);
+    border-radius: inherit;
+    pointer-events: none;
+}
+.scenes .words {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 52px 20px 14px;
+    background: linear-gradient(0deg, rgb(8 13 11 / 88%), rgb(8 13 11 / 58%) 52%, transparent);
+}
+.scenes b {
+    display: block;
+    font-size: 26px;
+    font-weight: var(--strong);
+    line-height: 1.15;
+}
+.scenes small {
+    display: block;
+    margin-top: 3px;
+    font-size: 16px;
+    line-height: 1.3;
+}
+.scenes .here {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    padding: 2px 11px;
+    background: var(--main);
+    color: var(--plate);
+    font-size: 14px;
+    font-weight: var(--strong);
+}
+.scenes .card:focus-visible {
+    outline: 2px solid var(--main);
+    outline-offset: 2px;
+}
+[data-look="blend"] .scenes .card {
+    border-radius: 0 20px 20px 0;
+}
+[data-look="blend"] .scenes .card.chosen::after {
+    border: 0;
+    border-left: 5px solid var(--main);
+    border-radius: 0;
+}
+[data-look="blend"] .scenes .chosen b,
+[data-look="hologram"] .scenes .chosen b {
+    color: var(--main);
+}
+[data-look="blend"] .scenes .here {
+    border-radius: 20px;
+}
+[data-look="rally"] .scenes .card {
+    border-radius: 4px;
+}
+[data-look="rally"] .scenes .card.chosen::after {
+    border: 4px solid var(--main);
+}
+[data-look="rally"] .scenes b {
+    width: fit-content;
+    padding-top: 3px;
+}
+[data-look="rally"] .scenes .chosen b {
+    margin-left: -9px;
+    padding: 5px 10px 1px;
+    border-radius: 3px;
+    background: var(--main);
+    color: var(--plate);
+}
+[data-look="hologram"] .scenes .card {
+    border-radius: 16px;
+}
+[data-look="hologram"] .scenes .card.chosen::after {
+    border: 2px solid var(--main);
+    box-shadow: inset 0 0 44px color-mix(in srgb, var(--main) 28%, transparent);
+}
+[data-look="hologram"] .scenes .here {
+    border-radius: 6px;
+}
+
+/* The first screen. */
+.first-screen {
+    --rule: color-mix(in srgb, var(--ink) 26%, transparent);
+    --dim: color-mix(in srgb, var(--ink) 72%, transparent);
+    --side: max(5vw, 56px);
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: clamp(14px, 3vh, 40px) var(--side) 18px;
+    overflow: hidden auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule) transparent;
+    background: #1d2420;
+    color: var(--ink);
+    font: var(--plain, 500) 17px/1.35 var(--face, system-ui), system-ui, sans-serif;
+    user-select: none;
+}
+.first-screen > * {
+    flex: none;
+}
+.first-screen .scenes {
+    --edge: var(--side);
+}
+/* The first row comes with the title above it, the last one with the end of the page. */
+.first-screen .group:first-child .card {
+    scroll-margin-top: 200px;
+}
+.first-screen .group:last-child .card {
+    scroll-margin-bottom: 72px;
+}
+.first-screen .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    background: #1d2420;
+}
+.first-screen .backdrop img {
+    position: absolute;
+    inset: -20px;
+    width: calc(100% + 40px);
+    height: calc(100% + 40px);
+    object-fit: cover;
+    opacity: 0;
+    filter: blur(9px) saturate(0.8) brightness(0.34);
+    transition: opacity 0.35s;
+}
+.first-screen .backdrop .on {
+    opacity: 1;
+}
+.first-screen header {
+    display: flex;
+    align-items: baseline;
+    gap: 22px;
+}
+.first-screen h1 {
+    margin: 0;
+    font-size: clamp(34px, 6.2vh, 62px);
+    font-weight: var(--strong);
+    line-height: 1.05;
+}
+.first-screen header p {
+    flex: 1;
+    margin: 0;
+    font-size: 21px;
+}
+.first-screen .link {
+    padding: 4px 0;
+    border: 0;
+    border-bottom: 2px solid var(--main);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 19px;
+    cursor: pointer;
+}
+.first-screen .link:hover {
+    color: var(--main);
+}
+.first-screen .link:focus-visible {
+    outline: 2px solid var(--main);
+    outline-offset: 4px;
+}
+.first-screen .hint {
+    margin: 0;
+    font-size: 15px;
+    color: var(--dim);
+}
+.first-screen kbd {
+    display: inline-block;
+    box-sizing: border-box;
+    min-width: 1.75em;
+    margin-right: 3px;
+    padding: 0.12em 0.45em;
+    border: 1.5px solid currentColor;
+    border-radius: 4px;
+    font: inherit;
+    font-size: 0.85em;
+    line-height: 1.3;
+    text-align: center;
+}
+.first-screen kbd:last-of-type {
+    margin-left: 13px;
+}
+
+/* The menu's Scenes. */
+.menu .scene-panel .scenes {
+    --lead-height: min(24vh, 190px);
+    --card-height: min(17.5vh, 138px);
+    --lead: calc((100% - 12px) / 2);
+    --card: calc((100% - 24px) / 3);
+    flex: 0 1 auto;
+    gap: 10px;
+    min-height: 0;
+    margin: 0 calc(-1 * var(--edge)) 4px;
+    padding: 0 var(--edge) 24px;
+    overflow: hidden auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--rule) transparent;
+}
+/* More rows below fade out above the text; the last row ends in the padding. */
+.menu .scene-panel .scenes {
+    mask-image: linear-gradient(#000 calc(100% - 24px), transparent);
+}
+.menu .scene-panel .cards {
+    gap: 12px;
+}
+.menu .scene-panel .card {
+    width: max(150px, var(--card));
+    height: max(84px, var(--card-height));
+}
+.menu .scene-panel .group:first-child .card {
+    width: max(180px, var(--lead));
+    height: max(100px, var(--lead-height));
+}
+.menu .scene-panel .words {
+    padding: 34px 13px 9px;
+}
+.menu .scene-panel b {
+    font-size: 20px;
+}
+.menu .scene-panel small {
+    display: none;
+}
+.menu .scene-panel > p {
+    flex: none;
+    margin: 0;
+    font-size: 16px;
+}
+.menu .scene-panel .note {
+    color: var(--dim);
+}
+
+/* A scene's picture while it loads. */
+.scene-cover {
+    position: fixed;
+    inset: 0;
+    z-index: 2;
+    overflow: hidden;
+    color: var(--ink, #f8f5e8);
+    font: var(--plain, 500) 17px/1.35 var(--face, system-ui), system-ui, sans-serif;
+}
+.scene-cover img {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.scene-cover .words {
+    position: absolute;
+    inset: auto 0 0;
+    margin: 0;
+    padding: 120px 5vw 64px;
+    background: linear-gradient(0deg, rgb(8 13 11 / 78%), transparent);
+    transition: opacity 0.2s;
+}
+.scene-cover.growing .words {
+    opacity: 0;
+}
+.scene-cover b {
+    display: block;
+    font-size: clamp(30px, 4.6vh, 46px);
+    font-weight: var(--strong);
+    line-height: 1.15;
+}
+.scene-cover i {
+    display: block;
+    position: relative;
+    width: 260px;
+    height: 17px;
+    margin-top: 12px;
+    border-bottom: 2.5px solid var(--ink);
+    background: repeating-linear-gradient(90deg, var(--ink) 0 1.5px, transparent 1.5px calc((100% - 1.5px) / 10)) 0 100% / 100% 11px no-repeat;
+}
+/* Moved by the compositor, so it keeps going while the page builds the forest. */
+.scene-cover i::after {
+    content: "";
+    position: absolute;
+    bottom: -6px;
+    left: 0;
+    width: 5px;
+    height: 26px;
+    background: var(--main);
+    animation: seek 1.1s ease-in-out infinite alternate;
+}
+@keyframes seek {
+    to {
+        transform: translateX(255px);
+    }
+}
+
+@media (max-width: 860px) {
+    .first-screen .scenes b {
+        font-size: 20px;
+    }
+    .first-screen .scenes small,
+    .first-screen .hint {
+        display: none;
+    }
+    .first-screen .scenes .words {
+        padding: 30px 13px 10px;
+    }
+    .menu .scene-panel .scenes {
+        --edge: 16px;
+    }
+    /* Narrower cards in a full row leave the next one enough room to show. */
+    .menu .scene-panel .group:first-child .cards:has(.card:nth-child(3)) {
+        --lead: calc((100% - 12px) / 2.2);
+    }
+    .menu .scene-panel .cards:has(.card:nth-child(4)) {
+        --card: calc((100% - 24px) / 3.3);
+    }
+    .menu .scene-panel b {
+        font-size: 16px;
+    }
+    .menu .scene-panel .words {
+        padding: 24px 9px 7px;
+    }
+}
+@media (max-height: 620px) {
+    .first-screen .scenes {
+        --lead-height: 34vh;
+        --card-height: 25vh;
+    }
+    .menu .scene-panel .scenes {
+        --lead-height: 20vh;
+    }
+    .scenes small,
+    .menu .scene-panel .note {
+        display: none;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .scenes .card img,
+    .first-screen .backdrop img {
+        transition: none;
+    }
+    .scenes .card.chosen img {
+        transform: none;
+    }
+    .scene-cover i::after {
+        animation: none;
+    }
+}

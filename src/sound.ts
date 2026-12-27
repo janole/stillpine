@@ -7,6 +7,7 @@ import { fillStep, footSurface, stepRate } from "./footsteps.ts";
 import type { Bob, GaitFeel } from "./gait.ts";
 import { runShare } from "./gait.ts";
 import { watchAttention } from "./idle.ts";
+import { keepMuted, readMuted } from "./mute.ts";
 import type { Random } from "./noise.ts";
 import { createRandom } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
@@ -14,7 +15,7 @@ import type { wagonSound } from "./wagon-sound.ts";
 import type { Pose, Trunk } from "./walker.ts";
 
 // Original procedural audio. The first click unlocks sound, and a missing audio device
-// must never keep the walker from starting. Mute is local to this visit.
+// must never keep the walker from starting. Mute lasts for this visit (mute.ts).
 /** Connect the live walk settings, heel strikes and optional wagon to the page’s audio mix. */
 export function attachSound(terrain: Terrain, feel: GaitFeel, trunks?: readonly Trunk[])
 {
@@ -23,7 +24,7 @@ export function attachSound(terrain: Terrain, feel: GaitFeel, trunks?: readonly 
     let mix: ReturnType<typeof createMix> | undefined;
     let drive: ReturnType<typeof wagonSound> | undefined;
     let inside = false;
-    let muted = false;
+    let muted = readMuted();
     let held = false;
     let away = false;
     let rushing = 0;
@@ -158,6 +159,7 @@ export function attachSound(terrain: Terrain, feel: GaitFeel, trunks?: readonly 
         setMuted: (next: boolean) =>
         {
             muted = next;
+            keepMuted(next);
             update();
         },
         /** Silence while the game waits behind the menu. */

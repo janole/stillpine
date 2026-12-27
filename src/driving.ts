@@ -2,6 +2,7 @@ import { Euler, Vector3 } from "three/webgpu";
 
 import type { ForestPhysics } from "./forest-physics.ts";
 import { wagonRecovery } from "./recovery.ts";
+import { readScene } from "./scenes.ts";
 import type { Lens, Settings } from "./settings.ts";
 import type { Terrain } from "./terrain.ts";
 import type { DriverInput, VehicleKind, VehicleState } from "./vehicle.ts";
@@ -25,13 +26,13 @@ export function vehicleKind(name: string | null): VehicleKind | undefined
 
 /**
  * The vehicle in the scene. An address that names none gets the 4×4 on the opening walk (`opening`),
- * but not at a named view or on the scripted walk, whose pictures and timings compare across builds.
+ * and so does every scene, but not a named view or the scripted walk, whose pictures and timings compare across builds.
  */
 export function chooseVehicle(search: string, { view, route, off }: Pick<Settings, "view" | "route" | "off">): { kind: VehicleKind; opening: boolean } | undefined
 {
     if (off.includes("vehicle")) {return undefined;}
     const name = new URLSearchParams(search).get("vehicle");
-    if (name === null) {return view || route ? undefined : { kind: "offroad", opening: true };}
+    if (name === null) {return (view || route) && !readScene(search) ? undefined : { kind: "offroad", opening: true };}
     const kind = vehicleKind(name);
     return kind && { kind, opening: false };
 }
@@ -101,6 +102,8 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
     // A seek or recovery replaces the rig even when the driver stays seated.
     let run = 0;
     let occupied = false;
+    /** Whether it stands still until the first pedal. */
+    let resting = false;
     let camera: Camera = "chase";
     let ticks: number | undefined;
     let input = released;
@@ -192,6 +195,7 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
     const drive = (seconds = 0) =>
     {
         restart(start);
+        resting = false;
         camera = "chase";
         occupied = true;
         ticks = 0;
@@ -235,10 +239,12 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
         state: () => ({ ...vehicle.state(), occupied, camera, input: { ...input }, driveTime: ticks === undefined ? undefined : ticks * physics.stepSeconds }),
         hull: () => vehicle.hull,
         occupied: () => occupied,
-        enter: (at: Pose) =>
+        /** Gets in from close by; `rest` keeps it standing on a slope until the first pedal. */
+        enter: (at: Pose, rest = false) =>
         {
             if (!nearby(at)) {return false;}
-            vehicle.park(false);
+            resting = rest;
+            vehicle.park(rest);
             occupied = true;
             return true;
         },
@@ -251,6 +257,8 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
         switchCamera: () => { camera = camera === "chase" ? "cockpit" : "chase"; },
         right: (road = false) =>
         {
+            // It has not moved yet, and a new one would roll.
+            if (resting) {return;}
             const here = vehicle.motion();
             if (!recovery) {restart(here); return;}
             recovery.remember(here, vehicle.angularSpeed());
@@ -259,8 +267,10 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
         },
         advance: (seconds: number, controls: DriverInput) =>
         {
-            if (ticks !== undefined && (controls.throttle || controls.brake || controls.steer || controls.handbrake))
+            const pedal = controls.throttle || controls.brake;
+            if (resting ? pedal : ticks !== undefined && (pedal || controls.steer || controls.handbrake))
             {
+                resting = false;
                 ticks = undefined;
                 vehicle.park(false);
             }
