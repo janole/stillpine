@@ -1,5 +1,6 @@
 import type { Edit } from "./edits.ts";
 import { decodeEdits, encodeEdits } from "./edits.ts";
+import { searchText } from "./query.ts";
 
 // Keeps the change log (edits.ts) with the address. A short log is written out in `?edits=`, so a
 // copied link brings its stumps along. A longer one goes into this browser's storage, one per seed,
@@ -57,6 +58,5 @@ export function writeEdits(search: string, seed: number, edits: readonly Edit[],
             catch {/* Nothing is kept there then. */}
         }
     }
-    const text = query.toString().replaceAll("=&", "&").replace(/=$/, "").replaceAll("%2C", ",").replaceAll("%3A", ":");
-    return { search: text ? `?${text}` : "", place };
+    return { search: searchText(query), place };
 }

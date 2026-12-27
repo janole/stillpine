@@ -8,6 +8,7 @@ import type { LookName } from "./looks.ts";
 import { defaultLook, readLook } from "./looks.ts";
 import type { Precipitation } from "./precipitation.ts";
 import { readPrecipitation, writePrecipitation } from "./precipitation.ts";
+import { searchText } from "./query.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName } from "./route.ts";
 import { eyeHeight } from "./walker.ts";
@@ -225,9 +226,7 @@ export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, wal
     if (walk.bob !== 1) {query.set("bob", walk.bob === 0 ? "off" : String(walk.bob));}
     const conditions = waterSearch(water);
     if (conditions) {query.set("water", conditions);}
-    // Keep bare flags such as `?pause` and `?route` bare, and the commas readable.
-    const text = query.toString().replaceAll("=&", "&").replace(/=$/, "").replaceAll("%2C", ",").replaceAll("%3A", ":");
-    return text ? `?${text}` : "";
+    return searchText(query);
 }
 
 /** `on` or `off`; otherwise wanted, unless the link already rains without them. */

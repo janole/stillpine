@@ -10,6 +10,7 @@ import { createPen } from "./hud-pen.ts";
 import { roadAheadPart } from "./hud-road-ahead.ts";
 import type { LookName } from "./looks.ts";
 import { loadFace, looks } from "./looks.ts";
+import { readScene } from "./scenes.ts";
 import type { Settings } from "./settings.ts";
 
 // The HUD: one 2D canvas over the picture and under the page's controls. Every part of it is
@@ -47,10 +48,10 @@ interface Placed
     draws: number;
 }
 
-/** Whether the page is for looking at: a named view, the scripted walk or a vehicle picked in the address. */
+/** Whether the page is for looking at: a named view, the scripted walk or a vehicle picked in the address, but no scene, which is for playing. */
 export function isPosed(search: string, { view, route }: Pick<Settings, "view" | "route">): boolean
 {
-    return !!view || !!route || new URLSearchParams(search).has("vehicle");
+    return !readScene(search) && (!!view || !!route || new URLSearchParams(search).has("vehicle"));
 }
 
 /**

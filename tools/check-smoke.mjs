@@ -6,7 +6,8 @@ import { serveDist } from "./serve-dist.mjs";
 // console errors, a missing handle, a frame counter that doesn't move, a canvas that doesn't
 // follow a resize, a frame with too few colours to be the scene, W that doesn't walk, R that
 // doesn't return to the start pose, a switchboard whose live switch, Tab panel and address don't
-// agree, or views and a route that differ between the backends. It
+// agree, or views and a route that differ between the backends. The plain page must show the scenes
+// as cards, and Enter must start the chosen one. It
 // runs once on the default backend and once with `?renderer=webgl`, then in a browser with WebGL
 // turned off, where the page must show its start failure instead of a blank canvas. The canvas is
 // read back in the same task that draws it, before the browser clears it, by copying it into a 2D
@@ -83,6 +84,22 @@ async function checkFx(page, query)
     if (new URL(page.url()).searchParams.has("fx")) throw new Error(`${label}: switching back left ${page.url()}.`);
 }
 
+/** Checks that the plain page shows the scenes and that Enter starts one, with its address. */
+async function checkCards(browser)
+{
+    const { page, errors } = await openPage(browser);
+    await page.goto(sitePage);
+    await page.waitForFunction(() => document.activeElement?.matches(".first-screen .card"));
+    await page.keyboard.press("ArrowDown");
+    const chosen = await page.evaluate(() => document.activeElement.dataset.scene);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => (window.stillpine?.frames ?? 0) >= 1, null, { timeout: frameWait });
+    const opened = new URL(page.url()).searchParams.get("scene");
+    if (!chosen || opened !== chosen) throw new Error(`Enter on the card "${chosen}" opened ${page.url()}.`);
+    if (errors.length) throw errors[0];
+    await page.context().close();
+}
+
 /** Opens the site with a query and checks frames, pixels and resize; returns what it saw. */
 async function check(browser, query)
 {
@@ -115,19 +132,20 @@ const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] })
 const noGpu = await chromium.launch({ args: ["--disable-webgl", "--disable-webgpu"] });
 try
 {
-    const first = await check(browser, "");
+    const first = await check(browser, "?seed=1");
+    await checkCards(browser);
     const forced = await check(browser, "?renderer=webgl");
     if (forced.backend !== "webgl") throw new Error(`?renderer=webgl opened on "${forced.backend}".`);
     if (forced.walk !== first.walk) throw new Error("The start pose, views or route differ between the backends.");
 
     const { page } = await openPage(noGpu);
-    await page.goto(sitePage);
+    await page.goto(sitePage + "?seed=1");
     await page.waitForFunction(() => document.querySelector("#status")?.classList.contains("failure"), null, { timeout: 30_000 });
     const failure = await page.textContent("#status");
     if (!failure?.startsWith("Stillpine could not start")) throw new Error(`Without WebGL the page says "${failure}".`);
 
     const colours = result => result.frames.map(frame => frame.colours).join("/");
-    console.log(`smoke: ok, ${first.backend} by default (${colours(first)} colours at ${sizes.map(size => size.width + " × " + size.height).join(", then ")}), forced webgl (${colours(forced)} colours), frames advancing, W walks and R resets to the same pose, the switchboard switches live and keeps the address, views and route match on both, no console errors; without WebGL the page explains the failure`);
+    console.log(`smoke: ok, ${first.backend} by default (${colours(first)} colours at ${sizes.map(size => size.width + " × " + size.height).join(", then ")}), forced webgl (${colours(forced)} colours), frames advancing, W walks and R resets to the same pose, the switchboard switches live and keeps the address, views and route match on both, the plain page shows the scenes and Enter starts one, no console errors; without WebGL the page explains the failure`);
 }
 finally
 {

@@ -1,4 +1,5 @@
 import type { Backend } from "./backend.ts";
+import { searchText } from "./query.ts";
 
 // The technique switchboard. Every technique the scene can draw more than one way registers here
 // with its options, cheapest first, a default, the option each preset picks, and optionally the
@@ -114,8 +115,7 @@ export function fxSearch(techniques: readonly Technique[], search: string, choic
     }
     if (options.length > 0) {query.set("fx", options.join(","));}
     if (bands.length > 0) {query.set("band", bands.join(","));}
-    const text = query.toString().replaceAll("=&", "&").replace(/=$/, "").replaceAll("%2C", ",").replaceAll("%3A", ":");
-    return text ? `?${text}` : "";
+    return searchText(query);
 }
 
 /** The option a preset picks, or the default without one; `asked` while a player's setting asks for the technique. */

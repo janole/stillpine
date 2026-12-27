@@ -7,6 +7,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 
 ## Start-up
 
+- `src/start.ts` - the page's entry: shows the opening at once, loads `main.ts` meanwhile and explains a failed start.
+- `src/opening.ts` - decides between the cards, the picture of the scene the address names, and going straight on. `main.ts` waits for its `opened`.
 - `src/main.ts` - lists the layers, runs the camera modes and the check handle.
 - `src/layer.ts` - the layer contract and the `?on=` / `?off=` switches.
 - `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize, pixel ratio, optional horizontal mirror, scene colour and depth copies, and small screen passes before the frame.
@@ -14,6 +16,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/idle.ts` - frame pacing: 30 fps while the window is unfocused or hidden (and, if asked, while standing still), stopping after a few seconds away, and the 60 fps limit.
 - `src/backend.ts` - which backend to ask for and the start failure message.
 - `src/settings.ts` - seed, view, route, time, layers, lighting condition, HUD look and mode, shadow-map size and pixel ratio from the address.
+- `src/query.ts` - writes address parameters readably, for every module that changes the address.
 - `src/fx.ts` - the technique switchboard: options, presets, distance bands, WebGL 2 fallbacks, hold to compare, and the `?preset=` / `?fx=` / `?band=` address.
 - `src/palette.ts` - live seasonal colours and slider gains shared by the terrain, ground cover, crowns and lake plants.
 - `src/techniques.ts` - every technique on the switchboard, listed once.
@@ -125,6 +128,24 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/quality.ts` - the player's Quality (`?preset=`) and Puddles (`?puddles=`) between the menu and the switchboard. They decide how things are drawn and leave alone what describes the scene (light, rain, planting, roads); a change of scene sets those and calls `follow`.
 - `src/menu-map.ts` - the world's roads and lakes as bright lines, and the way to the full map.
 - `src/menu-pages.ts` - the controls and the credits.
+- `src/mute.ts` - whether the sound is off, kept for the tab across scenes.
+
+## Scenes
+
+A scene is an entry in `src/scenes.ts`: name, picture, group and the parameters a link
+would use for its place, light, rain and planting. The cards, the short address and the
+menu follow from that list; a new group is a new row. `main.ts` reads the address through
+`fullSearch`, which spells the scene out, and writes it through `shortSearch`, so no other
+module needs to know about scenes. A scene picked on the first screen starts in the page
+already loaded; from the menu it is a new page load under the scene's picture, because the
+dense north road is part of the trees and their colliders.
+
+- `src/scenes.ts` - the scenes, their groups, and the short and full address.
+- `src/scene-cards.ts` - the cards in rows, with arrow keys, pointer and wheel. Knows nothing about what a scene is made of.
+- `src/first-screen.ts` - the cards on opening the page, with the menu's Settings, Controls and Credits.
+- `src/scene-panel.ts` - the same cards in the pause menu.
+- `src/scene-cover.ts` - the picture that grows from a card and covers the page until the scene is drawn. Nothing steps under it.
+- `src/scenes/` - the pictures, 960 × 540 WebP, at most 80 KB each, taken from the game without its HUD.
 
 ## World
 

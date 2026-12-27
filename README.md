@@ -21,6 +21,19 @@ scene is a blockout in simple shapes: the road, the bank, a clearing, stand-in
 trees and a flat lake, all in metres, under a bright overcast sky with a soft
 break in the cloud.
 
+## Scenes
+
+The plain address opens with five scenes to choose from: two drives in the rain and
+three walks. Pick one with the mouse, or with the arrow keys and **Enter**. **Settings**
+in the corner is the menu's own, so a slower machine can lower the quality before
+anything is drawn. The next visit starts on the scene you played last.
+
+A scene brings its place, light, rain and planting; everything else stays as you set
+it. The menu's **Scenes** changes to another one. Each has a short address:
+`?scene=rain-drive`, `rain-and-sun`, `forest`, `misty-morning` or `lake`. Anything else in
+the address wins over the scene, so `?scene=lake&light=morning` is the lake in the mist.
+Every other link, such as `?view=bend` or `?seed=2`, opens directly without the cards.
+
 ## Drive
 
 The utility 4×4 is parked at the roadside a few steps ahead. Walk up to it and
@@ -57,7 +70,7 @@ again to move. In other vehicles **R** rights the vehicle in place. Try `?vehicl
 ## Menu
 
 **Escape**, or **Menu** at the top left, pauses the walk or the drive with its
-sound and opens the menu: the map, the settings, the controls and the credits.
+sound and opens the menu: the scenes, the map, the settings, the controls and the credits.
 Arrow keys, Enter and Tab reach everything in it, and **Escape** or **Continue**
 goes back to where you were. It wears the HUD's look. While you change something
 you can see, the menu makes way for the picture.

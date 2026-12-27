@@ -67,8 +67,8 @@ function stops(root: HTMLElement): HTMLElement[]
 /** The control a row takes the focus with. */
 const rowControl = (row: Element): HTMLElement | null => row.querySelector<HTMLElement>("input:checked, input[type=range], button") ?? row.querySelector("input");
 
-/** Builds the menu into `dialog`; `chosen` names the entry it first opens at. */
-export function createMenu(dialog: HTMLDialogElement, entries: readonly MenuEntry[], chosen: string, hooks: MenuHooks)
+/** Builds the menu into `dialog`; `chosen` names the entry it first opens at and `back` what Escape does. */
+export function createMenu(dialog: HTMLDialogElement, entries: readonly MenuEntry[], chosen: string, hooks: MenuHooks, back = "back to the game")
 {
     const { svg, point } = ruledArc();
     const middle = (entries.length - 1) / 2;
@@ -85,7 +85,7 @@ export function createMenu(dialog: HTMLDialogElement, entries: readonly MenuEntr
     list.ariaLabel = "Menu";
     list.prepend(svg);
     const panel = element("section", "panel");
-    const hint = element("p", "hint", [element("kbd", "", ["↑"]), " ", element("kbd", "", ["↓"]), " choose ", element("kbd", "", ["Enter"]), " open ", element("kbd", "", ["Esc"]), " back to the game"]);
+    const hint = element("p", "hint", [element("kbd", "", ["↑"]), " ", element("kbd", "", ["↓"]), " choose ", element("kbd", "", ["Enter"]), " open ", element("kbd", "", ["Esc"]), ` ${back}`]);
     dialog.append(list, panel, hint);
 
     let current = entries.find(({ id }) => id === chosen);

@@ -11,7 +11,8 @@ and opens it on the default backend and with `?renderer=webgl`. It fails on
 page or console errors, a frame counter that doesn't advance, a canvas that
 doesn't follow a resize from 960 × 540 to 640 × 400, a frame with too few
 colours to be the scene, W that doesn't walk, R that doesn't return to the
-start pose, or views and a route that differ between the backends. Then, in a
+start pose, or views and a route that differ between the backends. The plain page must show
+the scenes, and Enter must start the chosen one. Then, in a
 browser with WebGL turned off, the page must show its start failure.
 
 Headless Chromium has no WebGPU, so it covers the WebGL 2 fallback. Locally it
@@ -38,7 +39,8 @@ Leave all three off for timings.
 
 Headless checks can't reach WebGPU, so confirm it in a real browser:
 
-1. `pnpm run build && pnpm run preview` and open it in a browser with WebGPU.
+1. `pnpm run build && pnpm run preview` and open it with `?seed=1` in a browser
+   with WebGPU; the plain address waits at the cards.
 2. In the console, `stillpine.backend` must be `"webgpu"`, and
    `stillpine.frames` must grow between two reads.
 3. Repeat with `?renderer=webgl`; `stillpine.backend` must be `"webgl"`.
@@ -54,7 +56,7 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   its start for 30 seconds and returns the backend, drawing-buffer size and
   median, p95 and worst frame times (`measure(30, "back")` walks it from the
   lake). `stillpine.loadMs` is the time to the first frame. Open `?route` or
-  `?off=vehicle` first: the plain page has the 4×4 parked beside the walk.
+  `?off=vehicle` first: otherwise the 4×4 is parked beside the walk.
 - **Fixed drawing buffer.** Add `?dpr=`: a 1280 × 720 window with `?dpr=1.5`
   draws 1920 × 1080.
 - **GPU time.** Frame times are capped by the display's refresh rate. For GPU
@@ -66,6 +68,13 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
 
 ## Feature hooks
 
+- **Scenes.** `?scene=rain-drive` (`rain-and-sun`, `forest`, `misty-morning`,
+  `lake`) opens a scene directly; other parameters win over it. Only the plain
+  address, `?scene` without a known name and links with nothing but `utm_*`,
+  `fbclid` or `gclid` open the cards, where `stillpine` is undefined until one
+  is picked. Any other parameter skips them. The scene's picture covers the page
+  until its plants are in, 3 s after the first frame at the latest: wait for
+  `.scene-cover` to go before a screenshot. Nothing steps until then.
 - **Lighting.** `?on=probes` adds a light stone, bark and dark soil in sun and
   in shade ahead of the `bend` view.
 - **Condition.** `?light=morning` swaps the overcast for a low sun with mist,

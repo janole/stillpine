@@ -58,6 +58,7 @@ import { createMapPanel } from "./menu-map.ts";
 import { controlsPanel, creditsPanel } from "./menu-pages.ts";
 import { createSettingsPanel } from "./menu-settings.ts";
 import { mistyAir } from "./mist.ts";
+import { opened } from "./opening.ts";
 import { createPalette } from "./palette.ts";
 import type { Probe } from "./physics.ts";
 import { plantsLayer } from "./plants.ts";
@@ -78,6 +79,9 @@ import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "./route.ts";
 import { sampleGround } from "./sample-ground.ts";
 import type { Scans } from "./scans.ts";
+import { isCovered, uncoverPage } from "./scene-cover.ts";
+import { createScenePanel } from "./scene-panel.ts";
+import { directSearch, fullSearch, readScene, shortSearch } from "./scenes.ts";
 import type { ForestColour, Lens } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
 import { blendedAir, plainAir } from "./sky.ts";
@@ -316,11 +320,27 @@ const page = document.querySelector("main");
 const fxRoot = document.querySelector<HTMLElement>("#fx");
 if (!canvas || !hudCanvas || !status || !keysRoot || !menuRoot || !menuButton || !page || !fxRoot) {throw new Error("Stillpine needs its <main>, <canvas>, #hud, #status, #keys, #menu, #open-menu and #fx in the page.");}
 
+// On the first screen the choice of a scene decides the address.
+await opened;
+/** What the address asks for, a scene's settings spelled out. */
+const asked = (): string => fullSearch(location.search);
+/** The address of this page with another query string, as short as its scene allows and still past the cards. */
+const addressOf = (search: string): string => `${location.pathname}${directSearch(shortSearch(search))}${location.hash}`;
 const request = requestedBackend(location.search);
-const settings = readSettings(location.search);
+const settings = readSettings(asked());
+const scene = readScene(location.search);
+/** Says that the game could not start, in place of a scene's picture. */
+const fail = (error: unknown): void =>
+{
+    console.error(error);
+    status.textContent = startFailureMessage(request, error);
+    status.classList.remove("backend");
+    status.classList.add("failure");
+    uncoverPage(true);
+};
 const physicsStart = performance.now();
 const joltLoading = loadJolt();
-const chosen = chooseVehicle(location.search, settings);
+const chosen = chooseVehicle(asked(), settings);
 const kind = chosen?.kind;
 const wantsMap = kind === "offroad" && !settings.off.includes("map");
 // Fetch the 4×4 alongside Jolt, so the scene never waits for one after the other. The uses below
@@ -340,19 +360,22 @@ const physicsLoading = Promise.all([joltLoading, sampleGround(settings.seed, bed
 
 try
 {
-    const choice = readFx(techniques, location.search);
+    const choice = readFx(techniques, asked());
     const terrain = createTerrain(settings.seed, bed, undefined, choice.options.stretch === "dense");
     // A lake takes about a second to lay out, so its worker starts before the renderer.
     const plan: LakePlan = { water: settings.water, layers: activeLayers(layers, settings).map(layer => layer.name) };
     const workshop = lakeWorkshop(terrain, bed, plan);
     const views = namedViews(terrain);
-    const opening = settings.view ? views[settings.view] : startPose(terrain);
+    const opening = settings.view ? { ...views[settings.view] } : startPose(terrain);
+    // Another view or a route in the address takes the scene's own start away.
+    const atStart = !!scene && !settings.route && settings.view === readSettings(`?${scene.search}`).view;
+    if (atStart && scene.pitch !== undefined) {opening.pitch = scene.pitch;}
     const firstLake = wantedLake(terrain, opening);
     const lakeLoading = firstLake && workshop.build(firstLake);
     const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
     view.setPixelLimit(settings.pixels);
     const trees = placeWalkTrees(terrain);
-    const query = new URLSearchParams(location.search);
+    const query = new URLSearchParams(asked());
     const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain, bed)).catch((error: unknown) =>
     {
         console.warn("Driving without the map", error);
@@ -377,11 +400,11 @@ try
         console.warn("Using procedural materials after scan preload failed", error);
     }) : undefined;
     const fx = createBoard(groundTechniques(!!scans, view.floatTargets), choice, view.backend);
-    const fxAddress = (): string => `${location.pathname}${fxSearch(techniques, location.search, fx.choice())}${location.hash}`;
+    const fxAddress = (): string => addressOf(fxSearch(techniques, asked(), fx.choice()));
     const quality = createQuality(fx, settings);
     fx.onChange(() => { history.replaceState(history.state, "", fxAddress()); });
     const palette = createPalette(fx, settings.forest);
-    const replayed = readEdits(location.search, terrain.seed, () => localStorage);
+    const replayed = readEdits(asked(), terrain.seed, () => localStorage);
     const shown = (): boolean => fx.option("edits") === "on";
     const edits = createEdits(replayed.edits, shown());
     fx.watch("edits", () => { edits.show(shown()); });
@@ -438,7 +461,7 @@ try
     fx.watch("edits", switchImpacts);
     const felling = physics && active.includes(treesLayer) ? createFelling(physics, edits, terrain.height, context.curves) : undefined;
     const water = streamLakes(terrain, workshop, plan, lakes, view.scene, waterLevel);
-    const hud = wantsHud(location.search, settings) ? createHud(hudCanvas, { terrain }, settings) : undefined;
+    const hud = wantsHud(asked(), settings) ? createHud(hudCanvas, { terrain }, settings) : undefined;
 
     let mode: "free" | "route" = settings.route ? "route" : "free";
     let direction: RouteDirection = settings.route ?? "down";
@@ -505,7 +528,7 @@ try
         setTiming: view.setTiming,
         reload: () => { location.replace(fxAddress()); },
     });
-    const settingsAddress = (): string => `${location.pathname}${viewSearch(location.search, settings)}${location.hash}`;
+    const settingsAddress = (): string => addressOf(viewSearch(asked(), settings));
     const keepAddress = (): void => { history.replaceState(history.state, "", settingsAddress()); };
     attachLakeSwitches(fxRoot, settings.water, () => { location.replace(settingsAddress()); });
     const sound = attachSound(terrain, settings.walk, driving && kind === "offroad" && !settings.off.includes("vehicle-audio") ? trunks : undefined);
@@ -517,10 +540,10 @@ try
     // The address keeps a log that was refused until something new is changed or reset.
     const keepEdits = (): void =>
     {
-        const kept = writeEdits(location.search, terrain.seed, edits.list(), () => localStorage);
+        const kept = writeEdits(asked(), terrain.seed, edits.list(), () => localStorage);
         ({ place } = kept);
         refused = undefined;
-        history.replaceState(history.state, "", `${location.pathname}${kept.search}${location.hash}`);
+        history.replaceState(history.state, "", addressOf(kept.search));
         showEdits(edits.list().length, place);
         showStatus();
         redraw();
@@ -554,7 +577,7 @@ try
         else
         {
             // A fresh scene, unlike a rain that stops, is as wet as its weather keeps it.
-            const start = startPose(terrain);
+            const start = scene ? opening : startPose(terrain);
             changing.update(start.x, start.z, clock);
             wetness.settle(weather.soaking());
             free(start);
@@ -703,10 +726,13 @@ try
             redraw();
             keepAddress();
         },
-        setLight: name =>
-        {
-            settings.light = name;
-            return busyWith("Changing the light…", () => { setLight(settings.light); });
+        weather: {
+            own: readSettings(scene ? `?${scene.search}` : ""),
+            setLight: name =>
+            {
+                settings.light = name;
+                return busyWith("Changing the light…", () => { setLight(settings.light); });
+            },
         },
         quality: () => coming ?? quality.level(),
         setQuality: level =>
@@ -742,8 +768,10 @@ try
         worldMap.prepare();
         worldMap.toggle(driving.frame());
     }) : undefined;
+    const scenePanel = createScenePanel(scene?.id);
     const entries: MenuEntry[] = [
         { id: "continue", title: "Continue", act: () => { menu.close(); } },
+        { id: "scenes", title: "Scenes", panel: scenePanel.panel, show: scenePanel.show },
         ...mapPanel ? [{ id: "map", title: "Map", panel: mapPanel.panel, show: mapPanel.draw }] : [],
         { id: "settings", title: "Settings", panel: settingsPanel.panel, show: settingsPanel.refresh },
         { id: "controls", title: "Controls", panel: controlsPanel(abilities) },
@@ -752,7 +780,7 @@ try
     // Whether the mouse was looking around, so closing the menu captures it again.
     let looking = false;
     let resumeLooking = false;
-    const menu = createMenu(menuRoot, entries, "settings", {
+    const menu = createMenu(menuRoot, entries, "scenes", {
         opened: () =>
         {
             resumeLooking = looking;
@@ -777,7 +805,7 @@ try
     });
     const openMenu = (): void => { menu.open(); };
     menuButton.addEventListener("click", openMenu);
-    if (isPosed(location.search, settings)) {showOnMove(menuButton);}
+    if (isPosed(asked(), settings)) {showOnMove(menuButton);}
     document.addEventListener("pointerlockchange", () =>
     {
         const locked = document.pointerLockElement === canvas;
@@ -953,6 +981,8 @@ try
         }),
     };
     if (loaded && physics) {handle.physics = physicsCheck(physics, terrain, loaded.loadMs, waitMs);}
+    // Unless the address says otherwise, a driving scene starts at the wheel.
+    if (atStart && scene.seated) {driving?.enter(driving.frame(), true);}
     if (query.has("drive")) {handle.drive?.(settings.time);}
     await water.start(opening, lakeLoading);
     window.stillpine = handle;
@@ -1010,7 +1040,18 @@ try
         }
         stillSince = still && !axe?.frame() && !felling?.state().falling ? stillSince ?? seconds : undefined;
     };
-    const tick = (seconds: number): void =>
+    // Only the picture this page opened with: one laid over it later belongs to the next scene.
+    let uncovered = !isCovered();
+    // It stays until the scene's plants are in place, or for a few seconds on a slow machine.
+    const uncover = (): void =>
+    {
+        if (handle.frames > 2 && !context.plants?.().waiting || performance.now() - handle.loadMs > 3000)
+        {
+            uncovered = true;
+            uncoverPage();
+        }
+    };
+    const frame = (seconds: number): void =>
     {
         if (timing || !frameWanted(seconds)) {return;}
         const delta = last === undefined ? 0 : seconds - last;
@@ -1027,14 +1068,31 @@ try
             // Someone may be waiting for a frame that a long compile has held up.
             if (covered || seconds > drawUntil && !onDrawn) {return;}
         }
-        const step = waiting ? 0 : Math.min(delta, 0.1);
-        if (!waiting) {move(step, seconds);}
+        // Nor does anything happen under a scene's picture.
+        const step = waiting || !uncovered ? 0 : Math.min(delta, 0.1);
+        if (!uncovered)
+        {
+            controls.takeLook();
+            controls.takeSwing();
+        }
+        else if (!waiting) {move(step, seconds);}
         placeFrame(step);
         view.draw();
         if (handle.frames === 0) {handle.loadMs = Math.round(performance.now());}
         handle.frames += 1;
+        if (!uncovered) {uncover();}
         onDrawn?.();
         onDrawn = undefined;
+    };
+    const tick = (seconds: number): void =>
+    {
+        try {frame(seconds);}
+        catch (error)
+        {
+            if (uncovered) {throw error;}
+            view.loop(null);
+            fail(error);
+        }
     };
     view.loop(tick);
     if (settings.idle)
@@ -1060,9 +1118,7 @@ try
 }
 catch (error)
 {
-    console.error(error);
-    status.textContent = startFailureMessage(request, error);
-    status.classList.add("failure");
+    fail(error);
 }
 
 /** A preset's name, or none for the defaults; anything else throws, so a check cannot misspell one. */

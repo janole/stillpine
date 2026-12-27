@@ -6,7 +6,7 @@ import { defaultLook, lookNames, looks, readLook } from "./looks.ts";
 import type { Row, SliderSpec } from "./menu-rows.ts";
 import { actionRow, button, choiceRow, element, sliderRow, switchRow } from "./menu-rows.ts";
 import type { Precipitation, PrecipitationKind } from "./precipitation.ts";
-import { defaultIntensity, intensityRange, toIntensity } from "./precipitation.ts";
+import { intensityRange, toIntensity } from "./precipitation.ts";
 import type { Quality } from "./quality.ts";
 import { qualities } from "./quality.ts";
 import type { ForestColour, Lens, ViewSettings } from "./settings.ts";
@@ -31,8 +31,13 @@ export interface SettingsPage
     /** Whether the HUD would show now if it is on. */
     hudInView: () => boolean;
     apply: () => void;
-    /** Changes the light; resolves once a frame shows it. */
-    setLight: (name: DaylightName) => Promise<void>;
+    /** Light and rain, on a page that has any. */
+    weather?: {
+        /** What Defaults goes back to. */
+        own: Pick<ViewSettings, "light" | "precipitation">;
+        /** Changes the light; resolves once a frame shows it. */
+        setLight: (name: DaylightName) => Promise<void>;
+    };
     /** How finely the scene is drawn, if it is one of the levels. */
     quality: () => Quality | undefined;
     /** Changes it; resolves once a frame shows it. */
@@ -57,6 +62,7 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
     /** The forest's colour while Compare shows the plain one. */
     let saved: ForestColour | undefined;
     const always = (): boolean => true;
+    const { weather } = page;
     const setForest = (next: ForestColour, restore?: ForestColour): void =>
     {
         saved = restore;
@@ -136,20 +142,20 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
                 set: value => page.setQuality(value as Quality),
                 picture: always,
             }),
-            choiceRow({ name: "light", title: "Light", options: [["morning", "Misty morning"], ["overcast", "Overcast"], ["rainy", "Rainy"], ["changing", "Changing"]], get: () => settings.light, set: value => page.setLight(value as DaylightName), picture: always }),
-            choiceRow({
-                name: "precipitation", title: "Precipitation", options: [["off", "Off"], ["rain", "Rain"]],
-                get: () => settings.precipitation.kind,
-                set: value => { setPrecipitation({ kind: value as PrecipitationKind }); },
-                picture: always,
-            }),
-            sliderRow({
-                name: "intensity", title: "Intensity", ...intensityRange, step: 0.01,
-                text: value => `${String(Math.round(100 * value))} %`,
-                get: () => settings.precipitation.intensity,
-                set: value => { setPrecipitation({ intensity: toIntensity(value) }); },
-                picture: () => settings.precipitation.kind !== "off",
-            }),
+            ...weather ? [choiceRow({ name: "light", title: "Light", options: [["morning", "Misty morning"], ["overcast", "Overcast"], ["rainy", "Rainy"], ["changing", "Changing"]], get: () => settings.light, set: value => weather.setLight(value as DaylightName), picture: always }),
+                choiceRow({
+                    name: "precipitation", title: "Precipitation", options: [["off", "Off"], ["rain", "Rain"]],
+                    get: () => settings.precipitation.kind,
+                    set: value => { setPrecipitation({ kind: value as PrecipitationKind }); },
+                    picture: always,
+                }),
+                sliderRow({
+                    name: "intensity", title: "Intensity", ...intensityRange, step: 0.01,
+                    text: value => `${String(Math.round(100 * value))} %`,
+                    get: () => settings.precipitation.intensity,
+                    set: value => { setPrecipitation({ intensity: toIntensity(value) }); },
+                    picture: () => settings.precipitation.kind !== "off",
+                })] : [],
             switchRow({
                 name: "puddles", title: "Puddles in rain",
                 get: page.puddles.shown,
@@ -308,7 +314,7 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
         settings.hudSize = defaultHudSize;
         Object.assign(settings, defaultFov);
         settings.eye = eyeHeight;
-        settings.precipitation = { kind: "off", intensity: defaultIntensity };
+        settings.precipitation = { ...weather?.own.precipitation ?? settings.precipitation };
         page.resetQuality();
         Object.assign(settings.walk, defaultFeel());
         for (const name of waterControls) {settings.water[name] = 1;}
@@ -317,7 +323,7 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
         settings.pixels = undefined;
         page.setMuted(false);
         setForest(forestColour(0, 0));
-        if (settings.light !== "overcast") {void page.setLight("overcast");}
+        if (weather && settings.light !== weather.own.light) {void weather.setLight(weather.own.light);}
         refresh();
     };
     const reset = button("Defaults", defaults);
