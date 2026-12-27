@@ -1059,14 +1059,24 @@ try
     };
     // Only the picture this page opened with: one laid over it later belongs to the next scene.
     let uncovered = !isCovered();
-    // It stays until the scene's plants are in place, or for a few seconds on a slow machine.
+    /** When the shaders of the first frame were ready. */
+    let ready: number | undefined;
+    let uncovering = false;
+    // It stays until the scene's plants are in place, or for a few seconds on a slow machine. New
+    // shaders hold the page until they are ready, so both the first frame's and the plants' are
+    // waited for: otherwise the game would freeze again just as the player sets off.
     const uncover = (): void =>
     {
-        if (handle.frames > 2 && !context.plants?.().waiting || performance.now() - handle.loadMs > 3000)
+        if (handle.frames === 1) {void view.caughtUp().then(() => { ready = performance.now(); });}
+        if (uncovering || ready === undefined) {return;}
+        const waiting = handle.frames <= 2 || !!context.plants?.().waiting;
+        if (waiting && performance.now() - ready <= 3000) {return;}
+        uncovering = true;
+        void view.caughtUp().then(() =>
         {
             uncovered = true;
             uncoverPage();
-        }
+        });
     };
     const frame = (seconds: number): void =>
     {
