@@ -2,9 +2,11 @@ import { cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix
 import type { Box3, Node, Object3D, Texture, ToneMapping } from "three/webgpu";
 import { Frustum, HalfFloatType, Lighting, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, PerspectiveCamera, Plane, QuadMesh, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
 
+import { createAutoResolution } from "./auto-resolution.ts";
 import type { Backend, BackendRequest } from "./backend.ts";
 import type { Scans } from "./scans.ts";
 import { loadScans } from "./scans.ts";
+import type { Pixels } from "./settings.ts";
 import { drawAlone, firstOfEachKind, lightsOf } from "./shader-kinds.ts";
 import { shadowCasters } from "./shadow-casters.ts";
 
@@ -35,8 +37,10 @@ export interface View
     camera: PerspectiveCamera;
     /** Sets the camera's vertical field of view in degrees. */
     setFieldOfView: (degrees: number) => void;
-    /** Draws at most this many device pixels per CSS pixel, or up to the usual two; a fixed `pixelRatio` wins. */
-    setPixelLimit: (limit: number | undefined) => void;
+    /** Sets the drawing resolution; a fixed `pixelRatio` wins. */
+    setResolution: (pixels: Pixels) => void;
+    /** Tells the resolution set to "auto" how long the last frame took, in milliseconds, or null where that says nothing about the machine. To be called before a frame is drawn, as it may wipe the canvas. */
+    pace: (ms: number | null) => void;
     /** Sets the tone mapping and exposure every frame is drawn with. */
     setLook: (look: Look) => void;
     /** Registers a horizontal mirror: a mesh, or a group of them with one reflection. */
@@ -196,10 +200,15 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             draw: () => [...passes].some(pass => pass.rehearse()),
         },
     ].map(inSteps);
-    let pixelLimit: number | undefined;
+    let pixels: Pixels = "auto";
+    const full = () => ({ width: innerWidth, height: innerHeight, ratio: Math.min(devicePixelRatio, maxPixelRatio) });
+    const auto = createAutoResolution(full());
     const resize = (): void =>
     {
-        renderer.setPixelRatio(pixelRatio ?? Math.min(devicePixelRatio, pixelLimit ?? maxPixelRatio, maxPixelRatio));
+        const picture = full();
+        auto.fit(picture);
+        const chosen = pixels === "auto" ? auto.ratio() : pixels === "full" ? picture.ratio : Math.min(picture.ratio, pixels);
+        renderer.setPixelRatio(pixelRatio ?? chosen);
         renderer.setSize(innerWidth, innerHeight, false);
         camera.aspect = innerWidth / innerHeight;
         camera.updateProjectionMatrix();
@@ -220,10 +229,17 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             camera.fov = degrees;
             camera.updateProjectionMatrix();
         },
-        setPixelLimit: limit =>
+        setResolution: next =>
         {
-            pixelLimit = limit;
+            if (next === pixels) {return;}
+            pixels = next;
+            auto.rest();
             resize();
+        },
+        pace: ms =>
+        {
+            if (ms === null || pixelRatio !== undefined || pixels !== "auto") {auto.rest();}
+            else if (auto.frame(ms)) {resize();}
         },
         setLook: look =>
         {

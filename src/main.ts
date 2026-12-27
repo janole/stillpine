@@ -314,6 +314,9 @@ declare global
     }
 }
 
+/** Under a lower limit on frames a second, all frames look slow. */
+const fastEnough = 50;
+
 /** What the player reads while a new quality is compiled. */
 const preparing = "Preparing the new picture. You can go on.";
 
@@ -380,7 +383,7 @@ try
     const firstLake = wantedLake(terrain, opening);
     const lakeLoading = firstLake && workshop.build(firstLake);
     const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
-    view.setPixelLimit(settings.pixels);
+    view.setResolution(settings.pixels);
     const trees = placeWalkTrees(terrain);
     const query = new URLSearchParams(asked());
     const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain, bed)).catch((error: unknown) =>
@@ -736,7 +739,7 @@ try
             change.follow();
             weather.choose(settings.precipitation);
             sound.update();
-            view.setPixelLimit(settings.pixels);
+            view.setResolution(settings.pixels);
             wear();
             redraw();
             keepAddress();
@@ -1006,9 +1009,10 @@ try
     console.info(`Stillpine: drawing with ${view.backend}${request === "webgl" ? " (forced)" : ""}, seed ${String(terrain.seed)}.`);
 
     // Whether to draw a frame at `seconds`, given how the page draws now; stops the loop once halted.
+    let drawing: DrawMode = "full";
     const frameWanted = (seconds: number): boolean =>
     {
-        const drawing = drawMode(awaySince, seconds, settings.rest ? stillSince : undefined);
+        drawing = drawMode(awaySince, seconds, settings.rest ? stillSince : undefined);
         if (drawing !== "halt") {return frameDue(drawing, last, seconds, settings.fps);}
         halted = true;
         last = undefined;
@@ -1104,6 +1108,9 @@ try
             controls.takeSwing();
         }
         else if (!waiting) {move(step, seconds);}
+        // Frames that are slow on purpose, or because shaders are being made, say nothing about the resolution.
+        const telling = drawing === "full" && !waiting && uncovered && !change.waiting() && delta > 0 && (settings.fps ?? fastEnough) >= fastEnough;
+        view.pace(telling ? delta * 1000 : null);
         placeFrame(step);
         view.draw();
         if (handle.frames === 0) {handle.loadMs = Math.round(performance.now());}

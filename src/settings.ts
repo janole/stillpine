@@ -31,7 +31,8 @@ import { readWetness } from "./wetness.ts";
 // drawing at full rate while the window is unfocused, instead of slowing down and stopping, and
 // `?fps=60` limits the frame rate, which otherwise follows the display, `?rest` draws at 30 fps
 // while standing still, and `?pixels=1.5` caps the drawing resolution below two device pixels per
-// CSS pixel (the menu switches these three). `?vehicle=` names what to drive (driving.ts reads it);
+// CSS pixel or `?pixels=full` keeps it there, where it otherwise goes down when frames are slow (the
+// menu has these three). `?vehicle=` names what to drive (driving.ts reads it);
 // without it the 4×4 stands beside the road, except at a named view or on the scripted walk.
 // `?light=morning` swaps the overcast for a low sun and mist, `rainy` for a dark sky and thick haze,
 // and `changing` lets rain and low sun take turns from place to place (daylight.ts, weather-state.ts). `?precipitation=rain` lets it rain in any of them, `rain:0.3` more lightly (precipitation.ts), `?puddles=on` or `off` says whether that rain brings puddles (without it a rainy link has none, see `Settings.puddles`), `?wetness=0.7` holds the ground at a wetness instead of following the rain (wetness.ts), and `?shafts=off` leaves out the morning's beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
@@ -53,9 +54,11 @@ export const eyeRange = { min: 1, max: 2 } as const;
 /** The frame-rate limits the address accepts; the menu's switch sets `limitedFps`. */
 export const fpsRange = { min: 10, max: 240 } as const;
 export const limitedFps = 60;
-/** The pixel limits the address accepts; the menu's switch sets `limitedPixels`. */
+/** The pixel limits the address accepts. */
 export const pixelsRange = { min: 0.5, max: 2 } as const;
-export const limitedPixels = 1.5;
+
+/** The drawing resolution: device pixels per CSS pixel at most, all there are up to two, or as many as the machine keeps up with. */
+export type Pixels = "auto" | "full" | number;
 
 /** The HUD's size in percent. Any larger and its parts would meet. */
 export const hudSizeRange = { min: 70, max: 120 } as const;
@@ -130,8 +133,8 @@ export interface Settings
     fps: number | undefined;
     /** Whether standing still draws at 30 fps. */
     rest: boolean;
-    /** Device pixels per CSS pixel at most, below the usual two; `pixelRatio` fixes it instead. */
-    pixels: number | undefined;
+    /** `pixelRatio` fixes it instead. */
+    pixels: Pixels;
 }
 
 /** The settings the menu changes in place. */
@@ -175,7 +178,7 @@ export function readSettings(search: string): Settings
         idle: query.get("idle") !== "off",
         fps: readInRange(query.get("fps"), fpsRange),
         rest: query.has("rest"),
-        pixels: readInRange(query.get("pixels"), pixelsRange),
+        pixels: query.get("pixels") === "full" ? "full" : readInRange(query.get("pixels"), pixelsRange) ?? "auto",
     };
 }
 
@@ -241,7 +244,7 @@ function writeDrawing(query: URLSearchParams, { fps, rest, pixels }: Pick<ViewSe
 {
     if (fps !== undefined) {query.set("fps", String(fps));}
     if (rest) {query.set("rest", "");}
-    if (pixels !== undefined) {query.set("pixels", String(pixels));}
+    if (pixels !== "auto") {query.set("pixels", String(pixels));}
 }
 
 /** A number within the range, or none. */

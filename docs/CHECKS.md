@@ -55,10 +55,12 @@ rate for timings.
   otherwise follows the display.
 - `?rest` ("30 fps while standing still") draws at 30 fps after a second
   without walking or looking.
-- `?pixels=1.5` ("Draw at 1.5 pixels per point") caps the resolution below two
-  device pixels per CSS pixel, where `?dpr=` fixes it.
+- `?pixels=1.5` caps the resolution below two device pixels per CSS pixel and
+  `?pixels=full` keeps it there. Without it the resolution is automatic: slow
+  frames lower it, except behind the menu, while away or standing still, while
+  shaders are made and under a `?fps=` below 50. `?dpr=` fixes it.
 
-Leave all three off for timings.
+For timings leave the first two off and fix the resolution with `?dpr=`.
 
 ## Native WebGPU by hand
 

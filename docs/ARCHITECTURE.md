@@ -17,6 +17,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/shader-kinds.ts` - one mesh of every kind that may need its own shader, and drawing one where nobody sees it.
 - `src/shadow-casters.ts` - prepares the shaders that draw into the shadow maps, which three.js leaves out.
 - `src/scans.ts` - optional [CC0 scan library](SCANS.md), map packing and transcoded texture sizes.
+- `src/auto-resolution.ts` - finds the resolution the machine keeps up with from the time between frames; the same file as Farfall's. Runs in Node.
 - `src/idle.ts` - frame pacing: 30 fps while the window is unfocused or hidden (and, if asked, while standing still), stopping after a few seconds away, and the 60 fps limit.
 - `src/backend.ts` - which backend to ask for and the start failure message.
 - `src/settings.ts` - seed, view, route, time, layers, lighting condition, HUD look and mode, shadow-map size and pixel ratio from the address.
