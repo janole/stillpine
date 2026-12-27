@@ -1,5 +1,5 @@
-import type { Board, Preset, Technique } from "./fx.ts";
-import { presetOption } from "./fx.ts";
+import type { Board, FxChoice, Preset, Technique } from "./fx.ts";
+import { createBoard, presetOption } from "./fx.ts";
 import type { ViewSettings } from "./settings.ts";
 
 // The player's two settings for how much to draw: Quality, which is the switchboard's preset
@@ -7,6 +7,7 @@ import type { ViewSettings } from "./settings.ts";
 // leave alone whatever describes the scene itself: light, rain, and techniques no preset decides,
 // such as the plants or the dense north road. So a change of scene sets those and calls `follow`,
 // a new address carries `preset` and `puddles` along, and the player's choices hold.
+// A change can be drafted and rehearsed first, for quality-change.ts to compile what it needs.
 // Pure, for the Node tests.
 
 /** The levels the menu offers, as presets; `ultra` draws the same as `high`. */
@@ -15,11 +16,42 @@ export type Quality = typeof qualities[number];
 
 const puddles = "puddles";
 
+/** What the player chose, to be drawn later. */
+export interface Plan
+{
+    choice: FxChoice;
+    puddles: boolean | undefined;
+}
+
+/** The player's settings as the menu shows and changes them. */
+export interface QualitySettings
+{
+    /** Puts the board in step after the rain or the Puddles setting changed. */
+    follow: () => void;
+    /** The level drawn, or none where a link's single options make it another picture. */
+    level: () => Quality | undefined;
+    /** Draws at a level, in place of any single option a link gave for what the levels decide. `high` is the default, so the address leaves it out. */
+    choose: (level: Quality) => void;
+    /** Whether puddles show when it rains, and whether the level draws them at all. */
+    puddles: { shown: () => boolean; available: () => boolean };
+    /** Wants puddles or not, over what a link said about them. */
+    setPuddles: (on: boolean) => void;
+    /** Back to the best level, with puddles whenever it rains. */
+    reset: () => void;
+    /** The same settings on a board nobody draws from, to try a change on. */
+    draft: () => QualitySettings;
+    plan: () => Plan;
+    /** Draws what a draft has come to. */
+    adopt: (plan: Plan) => void;
+    /** Draws it only while `run` works. */
+    rehearse: <T>(plan: Plan, run: () => T) => T;
+}
+
 /** Whether the quality picks this technique's option, rather than the scene. */
 const byQuality = ({ presets, asked }: Technique): boolean => !!presets || !!asked;
 
 /** Joins the settings to the board, which from here on draws puddles when they are wanted and it rains. */
-export function createQuality(board: Board, settings: Pick<ViewSettings, "puddles" | "precipitation">)
+export function createQuality(board: Board, settings: Pick<ViewSettings, "puddles" | "precipitation">): QualitySettings
 {
     const single = (): string | undefined => board.choice().options[puddles];
     const shown = (): boolean =>
@@ -47,12 +79,16 @@ export function createQuality(board: Board, settings: Pick<ViewSettings, "puddle
         const option = single();
         return option !== undefined && option !== "off" || !technique || presetOption(technique, board.choice().preset, true) !== "off";
     };
+    const adopt = (plan: Plan): void =>
+    {
+        settings.puddles = plan.puddles;
+        board.load(plan.choice);
+        follow();
+    };
     follow();
     return {
-        /** Puts the board in step after the rain or the Puddles setting changed. */
         follow,
-        /** The level drawn, or none where a link's single options make it another picture. */
-        level: (): Quality | undefined =>
+        level: () =>
         {
             const { preset, options } = board.choice();
             const mixed = board.techniques.filter(byQuality).some(technique =>
@@ -63,23 +99,38 @@ export function createQuality(board: Board, settings: Pick<ViewSettings, "puddle
             });
             return mixed ? undefined : qualities.find(name => name === preset) ?? "high";
         },
-        /** Draws at a level, in place of any single option a link gave for what the levels decide. `high` is the default, so the address leaves it out. */
-        choose: (level: Quality): void => { choose(level === "high" ? undefined : level); },
-        /** Whether puddles show when it rains, and whether the level draws them at all. */
-        puddles: { shown: (): boolean => shown() && available(), available },
-        /** Wants puddles or not, over what a link said about them. */
-        setPuddles: (on: boolean): void =>
+        choose: level => { choose(level === "high" ? undefined : level); },
+        puddles: { shown: () => shown() && available(), available },
+        setPuddles: on =>
         {
             settings.puddles = on;
             board.clear(puddles);
             follow();
         },
-        /** Back to the best level, with puddles whenever it rains. */
-        reset: (): void =>
+        reset: () =>
         {
             choose(undefined);
             settings.puddles = true;
             follow();
+        },
+        draft: () => createQuality(createBoard(board.techniques, board.choice(), "webgpu"), {
+            puddles: settings.puddles,
+            get precipitation() { return settings.precipitation; },
+        }),
+        plan: () => ({ choice: board.choice(), puddles: settings.puddles }),
+        adopt,
+        rehearse: (plan, run) =>
+        {
+            const before = settings.puddles;
+            try
+            {
+                return board.rehearse(() =>
+                {
+                    adopt(plan);
+                    return run();
+                });
+            }
+            finally {settings.puddles = before;}
         },
     };
 }

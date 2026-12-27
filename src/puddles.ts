@@ -1,10 +1,11 @@
 import { attribute, cameraPosition, float, Fn, fwidth, If, mix, mx_noise_float, positionLocal, positionWorld, reflect, sin, smoothstep, transformNormalToView, uniform, vec2, vec3 } from "three/tsl";
-import type { Node } from "three/webgpu";
+import type { Material, Node } from "three/webgpu";
 import { Box3, BufferGeometry, Float32BufferAttribute, Frustum, Group, Matrix4, Mesh, MeshBasicNodeMaterial, Vector3 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
 import { fillHollows } from "./hollows.ts";
 import type { GroundFinish, Layer, LayerContext } from "./layer.ts";
+import { modeMaterials } from "./mode-materials.ts";
 import { reflected, trace } from "./road-reflections.ts";
 import type { Air } from "./sky.ts";
 import { standingWater } from "./standing-water.ts";
@@ -25,6 +26,7 @@ export const puddlesLayer: Layer = {
         let batch: ReturnType<typeof puddles> | undefined;
         const pieces = groundPieces(context);
         let wet = false;
+        let seen: number | undefined;
         const apply = () =>
         {
             const option = fx.option("puddles");
@@ -38,6 +40,9 @@ export const puddlesLayer: Layer = {
             batch?.choose(option);
             // The wet ground brings the lanes, unless `?off=wetness` left it out.
             const addedLanes = wet && option !== "off" && ground.addLanes();
+            // A rehearsal (quality-change.ts) compiles what is in place now, without a frame of its own.
+            // The first update cuts the road into pieces, too much on top of filling the hollows.
+            if (seen !== undefined && !addedField) {batch?.update(seen);}
             ground.treat("puddles", option === "off" ? undefined : wet ? flooded : muddy, addedField || addedLanes);
         };
         const flooded: GroundFinish = (channels, position) =>
@@ -58,7 +63,11 @@ export const puddlesLayer: Layer = {
             wet = on;
             apply();
         });
-        return ({ time }) => batch?.update(time);
+        return ({ time }) =>
+        {
+            seen = time;
+            batch?.update(time);
+        };
     },
 };
 
@@ -91,8 +100,7 @@ function puddles(context: LayerContext, pieces: ReturnType<typeof groundPieces>,
         }
         return box.expandByVector(new Vector3(0.05, 0, 0.05));
     });
-    const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
-    const mesh = new Mesh(geometry, material);
+    const mesh = new Mesh<BufferGeometry, Material>(geometry);
     // One mirror serves the pools and the wet road, and must see neither.
     const surfaces = new Group();
     surfaces.add(mesh);
@@ -125,12 +133,12 @@ function puddles(context: LayerContext, pieces: ReturnType<typeof groundPieces>,
     const rim = smoothstep(0, fwidth(depth).max(0.003), depth.sub(grit.abs()));
     const grazing = ray.y.clamp().oneMinus().pow(5);
     const fade = (edge: Node<"float">) => smoothstep(edge.mul(0.75), edge.max(0.001), distance).oneMinus();
-    material.opacityNode = rim.mul(fade(far)).mul(drowned.oneMinus()).mul(grazing.mul(0.89).add(0.11));
+    const opacityNode = rim.mul(fade(far)).mul(drowned.oneMinus()).mul(grazing.mul(0.89).add(0.11));
     let mode = "off";
-    const shade = (air: Air) =>
+    const shade = (air: Air, option: string) =>
     {
         const sky = air.skyColour(ray);
-        if (mode === "ssr" && screen)
+        if (option === "ssr" && screen)
         {
             const hit = Fn(() =>
             {
@@ -141,7 +149,7 @@ function puddles(context: LayerContext, pieces: ReturnType<typeof groundPieces>,
             const sample = screen.colour(hit.xy);
             return mix(sky, sample.bent, hit.z.mul(fade(near)));
         }
-        if (mode === "planar" && mirror)
+        if (option === "planar" && mirror)
         {
             // The wet road's mirror is near enough for every pool.
             const match = pool.sub(chosen).abs().lessThan(0.5).or(chosen.lessThan(-1.5));
@@ -149,10 +157,11 @@ function puddles(context: LayerContext, pieces: ReturnType<typeof groundPieces>,
         }
         return sky;
     };
+    const materialFor = modeMaterials(context, (option, { air }) =>
+        Object.assign(new MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), { colorNode: shade(air, option), opacityNode }));
     const refresh = () =>
     {
-        material.colorNode = shade(conditions.current().air);
-        material.needsUpdate = true;
+        if (mode !== "off") {mesh.material = materialFor(mode);}
     };
     conditions.watch(refresh);
     const frustum = new Frustum();
@@ -166,7 +175,7 @@ function puddles(context: LayerContext, pieces: ReturnType<typeof groundPieces>,
             mesh.visible = false;
             if (mirror) {mirror.regions = [];}
             road.choose(option);
-            if (option !== "off") {refresh();}
+            refresh();
         },
         update: (time: number) =>
         {

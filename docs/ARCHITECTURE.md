@@ -13,7 +13,9 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/page-check.ts` - any game: starts, reads and stops a check inside the page, one at a time and with a time limit.
 - `src/smoke-check.ts` - the steps of the page's own smoke check, loaded only when it starts.
 - `src/layer.ts` - the layer contract and the `?on=` / `?off=` switches.
-- `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize, pixel ratio, optional horizontal mirror, scene colour and depth copies, and small screen passes before the frame.
+- `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize, pixel ratio, optional horizontal mirror, scene colour and depth copies, and small screen passes before the frame. `views` prepares the shaders of what the scene shows at that moment while frames go on.
+- `src/shader-kinds.ts` - one mesh of every kind that may need its own shader, and drawing one where nobody sees it.
+- `src/shadow-casters.ts` - prepares the shaders that draw into the shadow maps, which three.js leaves out.
 - `src/scans.ts` - optional [CC0 scan library](SCANS.md), map packing and transcoded texture sizes.
 - `src/idle.ts` - frame pacing: 30 fps while the window is unfocused or hidden (and, if asked, while standing still), stopping after a few seconds away, and the 60 fps limit.
 - `src/backend.ts` - which backend to ask for and the start failure message.
@@ -128,6 +130,7 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/menu-rows.ts` - slider, choice, switch and action rows.
 - `src/menu-settings.ts` - the settings in five tabs, applied live and written back to the address. A player's setting goes here; a technique to compare goes on the switchboard.
 - `src/quality.ts` - the player's Quality (`?preset=`) and Puddles (`?puddles=`) between the menu and the switchboard. They decide how things are drawn and leave alone what describes the scene (light, rain, planting, roads); a change of scene sets those and calls `follow`.
+- `src/quality-change.ts` - changes either of them without a stall: it shows the scene the new way for a moment between two frames, has every view prepared, and switches once all are ready. What a level decides must therefore keep the old way's materials until then (`mode-materials.ts`).
 - `src/menu-map.ts` - the world's roads and lakes as bright lines, and the way to the full map.
 - `src/menu-pages.ts` - the controls and the credits.
 - `src/mute.ts` - whether the sound is off, kept for the tab across scenes.
@@ -197,6 +200,7 @@ dense north road is part of the trees and their colliders.
 - `src/wet-ground.ts` - the ground's own wet look, for the walk and streamed tiles.
 - `src/standing-water.ts` - where water stands in the wheel tracks at a wetness, and the rings of drops in it.
 - `src/standing-spots.ts` - the same water and wetness for one point off the GPU, so tyres splash in the strips that are drawn. Keep its numbers in step with `standing-water.ts` and `wet-ground.ts`.
+- `src/mode-materials.ts` - one material for each way to draw a surface, so that one can be prepared while another is on show.
 - `src/wet-road.ts` - the reflecting film over the road's standing water, in pieces that follow the ground's triangles. It is a mesh of its own because the ground is itself seen in the mirror.
 - `src/road-reflections.ts` - screen-space and mirror lookups shared by puddles and the wet road.
 - `src/tree-placement.ts` - seeded tree footprints, kept off the road, clearing and sightlines.
@@ -246,7 +250,7 @@ dense north road is part of the trees and their colliders.
 - `src/rain.ts` - the rain layer: one streak per drop, as a short exposure from the moving camera would show it, and none inside or under the 4×4. `?off=rain` leaves it out.
 - `src/wheel-spray.ts` - what the tyres throw up, at each physics step: the one lookup from ground to dust, grit and water, the rates, and two rings of at most 8,192 flecks and 512 clouds. Pure, for the tests.
 - `src/spray.ts` - draws those rings in two batches, each piece placed on the GPU by its age, lit by the sky and kept out of the cabin and the mirrors. `?fx=spray:on` shows it, `?off=spray` leaves it out.
-- `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure, replaced together when the condition changes and only adjusted while the changing light moves.
+- `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure, replaced together when the condition changes and only adjusted while the changing light moves. Each kind of shadow has a sun and a set of lights of its own.
 - `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it, as an `Air` that a condition with mist replaces. `blendedAir` lays one over the other for the changing light.
 - `src/mist.ts` - the morning's `Air`: a clear sky behind height mist with drifting patches, worked out per surface in closed form.
 - `src/shafts.ts` - beams in the mist: a 216-line march through the sun's shadow maps before the frame, off with `?shafts=off`.

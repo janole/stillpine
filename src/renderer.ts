@@ -1,10 +1,12 @@
 import { cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, cameraWorldMatrix, getScreenPosition, getViewPosition, screenUV, texture, vec2, vec4, viewportDepthTexture, viewportSharedTexture } from "three/tsl";
 import type { Box3, Node, Object3D, Texture, ToneMapping } from "three/webgpu";
-import { Frustum, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, PerspectiveCamera, Plane, QuadMesh, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
+import { Frustum, HalfFloatType, Lighting, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, PerspectiveCamera, Plane, QuadMesh, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
 
 import type { Backend, BackendRequest } from "./backend.ts";
 import type { Scans } from "./scans.ts";
 import { loadScans } from "./scans.ts";
+import { drawAlone, firstOfEachKind, lightsOf } from "./shader-kinds.ts";
+import { shadowCasters } from "./shadow-casters.ts";
 
 // The one place that talks to the GPU and owns the camera's projection. three.js's WebGPURenderer
 // draws with WebGPU where the browser has it and falls back to WebGL 2 on its own where it
@@ -12,6 +14,9 @@ import { loadScans } from "./scans.ts";
 
 // Above two device pixels per CSS pixel the extra fill cost buys nothing visible.
 const maxPixelRatio = 2;
+
+// Milliseconds between two shaders that a WebGL driver finishes, at least, so that frames get through.
+const driverPause = 40;
 
 /** How the linear image becomes the displayed one. */
 export interface Look
@@ -39,9 +44,15 @@ export interface View
     /** Capture linear colour and depth before a transparent draw when supported. */
     sceneCopy: () => SceneCopy | undefined;
     /** Draws a node over the whole view into a small linear texture before every frame, until disposed. Nothing when the device can't. */
-    addScreenPass: (pass: ScreenPass) => { dispose: () => void } | undefined;
+    addScreenPass: (pass: ScreenPass) => DrawnPass | undefined;
+    /** Frees something once nothing is being compiled any more. A shader freed halfway would never be ready. */
+    release: (free: () => void) => void;
+    /** What is drawn under one set of lights. Another set can be compiled beside the one in use. */
+    addLighting: () => LightSet;
     /** Transcodes and uploads the optional material library for the active device. */
     preloadScans: () => Promise<Scans>;
+    /** The scene's views. Each prepares what it would draw at the moment it is called, a step at a time while frames go on, and resolves to whether there is another step. After the last one, all of it can be drawn without a wait. */
+    views: readonly ((first: boolean) => Promise<boolean>)[];
     /** Draws the scene once from the camera. */
     draw: () => void;
     /** Draw calls in the last frame, including reflections and shadow passes. */
@@ -58,6 +69,15 @@ export interface View
     loop: (frame: ((seconds: number) => void) | null) => void;
 }
 
+/** Shaders belong to the lights they were compiled for, and are freed with them. */
+export interface LightSet
+{
+    /** Draws under these lights from now on. The scene must hold the same ones. */
+    use: () => void;
+    /** Frees everything, once nothing is being compiled any more. */
+    dispose: (free: () => void) => void;
+}
+
 /** A full-view pass, `height` pixels high at the view's shape. */
 export interface ScreenPass
 {
@@ -66,10 +86,29 @@ export interface ScreenPass
     node: () => Node<"vec4"> | undefined;
     /** Whether the next frame can do without it. It is drawn once regardless, so that its shader is ready. */
     idle?: () => boolean;
+    /** Whether what it reads is not on show yet. Unlike an idle one, it is not even drawn once. */
+    early?: () => boolean;
     /** Runs before each draw, with the camera placed. */
     update?: () => void;
     /** Receives the result's texture once it has been drawn. */
-    ready: (result: Texture) => void;
+    ready?: (result: Texture) => void;
+}
+
+/** How a view of the scene gets its shaders ready. */
+interface Preparation
+{
+    /** Left out where drawing does it all. */
+    compile?: () => Promise<void>;
+    /** Draws something of a kind not yet in `drawn` where nobody sees it, and tells whether there was any. */
+    draw: (drawn: Set<string>) => boolean;
+}
+
+/** A pass in place. */
+export interface DrawnPass
+{
+    /** The result, for another pass to read, once this one knows what to draw. */
+    result: () => Texture | undefined;
+    dispose: () => void;
 }
 
 /** How the view is started: GPU timestamp queries throughout, a fixed pixel ratio instead of the screen's, and the vertical field of view in degrees. */
@@ -103,7 +142,58 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
 
     camera.coordinateSystem = renderer.coordinateSystem;
     const mirrors = new Map<Object3D, () => void>();
+    // three.js gathers what to compile before its first wait, so the scene may change right after the call.
+    const compile = async (eye: PerspectiveCamera): Promise<void> =>
+    {
+        const restore = showEveryShader(scene);
+        const ready = renderer.compileAsync(scene, eye);
+        restore();
+        await ready;
+    };
+    const drawnLike = (samples: number) => new RenderTarget(8, 8, { type: HalfFloatType, samples, stencilBuffer: renderer.stencil });
+    const unseen = { view: drawnLike(renderer.samples), mirror: drawnLike(0) };
+    const drawNext = (drawn: Set<string>, eye: PerspectiveCamera, target: RenderTarget): boolean =>
+    {
+        const next = [...firstOfEachKind(scene, () => true)].find(([kind]) => !drawn.has(kind));
+        if (!next) {return false;}
+        drawn.add(next[0]);
+        drawAlone(renderer, scene, [next[1], ...lightsOf(scene)], eye, target);
+        return true;
+    };
     const passes = new Set<ReturnType<typeof screenPass>>();
+    let compiling: Promise<unknown> = Promise.resolve();
+    const release = (free: () => void): void => { void compiling.then(free); };
+    // One after the other, since three.js keeps the state of only one compilation.
+    const inSteps = ({ compile: start, draw }: Preparation) =>
+    {
+        const drawn = new Set<string>();
+        return async (first: boolean): Promise<boolean> =>
+        {
+            // Compiling leaves its target behind.
+            renderer.setRenderTarget(null);
+            if (first)
+            {
+                drawn.clear();
+                const ready = start?.();
+                compiling = Promise.resolve(ready).catch(() => undefined);
+                await ready;
+                return !!gl || !start;
+            }
+            // A WebGL driver leaves part of the work to the first draw with a shader, and holds the
+            // page for it. So each is drawn once, with a pause after it.
+            const more = draw(drawn);
+            if (more && gl) {await finished(gl);}
+            return more;
+        };
+    };
+    const views = [
+        // First, because drawing anything in the light of a new sun draws its shadow maps.
+        shadowCasters(renderer, scene),
+        { compile: () => compile(camera), draw: (drawn: Set<string>) => drawNext(drawn, camera, unseen.view) },
+        {
+            draw: () => [...passes].some(pass => pass.rehearse()),
+        },
+    ].map(inSteps);
     let pixelLimit: number | undefined;
     const resize = (): void =>
     {
@@ -143,6 +233,19 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             if (!supportsFloat) {return undefined;}
             const pass = mirrorPass(renderer, scene, camera, surface, mirrors);
             mirrors.set(surface, pass.draw);
+            views.push(inSteps({
+                compile: async () =>
+                {
+                    await pass.aim((eye, target) =>
+                    {
+                        renderer.setRenderTarget(target);
+                        const ready = compile(eye);
+                        renderer.setRenderTarget(null);
+                        return ready;
+                    });
+                },
+                draw: drawn => pass.aim(eye => drawNext(drawn, eye, unseen.mirror)) ?? false,
+            }));
             return pass;
         },
         addScreenPass: pass =>
@@ -151,10 +254,27 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             const added = screenPass(renderer, camera, pass);
             passes.add(added);
             return {
+                result: added.result,
                 dispose: () =>
                 {
                     passes.delete(added);
                     added.dispose();
+                },
+            };
+        },
+        release,
+        addLighting: () =>
+        {
+            const lighting = new Lighting();
+            return {
+                use: () => { renderer.lighting = lighting; },
+                dispose: free =>
+                {
+                    release(() =>
+                    {
+                        lighting.dispose();
+                        free();
+                    });
                 },
             };
         },
@@ -166,12 +286,15 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             const loader = new KTX2Loader().detectSupport(renderer);
             return loadScans(loader, map => { renderer.initTexture(map); }, start);
         },
+        views,
         draw: () =>
         {
             const before = renderer.info.render.drawCalls;
             if (passes.size > 0) {camera.updateMatrixWorld();}
             for (const pass of passes) {pass.draw();}
             for (const reflect of mirrors.values()) {reflect();}
+            // Compiling leaves its target behind.
+            renderer.setRenderTarget(null);
             renderer.render(scene, camera);
             calls = renderer.info.render.drawCalls - before;
         },
@@ -239,6 +362,24 @@ export function mirrorCamera(eye: PerspectiveCamera, mirror: PerspectiveCamera, 
     mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
 }
 
+/** Resolves a moment after the driver is done with everything asked of it so far. */
+async function finished(gl: WebGL2RenderingContext): Promise<void>
+{
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    do {await new Promise(resolve => { setTimeout(resolve, driverPause); });}
+    while (fence && !gl.isContextLost() && gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.UNSIGNALED);
+    gl.deleteSync(fence);
+}
+
+/** Keeps one mesh of every kind from being culled, until the returned call. */
+function showEveryShader(scene: Scene): () => void
+{
+    const shown = [...firstOfEachKind(scene, ({ frustumCulled }) => frustumCulled).values()];
+    for (const mesh of shown) {mesh.frustumCulled = false;}
+    return () => { for (const mesh of shown) {mesh.frustumCulled = true;} };
+}
+
 function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, surface: Object3D, mirrors: ReadonlyMap<Object3D, () => void>)
 {
     const target = new RenderTarget(1, 1, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
@@ -273,38 +414,67 @@ function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveC
             for (const mesh of visible) {mesh.visible = true;}
         }
     };
-    return Object.assign(pass, { draw });
+    /** Runs `use` with the mirror's camera in place and the water out of the way, unless there is nothing to reflect. */
+    const aim = <T>(use: (eye: PerspectiveCamera, target: RenderTarget) => T): T | undefined =>
+    {
+        if (!surface.visible || !pass.share) {return undefined;}
+        camera.updateMatrixWorld();
+        mirrorCamera(camera, mirror, pass.level ?? surface.position.y, pass.share);
+        const visible = [...mirrors.keys()].filter(mesh => mesh.visible);
+        for (const mesh of visible) {mesh.visible = false;}
+        try {return use(mirror, target);}
+        finally {for (const mesh of visible) {mesh.visible = true;}}
+    };
+    return Object.assign(pass, { draw, aim });
 }
 
-function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { height, node, idle, update, ready }: ScreenPass)
+function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { height, node, idle, early, update, ready }: ScreenPass)
 {
     const target = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
     let quad: QuadMesh | undefined;
+    let shown = false;
+    let rehearsed = false;
+    const fit = (): void => { target.setSize(Math.max(1, Math.round(height * camera.aspect)), height); };
+    const build = (): QuadMesh | undefined =>
+    {
+        const drawn = quad ? undefined : node();
+        if (!drawn) {return quad;}
+        const material = new NodeMaterial();
+        material.fragmentNode = drawn;
+        quad = new QuadMesh(material);
+        return quad;
+    };
     const draw = () =>
     {
-        if (quad && idle?.()) {return;}
-        target.setSize(Math.max(1, Math.round(height * camera.aspect)), height);
-        const first = !quad;
-        if (!quad)
-        {
-            const drawn = node();
-            if (!drawn) {return;}
-            const material = new NodeMaterial();
-            material.fragmentNode = drawn;
-            quad = new QuadMesh(material);
-        }
+        if (early?.() || shown && idle?.()) {return;}
+        fit();
+        const drawn = build();
+        if (!drawn) {return;}
         update?.();
         renderer.setRenderTarget(target);
-        quad.render(renderer);
+        drawn.render(renderer);
         renderer.setRenderTarget(null);
-        if (first) {ready(target.texture);}
+        if (!shown) {ready?.(target.texture);}
+        shown = true;
+    };
+    /** Draws it once before it is on show; false when that is done. three.js cannot compile a pass ahead as it will be drawn, but its shader is small. */
+    const rehearse = (): boolean =>
+    {
+        const drawn = shown || rehearsed ? undefined : build();
+        if (!drawn) {return false;}
+        rehearsed = true;
+        fit();
+        renderer.setRenderTarget(target);
+        drawn.render(renderer);
+        renderer.setRenderTarget(null);
+        return true;
     };
     const dispose = () =>
     {
         (quad?.material as NodeMaterial | undefined)?.dispose();
         target.dispose();
     };
-    return { draw, dispose };
+    return { draw, rehearse, result: () => quad && target.texture, dispose };
 }
 
 /** Project world rays into the opaque scene captured immediately before this draw. */

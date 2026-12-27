@@ -24,7 +24,7 @@ export const groundLayer: Layer = {
 
         const material = groundMaterial(context.palette);
         const { core } = context.terrain;
-        const tiles = new Map<string, { tile: Tile; geometry: BufferGeometry }>();
+        const tiles = new Map<string, { tile: Tile; geometry: BufferGeometry; mesh: Mesh<BufferGeometry, MeshStandardNodeMaterial> }>();
         const drawn = (x: number, z: number) =>
         {
             if (Math.max(Math.abs(x - core.x), Math.abs(z - core.z)) < core.radius)
@@ -61,6 +61,33 @@ export const groundLayer: Layer = {
         };
         const finishes = new Map<typeof groundFinishes[number], GroundFinish>();
         let base: GroundChannels | undefined;
+        // Once the ground has been drawn, each mix of treatments keeps a material of its own, so that one
+        // can be compiled while another is on show, and going back to it costs nothing.
+        const worn = new Map<string, MeshStandardNodeMaterial>();
+        const numbered: GroundFinish[] = [];
+        const dress = (active: readonly GroundFinish[], channels: GroundChannels & Partial<ReturnType<GroundFinish>>): void =>
+        {
+            numbered.push(...active.filter(finish => !numbered.includes(finish)));
+            const key = active.map(finish => numbered.indexOf(finish)).join();
+            if (!started)
+            {
+                Object.assign(material, { positionNode: null }, channels);
+                material.needsUpdate = true;
+                worn.clear();
+                worn.set(key, material);
+                return;
+            }
+            let next = worn.get(key);
+            if (!next)
+            {
+                const { color: tint, roughness, emissiveNode, aoNode } = material;
+                next = Object.assign(new MeshStandardNodeMaterial({ roughness }), { color: tint, emissiveNode, aoNode }, channels);
+                worn.set(key, next);
+            }
+            mesh.material = next;
+            for (const tile of tiles.values()) {tile.mesh.material = next;}
+        };
+        let started = false;
         const ground: NonNullable<LayerContext["ground"]> = { material, geometry, meshHeight, drawn, addField, addLanes, treat: (name, finish, addedField = false) =>
         {
             base ??= { colorNode: material.colorNode, roughnessNode: material.roughnessNode, normalNode: material.normalNode };
@@ -71,14 +98,10 @@ export const groundLayer: Layer = {
             ground.finish = active.length ? (channels, position = positionLocal) =>
                 active.reduce((all, next) => next(all, all.positionNode), { ...channels, positionNode: position }) : undefined;
             if (ground.refresh) {ground.refresh(addedField);}
-            else
-            {
-                Object.assign(material, { positionNode: null }, ground.finish?.(base) ?? base);
-                material.needsUpdate = true;
-            }
+            else {dress(active, ground.finish?.(base) ?? base);}
         } };
         context.ground = ground;
-        const mesh = new Mesh(geometry, material);
+        const mesh = new Mesh<BufferGeometry, MeshStandardNodeMaterial>(geometry, material);
         mesh.receiveShadow = true;
         context.scene.add(mesh);
         context.tiles.push(({ grid, tile: place }) =>
@@ -93,11 +116,11 @@ export const groundLayer: Layer = {
             buffer.setIndex(new BufferAttribute(triangles.slice(), 1));
             buffer.setAttribute("normal", new BufferAttribute(grid.normals, 3));
             for (const [name, size] of fields) {empty(buffer, name, size);}
-            const tile = new Mesh(buffer, material);
+            const tile = new Mesh(buffer, mesh.material);
             tile.receiveShadow = true;
             context.scene.add(tile);
             const key = place.x + "," + place.z;
-            tiles.set(key, { tile: place, geometry: buffer });
+            tiles.set(key, { tile: place, geometry: buffer, mesh: tile });
             return () =>
             {
                 tiles.delete(key);
@@ -107,6 +130,7 @@ export const groundLayer: Layer = {
         });
         return ({ eye: [x, , z] }) =>
         {
+            started = true;
             mesh.visible = Math.max(Math.abs(x - core.x), Math.abs(z - core.z)) <= core.radius + horizon;
         };
     },

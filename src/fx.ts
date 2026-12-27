@@ -188,6 +188,10 @@ export interface Board
     /** Swaps a live technique to its cheaper option until `release`; false if it cannot. */
     hold: (name: string) => boolean;
     release: () => void;
+    /** Takes over another board's preset and single options. */
+    load: (choice: Pick<FxChoice, "preset" | "options">) => void;
+    /** Shows another preset and other single options while `run` works, then puts everything back. Only the watchers hear of it. */
+    rehearse: <T>(run: () => T) => T;
     /** What the address must say to reproduce the board. */
     choice: () => FxChoice;
     state: () => FxState;
@@ -201,6 +205,7 @@ export function createBoard(techniques: readonly Technique[], start: FxChoice, b
     const listeners: (() => void)[] = [];
     const asked = new Set<string>();
     let held: string | undefined;
+    let rehearsing = false;
     const find = (name: string): Technique =>
     {
         const technique = techniques.find(known => known.name === name);
@@ -222,7 +227,7 @@ export function createBoard(techniques: readonly Technique[], start: FxChoice, b
         update();
         const changed = names.filter((name, index) => option(name) !== before[index]);
         for (const name of changed) {if (find(name).live) {notify(name);}}
-        for (const listener of listeners) {listener();}
+        if (!rehearsing) {for (const listener of listeners) {listener();}}
         return changed.some(name => !find(name).live);
     };
     const all = techniques.map(technique => technique.name);
@@ -239,7 +244,7 @@ export function createBoard(techniques: readonly Technique[], start: FxChoice, b
         set: (name, value) => change([name], () =>
         {
             if (!find(name).options.includes(value)) {throw new Error(`"${name}" has no option "${value}".`);}
-            choice.options[name] = value;
+            choice.options = { ...choice.options, [name]: value };
         }),
         setBand: (name, edge, metres) =>
         {
@@ -272,6 +277,34 @@ export function createBoard(techniques: readonly Technique[], start: FxChoice, b
             return true;
         },
         release: () => { change(all, () => { held = undefined; }); },
+        load: ({ preset, options }) =>
+        {
+            change(all, () =>
+            {
+                choice.preset = preset;
+                choice.options = { ...options };
+            });
+        },
+        rehearse: run =>
+        {
+            const before = { ...choice, asked: [...asked] };
+            rehearsing = true;
+            try {return run();}
+            finally
+            {
+                try
+                {
+                    change(all, () =>
+                    {
+                        choice.preset = before.preset;
+                        choice.options = before.options;
+                        asked.clear();
+                        for (const name of before.asked) {asked.add(name);}
+                    });
+                }
+                finally {rehearsing = false;}
+            }
+        },
         choice: () => ({ preset: choice.preset, options: { ...choice.options }, bands: structuredClone(choice.bands) }),
         state: () => ({
             preset: choice.preset,

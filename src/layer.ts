@@ -51,6 +51,9 @@ export interface LayerContext
     addMirror: View["addMirror"];
     /** Draws into a small texture before every frame; only the light layer is expected to call it. */
     addScreenPass: View["addScreenPass"];
+    addLighting: View["addLighting"];
+    /** Frees a material that a preparation in the background may still be compiling. */
+    release: View["release"];
     /** The lighting condition with its sky and haze or mist. What depends on it belongs in `watch`. */
     conditions: Conditions;
     /** What falls from the sky and how hard, whatever the light. `weather.rain()` is 0 while it is dry. */
