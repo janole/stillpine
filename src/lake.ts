@@ -31,7 +31,7 @@ import { horizon } from "./world-tile.ts";
 /** Wind-ruffled sky reflection over dark water. One surface moves from lake to lake, so its shaders are built once. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, camera, terrain, settings, ground, addMirror, sceneCopy, reedCover, pads, conditions, lakes, waterDepth, waterLevel }) =>
+    add: ({ scene, camera, terrain, settings, ground, addMirror, sceneCopy, reedCover, pads, conditions, fx, lakes, waterDepth, waterLevel }) =>
     {
         const options = settings.water;
         const clock = uniform(0);
@@ -53,15 +53,22 @@ export const lakeLayer: Layer = {
         }
         const drops = options.disturbances === "rings" || options.disturbances === "wakes";
         const disturbances = drops || (hasFish(settings) && options.disturbances !== "off") ? disturbanceSlopes() : undefined;
+        // Whether the water has yet to be drawn in this light. Its shader takes up to half a second to
+        // compile, so the next frame does that with nothing to draw, wherever the lake is.
+        let unbuilt = true;
         conditions.watch(({ daylight, air }) =>
         {
+            unbuilt = true;
             material.colorNode = waterColour(clock, options, basin, mirror, settings.off.includes("light") ? undefined : air, daylight.sun.direction, reedCover, pads, disturbances?.slope, foam, transmission);
             material.needsUpdate = true;
         });
+        // Other shadows come with other lights, and three.js builds every shader again for those.
+        fx.watch("shadows", () => { unbuilt = true; });
         conditions.follow(({ daylight }) => { options.sky = daylight.sky; });
         // Stays in the scene with nothing to draw between lakes.
         mesh.frustumCulled = false;
         mesh.count = 0;
+        mesh.onAfterRender = () => { unbuilt = false; };
         scene.add(mesh);
         const stone = lakeStones(terrain.seed, options, transmission && waterDepth.any);
         const marker = settings.on.includes("float") ? new Mesh(new IcosahedronGeometry(0.06, 2),
@@ -81,7 +88,6 @@ export const lakeLayer: Layer = {
             // Upload the buffers in a frame of their own.
             mesh.geometry = water.drawn?.geometry ?? nothing;
             yield undefined;
-            mesh.count = 1;
             if (mirror) {mirror.regions = boxes(water.drawn?.regions ?? []);}
             return {
                 release: () =>
@@ -97,10 +103,12 @@ export const lakeLayer: Layer = {
                 update: ({ time, eye: [x, , z] }) =>
                 {
                     const bank = bankFrom(lake, { x, z });
-                    mesh.visible = bank < sight;
+                    const seen = bank < sight;
+                    mesh.count = seen ? 1 : 0;
+                    mesh.visible = seen || unbuilt;
                     // The bank may lie a little nearer than its circle. Until it leaves the haze, reflect more every frame.
-                    if (mirror) {mirror.share = !mesh.visible ? 0 : bank < horizon + 15 ? 1 : Math.min(1, mirror.share + 0.04);}
-                    if (!mesh.visible) {return;}
+                    if (mirror) {mirror.share = !seen ? 0 : bank < horizon + 15 ? 1 : Math.min(1, mirror.share + 0.04);}
+                    if (!seen) {return;}
                     clock.value = time;
                     if (water.drawn && water.drawn.geometry !== mesh.geometry)
                     {

@@ -87,7 +87,9 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
 - **GPU time.** Frame times are capped by the display's refresh rate. For GPU
   cost below that cap, add `?gputime` and run `await stillpine.gpuTime(200)` at
   a paused pose: it draws that many frames and returns the median and p95 GPU
-  time from timestamp queries. It is reliable on WebGPU; on WebGL 2 in Chrome
+  time from timestamp queries. Most of these frames reuse the shadow maps,
+  since three.js redraws those once per animation frame, so the cost of
+  shadows is largely missing. It is reliable on WebGPU; on WebGL 2 in Chrome
   on macOS the timer reads the same with and without the work, so don't trust
   it there.
 
