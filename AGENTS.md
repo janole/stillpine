@@ -22,9 +22,16 @@ draws the whole forest on the CPU and takes every core for many minutes.
 run outside GitHub Actions. Don't work around that, and don't launch Chromium
 or Playwright some other way.
 
-The check **is paused** on GitHub too, where it takes about 24 minutes. It is
-still worth running for a change that could break the WebGL 2 fallback or the
-start failure, or for a change to the check itself: start the CI workflow's
+The page runs the same check itself, on the real GPU, in about 15 seconds: run
+`pnpm run build && pnpm run preview:check`, open it with `?seed=1` in a normal
+browser window, call `stillpine.check.start()` and read
+`stillpine.check.status()` until its `state` is no longer `running`. One run
+covers WebGPU and the WebGL 2 fallback. Stop the server right afterwards: it
+holds the one port the check runs on, so other sessions wait for it.
+
+The headless check **is paused** on GitHub too, where it takes about 24 minutes. It is
+still worth running for a change that could break the start failure without
+WebGL, or for a change to `tools/check-smoke.mjs` itself: start the CI workflow's
 `browser` job by hand (Actions → CI → Run workflow, or `gh workflow run ci.yml
 --ref <branch>`).
 
@@ -43,10 +50,10 @@ browser check to the change; tests and `pnpm run ok` carry the rest.
   drawing resolution. Check the views the change affects plus one view it
   shouldn't touch; add a clip only when motion is the point. Say in the PR
   which backend was actually used.
-- **Non-visual change** (audio, controls, physics, tooling): one load per
-  backend in the preview that confirms `stillpine.backend`, advancing
-  `stillpine.frames`, no console errors, and the behaviour itself through
-  `stillpine.*` hooks. No sweep of the named views.
+- **Non-visual change** (audio, controls, physics, tooling): the page's own
+  check, which loads both backends and fails on console errors or a standing
+  frame counter, then the behaviour itself through `stillpine.*` hooks on each
+  backend it can differ on. No sweep of the named views.
 - **After a merge**, when the change reaches the page: one cache-busted load
   of the live page on the default backend, confirming the new build runs
   without console errors. Don't repeat the scenario or the WebGL run there;
@@ -90,7 +97,7 @@ Stillpine is one browser scene in a single root package, not a workspace:
 - The canvas fills the window, capped at two device pixels per CSS pixel.
 - Only `src/renderer.ts` talks to the GPU and owns the camera's projection.
 - Modules share nothing through globals; `window.stillpine` exists only for
-  the checks in `tools/`.
+  the checks, in the page and in `tools/`.
 
 ## Working Agreement
 

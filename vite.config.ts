@@ -3,6 +3,8 @@ import { defineConfig } from "vite";
 // Relative paths, so the same dist/ works from any folder or subpath.
 export default defineConfig({
     base: "./",
+    // A missing file answers 404, as on the live site, instead of with the page.
+    appType: "mpa",
     // Scanning nested worktrees can split Three.js and its shader state across two installs.
     // Keep the loader beside its relative Basis URLs in the dev server too.
     optimizeDeps: { entries: ["index.html"], exclude: ["three/addons/loaders/KTX2Loader.js"] },
