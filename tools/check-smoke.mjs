@@ -16,7 +16,7 @@ import { serveDist } from "./serve-dist.mjs";
 if (process.env.GITHUB_ACTIONS !== "true")
 {
     // Without a GPU the forest is drawn on the CPU, which takes every core for many minutes.
-    console.error("smoke:check draws the forest on the CPU and runs only on GitHub: gh workflow run ci.yml --ref <branch>. To check the built site here, open it in a real browser (pnpm run build && pnpm run preview); see \"Checking in a browser\" in AGENTS.md.");
+    console.error("smoke:check draws the forest on the CPU and runs only on GitHub: gh workflow run ci.yml --ref <branch>. To check the built site here, open it in a real browser (pnpm run build && pnpm run preview:check) and call stillpine.check.start(); see \"Checking in a browser\" in AGENTS.md.");
     process.exit(1);
 }
 
