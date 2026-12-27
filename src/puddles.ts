@@ -38,11 +38,11 @@ export const puddlesLayer: Layer = {
                 batch = puddles(context, pieces, filled);
             }
             batch?.choose(option);
+            // The wet ground brings the lanes, unless `?off=wetness` left it out.
+            const addedLanes = wet && option !== "off" && ground.addLanes();
             // A rehearsal (quality-change.ts) compiles what is in place now, without a frame of its own.
             // The first update cuts the road into pieces, too much on top of filling the hollows.
             if (seen !== undefined && !addedField) {batch?.update(seen);}
-            // The wet ground brings the lanes, unless `?off=wetness` left it out.
-            const addedLanes = wet && option !== "off" && ground.addLanes();
             ground.treat("puddles", option === "off" ? undefined : wet ? flooded : muddy, addedField || addedLanes);
         };
         const flooded: GroundFinish = (channels, position) =>
@@ -157,7 +157,7 @@ function puddles(context: LayerContext, pieces: ReturnType<typeof groundPieces>,
         }
         return sky;
     };
-    const materialFor = modeMaterials(conditions, (option, { air }) =>
+    const materialFor = modeMaterials(context, (option, { air }) =>
         Object.assign(new MeshBasicNodeMaterial({ transparent: true, depthWrite: false }), { colorNode: shade(air, option), opacityNode }));
     const refresh = () =>
     {

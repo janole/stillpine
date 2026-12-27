@@ -46,6 +46,7 @@ export function addShafts(mist: ShaftMist, camera: PerspectiveCamera, maps: () =
         console.warn("Drawing the mist without sunbeams: this device has no float render targets.");
         return undefined;
     }
+    let shown = false;
     const averaged = addScreenPass({
         height,
         early,
@@ -55,12 +56,17 @@ export function addShafts(mist: ShaftMist, camera: PerspectiveCamera, maps: () =
             const raw = drawn.result();
             return raw && average(raw);
         },
-        ready: mist.show,
+        ready: result =>
+        {
+            shown = true;
+            mist.show(result);
+        },
     });
     return {
         dispose: () =>
         {
-            mist.show();
+            // Unless these beams were only prepared, and others are on show.
+            if (shown) {mist.show();}
             averaged?.dispose();
             drawn.dispose();
         },

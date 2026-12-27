@@ -292,14 +292,17 @@ export function createBoard(techniques: readonly Technique[], start: FxChoice, b
             try {return run();}
             finally
             {
-                change(all, () =>
+                try
                 {
-                    choice.preset = before.preset;
-                    choice.options = before.options;
-                    asked.clear();
-                    for (const name of before.asked) {asked.add(name);}
-                });
-                rehearsing = false;
+                    change(all, () =>
+                    {
+                        choice.preset = before.preset;
+                        choice.options = before.options;
+                        asked.clear();
+                        for (const name of before.asked) {asked.add(name);}
+                    });
+                }
+                finally {rehearsing = false;}
             }
         },
         choice: () => ({ preset: choice.preset, options: { ...choice.options }, bands: structuredClone(choice.bands) }),

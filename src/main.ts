@@ -435,7 +435,7 @@ try
     changing.update(opening.x, opening.z, settings.time);
     const wetness = createWetness(weather.soaking(), settings.wetness);
     const surfaces = wetSurfaces(wetness, fx);
-    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [] };
+    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, release: view.release, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [] };
     const stand: Trunk[] = trees.map(tree => ({ id: tree.id, x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunkList = createTrunkList(edits);
     if (active.includes(treesLayer)) {trunkList.add(stand);}
@@ -537,7 +537,12 @@ try
         setTiming: view.setTiming,
         reload: () => { location.replace(fxAddress()); },
     });
-    const settingsAddress = (): string => addressOf(viewSearch(asked(), settings));
+    // A quality that is still being prepared counts, so that another scene or a reload opens with it.
+    const settingsAddress = (): string =>
+    {
+        const { choice, puddles } = change.chosen().plan();
+        return addressOf(viewSearch(fxSearch(techniques, asked(), choice), { ...settings, puddles }));
+    };
     const keepAddress = (): void => { history.replaceState(history.state, "", settingsAddress()); };
     attachLakeSwitches(fxRoot, settings.water, () => { location.replace(settingsAddress()); });
     const sound = attachSound(terrain, settings.walk, driving && kind === "offroad" && !settings.off.includes("vehicle-audio") ? trunks : undefined);
@@ -653,6 +658,7 @@ try
         if (!Object.hasOwn(daylights, name)) {throw new Error(`No light called "${name}".`);}
         settings.light = name;
         conditions.choose(name);
+        change.follow();
         redraw();
         menu.refresh();
         keepAddress();

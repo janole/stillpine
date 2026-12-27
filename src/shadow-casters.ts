@@ -43,10 +43,13 @@ export function shadowCasters(renderer: WebGPURenderer, scene: Scene): { compile
         const worn = casters.map(mesh => ({ mesh, material: mesh.material }));
         const { backgroundNode } = scene;
         const usual = renderer.lighting;
-        for (const mesh of casters) {mesh.material = Array.isArray(mesh.material) ? mesh.material.map(shadeOf) : shadeOf(mesh.material);}
-        scene.backgroundNode = null;
-        renderer.lighting = lighting;
-        try {return run();}
+        try
+        {
+            for (const mesh of casters) {mesh.material = Array.isArray(mesh.material) ? mesh.material.map(shadeOf) : shadeOf(mesh.material);}
+            scene.backgroundNode = null;
+            renderer.lighting = lighting;
+            return run();
+        }
         finally
         {
             renderer.lighting = usual;

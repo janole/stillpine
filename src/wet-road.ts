@@ -124,7 +124,7 @@ export function wetRoad(context: LayerContext, pieces: ReturnType<typeof groundP
         return vec4(colour, amount);
     })();
 
-    const materialFor = modeMaterials(conditions, (option, { air }) => Object.assign(
+    const materialFor = modeMaterials(context, (option, { air }) => Object.assign(
         new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
         { colorNode: shade(air, option), positionNode },
     ));

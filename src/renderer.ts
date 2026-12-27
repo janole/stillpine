@@ -45,6 +45,8 @@ export interface View
     sceneCopy: () => SceneCopy | undefined;
     /** Draws a node over the whole view into a small linear texture before every frame, until disposed. Nothing when the device can't. */
     addScreenPass: (pass: ScreenPass) => DrawnPass | undefined;
+    /** Frees something once nothing is being compiled any more. A shader freed halfway would never be ready. */
+    release: (free: () => void) => void;
     /** What is drawn under one set of lights. Another set can be compiled beside the one in use. */
     addLighting: () => LightSet;
     /** Transcodes and uploads the optional material library for the active device. */
@@ -160,6 +162,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
     };
     const passes = new Set<ReturnType<typeof screenPass>>();
     let compiling: Promise<unknown> = Promise.resolve();
+    const release = (free: () => void): void => { void compiling.then(free); };
     // One after the other, since three.js keeps the state of only one compilation.
     const inSteps = ({ compile: start, draw }: Preparation) =>
     {
@@ -259,6 +262,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
                 },
             };
         },
+        release,
         addLighting: () =>
         {
             const lighting = new Lighting();
@@ -266,7 +270,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
                 use: () => { renderer.lighting = lighting; },
                 dispose: free =>
                 {
-                    void compiling.then(() =>
+                    release(() =>
                     {
                         lighting.dispose();
                         free();

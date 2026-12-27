@@ -99,6 +99,33 @@ test("a change that is dropped leaves everything as it was", async () =>
     assert.equal(page.quality.level(), "high");
     assert.equal(page.settings.puddles, true);
     assert.equal(page.change.chosen(), page.quality);
+    assert.equal(page.told(), 2, "the page can take its message back");
+});
+
+test("whoever changes the board meanwhile has the last word", async () =>
+{
+    const page = open(high);
+    const done = page.change.change(settings => { settings.choose("low"); });
+    const compiling = await page.next();
+    page.board.set("palette", "001");
+    compiling.go();
+    await done;
+    assert.deepEqual([page.quality.level(), page.board.option("palette")], ["high", "001"]);
+    assert.equal(page.change.waiting(), false);
+});
+
+test("a rehearsal that throws gives the change up and leaves the board working", async () =>
+{
+    const page = open(high);
+    let broken = true;
+    page.board.watch("shadows", () => { if (broken) {throw new Error("no sun");} });
+    await assert.rejects(page.change.change(settings => { settings.choose("low"); }));
+    assert.equal(page.change.waiting(), false);
+    broken = false;
+    let heard = 0;
+    page.board.onChange(() => { heard++; });
+    page.board.set("palette", "001");
+    assert.equal(heard, 1);
 });
 
 test("rain that stops meanwhile takes the puddles of the waiting choice along", async () =>
