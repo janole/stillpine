@@ -70,6 +70,7 @@ import { probesLayer } from "./probes.ts";
 import { puddlesLayer } from "./puddles.ts";
 import type { Quality } from "./quality.ts";
 import { createQuality, qualities } from "./quality.ts";
+import { createQualityChange } from "./quality-change.ts";
 import { rainLayer } from "./rain.ts";
 import { roadsidePose } from "./recovery.ts";
 import { reedsLayer } from "./reeds.ts";
@@ -258,10 +259,10 @@ interface CheckHandle
     /** What falls and how hard, and changing it as the menu does: `setPrecipitation("rain", 0.3)`. */
     precipitation: () => Precipitation;
     setPrecipitation: (kind: Precipitation["kind"], intensity?: number) => void;
-    /** The level of quality, if it is one, and changing it or the puddles that come with rain, as the menu does. */
+    /** The level of quality drawn, if it is one, and changing it or the puddles that come with rain, as the menu does. The game goes on until the shaders are ready; the promise resolves when the next frame shows the change. */
     quality: () => Quality | undefined;
-    setQuality: (level: Quality) => void;
-    setPuddles: (on: boolean) => void;
+    setQuality: (level: Quality) => Promise<void>;
+    setPuddles: (on: boolean) => Promise<void>;
     /** What `changing` light shows here, and holding a state everywhere: `setWeather({ clearing: 1, rain: 0 })`. Without one the place decides again. */
     weather: () => WeatherState;
     setWeather: (state?: WeatherState) => void;
@@ -312,6 +313,9 @@ declare global
         stillpine?: CheckHandle;
     }
 }
+
+/** What the player reads while a new quality is compiled. */
+const preparing = "Preparing the new picture. You can go on.";
 
 const canvas = document.querySelector("canvas");
 const hudCanvas = document.querySelector<HTMLCanvasElement>("#hud");
@@ -431,7 +435,7 @@ try
     changing.update(opening.x, opening.z, settings.time);
     const wetness = createWetness(weather.soaking(), settings.wetness);
     const surfaces = wetSurfaces(wetness, fx);
-    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [] };
+    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [] };
     const stand: Trunk[] = trees.map(tree => ({ id: tree.id, x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunkList = createTrunkList(edits);
     if (active.includes(treesLayer)) {trunkList.add(stand);}
@@ -591,7 +595,7 @@ try
     const vehicleName = kind === "offroad" ? "4×4" : kind ?? "";
     const abilities = { vehicle: driving && vehicleName, offroad: kind === "offroad", map: !!worldMap, hud: !!hud, axe: !!axe && axeOut() };
     const keyPrompts = attachKeyPrompts(keysRoot, abilities);
-    const showStatus = (): void => { status.textContent = [backendLabel, sound.muted() && "Muted", refused && `Changes not replayed: ${refused}`].filter(Boolean).join(" · "); };
+    const showStatus = (): void => { status.textContent = [backendLabel, change.waiting() && preparing, sound.muted() && "Muted", refused && `Changes not replayed: ${refused}`].filter(Boolean).join(" · "); };
     const controls = attachControls(canvas, reset, () =>
     {
         sound.setMuted(!sound.muted());
@@ -657,7 +661,7 @@ try
     {
         if (!precipitationKinds.includes(kind)) {throw new Error(`No precipitation called "${kind}".`);}
         settings.precipitation = { kind, intensity: toIntensity(intensity) };
-        quality.follow();
+        change.follow();
         weather.choose(settings.precipitation);
         redraw();
         menu.refresh();
@@ -675,24 +679,24 @@ try
             menu.refresh();
         });
     };
-    // The level chosen in the menu until it is drawn.
-    let coming: Quality | undefined;
-    const setQuality = (level: Quality): void =>
+    const change = createQualityChange(quality, {
+        views: view.views,
+        pause: () => new Promise(resolve => { setTimeout(resolve, 50); }),
+        changed: () =>
+        {
+            settingsPanel.say(change.waiting() ? preparing : "");
+            showStatus();
+            redraw();
+            menu.refresh();
+            keepAddress();
+        },
+    });
+    const setQuality = (level: Quality): Promise<void> =>
     {
         if (!qualities.includes(level)) {throw new Error(`No quality called "${level}".`);}
-        coming = undefined;
-        quality.choose(level);
-        redraw();
-        menu.refresh();
-        keepAddress();
+        return change.change(settled => { settled.choose(level); });
     };
-    const setPuddles = (on: boolean): void =>
-    {
-        quality.setPuddles(on);
-        redraw();
-        menu.refresh();
-        keepAddress();
-    };
+    const setPuddles = (on: boolean): Promise<void> => change.change(settled => { settled.setPuddles(on); });
     /** The first frame after some changes holds the page while its shaders compile, so this says so before it. Resolves once that frame is drawn. */
     const busyWith = (text: string, change: () => void): Promise<void> => new Promise(resolve =>
     {
@@ -723,7 +727,7 @@ try
         apply: () =>
         {
             palette.set(settings.forest);
-            quality.follow();
+            change.follow();
             weather.choose(settings.precipitation);
             sound.update();
             view.setPixelLimit(settings.pixels);
@@ -739,23 +743,11 @@ try
                 return busyWith("Changing the light…", () => { setLight(settings.light); });
             },
         },
-        quality: () => coming ?? quality.level(),
-        setQuality: level =>
-        {
-            coming = level;
-            return busyWith("Changing the quality…", () =>
-            {
-                // Something else may have set the quality in the meantime.
-                if (coming) {setQuality(coming);}
-            });
-        },
-        puddles: quality.puddles,
-        setPuddles,
-        resetQuality: () =>
-        {
-            coming = undefined;
-            quality.reset();
-        },
+        quality: () => change.chosen().level(),
+        setQuality,
+        puddles: { shown: () => change.chosen().puddles.shown(), available: () => change.chosen().puddles.available() },
+        setPuddles: on => { void setPuddles(on); },
+        resetQuality: () => { void change.change(settled => { settled.reset(); }); },
         muted: sound.muted,
         setMuted: next =>
         {
@@ -976,7 +968,7 @@ try
         {
             const pairs = typeof changes === "string" ? changes.split(",").filter(Boolean).map(pair => pair.split(":")) : Object.entries(changes);
             let reload = false;
-            coming = undefined;
+            change.drop();
             for (const [name = "", option = ""] of pairs)
             {
                 if (name === "preset") {reload = fx.setPreset(presetName(option)) || reload;}

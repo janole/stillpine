@@ -64,6 +64,8 @@ export const plantsLayer: Layer = {
         edits.watch(() => { if (!edits.list().length) {flattening.clear();} });
         const mixed = (): boolean => fx.option("plants") === "mixed";
         fx.watch("plants", () => { if (!mixed()) {garden?.hide();} });
+        // The plants themselves come with the next frame. Whoever compiles the scene before that sees a sample.
+        fx.watch("undergrowth", () => { if (mixed()) {garden?.sample(fx.option("undergrowth") !== "off");} });
         context.plants = () => ({ ...garden?.counts() ?? { near: 0, far: 0, deadwood: 0 }, ...beds.stats() });
         return ({ time, eye: [x, , z], vehicle, impacts }) =>
         {
@@ -114,11 +116,9 @@ function plant(context: LayerContext, wood: ReadonlyMap<unknown, readonly Deadwo
     const eye = uniform(new Vector2());
     const share = uniform(1);
     const { kinds, dead } = materials(context, { clock, eye, share });
-    const pools = Object.fromEntries(plantKinds.map(kind => [kind, Array.from({ length: plantVariants }, (_, variant) =>
-    {
-        const pool = (near: boolean) => plantPool(scene, plantShape(kind, variant, terrain.seed, near), kinds[kind], kind !== "moss" && kind !== "lingonberry");
-        return { near: pool(true), far: pool(false) };
-    })])) as Record<PlantKind, { near: ReturnType<typeof plantPool>; far: ReturnType<typeof plantPool> }[]>;
+    const poolOf = (kind: PlantKind, variant: number, near: boolean) => plantPool(scene, plantShape(kind, variant, terrain.seed, near), kinds[kind], kind !== "moss" && kind !== "lingonberry");
+    const samples = plantKinds.map(kind => poolOf(kind, 0, false));
+    const pools = Object.fromEntries(plantKinds.map(kind => [kind, Array.from({ length: plantVariants }, (_, variant) => ({ near: poolOf(kind, variant, true), far: poolOf(kind, variant, false) }))])) as Record<PlantKind, { near: ReturnType<typeof plantPool>; far: ReturnType<typeof plantPool> }[]>;
     const details = Object.values(pools).flat();
     const woods = { stump: deadPools("stump"), log: deadPools("log") };
     function deadPools(kind: Deadwood["kind"])
@@ -174,7 +174,9 @@ function plant(context: LayerContext, wood: ReadonlyMap<unknown, readonly Deadwo
             }
         }
     };
+    const sample = (on: boolean): void => { for (const pool of samples) {pool[on ? "sample" : "hide"]();} };
     return {
+        sample,
         rewood: () => { version++; },
         press: () => { version++; },
         counts: () => ({ ...drawn }),
@@ -186,6 +188,7 @@ function plant(context: LayerContext, wood: ReadonlyMap<unknown, readonly Deadwo
         },
         update: ({ x, z, time, share: limits, pressed }: Moment) =>
         {
+            sample(false);
             clock.value = time;
             eye.value.set(x, z);
             share.value = Math.max(limits, 0.001);

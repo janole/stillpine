@@ -15,6 +15,14 @@ export function plantPool(scene: Scene, shape: BufferGeometry, material: Materia
     let roots = new Float32Array(0);
     let mesh: InstancedMesh | undefined;
 
+    const grow = (size: number): void =>
+    {
+        capacity = size;
+        matrices = longer(matrices, 16);
+        colours = longer(colours, 3);
+        roots = longer(roots, 4);
+        drop();
+    };
     const longer = (old: Float32Array<ArrayBuffer>, size: number): Float32Array<ArrayBuffer> =>
     {
         const next = new Float32Array(capacity * size);
@@ -48,14 +56,7 @@ export function plantPool(scene: Scene, shape: BufferGeometry, material: Materia
         /** Adds a batch's copy `i`, pressed flat by `crushed` from 0 to 1. */
         push: (batch: Pick<PlantBatch, "matrices" | "colours" | "roots">, i: number, crushed = 0): void =>
         {
-            if (count === capacity)
-            {
-                capacity = Math.max(32, Math.ceil(capacity * 1.6));
-                matrices = longer(matrices, 16);
-                colours = longer(colours, 3);
-                roots = longer(roots, 4);
-                drop();
-            }
+            if (count === capacity) {grow(Math.max(32, Math.ceil(capacity * 1.6)));}
             for (let k = 0; k < 16; k++)
             {
                 // Splayed out as well as down.
@@ -81,6 +82,16 @@ export function plantPool(scene: Scene, shape: BufferGeometry, material: Materia
                 buffer.needsUpdate = true;
             }
             return count;
+        },
+        /** Shows a pool that stays empty, for its shaders to be compiled and kept. */
+        sample: (): void =>
+        {
+            if (!mesh)
+            {
+                grow(1);
+                rebuild();
+            }
+            if (mesh) {mesh.visible = true;}
         },
         hide: (): void => { if (mesh) {mesh.visible = false;} },
     };

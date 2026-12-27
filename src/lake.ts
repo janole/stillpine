@@ -63,7 +63,7 @@ export const lakeLayer: Layer = {
             material.needsUpdate = true;
         });
         // Other shadows come with other lights, and three.js builds every shader again for those.
-        fx.watch("shadows", () => { unbuilt = true; });
+        fx.watch("shadows", () => { unbuilt = mesh.visible = true; });
         conditions.follow(({ daylight }) => { options.sky = daylight.sky; });
         // Stays in the scene with nothing to draw between lakes.
         mesh.frustumCulled = false;

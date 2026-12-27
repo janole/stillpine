@@ -1,9 +1,10 @@
 import { attribute, cameraPosition, float, Fn, If, mix, positionLocal, positionWorld, reflect, smoothstep, uniform, vec3, vec4 } from "three/tsl";
-import type { Frustum, Group } from "three/webgpu";
+import type { Frustum, Group, Material } from "three/webgpu";
 import { Box3, BufferAttribute, BufferGeometry, Mesh, MeshBasicNodeMaterial, Sphere, Vector3 } from "three/webgpu";
 
 import { discard } from "./instances.ts";
 import type { LayerContext } from "./layer.ts";
+import { modeMaterials } from "./mode-materials.ts";
 import type { Mirror, SceneCopy } from "./renderer.ts";
 import { reflected, trace } from "./road-reflections.ts";
 import type { Air } from "./sky.ts";
@@ -96,10 +97,9 @@ export function wetRoad(context: LayerContext, pieces: ReturnType<typeof groundP
     const clock = uniform(0);
     const rain = uniform(0);
     const reach = uniform(1);
-    const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-    material.positionNode = positionLocal.add(vec3(0, attribute("poolBed", "vec2").x, 0));
+    const positionNode = positionLocal.add(vec3(0, attribute("poolBed", "vec2").x, 0));
     let mode = "off";
-    const shade = (air: Air) => Fn(() =>
+    const shade = (air: Air, option: string) => Fn(() =>
     {
         const incident = positionWorld.sub(cameraPosition).toVar();
         const distance = incident.length().toVar();
@@ -113,9 +113,9 @@ export function wetRoad(context: LayerContext, pieces: ReturnType<typeof groundP
         const sheen = grazing.mul(0.3).mul(ground?.chips ?? float(0.5)).mul(wet);
         const amount = mix(sheen, sharp, pooled).mul(smoothstep(reach.mul(0.55), reach, distance).oneMinus()).toVar();
         const colour = vec3(0).toVar();
-        if (mode === "planar" && mirror) {colour.assign(reflected(mirror, ray, mix(float(4.5), float(0.4), pooled)));}
+        if (option === "planar" && mirror) {colour.assign(reflected(mirror, ray, mix(float(4.5), float(0.4), pooled)));}
         else {colour.assign(air.skyColour(ray));}
-        if (mode === "ssr" && screen)
+        if (option === "ssr" && screen)
         {
             const hit = vec3(0).toVar();
             If(distance.lessThan(reach.div(stretch)).and(pooled.greaterThan(0.05)), () => { hit.assign(trace(screen, ray)); });
@@ -124,14 +124,18 @@ export function wetRoad(context: LayerContext, pieces: ReturnType<typeof groundP
         return vec4(colour, amount);
     })();
 
-    const films = new Map<BufferGeometry, Mesh[]>();
+    const materialFor = modeMaterials(conditions, (option, { air }) => Object.assign(
+        new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+        { colorNode: shade(air, option), positionNode },
+    ));
+    const films = new Map<BufferGeometry, Mesh<BufferGeometry, Material>[]>();
     const lay = (): void =>
     {
         pieces.watch(piece =>
         {
             films.set(piece, roadChunks(piece).map(part =>
             {
-                const film = new Mesh(part, material);
+                const film = new Mesh<BufferGeometry, Material>(part, materialFor(mode));
                 film.visible = false;
                 surfaces.add(film);
                 return film;
@@ -150,8 +154,7 @@ export function wetRoad(context: LayerContext, pieces: ReturnType<typeof groundP
     const refresh = (): void =>
     {
         if (!laid || mode === "off") {return;}
-        material.colorNode = shade(conditions.current().air);
-        material.needsUpdate = true;
+        for (const film of [...films.values()].flat()) {film.material = materialFor(mode);}
     };
     conditions.watch(refresh);
 
