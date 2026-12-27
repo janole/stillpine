@@ -14,9 +14,10 @@ colours to be the scene, W that doesn't walk, R that doesn't return to the
 start pose, or views and a route that differ between the backends. Then, in a
 browser with WebGL turned off, the page must show its start failure.
 
-Headless Chromium has no WebGPU, so it covers the WebGL 2 fallback. Locally it
-needs Chromium once: `pnpm exec playwright install chromium`. It is paused as a
-routine check; see `AGENTS.md`.
+Headless Chromium has no WebGPU, so it covers the WebGL 2 fallback. It draws
+the forest on the CPU, so it runs only in the CI workflow's hand-started
+`browser` job, after `pnpm run build`, and refuses to start anywhere else; see
+`AGENTS.md`.
 
 ## Drawing rate
 

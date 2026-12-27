@@ -16,24 +16,27 @@ pnpm run ok  # => build + size:check + typecheck + lint:fix + test
 For documentation-only changes, do not run the full gate or a browser check
 by default.
 
-The check against the built site in a headless browser **is paused**: it
-renders the whole forest in software WebGL, which takes about 24 minutes in CI
-and heats a laptop, so nothing runs it automatically. Don't run it on your
-machine as a routine check. It is still worth running for a change that could
-break the WebGL 2 fallback or the start failure: start the CI workflow's
+**Never start a headless browser on your own machine.** It has no GPU, so it
+draws the whole forest on the CPU and takes every core for many minutes.
+`pnpm run smoke:check`, the check against the built site, therefore refuses to
+run outside GitHub Actions. Don't work around that, and don't launch Chromium
+or Playwright some other way.
+
+The check **is paused** on GitHub too, where it takes about 24 minutes. It is
+still worth running for a change that could break the WebGL 2 fallback or the
+start failure, or for a change to the check itself: start the CI workflow's
 `browser` job by hand (Actions → CI → Run workflow, or `gh workflow run ci.yml
---ref <branch>`). A change aimed at the check itself (fixing or extending it)
-may also run it locally, once, near the end, and never in parallel with
-another session's checks.
+--ref <branch>`).
 
 The CI workflow keeps it as a `browser` job beside the fast `qa` job, but the
 job runs only when the workflow is started by hand; pull requests and pushes
-to `main` run `qa` alone. What `smoke:check` covers and how to run it locally
-is in `docs/CHECKS.md`.
+to `main` run `qa` alone. What `smoke:check` covers is in
+`docs/CHECKS.md`.
 
 ### Checking in a browser
 
-Fit the browser check to the change; tests and `pnpm run ok` carry the rest.
+Use a normal browser window on the real GPU, never a headless one. Fit the
+browser check to the change; tests and `pnpm run ok` carry the rest.
 
 - **Visual change** (anything that alters a picture): the production preview
   on native WebGPU and with `?renderer=webgl`, at the same camera, time and
