@@ -95,7 +95,8 @@ export interface ScreenPass
 /** How a view of the scene gets its shaders ready. */
 interface Preparation
 {
-    compile: () => Promise<void>;
+    /** Left out where drawing does it all. */
+    compile?: () => Promise<void>;
     /** Draws something of a kind not yet in `drawn` where nobody sees it, and tells whether there was any. */
     draw: (drawn: Set<string>) => boolean;
 }
@@ -170,10 +171,10 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             if (first)
             {
                 drawn.clear();
-                const ready = start();
-                compiling = ready.catch(() => undefined);
+                const ready = start?.();
+                compiling = Promise.resolve(ready).catch(() => undefined);
                 await ready;
-                return !!gl;
+                return !!gl || !start;
             }
             // A WebGL driver leaves part of the work to the first draw with a shader, and holds the
             // page for it. So each is drawn once, with a pause after it.
@@ -187,7 +188,6 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
         shadowCasters(renderer, scene),
         { compile: () => compile(camera), draw: (drawn: Set<string>) => drawNext(drawn, camera, unseen.view) },
         {
-            compile: async () => { for (const pass of passes) {await pass.prepare();} },
             draw: () => [...passes].some(pass => pass.rehearse()),
         },
     ].map(inSteps);
@@ -430,6 +430,7 @@ function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { heigh
     let quad: QuadMesh | undefined;
     let shown = false;
     let rehearsed = false;
+    const fit = (): void => { target.setSize(Math.max(1, Math.round(height * camera.aspect)), height); };
     const build = (): QuadMesh | undefined =>
     {
         const drawn = quad ? undefined : node();
@@ -442,7 +443,7 @@ function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { heigh
     const draw = () =>
     {
         if (early?.() || shown && idle?.()) {return;}
-        target.setSize(Math.max(1, Math.round(height * camera.aspect)), height);
+        fit();
         const drawn = build();
         if (!drawn) {return;}
         update?.();
@@ -452,22 +453,15 @@ function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { heigh
         if (!shown) {ready?.(target.texture);}
         shown = true;
     };
-    const prepare = async (): Promise<void> =>
-    {
-        const drawn = shown ? undefined : build();
-        if (!drawn) {return;}
-        renderer.setRenderTarget(target);
-        const compiled = renderer.compileAsync(drawn, drawn.camera);
-        renderer.setRenderTarget(null);
-        await compiled;
-    };
-    /** Draws it once before it is on show; false when that is done. */
+    /** Draws it once before it is on show; false when that is done. three.js cannot compile a pass ahead as it will be drawn, but its shader is small. */
     const rehearse = (): boolean =>
     {
-        if (shown || rehearsed || !quad) {return false;}
+        const drawn = shown || rehearsed ? undefined : build();
+        if (!drawn) {return false;}
         rehearsed = true;
+        fit();
         renderer.setRenderTarget(target);
-        quad.render(renderer);
+        drawn.render(renderer);
         renderer.setRenderTarget(null);
         return true;
     };
@@ -476,7 +470,7 @@ function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { heigh
         (quad?.material as NodeMaterial | undefined)?.dispose();
         target.dispose();
     };
-    return { draw, prepare, rehearse, result: () => quad && target.texture, dispose };
+    return { draw, rehearse, result: () => quad && target.texture, dispose };
 }
 
 /** Project world rays into the opaque scene captured immediately before this draw. */
