@@ -100,8 +100,9 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   address, `?scene` without a known name and links with nothing but `utm_*`,
   `fbclid` or `gclid` open the cards, where `stillpine` is undefined until one
   is picked. Any other parameter skips them. The scene's picture covers the page
-  until its plants are in, 3 s after the first frame at the latest: wait for
-  `.scene-cover` to go before a screenshot. Nothing steps until then.
+  until its plants are in, 3 s after the first frame's shaders are ready at the
+  latest, and the shaders drawn by then are ready too: wait for `.scene-cover`
+  to go before a screenshot. Nothing steps until then.
 - **Lighting.** `?on=probes` adds a light stone, bark and dark soil in sun and
   in shade ahead of the `bend` view.
 - **Condition.** `?light=morning` swaps the overcast for a low sun with mist,

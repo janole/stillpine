@@ -81,7 +81,7 @@ import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "./route.ts";
 import { sampleGround } from "./sample-ground.ts";
 import type { Scans } from "./scans.ts";
-import { isCovered, uncoverPage } from "./scene-cover.ts";
+import { pageCover, uncoverPage } from "./scene-cover.ts";
 import { createScenePanel } from "./scene-panel.ts";
 import { directSearch, fullSearch, readScene, shortSearch } from "./scenes.ts";
 import type { ForestColour, Lens } from "./settings.ts";
@@ -1058,15 +1058,26 @@ try
         stillSince = still && !axe?.frame() && !felling?.state().falling ? stillSince ?? seconds : undefined;
     };
     // Only the picture this page opened with: one laid over it later belongs to the next scene.
-    let uncovered = !isCovered();
-    // It stays until the scene's plants are in place, or for a few seconds on a slow machine.
+    const picture = pageCover();
+    let uncovered = !picture;
+    /** When the shaders of the first frame were ready. */
+    let ready: number | undefined;
+    let uncovering = false;
+    // New shaders hold the page until they are ready. So the picture stays for those of the first
+    // frame, then until the plants are in place, though no more than three seconds on a slow machine,
+    // and then for the plants' shaders. Otherwise the game would freeze just as the player sets off.
     const uncover = (): void =>
     {
-        if (handle.frames > 2 && !context.plants?.().waiting || performance.now() - handle.loadMs > 3000)
+        if (handle.frames === 1) {void view.caughtUp().then(() => { ready = performance.now(); }).catch(fail);}
+        if (uncovering || ready === undefined) {return;}
+        const waiting = handle.frames <= 2 || !!context.plants?.().waiting;
+        if (waiting && performance.now() - ready <= 3000) {return;}
+        uncovering = true;
+        void view.caughtUp().then(() =>
         {
             uncovered = true;
-            uncoverPage();
-        }
+            if (pageCover() === picture) {uncoverPage();}
+        }).catch(fail);
     };
     const frame = (seconds: number): void =>
     {

@@ -55,6 +55,8 @@ export interface View
     views: readonly ((first: boolean) => Promise<boolean>)[];
     /** Draws the scene once from the camera. */
     draw: () => void;
+    /** Resolves once the GPU is done with everything asked of it so far, new shaders included. */
+    caughtUp: () => Promise<void>;
     /** Draw calls in the last frame, including reflections and shadow passes. */
     drawCalls: () => number;
     /** What the GPU holds: counts, and the bytes of all buffers and textures. */
@@ -297,6 +299,12 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             renderer.setRenderTarget(null);
             renderer.render(scene, camera);
             calls = renderer.info.render.drawCalls - before;
+        },
+        caughtUp: async () =>
+        {
+            if (gl) {await finished(gl);}
+            // The typings leave the device out. A lost one has nothing left to wait for.
+            else {await (renderer.backend as unknown as { device: GPUDevice }).device.queue.onSubmittedWorkDone().catch(() => undefined);}
         },
         drawCalls: () => calls,
         memory: () =>

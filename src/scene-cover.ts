@@ -60,8 +60,8 @@ export function uncoverPage(atOnce = false): void
     void gone.animate({ opacity: [1, 0] }, { duration: fadeSeconds * 1000, easing: "ease-in-out", fill: "forwards" }).finished.then(() => { gone.remove(); });
 }
 
-/** Whether a picture covers the page. */
-export function isCovered(): boolean
+/** The picture that covers the page now, to tell it from a later one. */
+export function pageCover(): HTMLElement | undefined
 {
-    return cover !== undefined;
+    return cover;
 }

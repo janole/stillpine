@@ -149,7 +149,7 @@ dense north road is part of the trees and their colliders.
 - `src/scene-cards.ts` - the cards in rows, with arrow keys, pointer and wheel. Knows nothing about what a scene is made of.
 - `src/first-screen.ts` - the cards on opening the page, with the menu's Settings, Controls and Credits.
 - `src/scene-panel.ts` - the same cards in the pause menu.
-- `src/scene-cover.ts` - the picture that grows from a card and covers the page until the scene is drawn. Nothing steps under it.
+- `src/scene-cover.ts` - the picture that grows from a card and covers the page until the scene is drawn and its shaders are ready. Nothing steps under it.
 - `src/scenes/` - the pictures, 960 × 540 WebP, at most 80 KB each, taken from the game without its HUD.
 
 ## World
