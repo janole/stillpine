@@ -31,7 +31,7 @@ import { horizon } from "./world-tile.ts";
 /** Wind-ruffled sky reflection over dark water. One surface moves from lake to lake, so its shaders are built once. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, camera, terrain, settings, ground, addMirror, sceneCopy, reedCover, pads, conditions, lakes, waterDepth, waterLevel }) =>
+    add: ({ scene, camera, terrain, settings, ground, addMirror, sceneCopy, reedCover, pads, conditions, fx, lakes, waterDepth, waterLevel }) =>
     {
         const options = settings.water;
         const clock = uniform(0);
@@ -62,6 +62,8 @@ export const lakeLayer: Layer = {
             material.colorNode = waterColour(clock, options, basin, mirror, settings.off.includes("light") ? undefined : air, daylight.sun.direction, reedCover, pads, disturbances?.slope, foam, transmission);
             material.needsUpdate = true;
         });
+        // Other shadows come with other lights, and three.js builds every shader again for those.
+        fx.watch("shadows", () => { unbuilt = true; });
         conditions.follow(({ daylight }) => { options.sky = daylight.sky; });
         // Stays in the scene with nothing to draw between lakes.
         mesh.frustumCulled = false;
