@@ -188,7 +188,9 @@ backend in use shows in the top right corner and in the console.
 `pnpm run ok` builds, type-checks, lints and runs the Node tests.
 `pnpm run smoke:check` opens the built site in headless Chromium, which draws
 the forest on the CPU. It runs only on GitHub, when the CI workflow is started
-by hand, and refuses to start on your own machine. See
+by hand, and refuses to start on your own machine. There the built page runs the same
+check itself, on the real GPU: `pnpm run preview:check`, then
+`stillpine.check.start()` in the console. See
 [docs/CHECKS.md](docs/CHECKS.md) for what each check covers and how to repeat them.
 
 ## License

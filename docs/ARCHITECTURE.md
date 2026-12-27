@@ -10,6 +10,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/start.ts` - the page's entry: shows the opening at once, loads `main.ts` meanwhile and explains a failed start.
 - `src/opening.ts` - decides between the cards, the picture of the scene the address names, and going straight on. `main.ts` waits for its `opened`.
 - `src/main.ts` - lists the layers, runs the camera modes and the check handle.
+- `src/page-check.ts` - any game: starts, reads and stops a check inside the page, one at a time and with a time limit.
+- `src/smoke-check.ts` - the steps of the page's own smoke check, loaded only when it starts.
 - `src/layer.ts` - the layer contract and the `?on=` / `?off=` switches.
 - `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize, pixel ratio, optional horizontal mirror, scene colour and depth copies, and small screen passes before the frame.
 - `src/scans.ts` - optional [CC0 scan library](SCANS.md), map packing and transcoded texture sizes.

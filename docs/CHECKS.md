@@ -1,10 +1,34 @@
 # Checks
 
-How to check Stillpine in a browser: the paused smoke check, the hooks the page
+How to check Stillpine in a browser: the smoke check, in the page and on GitHub, the hooks the page
 exposes on `window.stillpine`, and how to time and compare builds. `AGENTS.md`
 says which check a change needs; this is the reference behind it.
 
-## Smoke check
+## Smoke check in the page
+
+The built page checks itself on the real GPU:
+
+1. `pnpm run build && pnpm run preview:check`, then open that server's page with
+   `?seed=1` in a normal, visible browser window. Over http the check runs only
+   on this script's port, which one server at a time can hold, so checks of
+   several sessions never overlap. On the live site it runs as it is.
+2. `stillpine.check.start()` returns at once.
+3. `stillpine.check.status()` gives the `state` (`running`, then `passed`,
+   `failed`, `stopped` or `refused`), the `step` it is at, the steps `passed`,
+   the `seconds` so far, `results` with the graphics card and, per backend, its
+   name, start time and colours, and the `error`. `refused` means it never ran.
+4. `stillpine.check.stop()` ends it early. Close the tab and stop the server
+   when it is done.
+
+It opens the site in frames over the page, one at a time: on the default
+backend, at the cards, and with `?renderer=webgl`. It asks what the headless
+check below asks, except for the start failure without WebGL, and it clicks the
+chosen card where the headless one presses Enter. It also fails on a missing
+file, a request to another site, and WebGPU that is available but not used. It
+gives up after 60 seconds and refuses to draw without a graphics card. The
+scene it was started from stands still until the page is reloaded.
+
+## Smoke check on GitHub
 
 `pnpm run smoke:check` serves `dist/` locally with every other request blocked
 and opens it on the default backend and with `?renderer=webgl`. It fails on

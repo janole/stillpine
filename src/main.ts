@@ -59,6 +59,7 @@ import { controlsPanel, creditsPanel } from "./menu-pages.ts";
 import { createSettingsPanel } from "./menu-settings.ts";
 import { mistyAir } from "./mist.ts";
 import { opened } from "./opening.ts";
+import { createPageCheck, lockTab, wrongPlace } from "./page-check.ts";
 import { createPalette } from "./palette.ts";
 import type { Probe } from "./physics.ts";
 import { plantsLayer } from "./plants.ts";
@@ -297,6 +298,8 @@ interface CheckHandle
     setForestColour: (changes: Partial<ForestColour>) => void;
     /** Sets techniques (`"trunks:simple,undergrowth:off"` or an object; `preset` picks a preset). Returns `"reload"` when the page reloads to show it. */
     setFx: (changes: string | Record<string, string>) => "live" | "reload";
+    /** The page's own smoke check, on both backends: start it, then read its status until it has a result. The scene here stands still until a reload. */
+    check: ReturnType<typeof createPageCheck>;
 }
 
 /** The scene's features, in the order they are built. */
@@ -479,6 +482,8 @@ try
     let frameTimes: number[] | undefined;
     // While the GPU is timed, only the timed frames are drawn.
     let timing = false;
+    // The page's own check stops this scene for good.
+    let checking = false;
     // Away from the window, draw less and then stop; looking again restarts the loop.
     let awaySince: number | undefined;
     // When the walker last started standing still, for 30 fps at rest.
@@ -848,8 +853,22 @@ try
         keyPrompts.update({ near, driving: !!vehicle?.occupied, scripted, mode: hud ? settings.hud : "off", step });
     };
 
+    const check = createPageCheck({
+        load: async () => (await import("./smoke-check.ts")).smokeCheck,
+        hold: () =>
+        {
+            checking = true;
+            view.loop(null);
+            sound.hold(true);
+            status.textContent = "Checking the page. Reload to walk on.";
+        },
+        refusal: () => wrongPlace(location) ?? (document.hidden ? "The tab must be visible: a hidden one draws no frames." : undefined),
+        limit: 60,
+        alone: lockTab,
+    });
     const handle: CheckHandle = {
         canvas,
+        check,
         stream: stream.stats,
         lake: water.state,
         memory: view.memory,
@@ -872,7 +891,7 @@ try
             return { position: [position.x, position.y, position.z], pitch: rotation.x, yaw: rotation.y, roll: rotation.z, fov: view.camera.fov };
         },
         walker: walkerName,
-        drawing: () => (halted ? "halt" : drawMode(awaySince, performance.now() / 1000, settings.rest ? stillSince : undefined)),
+        drawing: () => (halted || checking ? "halt" : drawMode(awaySince, performance.now() / 1000, settings.rest ? stillSince : undefined)),
         views: viewNames,
         view: name =>
         {
@@ -1053,7 +1072,7 @@ try
     };
     const frame = (seconds: number): void =>
     {
-        if (timing || !frameWanted(seconds)) {return;}
+        if (timing || checking || !frameWanted(seconds)) {return;}
         const delta = last === undefined ? 0 : seconds - last;
         last = seconds;
         if (delta > 0) {frameTimes?.push(delta * 1000);}
@@ -1105,7 +1124,7 @@ try
                 return;
             }
             awaySince = undefined;
-            if (halted)
+            if (halted && !checking)
             {
                 halted = false;
                 view.loop(tick);

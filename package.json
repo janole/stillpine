@@ -14,6 +14,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "preview:check": "vite preview --port 4180 --strictPort",
     "size:check": "node tools/check-size.mjs",
     "typecheck": "tsc -p .",
     "lint": "eslint . --cache --cache-strategy content",
