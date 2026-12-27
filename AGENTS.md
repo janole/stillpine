@@ -94,7 +94,9 @@ Stillpine is one browser scene in a single root package, not a workspace:
 - **Attribution.** Record the origin and licence of any reused code or asset
   in the module that uses it, and in `index.html`'s third-party notices when
   it ships. Avoid anything with unclear reuse rights.
-- The canvas fills the window, capped at two device pixels per CSS pixel.
+- The canvas fills the window, capped at two device pixels per CSS pixel. By
+  default the resolution goes down when frames are slow (`src/auto-resolution.ts`,
+  the same file as in Farfall); the player can also fix it.
 - Only `src/renderer.ts` talks to the GPU and owns the camera's projection.
 - Modules share nothing through globals; `window.stillpine` exists only for
   the checks, in the page and in `tools/`.

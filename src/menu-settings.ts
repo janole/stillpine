@@ -9,8 +9,8 @@ import type { Precipitation, PrecipitationKind } from "./precipitation.ts";
 import { intensityRange, toIntensity } from "./precipitation.ts";
 import type { Quality } from "./quality.ts";
 import { qualities } from "./quality.ts";
-import type { ForestColour, Lens, ViewSettings } from "./settings.ts";
-import { defaultFov, defaultHudSize, eyeRange, forestColour, fovRange, hudSizeRange, limitedFps, limitedPixels, seasons } from "./settings.ts";
+import type { ForestColour, Lens, Pixels, ViewSettings } from "./settings.ts";
+import { defaultFov, defaultHudSize, eyeRange, forestColour, fovRange, hudSizeRange, limitedFps, seasons } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
 import { waterControls, waterLimits } from "./water.ts";
 
@@ -54,6 +54,10 @@ export interface SettingsPage
 const feelTitles: Record<FeelScale, string> = {
     bob: "Step travel", anchor: "Gaze held ahead", nod: "Nod", roll: "Roll and lean", spring: "Head spring", surge: "Speed change in a step",
 };
+/** The resolutions offered, by the option's name; the numbers are device pixels per CSS pixel. */
+const resolutions = { auto: "auto", full: "full", medium: 1.5, low: 1 } as const satisfies Record<string, Pixels>;
+type ResolutionName = keyof typeof resolutions;
+const resolutionNames = Object.keys(resolutions) as ResolutionName[];
 const waterTitles = { wind: "Lake wind", clarity: "Lake darkness" };
 
 /** Builds the panel. `refresh` shows the settings again after something else changed them. */
@@ -114,16 +118,6 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
         set: value =>
         {
             settings.walk[name] = value;
-            page.apply();
-        },
-    });
-    // Switching a limit on picks its usual value; one from the address stays while it is on.
-    const limitRow = (name: "fps" | "pixels", title: string, usual: number, picture?: () => boolean): Row => switchRow({
-        name, title, picture,
-        get: () => settings[name] !== undefined,
-        set: value =>
-        {
-            settings[name] = value ? settings[name] ?? usual : undefined;
             page.apply();
         },
     });
@@ -188,7 +182,26 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
             "Lake",
             ...waterControls.map(waterRow),
             "Drawing",
-            limitRow("fps", "Limit to 60 fps", limitedFps),
+            choiceRow({
+                name: "pixels", title: "Resolution", options: resolutionNames.map(name => [name, name.charAt(0).toUpperCase() + name.slice(1)] as const),
+                get: () => resolutionNames.find(name => resolutions[name] === settings.pixels) ?? "",
+                set: value =>
+                {
+                    settings.pixels = resolutions[value as ResolutionName];
+                    page.apply();
+                },
+                picture: always,
+            }),
+            switchRow({
+                name: "fps", title: "Limit to 60 fps",
+                get: () => settings.fps !== undefined,
+                set: value =>
+                {
+                    // A limit from the address stays while it is on.
+                    settings.fps = value ? settings.fps ?? limitedFps : undefined;
+                    page.apply();
+                },
+            }),
             switchRow({
                 name: "rest", title: "30 fps standing still",
                 get: () => settings.rest,
@@ -198,7 +211,6 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
                     page.apply();
                 },
             }),
-            limitRow("pixels", "At most 1.5 pixels per point", limitedPixels, always),
         ],
         Walking: [
             slider("eye", { title: "Eye height", ...eyeRange, step: 0.01, text: value => `${value.toFixed(2)} m`, picture: () => page.lens() === "fov" }),
@@ -320,7 +332,7 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
         for (const name of waterControls) {settings.water[name] = 1;}
         settings.fps = undefined;
         settings.rest = false;
-        settings.pixels = undefined;
+        settings.pixels = "auto";
         page.setMuted(false);
         setForest(forestColour(0, 0));
         if (weather && settings.light !== weather.own.light) {void weather.setLight(weather.own.light);}

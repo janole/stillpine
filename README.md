@@ -77,8 +77,8 @@ you can see, the menu makes way for the picture.
 
 **Settings** has five tabs. **Picture** has the quality (Low, Medium or High), the light,
 the rain and its puddles, which Low leaves out, the lake's wind and clarity,
-the forest's colour and ways to draw less (60 fps, 30 fps standing still, 1.5
-pixels per point). **Walking** has the field of view, eye height, each part of the
+the forest's colour, the resolution, which goes down by itself when frames are
+slow (Auto) or stays fixed, and ways to draw less (60 fps, 30 fps standing still). **Walking** has the field of view, eye height, each part of the
 head's motion and the feel switches. **Driving** has the fields of view in the
 4×4, **Sound** the mute, footsteps and forest, and **HUD** its look, amount, map
 and size. The address keeps in step, so a copied link opens the same view
