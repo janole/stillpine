@@ -8,8 +8,8 @@ import type { QualitySettings } from "./quality.ts";
 /** What a change needs from the page. */
 export interface ChangeSteps
 {
-    /** The views of the scene. Each starts to compile what it would draw now, and says when it is ready. */
-    views: readonly (() => Promise<unknown>)[];
+    /** The views of the scene. Each prepares what it would draw now, a step at a time, and resolves to whether there is another step. */
+    views: readonly ((first: boolean) => Promise<boolean>)[];
     /** Resolves after a frame or so. */
     pause: () => Promise<unknown>;
     /** Called when the draft changes, is drawn or is dropped. */
@@ -31,11 +31,17 @@ export function createQualityChange(quality: QualitySettings, { views, pause, ch
             // compile. It can bring a mirror with a view of its own.
             quality.rehearse(draft.plan(), () => undefined);
             await pause();
-            for (const compile of views)
+            for (const view of views)
             {
-                if (known !== version) {break;}
-                // A shader that fails here fails again when it is drawn, and is reported there.
-                await quality.rehearse(draft.plan(), compile).catch(() => undefined);
+                let first = true;
+                let more = true;
+                while (more && known === version)
+                {
+                    const start = first;
+                    // A shader that fails here fails again when it is drawn, and is reported there.
+                    more = await quality.rehearse(draft.plan(), () => view(start)).catch(() => false);
+                    first = false;
+                }
             }
             if (known !== version) {continue;}
             const plan = draft.plan();

@@ -123,3 +123,29 @@ test("the forest starts in duff and compares live with the original palette on b
         assert.equal(fxSearch(techniques, "", board.choice()), "?fx=palette:001");
     }
 });
+
+test("a rehearsal reaches the watchers, tells nobody else and leaves no trace", () =>
+{
+    const board = createBoard(sample, readFx(sample, "?preset=ultra"), "webgpu");
+    const heard = [];
+    let changes = 0;
+    board.watch("bark", () => { heard.push(board.option("bark")); });
+    board.onChange(() => { changes++; });
+    const before = board.choice();
+    const plan = { preset: "low", options: { puddles: "ssr" } };
+    const tried = board.rehearse(() =>
+    {
+        board.load(plan);
+        return [board.option("bark"), board.option("puddles")];
+    });
+    assert.deepEqual(tried, ["off", "ssr"]);
+    assert.deepEqual(heard, ["off", "scan+pom"]);
+    assert.equal(changes, 0);
+    assert.deepEqual(board.choice(), before);
+    assert.throws(() => board.rehearse(() => { throw new Error("no"); }));
+    assert.deepEqual(board.choice(), before);
+
+    board.load(plan);
+    assert.equal(changes, 1);
+    assert.deepEqual(board.choice(), { ...before, ...plan });
+});

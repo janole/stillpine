@@ -192,11 +192,14 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   before and after `setFx` at a paused view.
 - **Quality and puddles.** Settings → Picture chooses `?preset=low` or `medium`;
   High is the default and leaves the parameter out. All levels switch live, as
-  does `stillpine.setQuality("low")`, and `stillpine.quality()` names the level,
+  does `await stillpine.setQuality("low")`. The old picture goes on until the
+  shaders are ready, a few seconds the first time, and then the promise resolves;
+  so does that of `setPuddles`. `setFx` switches at once and may hold the page.
+  `stillpine.quality()` names the level drawn,
   or nothing when single `?fx=` options make it another picture. Puddles come with
   rain chosen in the menu or by `setPrecipitation`: none at Low, `probe` at
   Medium, `planar` at High. The address then says `puddles=on`, and
-  `puddles=off` or `stillpine.setPuddles(false)` keeps them away. A link with
+  `puddles=off` or `await stillpine.setPuddles(false)` keeps them away. A link with
   rain and no `puddles` has none, and `?fx=puddles:` wins over both until the
   menu changes one of them. A level replaces single options only of the
   techniques the levels decide, so `stretch`, `plants` and the like stay.

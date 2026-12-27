@@ -1,16 +1,13 @@
 import { vec4 } from "three/tsl";
-import type { Material, MeshPhysicalNodeMaterial, Node, Scene, WebGPURenderer } from "three/webgpu";
+import type { Material, Mesh, MeshPhysicalNodeMaterial, Node, Scene, WebGPURenderer } from "three/webgpu";
 import { BackSide, DepthTexture, DoubleSide, FrontSide, LessEqualCompare, Lighting, NoBlending, NodeMaterial, OrthographicCamera, RenderTarget } from "three/webgpu";
 
-import { firstOfEachKind } from "./shader-kinds.ts";
+import { drawAlone, firstOfEachKind, kindLayer } from "./shader-kinds.ts";
 
 // The shaders that draw trees and plants into the shadow maps. three.js leaves them out when it
 // compiles a scene ahead of time, because it draws a shadow map with one material that borrows from
 // each caster in turn. Here every caster gets such a material of its own for the moment in which
 // three.js gathers what to compile. It ends up as the same shader, which the maps then find ready.
-
-// Nothing else is on this layer, no light either.
-const layer = 31;
 
 /** What a material leaves in a shadow map, as three.js works it out for itself. */
 interface ShadowNodes
@@ -20,14 +17,14 @@ interface ShadowNodes
     positionNode: Node<"vec3"> | null;
 }
 
-/** Returns a call that compiles what casts shadows at that moment, and resolves once it can be drawn without a wait. */
-export function shadowCasters(renderer: WebGPURenderer, scene: Scene): () => Promise<void>
+/** Prepares what casts shadows at the moment of a call. `compile` resolves once the shaders are ready; `draw` draws one caster of a kind not yet in `drawn`, and tells whether there was one. */
+export function shadowCasters(renderer: WebGPURenderer, scene: Scene): { compile: () => Promise<void>; draw: (drawn: Set<string>) => boolean }
 {
     const target = new RenderTarget(1, 1);
     target.depthTexture = new DepthTexture(1, 1);
     target.depthTexture.compareFunction = LessEqualCompare;
     const sun = new OrthographicCamera();
-    sun.layers.set(layer);
+    sun.layers.set(kindLayer);
     const lighting = new Lighting();
     const made = new WeakMap<Material, { version: number; shade: NodeMaterial }>();
     const shadeOf = (material: Material): NodeMaterial =>
@@ -40,31 +37,53 @@ export function shadowCasters(renderer: WebGPURenderer, scene: Scene): () => Pro
         made.set(material, { version: material.version, shade });
         return shade;
     };
-    return async () =>
+    /** Dresses the casters for the maps while `run` works. */
+    const dressed = <T>(casters: readonly Mesh[], run: () => T): T =>
     {
-        const casters = firstOfEachKind(scene, ({ castShadow }) => castShadow);
-        const worn = casters.map(({ material, frustumCulled }) => ({ material, frustumCulled }));
+        const worn = casters.map(mesh => ({ mesh, material: mesh.material }));
         const { backgroundNode } = scene;
         const usual = renderer.lighting;
-        for (const mesh of casters)
-        {
-            mesh.material = Array.isArray(mesh.material) ? mesh.material.map(shadeOf) : shadeOf(mesh.material);
-            mesh.frustumCulled = false;
-            mesh.layers.enable(layer);
-        }
+        for (const mesh of casters) {mesh.material = Array.isArray(mesh.material) ? mesh.material.map(shadeOf) : shadeOf(mesh.material);}
         scene.backgroundNode = null;
         renderer.lighting = lighting;
-        renderer.setRenderTarget(target);
-        const ready = renderer.compileAsync(scene, sun);
-        renderer.setRenderTarget(null);
-        renderer.lighting = usual;
-        scene.backgroundNode = backgroundNode;
-        for (const [index, mesh] of casters.entries())
+        try {return run();}
+        finally
         {
-            Object.assign(mesh, worn[index]);
-            mesh.layers.disable(layer);
+            renderer.lighting = usual;
+            scene.backgroundNode = backgroundNode;
+            for (const { mesh, material } of worn) {mesh.material = material;}
         }
-        await ready;
+    };
+    const kinds = () => firstOfEachKind(scene, ({ castShadow }) => castShadow);
+    return {
+        compile: () =>
+        {
+            const casters = [...kinds().values()];
+            const culled = casters.filter(({ frustumCulled }) => frustumCulled);
+            return dressed(casters, () =>
+            {
+                for (const mesh of casters)
+                {
+                    mesh.frustumCulled = false;
+                    mesh.layers.enable(kindLayer);
+                }
+                renderer.setRenderTarget(target);
+                const ready = renderer.compileAsync(scene, sun);
+                renderer.setRenderTarget(null);
+                for (const mesh of casters) {mesh.layers.disable(kindLayer);}
+                for (const mesh of culled) {mesh.frustumCulled = true;}
+                return ready;
+            });
+        },
+        draw: drawn =>
+        {
+            const next = [...kinds()].find(([kind]) => !drawn.has(kind));
+            if (!next) {return false;}
+            const [kind, mesh] = next;
+            drawn.add(kind);
+            dressed([mesh], () => { drawAlone(renderer, scene, [mesh], sun, target); });
+            return true;
+        },
     };
 }
 
