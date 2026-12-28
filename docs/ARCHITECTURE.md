@@ -32,7 +32,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/techniques.ts` - every technique on the switchboard, listed once.
 - `src/fx-panel.ts` - the switchboard's panel behind Tab, with live GPU time and the hold-to-compare key.
 - `src/edits.ts` - the changes made to the seeded forest: an ordered log of cuts, clears, breaks, bends and felled trees by placement id, a break and a felled tree with the resting pose of the stem, its code for the address, and `placementVersion`. A tree's notches are one record that a later cut, break or the tree's fall joins rather than replaces. Placement never reads it, so a change can't move its neighbours. Layers ask `edits.of(id)` when they build and redraw what `edits.watch` names. Lake stones have no ids, because their places depend on `?water=`.
-- `src/edits-address.ts` - keeps the log in `?edits=`, or in this browser once its code passes 1500 characters.
+- `src/edits-address.ts` - keeps the log in `?edits=`, or in this browser once its code passes 1500 characters. In a world without trees it neither reads nor changes either.
 - `src/edits-panel.ts` - the panel's line on the changes and its reset button.
 - `src/lake-switches.ts` - the lake's techniques in that panel, which reload the page.
 
@@ -162,12 +162,12 @@ dense north road is part of the trees and their colliders.
 
 - `src/noise.ts` - seeded PRNG, 2D gradient noise and a tiling noise image.
 - `src/world.ts` - which world this page shows, as plain data (seed, lakebed, stretch), and the one factory that builds its terrain on the page and in the workers. A worker refuses a second world. Runs in Node.
-- `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance, answered for the nearest lake.
+- `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance, answered for the nearest lake. Its `wooded` says whether trees, deadwood, felling and the change log belong to the world.
 - `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, the openings in the trees towards it, how many reeds and stones its banks get, and the level the mist takes between them.
 - `src/outer-ring.ts` - the country beyond the inner two kilometres: its roads as smooth curves, hills, bogs and clear-cuts.
 - `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and the nearest segment index, which takes any set of links.
 - `src/highland-road.ts` - the road through the highlands, a second world that isn't playable yet: five links end to end, the six places where a drive starts, and the room kept for water and a camp.
-- `src/highland-terrain.ts` - the grade of the highland road, the slopes between its bends and the open bank of its first lake. Available through the world factory in Node.
+- `src/highland-terrain.ts` - the grade of the highland road, the slopes between its bends and the open bank of its first lake. It has no trees. Available through the world factory in Node.
 - `src/highland-ridges.ts` - seeded mountain fronts around the first highland lake, with a fixed saddle, inward normals and snow weights on both detail grids.
 - `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
 - `src/dense-stretch.ts` - `?fx=stretch:dense`: what closes in 185 m of the north road, spruces down to the ground with boulders and ledges between them. It only adds to the seeded forest, whose trees, ids and plants stay as they are. The world is built with it, so the switch reloads.

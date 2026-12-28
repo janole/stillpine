@@ -75,7 +75,7 @@ export function placeFloor(terrain: Terrain, trees: readonly TreeSpot[], height:
                 const wet = moisture(x, z, shore);
                 const colony = smoothstep(-0.3, 0.38, cover(x * 0.65, z * 0.65) + 0.35 * wet);
                 const kind = chooseCover(pick, gentle, colony, wet, light, road.edge);
-                if (!kind) {continue;}
+                if (!kind || kind === "twig" && !terrain.wooded) {continue;}
 
                 const plant = kind === "grass" || kind === "bilberry";
                 const scale = (0.55 + size * 0.78) * (plant ? 0.48 + 0.52 * road.growth : 1);

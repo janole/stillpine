@@ -1,6 +1,7 @@
 import type { Edit } from "./edits.ts";
 import { decodeEdits, encodeEdits } from "./edits.ts";
 import { searchText } from "./query.ts";
+import type { Terrain } from "./terrain.ts";
 
 // Keeps the change log (edits.ts) with the address. A short log is written out in `?edits=`, so a
 // copied link brings its stumps along. A longer one goes into this browser's storage, one per seed,
@@ -18,6 +19,15 @@ export type Slot = () => Pick<Storage, "getItem" | "setItem" | "removeItem">;
 function slotName(seed: number): string
 {
     return "stillpine.edits." + seed;
+}
+
+/** Reads and saves the log of one world. The log belongs to the forest: a world without woods leaves it where it is, in the address or the browser, for the way back. */
+export function editsKeeper({ seed, wooded }: Pick<Terrain, "seed" | "wooded">, slot: Slot)
+{
+    return {
+        read: (search: string): ReturnType<typeof readEdits> => wooded ? readEdits(search, seed, slot) : { edits: [] },
+        write: (search: string, edits: readonly Edit[]): ReturnType<typeof writeEdits> => wooded ? writeEdits(search, seed, edits, slot) : { search, place: "nowhere" },
+    };
 }
 
 /** The log the address asks for, or why it cannot be replayed. */

@@ -39,6 +39,7 @@ const kinds = {
 /** The mixed stand at the shared trunk footprints. */
 export const treesLayer: Layer = {
     name: "trees",
+    needsTrees: true,
     add: context =>
     {
         context.solids.push(...trunkSolids(context.trees, context.terrain.height));

@@ -62,6 +62,8 @@ export interface Terrain
     seed: number;
     /** Whether spruces and rocks close in one stretch of road. The ground is the same either way. */
     dense: boolean;
+    /** Whether trees grow here, and with them deadwood, felling and a log of changes. */
+    wooded: boolean;
     /** Half the drivable width of the road. */
     roadHalfWidth: number;
     /** Distance along the road where the walk starts and ends. */
@@ -292,6 +294,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
     return {
         seed,
         dense,
+        wooded: true,
         shelfWidth: (x, z) => lakeAt(x, z).shelfWidth(x, z),
         roadHalfWidth,
         walk: { start: 0, end: 50 },

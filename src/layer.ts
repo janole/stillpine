@@ -18,6 +18,7 @@ import type { ViewName } from "./route.ts";
 import type { Scans } from "./scans.ts";
 import type { Settings } from "./settings.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
+import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import type { Pose } from "./walker.ts";
 import type { WetSurfaces } from "./wet-surfaces.ts";
@@ -147,12 +148,14 @@ export interface Layer
     name: string;
     /** Left out unless `?on=` names it, for calibration and debug layers. */
     optIn?: boolean;
+    /** Left out of a world without trees. */
+    needsTrees?: boolean;
     /** Builds the layer into the scene and returns what must run every frame, if anything. */
     add: (context: LayerContext) => LayerUpdate | undefined;
 }
 
-/** The layers that the `on` and `off` lists leave in, in their listed order. */
-export function activeLayers(layers: readonly Layer[], settings: Pick<Settings, "on" | "off">): Layer[]
+/** The layers that the `on` and `off` lists and the world leave in, in their listed order. */
+export function activeLayers(layers: readonly Layer[], settings: Pick<Settings, "on" | "off">, { wooded }: Pick<Terrain, "wooded">): Layer[]
 {
-    return layers.filter(layer => !settings.off.includes(layer.name) && (!layer.optIn || settings.on.includes(layer.name)));
+    return layers.filter(layer => !settings.off.includes(layer.name) && (!layer.optIn || settings.on.includes(layer.name)) && (wooded || !layer.needsTrees));
 }
