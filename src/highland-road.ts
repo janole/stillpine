@@ -95,11 +95,13 @@ const sharpest = 0.08;
 /** The highland road, its pieces measured as the forest's roads are. */
 export function highlandRoad(): HighlandRoad
 {
-    const links = layLinks();
+    const links: RoadLink[] = [];
     const pieces: (RoadSpot & { start: number; end: number; width: number })[] = [];
     let length = 0;
-    for (const { path, width } of links)
+    for (const link of layLinks())
     {
+        links.push({ ...link, start: length });
+        const { path, width } = link;
         for (const [i, [x, z]] of path.entries())
         {
             const next = path[i + 1];

@@ -57,7 +57,8 @@ export function namedViews(terrain: Terrain): Record<ViewName, Pose>
     const grove = beside(terrain, 8, -10);
     const lake = beside(terrain, terrain.walk.end, 0.6);
     const shore = bank(terrain.roadPoint(terrain.walk.end), terrain.home);
-    const spruces = stretchPoint(terrain, 6, 0.5);
+    // Lake preparation and tile shelter ask for the views even on roads without the north stretch.
+    const spruces = terrain.links.some(link => link.name === "north") ? stretchPoint(terrain, 6, 0.5) : startPose(terrain);
     return {
         bend: { ...bend, yaw: towards(bend, beside(terrain, 34, 0)), pitch: -0.05 },
         verge: { ...verge, yaw: wrapAngle(terrain.roadPoint(12).yaw - 1.25), pitch: -0.85 },
