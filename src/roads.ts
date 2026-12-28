@@ -1,5 +1,7 @@
 import { outerRoads } from "./outer-ring.ts";
 
+// The forest's gravel roads, and the lookup that finds the nearest road in any set of links.
+//
 // Fixed junctions keep the drive reproducible across seeds. Distances on the walking
 // alignment continue through zero, so the existing route and its gravel keep their phase.
 type Point = readonly [number, number];
@@ -27,6 +29,8 @@ export interface RoadLink
     condition: Condition;
     width: number;
     path: readonly Point[];
+    /** The distance along at the first point, 0 if left out. Roads that go on from another can continue its count. */
+    start?: number;
 }
 
 interface Line
@@ -42,14 +46,34 @@ interface Line
     link: string;
 }
 
-/** Index the original bend, two loops, their connecting tracks and the roads beyond in cells. */
+/** Lay out the original bend, two loops, their connecting tracks and the roads beyond, and index them. */
 export function roadNetwork(walk: { x: number; z: number }[], start: number, fordZ: number)
 {
+    const end = walk.at(-1);
+    if (!end) {throw new Error("Missing bend");}
+    const links: readonly RoadLink[] = [
+        { name: "bend", condition: "smooth", width: 4.4, path: walk.map(p => [p.x, p.z]), start },
+        { name: "straight", condition: "smooth", width: 6, path: [[0, 800], [0, -start]], start: -800 },
+        { name: "north", condition: "smooth", width: 5, path: [[end.x, end.z], [65, -298], [40, -540], [40, -800]], start: 110 },
+        { name: "west", condition: "washboard", width: 5.6, path: [[0, 800], [-640, 800], [-810, 620], [-810, -640], [-650, -800], [40, -800]] },
+        { name: "east", condition: "rutted", width: 3.8, path: [[40, -800], [710, -800], [830, -600], [830, 650], [670, 800], [0, 800]] },
+        { name: "cut", condition: "rutted", width: 4, path: [[-810, -300], [-420, -300], [65, -298], [520, -420], [830, -420]] },
+        { name: "marsh", condition: "wet", width: 4.6, path: [[-810, 360], [-460, 360], [0, 360], [360, 360], [830, 520]] },
+        { name: "climb", condition: "washboard", width: 4.2, path: [[-420, -300], [-420, 40], [-460, 360]] },
+        { name: "ford", condition: "wet", width: 4, path: [[0, 68], [45, 54], [72, fordZ], [134, fordZ], [190, 62], [360, 120], [360, 360]] },
+        { name: "ridge", condition: "smooth", width: 5, path: [[360, 120], [520, -420]] },
+        ...outerRoads(),
+    ];
+    return { links, nearest: roadIndex(links) };
+}
+
+/** The lookup of the nearest point on any of these links. Where two are equally near, the earlier link wins. */
+export function roadIndex(links: readonly RoadLink[]): (x: number, z: number) => Alignment
+{
     const lines: Line[] = [];
-    const links: RoadLink[] = [];
-    function add(link: string, condition: Condition, width: number, path: readonly Point[], along = 0)
+    for (const { name: link, condition, width, path, start: along = 0 } of links)
     {
-        links.push({ name: link, condition, width, path });
+        let start = along;
         let last: Point | undefined;
         for (const point of path)
         {
@@ -59,26 +83,12 @@ export function roadNetwork(walk: { x: number; z: number }[], start: number, for
                 const dx = point[0] - x;
                 const dz = point[1] - z;
                 const length = Math.hypot(dx, dz);
-                lines.push({ x, z, dx, dz, length, start: along, halfWidth: width / 2, condition, link });
-                along += length;
+                lines.push({ x, z, dx, dz, length, start, halfWidth: width / 2, condition, link });
+                start += length;
             }
             last = point;
         }
     }
-
-    const end = walk.at(-1);
-    if (!end) {throw new Error("Missing bend");}
-    add("bend", "smooth", 4.4, walk.map(p => [p.x, p.z]), start);
-    add("straight", "smooth", 6, [[0, 800], [0, -start]], -800);
-    add("north", "smooth", 5, [[end.x, end.z], [65, -298], [40, -540], [40, -800]], 110);
-    add("west", "washboard", 5.6, [[0, 800], [-640, 800], [-810, 620], [-810, -640], [-650, -800], [40, -800]]);
-    add("east", "rutted", 3.8, [[40, -800], [710, -800], [830, -600], [830, 650], [670, 800], [0, 800]]);
-    add("cut", "rutted", 4, [[-810, -300], [-420, -300], [65, -298], [520, -420], [830, -420]]);
-    add("marsh", "wet", 4.6, [[-810, 360], [-460, 360], [0, 360], [360, 360], [830, 520]]);
-    add("climb", "washboard", 4.2, [[-420, -300], [-420, 40], [-460, 360]]);
-    add("ford", "wet", 4, [[0, 68], [45, 54], [72, fordZ], [134, fordZ], [190, 62], [360, 120], [360, 360]]);
-    add("ridge", "smooth", 5, [[360, 120], [520, -420]]);
-    for (const { name, condition, width, path } of outerRoads()) {add(name, condition, width, path);}
 
     // Keep every segment that could win anywhere in the cell. The nearest distance
     // changes by at most half a diagonal from the centre, as does each competitor.
@@ -111,7 +121,7 @@ export function roadNetwork(walk: { x: number; z: number }[], start: number, for
     };
     const candidates = sorted(16, sorted(256, () => lines));
 
-    const nearest = (x: number, z: number): Alignment =>
+    return (x, z) =>
     {
         let best = Infinity;
         let winner: Line | undefined;
@@ -137,5 +147,4 @@ export function roadNetwork(walk: { x: number; z: number }[], start: number, for
         const distance = Math.sqrt(best);
         return { x: atX, z: atZ, distance, side: side * distance, along, halfWidth: winner.halfWidth, condition: winner.condition, link: winner.link };
     };
-    return { links, nearest };
 }

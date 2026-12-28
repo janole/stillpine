@@ -164,7 +164,7 @@ dense north road is part of the trees and their colliders.
 - `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance, answered for the nearest lake.
 - `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, the openings in the trees towards it, how many reeds and stones its banks get, and the level the mist takes between them.
 - `src/outer-ring.ts` - the country beyond the inner two kilometres: its roads as smooth curves, hills, bogs and clear-cuts.
-- `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and nearest segment index.
+- `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and the nearest segment index, which takes any set of links.
 - `src/highland-road.ts` - the road through the highlands, a second world that isn't playable yet: five links end to end, the six places where a drive starts, and the room kept for water and a camp.
 - `src/highland-ridges.ts` - seeded mountain fronts around the first highland lake, with a fixed saddle, inward normals and snow weights on both detail grids.
 - `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
