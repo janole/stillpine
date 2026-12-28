@@ -14,6 +14,7 @@ import { reflectedLight } from "./reflected-light.ts";
 /** The axe held by the walker. */
 export const axeLayer: Layer = {
     name: "axe",
+    needsTrees: true,
     add: ({ scene, camera, conditions, fx }) =>
     {
         const shape = axeShape();

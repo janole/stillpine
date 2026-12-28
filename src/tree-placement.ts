@@ -69,9 +69,10 @@ export function placeWalkTrees(terrain: Terrain): TreeSpot[]
     return placeTrees(terrain, keepClear, lakeSightlines(terrain));
 }
 
-/** Places the trees for the terrain's seed, keeping clear of `keepClear`. */
+/** Places the trees for the terrain's seed, keeping clear of `keepClear`. None in a world without woods. */
 export function placeTrees(terrain: Terrain, keepClear: Circle[], sightlines: Sightline[], tile?: Circle): TreeSpot[]
 {
+    if (!terrain.wooded) {return [];}
     const { bounds, cells, pitch, random } = treeGrid(terrain, tile);
     const density = createNoise2(terrain.seed + 303);
     const species = createNoise2(terrain.seed + 404);

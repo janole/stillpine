@@ -118,7 +118,7 @@ export function highlandTerrain(seed: number, bed: BedProfile): Terrain
     };
     const height = (x: number, z: number) => surface(x, z).height;
     return {
-        seed, dense: false, roadHalfWidth: 2.75, links, roadPoint, roadAt,
+        seed, dense: false, wooded: false, roadHalfWidth: 2.75, links, roadPoint, roadAt,
         walk: { start: 1050, end: 1100 },
         road: { start: 0, end: length },
         lakes: [home], home, lakeAt: () => home, shore: home.shore, shelfWidth: home.shelfWidth,

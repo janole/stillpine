@@ -228,6 +228,7 @@ export function createChips(scene: Scene, edits: Edits, height: (x: number, z: n
 /** Chips around the trees an axe has worked on. */
 export const chipsLayer: Layer = {
     name: "chips",
+    needsTrees: true,
     add: context =>
     {
         const { scene, edits, terrain, ground, trees, tiles, settings, fx } = context;

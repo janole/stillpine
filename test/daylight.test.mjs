@@ -134,13 +134,14 @@ test("small steps keep the snapped centre, and it only ever moves by whole texel
     }
 });
 
-test("off leaves layers out and on adds opt-in ones, in listed order", () =>
+test("off leaves layers out and on adds opt-in ones, in listed order, and a world without trees has none of theirs", () =>
 {
-    const layers = [{ name: "light" }, { name: "ground" }, { name: "probes", optIn: true }, { name: "lake" }];
-    const names = settings => activeLayers(layers, settings).map(layer => layer.name);
-    assert.deepEqual(names({ on: [], off: [] }), ["light", "ground", "lake"]);
-    assert.deepEqual(names({ on: ["probes"], off: ["ground"] }), ["light", "probes", "lake"]);
-    assert.deepEqual(names({ on: ["probes"], off: ["probes"] }), ["light", "ground", "lake"]);
+    const layers = [{ name: "light" }, { name: "ground" }, { name: "probes", optIn: true }, { name: "trees", needsTrees: true }, { name: "lake" }];
+    const names = (settings, wooded = true) => activeLayers(layers, settings, { wooded }).map(layer => layer.name);
+    assert.deepEqual(names({ on: [], off: [] }), ["light", "ground", "trees", "lake"]);
+    assert.deepEqual(names({ on: ["probes"], off: ["ground"] }), ["light", "probes", "trees", "lake"]);
+    assert.deepEqual(names({ on: ["probes"], off: ["probes"] }), ["light", "ground", "trees", "lake"]);
+    assert.deepEqual(names({ on: ["trees"], off: [] }, false), ["light", "ground", "lake"]);
 });
 
 test("the changing light turns its shadows only while nothing casts one, and moves in small steps", () =>

@@ -19,7 +19,7 @@ import { cameraLens, chooseVehicle, createDriving, driveDuration, driverCamera }
 import type { Edit, EditRequest, Target } from "./edits.ts";
 import { createEdits, encodeEdits, placementVersion } from "./edits.ts";
 import type { EditsPlace } from "./edits-address.ts";
-import { readEdits, writeEdits } from "./edits-address.ts";
+import { editsKeeper } from "./edits-address.ts";
 import { attachEditsPanel } from "./edits-panel.ts";
 import { createFelling } from "./felling.ts";
 import { fishLayer } from "./fish.ts";
@@ -376,7 +376,7 @@ try
 {
     const terrain = createWorld(world);
     // A lake takes about a second to lay out, so its worker starts before the renderer.
-    const plan: LakePlan = { water: settings.water, layers: activeLayers(layers, settings).map(layer => layer.name) };
+    const plan: LakePlan = { water: settings.water, layers: activeLayers(layers, settings, terrain).map(layer => layer.name) };
     const workshop = lakeWorkshop(terrain, plan);
     const views = namedViews(terrain);
     const opening = settings.view ? { ...views[settings.view] } : startPose(terrain);
@@ -401,7 +401,7 @@ try
         console.warn("Driving without spray", error);
         return undefined;
     }) : undefined;
-    const active = activeLayers([...layers, ...vehicleLayer ? [vehicleLayer] : [], ...sprayLayer ? [sprayLayer] : []], settings);
+    const active = activeLayers([...layers, ...vehicleLayer ? [vehicleLayer] : [], ...sprayLayer ? [sprayLayer] : []], settings, terrain);
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
     const solids: ForestSolid[] = [];
@@ -417,7 +417,8 @@ try
     const quality = createQuality(fx, settings);
     fx.onChange(() => { history.replaceState(history.state, "", fxAddress()); });
     const palette = createPalette(fx, settings.forest);
-    const replayed = readEdits(asked(), terrain.seed, () => localStorage);
+    const keeper = editsKeeper(terrain, () => localStorage);
+    const replayed = keeper.read(asked());
     const shown = (): boolean => fx.option("edits") === "on";
     const edits = createEdits(replayed.edits, shown());
     fx.watch("edits", () => { edits.show(shown()); });
@@ -553,14 +554,14 @@ try
     attachLakeSwitches(fxRoot, settings.water, () => { location.replace(settingsAddress()); });
     const sound = attachSound(terrain, settings.walk, driving && kind === "offroad" && !settings.off.includes("vehicle-audio") ? trunks : undefined);
     let { refused } = replayed;
-    let place: EditsPlace = new URLSearchParams(location.search).get("edits") === "local" && !refused ? "browser" : "address";
-    const showEdits = attachEditsPanel(fxRoot, () => { resetEdits(); });
+    let place: EditsPlace = !terrain.wooded ? "nowhere" : new URLSearchParams(location.search).get("edits") === "local" && !refused ? "browser" : "address";
+    const showEdits = terrain.wooded ? attachEditsPanel(fxRoot, () => { resetEdits(); }) : () => undefined;
     showEdits(edits.list().length, place, refused);
     if (refused) {console.warn(`Stillpine: the changes to the forest were not replayed, because ${refused}.`);}
     // The address keeps a log that was refused until something new is changed or reset.
     const keepEdits = (): void =>
     {
-        const kept = writeEdits(asked(), terrain.seed, edits.list(), () => localStorage);
+        const kept = keeper.write(asked(), edits.list());
         ({ place } = kept);
         refused = undefined;
         history.replaceState(history.state, "", addressOf(kept.search));
@@ -970,6 +971,7 @@ try
         spray: context.spray,
         applyEdit: request =>
         {
+            if (!terrain.wooded) {throw new Error("Only the forest keeps changes.");}
             const edit = edits.apply(request);
             keepEdits();
             return edit;
