@@ -166,6 +166,7 @@ dense north road is part of the trees and their colliders.
 - `src/outer-ring.ts` - the country beyond the inner two kilometres: its roads as smooth curves, hills, bogs and clear-cuts.
 - `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and nearest segment index.
 - `src/highland-road.ts` - the road through the highlands, a second world that isn't playable yet: five links end to end, the six places where a drive starts, and the room kept for water and a camp.
+- `src/highland-ridges.ts` - seeded mountain fronts around the first highland lake, with a fixed saddle, inward normals and snow weights on both detail grids.
 - `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
 - `src/dense-stretch.ts` - `?fx=stretch:dense`: what closes in 185 m of the north road, spruces down to the ground with boulders and ledges between them. It only adds to the seeded forest, whose trees, ids and plants stay as they are. The world is built with it, so the switch reloads.
 - `src/boulder-shape.ts` - near and far boulders and ledges with their moss, and the hulls they collide with.
