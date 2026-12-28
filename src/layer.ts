@@ -18,10 +18,10 @@ import type { ViewName } from "./route.ts";
 import type { Scans } from "./scans.ts";
 import type { Settings } from "./settings.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
-import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import type { Pose } from "./walker.ts";
 import type { WetSurfaces } from "./wet-surfaces.ts";
+import type { WorldTerrain } from "./world.ts";
 
 // The one seam every feature enters the scene through. A feature module exports a `Layer`; main.ts
 // lists them in one place, so replacing a feature means pointing its entry at another module that
@@ -62,7 +62,7 @@ export interface LayerContext
     wetness: WetSurfaces;
     sceneCopy: View["sceneCopy"];
     scans?: Scans["sets"];
-    terrain: Terrain;
+    terrain: WorldTerrain;
     /** Metres below the nearest lake's mean level, negative above it. `ground` stays dry in hollows away from the lake. */
     waterDepth: { any: Node<"float">; ground: Node<"float"> };
     waterLevel: Node<"float">;

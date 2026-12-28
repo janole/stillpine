@@ -94,7 +94,6 @@ import type { TileCover, TileLayer } from "./stream.ts";
 import { streamWorld } from "./stream.ts";
 import { groundTechniques, needsScans, techniques } from "./techniques.ts";
 import type { Terrain } from "./terrain.ts";
-import { createTerrain } from "./terrain.ts";
 import { tilingLayer } from "./tiling.ts";
 import { placeWalkTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
@@ -109,6 +108,8 @@ import { driveWeather, weatherByPlace } from "./weather-state.ts";
 import { wetGroundLayer } from "./wet-ground.ts";
 import { wetSurfaces } from "./wet-surfaces.ts";
 import { createWetness, toWetness } from "./wetness.ts";
+import type { World } from "./world.ts";
+import { chooseWorld, createWorld } from "./world.ts";
 import type { WorldMap } from "./world-map.ts";
 
 // Starts the renderer, builds the scene from one seeded terrain, and runs the frame loop that
@@ -195,6 +196,8 @@ interface CheckHandle
     canvas: HTMLCanvasElement;
     backend: Backend;
     seed: number;
+    /** The description that the page and its workers build their terrain from. */
+    world: World;
     layers: string[];
     /** Frames drawn by the loop so far. */
     frames: number;
@@ -358,8 +361,9 @@ const wantsMap = kind === "offroad" && !settings.off.includes("map");
 if (kind === "offroad" && !settings.off.includes("model")) {import("./wagon.ts").catch(() => undefined);}
 if (chosen) {import("./spray.ts").catch(() => undefined);}
 if (wantsMap) {import("./world-map.ts").catch(() => undefined);}
-const bed = settings.off.includes("lakebed") ? "001" : settings.water.bed ?? "001";
-const physicsLoading = Promise.all([joltLoading, sampleGround(settings.seed, bed)]).then(
+const choice = readFx(techniques, asked());
+const world = chooseWorld(settings, choice);
+const physicsLoading = Promise.all([joltLoading, sampleGround(world)]).then(
     ([jolt, ground]) => ({ jolt, ground, loadMs: performance.now() - physicsStart }),
     (error: unknown) =>
     {
@@ -370,11 +374,10 @@ const physicsLoading = Promise.all([joltLoading, sampleGround(settings.seed, bed
 
 try
 {
-    const choice = readFx(techniques, asked());
-    const terrain = createTerrain(settings.seed, bed, undefined, choice.options.stretch === "dense");
+    const terrain = createWorld(world);
     // A lake takes about a second to lay out, so its worker starts before the renderer.
     const plan: LakePlan = { water: settings.water, layers: activeLayers(layers, settings).map(layer => layer.name) };
-    const workshop = lakeWorkshop(terrain, bed, plan);
+    const workshop = lakeWorkshop(terrain, plan);
     const views = namedViews(terrain);
     const opening = settings.view ? { ...views[settings.view] } : startPose(terrain);
     // Another view or a route in the address takes the scene's own start away.
@@ -386,7 +389,7 @@ try
     view.setResolution(settings.pixels);
     const trees = placeWalkTrees(terrain);
     const query = new URLSearchParams(asked());
-    const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain, bed)).catch((error: unknown) =>
+    const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain)).catch((error: unknown) =>
     {
         console.warn("Driving without the map", error);
         return undefined;
@@ -458,7 +461,7 @@ try
     }
 
     const gravel = !settings.off.includes("lakebed") && (settings.water.gravel ?? "off") !== "off";
-    const stream = streamWorld(terrain, bed, gravel, tiles, cover, physics, trunkList, { trees: active.includes(treesLayer), deadwood: active.includes(plantsLayer), boulders: active.includes(bouldersLayer) });
+    const stream = streamWorld(terrain, gravel, tiles, cover, physics, trunkList, { trees: active.includes(treesLayer), deadwood: active.includes(plantsLayer), boulders: active.includes(bouldersLayer) });
     // At the north road the 4×4 waits behind the walker, within reach of its door; otherwise beside the opening walk.
     const onNorthRoad = settings.view === "spruces" ? { ...stretchPoint(terrain, 2.4, 0.2), pitch: 0 } : undefined;
     if (onNorthRoad) {stream.ensure(onNorthRoad.x, onNorthRoad.z);}
@@ -875,6 +878,7 @@ try
         memory: view.memory,
         backend: view.backend,
         seed: terrain.seed,
+        world,
         layers: active.map(layer => layer.name),
         frames: 0,
         loadMs: 0,

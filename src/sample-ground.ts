@@ -1,10 +1,10 @@
 import type { GroundSamples } from "./physics.ts";
-import type { BedProfile } from "./terrain.ts";
+import type { World } from "./world.ts";
 
 // Starts the ground worker (`ground-worker.ts`), which samples while Jolt downloads.
 
-/** Samples the physics ground for a seed in a worker. */
-export function sampleGround(seed: number, bed: BedProfile): Promise<GroundSamples>
+/** Samples the physics ground of a world in a worker. */
+export function sampleGround(world: World): Promise<GroundSamples>
 {
     return new Promise((resolve, reject) =>
     {
@@ -19,6 +19,6 @@ export function sampleGround(seed: number, bed: BedProfile): Promise<GroundSampl
             worker.terminate();
             reject(new Error(`The ground worker failed: ${event.message}`));
         });
-        worker.postMessage({ seed, bed });
+        worker.postMessage(world);
     });
 }

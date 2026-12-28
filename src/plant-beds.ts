@@ -1,6 +1,6 @@
 import type { PlantBatch, PlantKind } from "./plant-placement.ts";
 import type { Verge } from "./roadside-planting.ts";
-import type { BedProfile, Terrain } from "./terrain.ts";
+import type { WorldTerrain } from "./world.ts";
 import type { Tile } from "./world-tile.ts";
 import { distanceTo, span, tileAt } from "./world-tile.ts";
 
@@ -40,7 +40,7 @@ export function clumpId(key: string, batch: number, index: number): string
 }
 
 /** Keeps the beds within reach. `build` places a tile on the page where the worker can't. */
-export function plantBeds(terrain: Terrain, bed: BedProfile, build: (tile: Tile, verge: Verge) => PlantBatch[])
+export function plantBeds(terrain: WorldTerrain, build: (tile: Tile, verge: Verge) => PlantBatch[])
 {
     const live = new Map<string, PlantBed>();
     let queue: Tile[] = [];
@@ -91,7 +91,7 @@ export function plantBeds(terrain: Terrain, bed: BedProfile, build: (tile: Tile,
         if (!tile) {return;}
         asked = keyOf(tile);
         worker ??= start();
-        worker.postMessage({ seed: terrain.seed, bed, dense: terrain.dense, verge, tile });
+        worker.postMessage({ world: terrain.world, verge, tile });
     };
     const plan = (x: number, z: number, reach: number): void =>
     {

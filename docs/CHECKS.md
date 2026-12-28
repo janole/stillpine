@@ -198,6 +198,9 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   shows the plain forest, with every tree and edit id the same. The switch reloads
   the page. `&vehicle=offroad` parks the 4×4 behind the walker, facing the
   stretch. A log that cuts one of its spruces needs the switch on.
+- **World.** `stillpine.world` is the description that the page and its five
+  workers (ground, tiles, lakes, plants, map) build their terrain from: seed,
+  lakebed and dense stretch. It is fixed until the page reloads.
 - **Lakes.** `stillpine.lake()` names the loaded lake and says how far off its
   bank is, whether it is `ready` and `visible`, and what loading it cost: the
   worker's `buildMs`, then `attachMs` over `attachFrames` with the worst step.
