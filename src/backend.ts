@@ -20,3 +20,9 @@ export function startFailureMessage(request: BackendRequest, error: unknown): st
     const reason = error instanceof Error ? error.message : String(error);
     return `Stillpine could not start: ${tried}. It needs a desktop browser with WebGPU or WebGL 2 and hardware acceleration turned on. (${reason})`;
 }
+
+/** A backend's name for the reader. */
+export function backendName(backend: Backend): string
+{
+    return backend === "webgpu" ? "WebGPU" : "WebGL 2";
+}

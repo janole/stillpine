@@ -1,0 +1,164 @@
+/* The benchmark's page and the line over a running case (src/benchmark.ts). */
+.benchmark {
+    position: fixed;
+    inset: 0;
+    overflow: hidden auto;
+    box-sizing: border-box;
+    padding: 20px max(16px, calc((100% - 760px) / 2)) 48px;
+    background: #121815;
+    color: #f8f5e8;
+    font:
+        400 16px/1.45 system-ui,
+        sans-serif;
+    -webkit-text-size-adjust: 100%;
+}
+.benchmark h1 {
+    margin: 0 0 6px;
+    font-size: 26px;
+    line-height: 1.2;
+}
+.benchmark h2 {
+    margin: 28px 0 10px;
+    font-size: 19px;
+}
+.benchmark p {
+    margin: 0 0 10px;
+}
+.benchmark .quiet {
+    color: #b9c0b5;
+}
+.benchmark .notice {
+    margin: 16px 0;
+    padding: 12px 14px;
+    border-left: 4px solid #ffbc42;
+    background: #1f2823;
+}
+.benchmark .notice p:last-child {
+    margin: 0;
+}
+.benchmark button,
+.benchmark-bar button {
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 1px solid #5d6b62;
+    border-radius: 8px;
+    background: #26312b;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.benchmark button.main {
+    border-color: #ffbc42;
+    background: #ffbc42;
+    color: #17150f;
+}
+.benchmark :focus-visible,
+.benchmark-bar :focus-visible {
+    outline: 2px solid #ffbc42;
+    outline-offset: 2px;
+}
+.benchmark .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.benchmark .choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 10px;
+}
+.benchmark .choices button {
+    text-align: left;
+}
+.benchmark .choices small {
+    display: block;
+    font-size: 14px;
+    font-weight: 400;
+}
+.benchmark label {
+    display: block;
+    margin-top: 12px;
+}
+.benchmark label.check {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+}
+.benchmark input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+    accent-color: #ffbc42;
+}
+.benchmark input[type="text"],
+.benchmark select,
+.benchmark textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 4px;
+    padding: 8px 10px;
+    border: 1px solid #5d6b62;
+    border-radius: 8px;
+    background: #0b100d;
+    color: inherit;
+    font: inherit;
+}
+.benchmark textarea {
+    height: 260px;
+    font:
+        16px/1.4 ui-monospace,
+        monospace;
+    user-select: text;
+    -webkit-user-select: text;
+}
+.benchmark table {
+    width: 100%;
+    margin-bottom: 12px;
+    border-collapse: collapse;
+    font-size: 15px;
+    font-variant-numeric: tabular-nums;
+}
+.benchmark th,
+.benchmark td {
+    padding: 6px 4px;
+    border-bottom: 1px solid #34403a;
+    text-align: right;
+    vertical-align: top;
+}
+.benchmark :is(th, td):first-child,
+.benchmark :is(th, td):nth-child(2),
+.benchmark td.failure {
+    text-align: left;
+}
+.benchmark-bar {
+    position: fixed;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(100% - 24px);
+    padding: 8px 8px 8px 16px;
+    border-radius: 12px;
+    background: rgb(15 20 17 / 92%);
+    color: #f8f5e8;
+    font:
+        500 16px/1.35 system-ui,
+        sans-serif;
+    transform: translateX(-50%);
+}
+/* A swipe over a running case must neither scroll nor zoom the page. */
+.benchmarking {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.benchmarking .instructions > span:not(.failure) {
+    display: none;
+}

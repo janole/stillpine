@@ -1,8 +1,12 @@
 import { defineConfig } from "vite";
 
+import { buildName } from "./tools/build-name.mjs";
+
 // Relative paths, so the same dist/ works from any folder or subpath.
 export default defineConfig({
     base: "./",
+    // Benchmark reports name the build they measured.
+    define: { __BUILD__: JSON.stringify(buildName()) },
     // A missing file answers 404, as on the live site, instead of with the page.
     appType: "mpa",
     // Scanning nested worktrees can split Three.js and its shader state across two installs.

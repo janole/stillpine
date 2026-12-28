@@ -103,6 +103,12 @@ export function opensCards(search: string): boolean
     return names.length === 0 || names.includes("scene") && !readScene(search);
 }
 
+/** Whether an address opens the benchmark instead of the game. */
+export function wantsBenchmark(search: string): boolean
+{
+    return new URLSearchParams(search).has("benchmark");
+}
+
 /** An address that opens the game directly: one with nothing left to say would open the cards. */
 export function directSearch(search: string): string
 {

@@ -62,6 +62,44 @@ rate for timings.
 
 For timings leave the first two off and fix the resolution with `?dpr=`.
 
+## Benchmark on a phone
+
+`?benchmark` ([live](https://janole.github.io/stillpine/?benchmark)) times the scripted walk on the device
+itself, without a console. It starts nothing until a button is pressed.
+
+1. Turn the phone the way you want to test it, switch Low Power Mode off and close other
+   game tabs. Name the device, its system and the browser under **For the report**: Safari's user
+   agent no longer tells the real iOS version.
+2. Press **Quick** (C and F), **Resolution** (A and B), **Full** (A to F) or a single case, if
+   you like in reverse order. Leave the phone alone until the results show.
+3. **Copy results** puts the report on the clipboard. Where the browser refuses, the
+   text below is selected to copy by hand. Further runs add to it until **Clear results**.
+
+| Case | Settings |
+| --- | --- |
+| A | Medium, DPR 2 |
+| B | Medium, DPR 1 |
+| C | Low, DPR 1 |
+| D | Low, DPR 1, 512 shadow map |
+| E | Low, DPR 1, shadows off |
+| F | Low, DPR 1, forced WebGL 2 |
+
+Every case is a fresh page load with seed 1. Once its shaders are ready it walks for 5 s, then
+starts over and times 30 s with `stillpine.measure()`. The report gives:
+
+- **Backend and drawing buffer** as they were, not as asked for. A case that fell back to
+  WebGL 2 is kept and says so, and **Comparing** names pairs that can't be compared.
+- **Intervals** between delivered frames, which the refresh rate limits; they are not GPU times.
+  "Refresh before loading" is what the browser gave the empty page: 30 per second means Low
+  Power Mode. At a steady 30 fps the intervals lie around 33.3 ms, so there the share over
+  33.3 ms says little; read the median and p95.
+- **First frame** and **shaders ready** apart from the walk.
+
+Leaving the page, sending it to the background, or turning or resizing it interrupts the run,
+and **Resume** repeats that case. A case without frames, with the wrong backend or drawing
+buffer, or whose page the browser closed is tried once more and then listed as failed. The
+progress lives in the tab's session storage, so closing the tab ends it.
+
 ## Native WebGPU by hand
 
 Headless checks can't reach WebGPU, so confirm it in a real browser:
@@ -80,8 +118,8 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `lake`, `shore` and `spruces`. Compare at one window size and note
   `stillpine.canvas.width` and `height`.
 - **Frame times.** `await stillpine.measure(30)` plays the scripted walk from
-  its start for 30 seconds and returns the backend, drawing-buffer size and
-  median, p95 and worst frame times (`measure(30, "back")` walks it from the
+  its start for 30 seconds and returns the backend, drawing-buffer size,
+  average rate, median, p95 and worst frame times, and the shares over 33.3 and 50 ms (`measure(30, "back")` walks it from the
   lake). `stillpine.loadMs` is the time to the first frame. Open `?route` or
   `?off=vehicle` first: otherwise the 4×4 is parked beside the walk.
 - **Fixed drawing buffer.** Add `?dpr=`: a 1280 × 720 window with `?dpr=1.5`

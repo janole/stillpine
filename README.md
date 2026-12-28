@@ -193,6 +193,10 @@ check itself, on the real GPU: `pnpm run preview:check`, then
 `stillpine.check.start()` in the console. See
 [docs/CHECKS.md](docs/CHECKS.md) for what each check covers and how to repeat them.
 
+To see how fast it runs on a phone or any other device, open
+[`?benchmark`](https://janole.github.io/stillpine/?benchmark) there, press **Quick** and
+copy the results.
+
 ## License
 
 Stillpine is licensed under the [Functional Source License, Version 1.1, ALv2
