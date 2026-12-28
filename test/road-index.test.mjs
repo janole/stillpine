@@ -105,13 +105,7 @@ test("the earlier of two equally near links wins, and an end is round", () =>
 test("links that go on from each other are measured as one road", () =>
 {
     const road = highlandRoad();
-    let start = 0;
-    const lookup = roadIndex(road.links.map(link =>
-    {
-        const laid = { ...link, start };
-        start += link.path.slice(1).reduce((sum, [x, z], i) => sum + Math.hypot(x - link.path[i][0], z - link.path[i][1]), 0);
-        return laid;
-    }));
+    const lookup = roadIndex(road.links);
     for (let along = 0; along <= road.length; along += 5)
     {
         const { x, z } = road.at(along);

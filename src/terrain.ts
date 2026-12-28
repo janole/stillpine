@@ -289,15 +289,6 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
     };
     const height = (x: number, z: number): number => surface(x, z).height;
 
-    const normal = (x: number, z: number): [number, number, number] =>
-    {
-        const e = 0.06;
-        const dx = (height(x + e, z) - height(x - e, z)) / (2 * e);
-        const dz = (height(x, z + e) - height(x, z - e)) / (2 * e);
-        const length = Math.hypot(dx, 1, dz);
-        return [-dx / length, 1 / length, -dz / length];
-    };
-
     return {
         seed,
         dense,
@@ -319,7 +310,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
         shore: (x, z) => lakeAt(x, z).shore(x, z),
         surface,
         height,
-        normal,
+        normal: groundNormal(height),
     };
 }
 
@@ -366,4 +357,17 @@ function traceCentreline(): { x: number; z: number; yaw: number }[]
         }
     }
     return points;
+}
+
+/** Unit normals from the same ground heights on either side of a tile edge. */
+export function groundNormal(height: Terrain["height"]): Terrain["normal"]
+{
+    return (x: number, z: number): [number, number, number] =>
+    {
+        const e = 0.06;
+        const dx = (height(x + e, z) - height(x - e, z)) / (2 * e);
+        const dz = (height(x, z + e) - height(x, z - e)) / (2 * e);
+        const length = Math.hypot(dx, 1, dz);
+        return [-dx / length, 1 / length, -dz / length];
+    };
 }

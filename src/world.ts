@@ -1,4 +1,5 @@
 import type { FxChoice } from "./fx.ts";
+import { highlandTerrain } from "./highland-terrain.ts";
 import type { Settings } from "./settings.ts";
 import type { BedProfile, Terrain } from "./terrain.ts";
 import { createTerrain } from "./terrain.ts";
@@ -10,7 +11,7 @@ import { createTerrain } from "./terrain.ts";
 /** Everything the shape of the ground and what stands on it follow from. Plain data that survives a structured clone. */
 export interface World
 {
-    name: "forest";
+    name: "forest" | "highland";
     seed: number;
     bed: BedProfile;
     /** Whether spruces and rocks close in one stretch of road. */
@@ -24,6 +25,7 @@ export interface WorldTerrain extends Terrain
 }
 
 const terrains: Record<World["name"], (world: World) => Terrain> = {
+    highland: ({ seed, bed }) => highlandTerrain(seed, bed),
     forest: ({ seed, bed, dense }) => createTerrain(seed, bed, undefined, dense),
 };
 
