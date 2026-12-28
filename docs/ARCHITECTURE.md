@@ -161,6 +161,7 @@ dense north road is part of the trees and their colliders.
 ## World
 
 - `src/noise.ts` - seeded PRNG, 2D gradient noise and a tiling noise image.
+- `src/world.ts` - which world this page shows, as plain data (seed, lakebed, stretch), and the one factory that builds its terrain on the page and in the workers. A worker refuses a second world. Runs in Node.
 - `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance, answered for the nearest lake.
 - `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, the openings in the trees towards it, how many reeds and stones its banks get, and the level the mist takes between them.
 - `src/outer-ring.ts` - the country beyond the inner two kilometres: its roads as smooth curves, hills, bogs and clear-cuts.

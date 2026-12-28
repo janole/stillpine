@@ -3,8 +3,9 @@ import { conditions, mapPainter, paintNorth, paintScale, strokeRoad } from "./ma
 import type { Survey } from "./map-survey.ts";
 import type { MapView } from "./map-view.ts";
 import { toWorld } from "./map-view.ts";
-import type { BedProfile, Terrain } from "./terrain.ts";
+import type { Terrain } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
+import type { World, WorldTerrain } from "./world.ts";
 
 // The 4×4's maps: one survey from a worker, the dashboard screen, and a dialog with the whole
 // world to pan and zoom. The page holds the drive while the dialog is open. Loaded only with the
@@ -29,7 +30,8 @@ const styles = `
 .world-map .hint { position: absolute; right: 12px; bottom: 12px; margin: 0; padding: 3px 9px; border-radius: 6px; background: rgb(250 251 243 / 88%); font-size: 12px; pointer-events: none; }
 `;
 
-function survey(seed: number, bed: BedProfile): Promise<Survey>
+/** Surveys a world in a worker. */
+export function survey(world: World): Promise<Survey>
 {
     return new Promise((resolve, reject) =>
     {
@@ -44,7 +46,7 @@ function survey(seed: number, bed: BedProfile): Promise<Survey>
             worker.terminate();
             reject(new Error(`The map worker failed: ${event.message}`));
         });
-        worker.postMessage({ seed, bed });
+        worker.postMessage(world);
     });
 }
 
@@ -229,7 +231,7 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, follo
 }
 
 /** Both maps of this world. The survey waits for `prepare`, so opening the page never competes with it. */
-export function createWorldMap(terrain: Terrain, bed: BedProfile)
+export function createWorldMap(terrain: WorldTerrain)
 {
     const painter = mapPainter(terrain);
     const dash = createDashMap(painter);
@@ -244,7 +246,7 @@ export function createWorldMap(terrain: Terrain, bed: BedProfile)
         {
             if (preparing) {return;}
             preparing = true;
-            survey(terrain.seed, bed).then(result =>
+            survey(terrain.world).then(result =>
             {
                 painter.survey(result);
                 buildMs = result.buildMs;

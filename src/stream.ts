@@ -3,8 +3,8 @@ import { deadwoodSolids } from "./deadwood.ts";
 import { boulderCircles } from "./dense-stretch.ts";
 import type { ForestPhysics } from "./forest-physics.ts";
 import { trunkSolids } from "./forest-solids.ts";
-import type { BedProfile, Terrain } from "./terrain.ts";
 import type { TrunkList } from "./trunk-list.ts";
+import type { WorldTerrain } from "./world.ts";
 import type { Tile, TileData } from "./world-tile.ts";
 import { buildTile, distanceTo, horizon, span, tileAt, tileHeight } from "./world-tile.ts";
 
@@ -24,7 +24,7 @@ const ahead = 28;
 const hysteresis = 12;
 
 /** Keep rendering and collision in lockstep as the eye moves or a check jumps. */
-export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, layers: TileLayer[], cover: TileCover[], physics: ForestPhysics | undefined, trunks: Pick<TrunkList, "add">, drawn: { trees: boolean; deadwood: boolean; boulders: boolean })
+export function streamWorld(terrain: WorldTerrain, gravel: boolean, layers: TileLayer[], cover: TileCover[], physics: ForestPhysics | undefined, trunks: Pick<TrunkList, "add">, drawn: { trees: boolean; deadwood: boolean; boulders: boolean })
 {
     const worker = new Worker(new URL("./world-worker.ts", import.meta.url), { type: "module" });
     const live = new Map<string, { tile: Tile; plant: (distance: number) => void; release: () => void }>();
@@ -102,7 +102,7 @@ export function streamWorld(terrain: Terrain, bed: BedProfile, gravel: boolean, 
             const tile = queue.shift();
             if (!tile) {break;}
             pending.add(key(tile));
-            worker.postMessage({ seed: terrain.seed, bed, dense: terrain.dense, gravel, tile });
+            worker.postMessage({ world: terrain.world, gravel, tile });
         }
     };
     worker.addEventListener("message", (event: MessageEvent<TileData>) =>

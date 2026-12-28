@@ -7,10 +7,11 @@ import { createLakeBuilder } from "./lake-data.ts";
 import type { LakeAnswer, LakeRequest, LakeWorld } from "./lake-worker.ts";
 import type { Lake } from "./lakes.ts";
 import type { LayerFrame, LayerUpdate } from "./layer.ts";
-import type { BedProfile, Terrain } from "./terrain.ts";
+import type { Terrain } from "./terrain.ts";
 import type { WaterSampler } from "./water-sampler.ts";
 import { createWaterSampler } from "./water-sampler.ts";
 import type { Point, WaterShape } from "./water-shape.ts";
+import type { WorldTerrain } from "./world.ts";
 import { horizon } from "./world-tile.ts";
 
 // Draws at most one lake: the nearest, from well before its bank comes out of the haze until it is
@@ -70,13 +71,13 @@ export function wantedLake(terrain: Pick<Terrain, "lakeAt">, at: Point, loaded?:
 }
 
 /** Prepares lakes in a worker, or on the page if that fails. */
-export function lakeWorkshop(terrain: Terrain, bed: BedProfile, plan: LakePlan)
+export function lakeWorkshop(terrain: WorldTerrain, plan: LakePlan)
 {
     const worker = new Worker(new URL("./lake-worker.ts", import.meta.url), { type: "module" });
     const waiting: ((answer?: LakeAnswer) => void)[] = [];
     const builder = createLakeBuilder(terrain, plan);
     let failed = false;
-    worker.postMessage({ seed: terrain.seed, bed, dense: terrain.dense, plan } satisfies LakeWorld);
+    worker.postMessage({ world: terrain.world, plan } satisfies LakeWorld);
     worker.addEventListener("message", (event: MessageEvent<LakeAnswer>) => { waiting.shift()?.(event.data); });
     worker.addEventListener("error", () =>
     {

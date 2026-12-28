@@ -41,7 +41,7 @@ export const plantsLayer: Layer = {
     name: "plants",
     add: context =>
     {
-        const { terrain, trees, ground, solids, fx, edits, tiles, views, settings } = context;
+        const { terrain, trees, ground, solids, fx, edits, tiles, views } = context;
         if (!ground) {return undefined;}
         const walked = walkDeadwood(terrain, trees, ground.meshHeight, [...Object.values(views), ...parking(terrain)]);
         solids.push(...deadwoodSolids(walked));
@@ -58,8 +58,7 @@ export const plantsLayer: Layer = {
                 garden?.rewood();
             };
         });
-        const bed = settings.off.includes("lakebed") ? "001" : settings.water.bed ?? "001";
-        const beds = plantBeds(terrain, bed, (tile, verge) => packPlants(placePlants(terrain, tile, plantings[verge](terrain), ground.meshHeight)));
+        const beds = plantBeds(terrain, (tile, verge) => packPlants(placePlants(terrain, tile, plantings[verge](terrain), ground.meshHeight)));
         const flattening = createFlattening();
         edits.watch(() => { if (!edits.list().length) {flattening.clear();} });
         const mixed = (): boolean => fx.option("plants") === "mixed";
