@@ -85,7 +85,7 @@ export const scenes: readonly Scene[] = [
 /** What a link has to say to leave out something its scene brings. Nothing brings puddles back. */
 const without: Readonly<Record<string, string>> = { light: "overcast", precipitation: "off" };
 /** What belongs to the scene being left, so the next one starts without it. */
-const ofScene = ["scene", "view", "route", "vehicle", "drive", "t", "pause", "light", "precipitation", "wetness", "edits"];
+const ofScene = ["scene", "world", "start", "view", "route", "vehicle", "drive", "t", "pause", "light", "precipitation", "wetness", "edits"];
 /** What other sites add to a link. */
 const foreign = /^(utm_\w+|fbclid|gclid)$/;
 

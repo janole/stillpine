@@ -86,6 +86,12 @@ const starts: readonly (readonly [key: StationKey, label: string, along: number,
     ["midnight-camp", "Midnight Camp", 8900, 1],
 ];
 
+/** Whether a string names one of the drives. */
+export function isStationKey(name: string): name is StationKey
+{
+    return starts.some(([key]) => key === name);
+}
+
 /** From the road's edge to the middle of a pull-off. */
 const pullOffReach = 3.5;
 

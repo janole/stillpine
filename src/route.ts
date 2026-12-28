@@ -1,8 +1,10 @@
 import { stretchPoint } from "./dense-stretch.ts";
+import type { StationKey } from "./highland-road.ts";
 import type { Lake } from "./lakes.ts";
 import type { Terrain } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
 import { wrapAngle } from "./walker.ts";
+import type { World } from "./world.ts";
 
 // The reproducible camera: the start pose, six named views and a scripted walk. All follow from
 // the terrain layout, so the same seed and time give the same frame on every build and backend.
@@ -36,36 +38,67 @@ const routePitch = -0.06;
 const shoreStand = 1;
 const shorePitch = -0.44;
 
+// Beside the 4×4 on the road, at the door one gets out of and within reach of it.
+const stationSide = 2;
+
+/** The named views a world has: all of them in the forest, those of the first lake in the highlands. */
+export function viewsIn(world: World["name"]): readonly ViewName[]
+{
+    return world === "forest" ? viewNames : ["lake", "shore"];
+}
+
 /** Whether a string names one of the views. */
 export function isViewName(name: string): name is ViewName
 {
     return (viewNames as readonly string[]).includes(name);
 }
 
-/** The pose a walk starts from and a reset returns to: at the road's start, looking along it. */
-export function startPose(terrain: Terrain): Pose
+/** Where the vehicle waits for a drive: on the middle of the road at a station, the first one unless `key` names another. None in the forest. */
+export function stationPose(terrain: Terrain, key?: StationKey): Pose | undefined
 {
+    const station = terrain.stations.find(known => known.key === key) ?? terrain.stations[0];
+    if (!station) {return undefined;}
+    const { x, z, yaw } = terrain.roadPoint(station.along);
+    return { x, z, yaw, pitch: 0 };
+}
+
+/** The pose a walk starts from and a reset returns to, looking along the road: at its start in the forest, or beside the vehicle at a station. */
+export function startPose(terrain: Terrain, key?: StationKey): Pose
+{
+    const station = stationPose(terrain, key);
+    if (station)
+    {
+        const { x, z, yaw } = station;
+        return { x: x + Math.cos(yaw) * stationSide, z: z - Math.sin(yaw) * stationSide, yaw, pitch: routePitch };
+    }
     const start = terrain.roadPoint(terrain.walk.start);
     return { x: start.x, z: start.z, yaw: start.yaw, pitch: routePitch };
 }
 
-/** The six named views: into the bend, down at the verge, among the trees, out at the lake, down into the water, and up the north road where `?fx=stretch:dense` closes it in. */
-export function namedViews(terrain: Terrain): Record<ViewName, Pose>
+/** The six named views: into the bend, down at the verge, among the trees, out at the lake, down into the water, and up the north road where `?fx=stretch:dense` closes it in. In the highlands those of the forest are the start pose. */
+export function namedViews(terrain: Terrain, key?: StationKey): Record<ViewName, Pose>
 {
+    const lake = beside(terrain, terrain.walk.end, 0.6);
+    const shore = bank(terrain.roadPoint(terrain.walk.end), terrain.home);
+    const byLake = {
+        lake: { ...lake, yaw: towards(lake, terrain.home), pitch: -0.08 },
+        shore: { ...shore, yaw: towards(shore, terrain.home), pitch: shorePitch },
+    };
+    if (terrain.stations.length > 0)
+    {
+        // Lake preparation and the planting ask for every view.
+        const start = startPose(terrain, key);
+        return { bend: start, verge: start, grove: start, ...byLake, spruces: start };
+    }
     const bend = beside(terrain, 20, 0.4);
     const verge = beside(terrain, 12, 1.7);
     const grove = beside(terrain, 8, -10);
-    const lake = beside(terrain, terrain.walk.end, 0.6);
-    const shore = bank(terrain.roadPoint(terrain.walk.end), terrain.home);
-    // Lake preparation and tile shelter ask for the views even on roads without the north stretch.
-    const spruces = terrain.links.some(link => link.name === "north") ? stretchPoint(terrain, 6, 0.5) : startPose(terrain);
     return {
         bend: { ...bend, yaw: towards(bend, beside(terrain, 34, 0)), pitch: -0.05 },
         verge: { ...verge, yaw: wrapAngle(terrain.roadPoint(12).yaw - 1.25), pitch: -0.85 },
         grove: { ...grove, yaw: wrapAngle(terrain.roadPoint(8).yaw + 1.2), pitch: 0.02 },
-        lake: { ...lake, yaw: towards(lake, terrain.home), pitch: -0.08 },
-        shore: { ...shore, yaw: towards(shore, terrain.home), pitch: shorePitch },
-        spruces: { ...spruces, pitch: 0.02 },
+        ...byLake,
+        spruces: { ...stretchPoint(terrain, 6, 0.5), pitch: 0.02 },
     };
 }
 

@@ -30,9 +30,9 @@ const terrains: Record<World["name"], (world: World) => Terrain> = {
 };
 
 /** The world that the address settings and techniques ask for. */
-export function chooseWorld({ seed, off, water }: Pick<Settings, "seed" | "off" | "water">, { options }: Pick<FxChoice, "options">): World
+export function chooseWorld({ world: name, seed, off, water }: Pick<Settings, "world" | "seed" | "off" | "water">, { options }: Pick<FxChoice, "options">): World
 {
-    return { name: "forest", seed, bed: off.includes("lakebed") ? "001" : water.bed ?? "001", dense: options.stretch === "dense" };
+    return { name, seed, bed: off.includes("lakebed") ? "001" : water.bed ?? "001", dense: name === "forest" && options.stretch === "dense" };
 }
 
 /** Builds the terrain of a world, the same on the page and in every worker. */

@@ -1,6 +1,7 @@
 import { wagon } from "./car.ts";
 import type { Terrain } from "./terrain.ts";
 import type { Pose, Trunk } from "./walker.ts";
+import { wrapAngle } from "./walker.ts";
 
 // Leave space beyond the bumpers to pull away, and room beside the doors to steer.
 function fits(terrain: Terrain, trunks: readonly Trunk[], { x, z, yaw }: Pose, beside = 0.5)
@@ -59,6 +60,35 @@ export function roadsidePose(terrain: Terrain, trunks: readonly Trunk[]): Pose |
     return undefined;
 }
 
+/** How far along the road to look for a clear place, in metres. */
+const roadReach = 200;
+
+/** Places on the road to put the wagon back on, best first: from `start` down the walk in the forest, but the nearest ones on a road of stations, whose start may be kilometres away. */
+function* roadPlaces(terrain: Terrain, start: Pose, here: Pose): Generator<Pose>
+{
+    if (terrain.stations.length === 0)
+    {
+        yield start;
+        for (let distance = 5; distance <= terrain.walk.end - terrain.walk.start; distance += 5)
+        {
+            yield { ...terrain.roadPoint(terrain.walk.start + distance), pitch: 0 };
+        }
+        return;
+    }
+    const { along } = terrain.roadAt(here.x, here.z);
+    for (let distance = 0; distance <= roadReach; distance += 5)
+    {
+        for (const offset of distance ? [-distance, distance] : [0])
+        {
+            const { x, z, yaw } = terrain.roadPoint(along + offset);
+            // Go on in the direction it was driving.
+            const turned = Math.abs(wrapAngle(here.yaw - yaw)) > Math.PI / 2;
+            yield { x, z, yaw: turned ? wrapAngle(yaw + Math.PI) : yaw, pitch: 0 };
+        }
+    }
+    yield start;
+}
+
 /** Remember grounded positions while driving and recheck against the live streamed trunks on reset. */
 export function wagonRecovery(terrain: Terrain, trunks: readonly Trunk[], start: Pose)
 {
@@ -74,11 +104,10 @@ export function wagonRecovery(terrain: Terrain, trunks: readonly Trunk[], start:
         clear: () => { last = undefined; },
         destination: (here: Pose, road: boolean) =>
         {
-            // Stay inside the streamed neighbourhood or use the resident road.
+            // Stay close by or use the road.
             if (!road && last && Math.hypot(last.x - here.x, last.z - here.z) < 40 && fits(terrain, trunks, last)) {return last;}
-            for (let distance = 0; distance <= terrain.walk.end - terrain.walk.start; distance += 5)
+            for (const at of roadPlaces(terrain, start, here))
             {
-                const at = distance === 0 ? start : { ...terrain.roadPoint(terrain.walk.start + distance), pitch: 0 };
                 if (fits(terrain, trunks, at)) {return at;}
             }
             return undefined;

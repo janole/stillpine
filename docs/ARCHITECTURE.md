@@ -25,7 +25,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/auto-resolution.ts` - finds the resolution the machine keeps up with from the time between frames; the same file as Farfall's. Runs in Node.
 - `src/idle.ts` - frame pacing: 30 fps while the window is unfocused or hidden (and, if asked, while standing still), stopping after a few seconds away, and the 60 fps limit.
 - `src/backend.ts` - which backend to ask for, the backends' names and the start failure message.
-- `src/settings.ts` - seed, view, route, time, layers, lighting condition, HUD look and mode, shadow-map size and pixel ratio from the address.
+- `src/settings.ts` - world and start, seed, view, route, time, layers, lighting condition, HUD look and mode, shadow-map size and pixel ratio from the address.
 - `src/query.ts` - writes address parameters readably, for every module that changes the address.
 - `src/fx.ts` - the technique switchboard: options, presets, distance bands, WebGL 2 fallbacks, hold to compare, and the `?preset=` / `?fx=` / `?band=` address.
 - `src/palette.ts` - live seasonal colours and slider gains shared by the terrain, ground cover, crowns and lake plants.
@@ -43,7 +43,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/stem.ts` - how a young stem gives way, as pure numbers and shapes: lean and speed at which it snaps, the momentum it takes, the bend of its vertices and where a broken one lies.
 - `src/flattening.ts` - which grass and bilberry the 4×4 pressed down, kept until the page is left or the changes are reset.
 - `src/car.ts` - front-wheel-drive estate and [utility 4×4](UTILITY-4X4.md) dimensions, automatic shift points, springs, speed-sensitive steering and per-contact grip.
-- `src/recovery.ts` - grounded 4×4 positions and clearance checks for local and road recovery, and the roadside spot where it is first parked.
+- `src/recovery.ts` - grounded 4×4 positions and clearance checks for local recovery and for the road, which is the walk in the forest and the nearest stretch in the highlands, and the roadside spot where it is first parked.
 - `src/driving.ts` - which vehicle the address gets (the 4×4 unless it names another, a view or the scripted walk), entry, parking, directional pedals, upright reset, cameras and the fixed-step bend run. With a vehicle in the scene, `stillpine.vehicle()` reports speed in m/s and suspension compression in metres, plus shift state, each tyre’s sliding speed `scrub` in m/s, longitudinal impulse in N·s and rotation `spin` in radians. `stillpine.drive(seconds)` restarts and steps to a time, as in `?vehicle=car&drive&t=8&pause`.
 - `src/vehicle-layer.ts` - shared chassis and hub transforms for the model and outline. `?off=vehicle` disables the rig and display together. If the model fails to load, a named vehicle keeps its outline and the plain page goes without the 4×4.
 - `src/vehicle-parts.ts` - batches the rigid parts of a body or wheel into one coloured mesh.
@@ -166,8 +166,8 @@ dense north road is part of the trees and their colliders.
 - `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, the openings in the trees towards it, how many reeds and stones its banks get, and the level the mist takes between them.
 - `src/outer-ring.ts` - the country beyond the inner two kilometres: its roads as smooth curves, hills, bogs and clear-cuts.
 - `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and the nearest segment index, which takes any set of links.
-- `src/highland-road.ts` - the road through the highlands, a second world that isn't playable yet: five links end to end, the six places where a drive starts, and the room kept for water and a camp.
-- `src/highland-terrain.ts` - the grade of the highland road, the slopes between its bends and the open bank of its first lake. It has no trees. Available through the world factory in Node.
+- `src/highland-road.ts` - the road through the highlands, the second world, which `?world=highland` opens: five links end to end, the six places where a drive starts, and the room kept for water and a camp.
+- `src/highland-terrain.ts` - the grade of the highland road, the slopes between its bends and the open bank of its first lake. It has no trees.
 - `src/highland-ridges.ts` - seeded mountain fronts around the first highland lake, with a fixed saddle, inward normals and snow weights on both detail grids.
 - `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
 - `src/dense-stretch.ts` - `?fx=stretch:dense`: what closes in 185 m of the north road, spruces down to the ground with boulders and ledges between them. It only adds to the seeded forest, whose trees, ids and plants stay as they are. The world is built with it, so the switch reloads.
@@ -196,7 +196,7 @@ dense north road is part of the trees and their colliders.
 - `src/plant-beds.ts` - keeps the plants of the tiles around the eye, placed in `src/plants-worker.ts`.
 - `src/plant-pool.ts` - one draw for all copies of a shape near the eye, refilled as it moves.
 - `src/deadwood.ts` - seeds stumps and fallen logs with their colliders, which are solid only while they are drawn.
-- `src/gravel.ts` - seeded gravel pixels and loose stone placement.
+- `src/gravel.ts` - seeded gravel pixels and loose stone placement on the resident part of the road.
 - `src/tiling.ts` - plain or stochastic ground scans with seeded damp and moss patches.
 - `src/scan-taps.ts` - one or three shifted reads of the ground scans and how they blend.
 - `src/soil.ts` - the scanned ground's distance bands: displaced near, parallax between, flat far, and the triplanar banks.
@@ -293,4 +293,4 @@ The modules marked "any game" import only each other and Jolt. Farfall, a sister
 - `src/sound.ts` - unlock Web Audio on the first click, mix steps, wind, a stem snapping, a tree falling and optional driving sounds, and muffle the forest inside the cabin.
 - `src/controls.ts` - keyboard, pointer-locked mouse look, reset, mute and the keys for the HUD, the list of controls and the menu.
 - `src/pointer-lock.ts` - captures the mouse, and again after the menu, where browsers refuse for about a second.
-- `src/route.ts` - start pose, named views and the scripted walk in both directions.
+- `src/route.ts` - start pose, the places on the highland road where a drive starts, named views and the scripted walk in both directions.

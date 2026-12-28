@@ -74,7 +74,7 @@ function gravel(road: Alignment, wear: number, interior: number): RoadSample
 /** The highland itinerary and its lake. The resident square covers the walk to the west bank. */
 export function highlandTerrain(seed: number, bed: BedProfile): Terrain
 {
-    const { links, length, at } = highlandRoad();
+    const { links, length, stations, at } = highlandRoad();
     const nearest = roadIndex(links);
     const relief = createNoise2(seed);
     const detail = createNoise2(seed + 101);
@@ -121,6 +121,7 @@ export function highlandTerrain(seed: number, bed: BedProfile): Terrain
         seed, dense: false, wooded: false, roadHalfWidth: 2.75, links, roadPoint, roadAt,
         walk: { start: 1050, end: 1100 },
         road: { start: 0, end: length },
+        stations,
         lakes: [home], home, lakeAt: () => home, shore: home.shore, shelfWidth: home.shelfWidth,
         clearing: highlandPlaces.camp, clearCut: () => false, bog: () => 0,
         core: { x: 0, z: 816, radius: 102 },
