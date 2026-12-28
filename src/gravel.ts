@@ -56,13 +56,27 @@ export function stoneRotation(turn: number): [number, number, number]
     return [Math.sin(turn * 7) * 0.26, turn, Math.cos(turn * 3) * 0.22];
 }
 
+// The stones lie on the resident ground, and a long road leaves that.
+function residentRoad({ core, road, roadPoint }: Terrain): Terrain["road"]
+{
+    const inside = (along: number): boolean =>
+    {
+        const { x, z } = roadPoint(along);
+        return Math.max(Math.abs(x - core.x), Math.abs(z - core.z)) < core.radius - 4;
+    };
+    let { start, end } = road;
+    while (start < end && !inside(start)) {start++;}
+    while (start < end && !inside(end)) {end--;}
+    return { start, end };
+}
+
 /** Seeded stones in metres, with each centre buried just below the sampled soil. */
 export function placeStones(terrain: Terrain, roadHeight: (x: number, z: number) => number)
 {
     const random = createRandom(terrain.seed + 402);
     const scatter = createNoise2(terrain.seed + 403);
     const stones = [];
-    const { start, end } = terrain.road;
+    const { start, end } = residentRoad(terrain);
     for (let i = 0; i < (end - start) * 310; i++)
     {
         const point = terrain.roadPoint(start + random() * (end - start));

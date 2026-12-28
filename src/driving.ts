@@ -78,10 +78,31 @@ export interface VehicleStep
     run: number;
 }
 
-/** A single vehicle and the transitions between parked, manual and replay. Replays and road recovery use the road's start wherever it is `parked`. `listeners` hear of every step while driving. */
-export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: readonly Trunk[], kind: VehicleKind, parked?: Pose, listeners: readonly ((step: VehicleStep) => void)[] = [])
+/** Where a vehicle starts over, and what puts the ground there first. */
+export interface DrivingGround
 {
-    const start = { ...terrain.roadPoint(terrain.walk.start + 3.5), pitch: 0 };
+    /** Where replays start and a vehicle that left the world returns to: a few steps down the walk unless given. */
+    start?: Pose;
+    /** Makes the ground at a place solid at once, on the road beyond the resident walk. */
+    ensure?: (x: number, z: number) => void;
+}
+
+/** From a vehicle's middle past its corners, in metres. */
+const footing = 3.5;
+
+/** A single vehicle and the transitions between parked, manual and replay. Replays use the start wherever it is `parked`. `listeners` hear of every step while driving. */
+export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: readonly Trunk[], kind: VehicleKind, parked?: Pose, listeners: readonly ((step: VehicleStep) => void)[] = [], ground: DrivingGround = {})
+{
+    const start = ground.start ?? { ...terrain.roadPoint(terrain.walk.start + 3.5), pitch: 0 };
+    // It may stand across the edges of up to four tiles.
+    const ensure = ({ x, z }: Pick<Pose, "x" | "z">) =>
+    {
+        for (const dx of [-footing, footing])
+        {
+            for (const dz of [-footing, footing]) {ground.ensure?.(x + dx, z + dz);}
+        }
+    };
+    ensure(parked ?? start);
     const recovery = kind === "offroad" ? wagonRecovery(terrain, trunks, start) : undefined;
     let vehicle = createVehicle(physics, terrain, kind, parked ?? start);
     // Settle on the actual colliders before the first parked frame.
@@ -139,6 +160,7 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
     const restart = (at: Pose) =>
     {
         run++;
+        ensure(at);
         vehicle.dispose();
         vehicle = createVehicle(physics, terrain, kind, at);
         resetMotion();
@@ -180,6 +202,8 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
         }
         if (ticks !== undefined)
         {
+            // A seek runs ahead of the tiles that arrive with the frames.
+            ensure(previous);
             const time = ticks * physics.stepSeconds;
             if (time >= driveDuration)
             {

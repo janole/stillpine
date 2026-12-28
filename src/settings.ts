@@ -2,6 +2,8 @@ import type { DaylightName } from "./daylight.ts";
 import { daylights, readDaylight } from "./daylight.ts";
 import type { GaitFeel } from "./gait.ts";
 import { defaultFeel, feelScales, feelSwitches } from "./gait.ts";
+import type { StationKey } from "./highland-road.ts";
+import { isStationKey } from "./highland-road.ts";
 import type { HudMode } from "./hud-modes.ts";
 import { readMode } from "./hud-modes.ts";
 import type { LookName } from "./looks.ts";
@@ -10,13 +12,15 @@ import type { Precipitation } from "./precipitation.ts";
 import { readPrecipitation, writePrecipitation } from "./precipitation.ts";
 import { searchText } from "./query.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
-import { isViewName } from "./route.ts";
+import { isViewName, viewsIn } from "./route.ts";
 import { eyeHeight } from "./walker.ts";
 import type { WaterConditions } from "./water.ts";
 import { readWater, waterSearch } from "./water.ts";
 import { readWetness } from "./wetness.ts";
+import type { World } from "./world.ts";
 
-// What the address asks for, so any frame can be reproduced from a link: `?seed=` picks the
+// What the address asks for, so any frame can be reproduced from a link: `?world=highland` opens
+// the highlands instead of the forest, at the place on their road that `?start=` names, `?seed=` varies the
 // world, `?view=` one of the named views, `?route` the scripted walk (`?route=back` walks it from
 // the lake to the start), `?t=` the scene time in seconds, `?pause` freezes it, `?off=trees,lake` leaves layers out and `?on=probes` adds opt-in
 // ones. `?shadowmap=` sets the sun's shadow-map size (fx.ts reads the techniques, `?shadows=` among them); `?gputime` turns on GPU timestamp queries for the checks, and `?dpr=1.5` fixes
@@ -87,6 +91,10 @@ export function forestColour(warmth: number, greens: number, name?: string | nul
 /** The scene settings read from a query string. */
 export interface Settings
 {
+    /** The landscape, the forest unless the address names another one. */
+    world: World["name"];
+    /** Where on the highland road the drive starts. Undefined in the forest. */
+    start: StationKey | undefined;
     seed: number;
     view: ViewName | undefined;
     /** The scripted walk to follow from the start, if any. */
@@ -145,15 +153,20 @@ export function readSettings(search: string): Settings
 {
     const query = new URLSearchParams(search);
     const seed = Number.parseInt(query.get("seed") ?? "", 10);
+    const world = query.get("world") === "highland" ? "highland" : "forest";
+    const start = query.get("start") ?? "";
     const view = query.get("view") ?? "";
     const time = Number.parseFloat(query.get("t") ?? "");
     const light = readDaylight(query.get("light"));
     const precipitation = readPrecipitation(query.get("precipitation"));
     const mapSize = Number.parseInt(query.get("shadowmap") ?? "", 10);
     return {
+        world,
+        start: world === "forest" ? undefined : isStationKey(start) ? start : "highland-road",
         seed: Number.isSafeInteger(seed) ? seed : 1,
-        view: isViewName(view) ? view : undefined,
-        route: readRoute(query.get("route")),
+        // The other views and the scripted walk belong to the forest. In the highlands such a link opens at the start.
+        view: isViewName(view) && viewsIn(world).includes(view) ? view : undefined,
+        route: world === "forest" ? readRoute(query.get("route")) : undefined,
         time: Number.isFinite(time) ? time : 0,
         paused: query.has("pause"),
         off: (query.get("off") ?? "").split(",").filter(Boolean),

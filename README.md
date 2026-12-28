@@ -137,7 +137,8 @@ The address reproduces a frame: `?view=bend` (or `verge`, `grove`, `lake`, `shor
 stands at a named view, `?route` plays the scripted walk down the road and back
 (`?route=back` walks it from the lake to the start),
 `?t=12` sets the scene time in seconds, `?pause` freezes it, `?seed=2` builds
-another forest, `?off=trees,lake` leaves layers out and `?on=probes` adds a
+another forest, `?world=highland` opens an experimental drive through open highlands (see
+[docs/CHECKS.md](docs/CHECKS.md)), `?off=trees,lake` leaves layers out and `?on=probes` adds a
 stone, bark and soil calibration set in sun and shade ahead of the bend.
 `?shadowmap=1024` changes the sun's shadow maps.
 

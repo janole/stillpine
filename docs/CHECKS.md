@@ -201,6 +201,21 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
 - **World.** `stillpine.world` is the description that the page and its five
   workers (ground, tiles, lakes, plants, map) build their terrain from: seed,
   lakebed and dense stretch. It is fixed until the page reloads.
+- **Highlands.** `?world=highland` opens an experimental drive at the wheel of the 4×4, on
+  9.6 km of gravel road. `&start=` picks the place: `highland-road` (the default),
+  `golden-peaks`, `river-gorge`, `mountain-pass`, `mirror-lake` or `midnight-camp`;
+  `stillpine.start` names it. A fixed frame is
+  `?world=highland&start=highland-road&seed=1&t=8&pause&dpr=1`. What doesn't fit falls back:
+  - An unknown world is the forest, and an unknown start `highland-road`. The forest ignores `start`.
+  - `?view=lake` and `shore` show the first lake, without the 4×4. The other views, `?route` and
+    `?fx=stretch:dense` belong to the forest: such a link opens the drive at its start.
+  - Without a 4×4 (`?off=vehicle`, an unknown `?vehicle=`, or physics that failed) you stand at
+    the start on foot, and R returns there. `?vehicle=car` and the others start on the road too.
+  - Holding R at the wheel puts the 4×4 on the nearest clear stretch of road, facing
+    the way it was driving, rather than back at the start.
+
+  There is no far landscape yet, so the ground ends in haze, and the maps still
+  carry the forest's place names.
 - **Lakes.** `stillpine.lake()` names the loaded lake and says how far off its
   bank is, whether it is `ready` and `visible`, and what loading it cost: the
   worker's `buildMs`, then `attachMs` over `attachFrames` with the worst step.

@@ -1,3 +1,4 @@
+import type { Station } from "./highland-road.ts";
 import type { Lake, LakeSpec } from "./lakes.ts";
 import { basinHeight, basinReach, createLake, furtherLakes, homeSeed, levelBelow, lowGround, nearestLake } from "./lakes.ts";
 import { createNoise2, fbm, smoothstep } from "./noise.ts";
@@ -70,6 +71,8 @@ export interface Terrain
     walk: { start: number; end: number };
     /** The road's length, measured from its first point. */
     road: { start: number; end: number };
+    /** The places on the road where drives start, the default one first. None in the forest, where everything starts at the walk. */
+    stations: readonly Station[];
     /** Every lake, starting with `home`. */
     lakes: readonly Lake[];
     /** The lake at the end of the walk. */
@@ -299,6 +302,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
         roadHalfWidth,
         walk: { start: 0, end: 50 },
         road: { start: roadStart, end: roadEnd },
+        stations: [],
         lakes,
         home,
         lakeAt,

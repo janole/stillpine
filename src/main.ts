@@ -36,6 +36,7 @@ import { attachFxPanel } from "./fx-panel.ts";
 import { stepBob, stillBob } from "./gait.ts";
 import { groundLayer } from "./ground.ts";
 import { headPose, stepHead, stillHead } from "./head.ts";
+import type { StationKey } from "./highland-road.ts";
 import { createHud, isPosed, wantsHud } from "./hud.ts";
 import { nextMode } from "./hud-modes.ts";
 import type { DrawMode } from "./idle.ts";
@@ -80,7 +81,7 @@ import type { View } from "./renderer.ts";
 import { startView } from "./renderer.ts";
 import { roadLayer } from "./road.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
-import { isViewName, namedViews, routeDuration, routePose, startPose, viewNames } from "./route.ts";
+import { isViewName, namedViews, routeDuration, routePose, startPose, stationPose, viewsIn } from "./route.ts";
 import { sampleGround } from "./sample-ground.ts";
 import type { Scans } from "./scans.ts";
 import { pageCover, uncoverPage } from "./scene-cover.ts";
@@ -198,6 +199,8 @@ interface CheckHandle
     seed: number;
     /** The description that the page and its workers build their terrain from. */
     world: World;
+    /** Where on the highland road this page starts; absent in the forest. */
+    start?: StationKey;
     layers: string[];
     /** Frames drawn by the loop so far. */
     frames: number;
@@ -378,8 +381,10 @@ try
     // A lake takes about a second to lay out, so its worker starts before the renderer.
     const plan: LakePlan = { water: settings.water, layers: activeLayers(layers, settings, terrain).map(layer => layer.name) };
     const workshop = lakeWorkshop(terrain, plan);
-    const views = namedViews(terrain);
-    const opening = settings.view ? { ...views[settings.view] } : startPose(terrain);
+    const views = namedViews(terrain, settings.start);
+    const opening = settings.view ? { ...views[settings.view] } : startPose(terrain, settings.start);
+    // A drive on the highland road starts at the wheel; the views of the lake go without.
+    const station = settings.view ? undefined : stationPose(terrain, settings.start);
     // Another view or a route in the address takes the scene's own start away.
     const atStart = !!scene && !settings.route && settings.view === readSettings(`?${scene.search}`).view;
     if (atStart && scene.pitch !== undefined) {opening.pitch = scene.pitch;}
@@ -463,10 +468,11 @@ try
 
     const gravel = !settings.off.includes("lakebed") && (settings.water.gravel ?? "off") !== "off";
     const stream = streamWorld(terrain, gravel, tiles, cover, physics, trunkList, { trees: active.includes(treesLayer), deadwood: active.includes(plantsLayer), boulders: active.includes(bouldersLayer) });
-    // At the north road the 4×4 waits behind the walker, within reach of its door; otherwise beside the opening walk.
+    // The first frame stands on solid ground, also where that is streamed.
+    stream.ensure(opening.x, opening.z);
+    // At the north road the 4×4 waits behind the walker, within reach of its door, and on the highland road beside them; otherwise beside the opening walk.
     const onNorthRoad = settings.view === "spruces" ? { ...stretchPoint(terrain, 2.4, 0.2), pitch: 0 } : undefined;
-    if (onNorthRoad) {stream.ensure(onNorthRoad.x, onNorthRoad.z);}
-    const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? onNorthRoad ?? roadsidePose(terrain, stand) : undefined, context.vehicleSteps) : undefined;
+    const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? onNorthRoad ?? station ?? roadsidePose(terrain, stand) : station, context.vehicleSteps, { start: stationPose(terrain, settings.start), ensure: stream.ensure }) : undefined;
     // Only the 4×4 is heavy enough, and what it breaks must be on show: otherwise young trunks are solid.
     const impacts = physics && driving && kind === "offroad" && active.includes(treesLayer) ? createImpacts(physics, edits, driving.hull) : undefined;
     const switchImpacts = (): void => { impacts?.enable(shown() && fx.option("impacts") === "on"); };
@@ -598,7 +604,7 @@ try
         else
         {
             // A fresh scene, unlike a rain that stops, is as wet as its weather keeps it.
-            const start = scene ? opening : startPose(terrain);
+            const start = scene ? opening : startPose(terrain, settings.start);
             changing.update(start.x, start.z, clock);
             wetness.settle(weather.soaking());
             free(start);
@@ -880,6 +886,7 @@ try
         backend: view.backend,
         seed: terrain.seed,
         world,
+        start: settings.start,
         layers: active.map(layer => layer.name),
         frames: 0,
         loadMs: 0,
@@ -899,7 +906,7 @@ try
         },
         walker: walkerName,
         drawing: () => (halted || checking ? "halt" : drawMode(awaySince, performance.now() / 1000, settings.rest ? stillSince : undefined)),
-        views: viewNames,
+        views: viewsIn(world.name),
         view: name =>
         {
             if (!isViewName(name)) {throw new Error(`No view called "${String(name)}".`);}
@@ -1008,7 +1015,7 @@ try
     };
     if (loaded && physics) {handle.physics = physicsCheck(physics, terrain, loaded.loadMs, waitMs);}
     // Unless the address says otherwise, a driving scene starts at the wheel.
-    if (atStart && scene.seated) {driving?.enter(driving.frame(), true);}
+    if (station || atStart && scene.seated) {driving?.enter(driving.frame(), true);}
     if (query.has("drive")) {handle.drive?.(settings.time);}
     await water.start(opening, lakeLoading);
     window.stillpine = handle;
