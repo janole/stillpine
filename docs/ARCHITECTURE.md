@@ -7,11 +7,16 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 
 ## Start-up
 
-- `src/start.ts` - the page's entry: shows the opening at once, loads `main.ts` meanwhile and explains a failed start.
+- `src/start.ts` - the page's entry: shows the opening at once, loads `main.ts` meanwhile and explains a failed start. With `?benchmark` it opens `benchmark.ts` instead.
 - `src/opening.ts` - decides between the cards, the picture of the scene the address names, and going straight on. `main.ts` waits for its `opened`.
 - `src/main.ts` - lists the layers, runs the camera modes and the check handle.
 - `src/page-check.ts` - any game: starts, reads and stops a check inside the page, one at a time and with a time limit.
 - `src/smoke-check.ts` - the steps of the page's own smoke check, loaded only when it starts.
+- `src/benchmark.ts` - the `?benchmark` page: chooses a run, takes it from one page load to the next, and shows and copies the results.
+- `src/benchmark-suite.ts` - the benchmark's cases and runs, and its journal: progress, retries, interruptions and finished rows. Runs in Node.
+- `src/benchmark-run.ts` - runs one case in the loaded game and refuses numbers from a spoiled one. Runs in Node.
+- `src/benchmark-report.ts` - the results as text. Runs in Node.
+- `src/frame-stats.ts` - average, median, p95, worst and slow shares of frame intervals, for `measure()` and the benchmark. Runs in Node.
 - `src/layer.ts` - the layer contract and the `?on=` / `?off=` switches.
 - `src/renderer.ts` - the WebGPU renderer with WebGL 2 fallback, camera, resize, pixel ratio, optional horizontal mirror, scene colour and depth copies, and small screen passes before the frame. `views` prepares the shaders of what the scene shows at that moment while frames go on.
 - `src/shader-kinds.ts` - one mesh of every kind that may need its own shader, and drawing one where nobody sees it.
@@ -19,7 +24,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/scans.ts` - optional [CC0 scan library](SCANS.md), map packing and transcoded texture sizes.
 - `src/auto-resolution.ts` - finds the resolution the machine keeps up with from the time between frames; the same file as Farfall's. Runs in Node.
 - `src/idle.ts` - frame pacing: 30 fps while the window is unfocused or hidden (and, if asked, while standing still), stopping after a few seconds away, and the 60 fps limit.
-- `src/backend.ts` - which backend to ask for and the start failure message.
+- `src/backend.ts` - which backend to ask for, the backends' names and the start failure message.
 - `src/settings.ts` - seed, view, route, time, layers, lighting condition, HUD look and mode, shadow-map size and pixel ratio from the address.
 - `src/query.ts` - writes address parameters readably, for every module that changes the address.
 - `src/fx.ts` - the technique switchboard: options, presets, distance bands, WebGL 2 fallbacks, hold to compare, and the `?preset=` / `?fx=` / `?band=` address.

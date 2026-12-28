@@ -4,7 +4,7 @@ import { aquaticLayer } from "./aquatic.ts";
 import { createAxe } from "./axe.ts";
 import { axeLayer } from "./axe-layer.ts";
 import type { Backend } from "./backend.ts";
-import { requestedBackend, startFailureMessage } from "./backend.ts";
+import { backendName, requestedBackend, startFailureMessage } from "./backend.ts";
 import { bouldersLayer } from "./boulders.ts";
 import { physicsWalker } from "./character.ts";
 import { chipsLayer } from "./chips.ts";
@@ -28,6 +28,8 @@ import type { ForestPhysics } from "./forest-physics.ts";
 import { createForestPhysics } from "./forest-physics.ts";
 import type { ForestSolid } from "./forest-solids.ts";
 import { solidAfter } from "./forest-solids.ts";
+import type { FrameTimes } from "./frame-stats.ts";
+import { frameStats } from "./frame-stats.ts";
 import type { FxState, Preset } from "./fx.ts";
 import { createBoard, fxSearch, presetNames, readFx } from "./fx.ts";
 import { attachFxPanel } from "./fx-panel.ts";
@@ -126,16 +128,12 @@ import type { WorldMap } from "./world-map.ts";
 // switchboard (fx.ts, its panel behind Tab) does the same for the techniques in techniques.ts.
 
 /** Frame-time statistics over a scripted walk. */
-interface FrameStats
+interface FrameStats extends FrameTimes
 {
     backend: Backend;
     /** Drawing-buffer size in device pixels. */
     width: number;
     height: number;
-    frames: number;
-    medianMs: number;
-    p95Ms: number;
-    worstMs: number;
 }
 
 /** GPU time per frame, from timestamp queries around every render pass. */
@@ -206,6 +204,8 @@ interface CheckHandle
     /** Draws one frame now, so a check can read the canvas back in the same task. */
     draw: () => void;
     drawCalls: () => number;
+    /** Resolves once the GPU has finished the frames drawn so far, their shaders included. */
+    caughtUp: View["caughtUp"];
     /** The camera's pose and eye position, and whether it follows the route. */
     pose: () => Pose & { y: number; mode: "free" | "route" | "drive" };
     /** Where the camera is and how it is turned, including head motion. Rotation in radians, vertical field of view in degrees. */
@@ -585,7 +585,7 @@ try
         edits.reset();
         keepEdits();
     };
-    const backendLabel = view.backend === "webgpu" ? "WebGPU" : "WebGL 2";
+    const backendLabel = backendName(view.backend);
     const canRecover = () => kind === "offroad" && !!driving?.occupied();
     const reset = (road = false) =>
     {
@@ -880,6 +880,7 @@ try
         loadMs: 0,
         scans: scans?.stats,
         drawCalls: view.drawCalls,
+        caughtUp: view.caughtUp,
         draw: () => { placeFrame(); view.draw(); },
         pose: () =>
         {
@@ -993,10 +994,9 @@ try
             frameTimes = [];
             setTimeout(() =>
             {
-                const times = [...(frameTimes ?? [])].sort((a, b) => a - b);
+                const times = frameTimes ?? [];
                 frameTimes = undefined;
-                const at = (q: number): number => times[Math.min(times.length - 1, Math.floor(q * times.length))] ?? Number.NaN;
-                resolve({ backend: view.backend, width: canvas.width, height: canvas.height, frames: times.length, medianMs: at(0.5), p95Ms: at(0.95), worstMs: times.at(-1) ?? Number.NaN });
+                resolve({ backend: view.backend, width: canvas.width, height: canvas.height, ...frameStats(times) });
             }, seconds * 1000);
         }),
     };
