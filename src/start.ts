@@ -1,7 +1,7 @@
 import "./opening.ts";
 
 import { requestedBackend, startFailureMessage } from "./backend.ts";
-import { wantsBenchmark } from "./benchmark-suite.ts";
+import { wantsBenchmark } from "./scenes.ts";
 
 // The page's entry. It is small, so the cards or a scene's picture show while the game loads.
 // `?benchmark` opens the benchmark's page instead, which loads the game only for a case it runs.

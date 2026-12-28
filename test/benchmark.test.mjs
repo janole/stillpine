@@ -3,10 +3,10 @@ import { test } from "node:test";
 
 import { comparisonNotes, reportText } from "../src/benchmark-report.ts";
 import { Interruption, runCase } from "../src/benchmark-run.ts";
-import { caseIds, caseSearch, currentCase, emptyJournal, failCase, interruptSuite, openCase, passCase, readJournal, resumeSuite, startSuite, stopSuite, suites, wantsBenchmark } from "../src/benchmark-suite.ts";
+import { caseIds, caseSearch, currentCase, emptyJournal, failCase, interruptSuite, openCase, passCase, readJournal, resumeSuite, startSuite, stopSuite, suites } from "../src/benchmark-suite.ts";
 import { frameStats } from "../src/frame-stats.ts";
 import { readFx } from "../src/fx.ts";
-import { opensCards } from "../src/scenes.ts";
+import { opensCards, wantsBenchmark } from "../src/scenes.ts";
 import { readSettings } from "../src/settings.ts";
 import { techniques } from "../src/techniques.ts";
 

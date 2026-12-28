@@ -67,12 +67,6 @@ export function caseRequest(id: CaseId): { backend: BackendRequest; ratio: numbe
     return { backend: requestedBackend(search), ratio: Number(new URLSearchParams(search).get("dpr")) };
 }
 
-/** Whether an address opens the benchmark instead of the game. */
-export function wantsBenchmark(search: string): boolean
-{
-    return new URLSearchParams(search).has("benchmark");
-}
-
 /** The page's size in CSS pixels and the screen's device pixels per CSS pixel. */
 export interface Viewport
 {
