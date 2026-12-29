@@ -74,6 +74,8 @@ test("the rainy sky is far brighter than its ground light, hides the sun and clo
     const contrast = light => luminance(light.sky.horizon) / lit(light);
     assert.ok(contrast(rainy) > 1.5 * contrast(overcast), `${String(contrast(rainy))} against ${String(contrast(overcast))}`);
     assert.deepEqual(rainy.sky.glow, [0, 0, 0]);
+    // Below the horizon it goes on in the haze's colour, so the end of the drawn ground doesn't show.
+    assert.deepEqual(rainy.sky.ground, rainy.sky.horizon);
     assert.ok(rainy.haze.distance < overcast.haze.distance);
     assert.ok(luminance(rainy.haze.shade) < luminance(rainy.sky.horizon) / 4);
     assert.ok(Math.abs(Math.hypot(...rainy.sun.direction) - 1) < 1e-12);
