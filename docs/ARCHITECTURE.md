@@ -174,8 +174,8 @@ dense north road is part of the trees and their colliders.
 - `src/boulder-shape.ts` - near and far boulders and ledges with their moss, and the hulls they collide with.
 - `src/boulders.ts` - draws those rocks: granite under moss that thickens towards the sky.
 - `src/world-worker.ts` - transfers the next tiles from a background sampler.
-- `src/stream.ts` - keeps the bend and lake resident, loads ahead of the 170 m haze and retires meshes and Jolt bodies together. `stillpine.stream()` reports tile counts, latest build and attach times in ms, and estimated current and peak streamed buffer bytes excluding shared assets, objects, WASM and GPU copies.
-- `src/lake-stream.ts` - draws at most one lake, the nearest: asked of the worker 330 m from its bank, attached in steps of about 2 ms and 600 kB a frame, shown from 198 m and released beyond 380 m. A jump builds it on the page at once. Materials are shared by all lakes, so arriving compiles nothing. A layer adds its part to `context.lakes`.
+- `src/stream.ts` - keeps the bend and lake resident, loads ahead of the 170 m haze and retires meshes and Jolt bodies together. `stillpine.stream()` reports tile counts, latest build and attach times in ms, and estimated current and peak streamed buffer bytes at live instance counts, excluding spare capacity, shared assets, objects, WASM and GPU copies.
+- `src/lake-stream.ts` - draws at most one lake, the nearest: asked of the worker 330 m from its bank, attached in steps of about 2 ms and 600 kB a frame, shown from 198 m and released beyond 380 m. A jump builds it on the page at once. Lakes share materials. Haukitie Sprint prepares its first lake and draws a sample of each shader and the reflection behind the opening picture. A layer adds its part to `context.lakes`.
 - `src/lake-worker.ts` - prepares a lake, or lays its water out again around a walker on its bank, off the page.
 - `src/lake-data.ts` - all a lake consists of as typed arrays: placement, water surface, wind shelter and depth map.
 - `src/footprints.ts` - finds the stones near a point, so plants keep off them.
@@ -214,7 +214,7 @@ dense north road is part of the trees and their colliders.
 - `src/wet-road.ts` - the reflecting film over the road's standing water, in pieces that follow the ground's triangles. It is a mesh of its own because the ground is itself seen in the mirror.
 - `src/road-reflections.ts` - screen-space and mirror lookups shared by puddles and the wet road.
 - `src/tree-placement.ts` - seeded tree footprints, kept off the road, clearing and sightlines.
-- `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail, and the dense stretch's spruces with simpler boughs from 25 m.
+- `src/trees.ts` - instanced pine and birch batches with camera-dependent wood detail, and the dense stretch's spruces with simpler boughs from 25 m. Streamed stands keep up to four spare meshes per geometry for reuse between tiles.
 - `src/wreckage.ts` - a stand's young trees that gave way: broken ones in five instanced meshes, flattened ones merged, and a mesh of its own for each stem leaning right now.
 - `src/splinters.ts` - bark flakes and splinters from a break, on closed curves seeded by the change.
 - `src/tree-shape.ts` - seeded tapered stems, flared roots, branches and fixed foliage sprays.

@@ -255,3 +255,33 @@ test("the trunk list drops broken and flattened trees and takes them back", () =
     release();
     assert.equal(standing.length, 0);
 });
+
+test("streaming changes only the arriving and departing trunk ranges, even after edits", () =>
+{
+    let checks = 0;
+    let refresh;
+    const broken = new Set();
+    const list = createTrunkList({
+        of: id =>
+        {
+            checks++;
+            return broken.has(id) ? { kind: "break" } : undefined;
+        },
+        watch: listener => { refresh = listener; },
+    });
+    const first = list.add([{ id: "a" }, { id: "b" }]);
+    const middle = list.add([{ id: "c" }, { id: "d" }]);
+    const last = list.add([{ id: "e" }]);
+    assert.equal(checks, 5);
+    broken.add("a");
+    broken.add("d");
+    refresh();
+    assert.equal(checks, 10);
+    middle();
+    assert.deepEqual(list.standing, [{ id: "b" }, { id: "e" }]);
+    first();
+    assert.deepEqual(list.standing, [{ id: "e" }]);
+    last();
+    assert.deepEqual(list.standing, []);
+    assert.equal(checks, 10);
+});

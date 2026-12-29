@@ -1,6 +1,6 @@
 import { cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, cameraWorldMatrix, getScreenPosition, getViewPosition, screenUV, texture, vec2, vec4, viewportDepthTexture, viewportSharedTexture } from "three/tsl";
 import type { Box3, Node, Object3D, Texture, ToneMapping } from "three/webgpu";
-import { Frustum, HalfFloatType, Lighting, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, PerspectiveCamera, Plane, QuadMesh, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
+import { Frustum, HalfFloatType, InstancedMesh, Lighting, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, PerspectiveCamera, Plane, QuadMesh, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
 
 import { createAutoResolution } from "./auto-resolution.ts";
 import type { Backend, BackendRequest } from "./backend.ts";
@@ -57,8 +57,8 @@ export interface View
     preloadScans: () => Promise<Scans>;
     /** The scene's views. Each prepares what it would draw at the moment it is called, a step at a time while frames go on, and resolves to whether there is another step. After the last one, all of it can be drawn without a wait. */
     views: readonly ((first: boolean) => Promise<boolean>)[];
-    /** Draws the scene once from the camera. */
-    draw: () => void;
+    /** Draws the scene once. Behind a cover, warm the reflection and samples held for later. */
+    draw: (warm?: boolean) => void;
     /** Resolves once the GPU is done with everything asked of it so far, new shaders included. */
     caughtUp: () => Promise<void>;
     /** Draw calls in the last frame, including reflections and shadow passes. */
@@ -147,7 +147,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
     const camera = new PerspectiveCamera(fov, 1, 0.05, 2000);
 
     camera.coordinateSystem = renderer.coordinateSystem;
-    const mirrors = new Map<Object3D, () => void>();
+    const mirrors = new Map<Object3D, (warm?: boolean) => void>();
     // three.js gathers what to compile before its first wait, so the scene may change right after the call.
     const compile = async (eye: PerspectiveCamera): Promise<void> =>
     {
@@ -305,15 +305,20 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             return loadScans(loader, map => { renderer.initTexture(map); }, start);
         },
         views,
-        draw: () =>
+        draw: warm =>
         {
             const before = renderer.info.render.drawCalls;
             if (passes.size > 0) {camera.updateMatrixWorld();}
             for (const pass of passes) {pass.draw();}
-            for (const reflect of mirrors.values()) {reflect();}
-            // Compiling leaves its target behind.
-            renderer.setRenderTarget(null);
-            renderer.render(scene, camera);
+            const restore = warm && showEveryShader(scene, true);
+            try
+            {
+                for (const reflect of mirrors.values()) {reflect(warm);}
+                // Compiling leaves its target behind.
+                renderer.setRenderTarget(null);
+                renderer.render(scene, camera);
+            }
+            finally {if (restore) {restore();}}
             calls = renderer.info.render.drawCalls - before;
         },
         caughtUp: async () =>
@@ -397,14 +402,25 @@ async function finished(gl: WebGL2RenderingContext): Promise<void>
 }
 
 /** Keeps one mesh of every kind from being culled, until the returned call. */
-function showEveryShader(scene: Scene): () => void
+function showEveryShader(scene: Scene, draw = false): () => void
 {
-    const shown = [...firstOfEachKind(scene, ({ frustumCulled }) => frustumCulled).values()];
-    for (const mesh of shown) {mesh.frustumCulled = false;}
-    return () => { for (const mesh of shown) {mesh.frustumCulled = true;} };
+    const shown = [...firstOfEachKind(scene, mesh => mesh.frustumCulled || draw && mesh.count === 0).values()];
+    const restore = shown.map(mesh =>
+    {
+        const { frustumCulled, count } = mesh;
+        mesh.frustumCulled = false;
+        // A driver can defer work until the first non-empty draw.
+        if (draw && count === 0 && (!(mesh instanceof InstancedMesh) || mesh.instanceMatrix.count > 0)) {mesh.count = 1;}
+        return () =>
+        {
+            mesh.frustumCulled = frustumCulled;
+            mesh.count = count;
+        };
+    });
+    return () => { for (const reset of restore) {reset();} };
 }
 
-function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, surface: Object3D, mirrors: ReadonlyMap<Object3D, () => void>)
+function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveCamera, surface: Object3D, mirrors: ReadonlyMap<Object3D, (warm?: boolean) => void>)
 {
     const target = new RenderTarget(1, 1, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter });
     const mirror = new PerspectiveCamera();
@@ -413,14 +429,15 @@ function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveC
     const view = new Matrix4();
     const scale = 0.5;
     const pass: Mirror = { texture: target.texture, projection, regions: [], share: 1 };
-    const draw = () =>
+    const draw = (warm = false) =>
     {
-        if (!surface.visible || !pass.share || !pass.regions.length) {return;}
+        // A race can pay for the first reflection while its cover is still up.
+        if (!pass.regions.length || !warm && (!surface.visible || !pass.share)) {return;}
         camera.updateMatrixWorld();
         frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
-        if (!pass.regions.some(region => frustum.intersectsBox(region))) {return;}
+        if (!warm && !pass.regions.some(region => frustum.intersectsBox(region))) {return;}
 
-        mirrorCamera(camera, mirror, pass.level ?? surface.position.y, pass.share);
+        mirrorCamera(camera, mirror, pass.level ?? surface.position.y, pass.share || 1);
         projection.multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse);
         const { width, height } = renderer.domElement;
         target.setSize(Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
