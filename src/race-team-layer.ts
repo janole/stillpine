@@ -2,14 +2,16 @@ import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshStanda
 
 import type { Layer } from "./layer.ts";
 import type { RaceView } from "./race-camera.ts";
+import type { DogMotion } from "./race-dog.ts";
 import { createDog } from "./race-dog.ts";
 import { createCord, sagOf } from "./race-lines.ts";
 import { trailLift } from "./race-trail.ts";
 import type { Heard, TeamState } from "./sled-team.ts";
 import { teamTable } from "./sled-team.ts";
 import type { TeamPose } from "./team-clock.ts";
+import { drawnHeight } from "./world-tile.ts";
 
-// The sled team as simple shapes: four jointed dogs, the lines between them and the sled with its
+// The sled team: a skinned wheel dog, trial dogs, the lines between them and the sled with its
 // driver. Where everything is comes from the simulation. What the team feels shows here: dogs lean
 // into a loaded line, the line hangs through when it is slack, the leaders look the way they were
 // called and lift their heads when they are unsure.
@@ -18,6 +20,7 @@ import type { TeamPose } from "./team-clock.ts";
 export interface RaceFrame
 {
     pose: TeamPose;
+    countdown: number;
     team: TeamState;
     view: RaceView;
     /** The call at the next junction, to tell a doubt from an answer. */
@@ -112,13 +115,23 @@ export const raceTeamLayer: Layer = {
     name: "team",
     optIn: true,
     needsTrees: true,
-    add: ({ scene, course }) =>
+    add: ({ scene, course, terrain, ground, huskies, fx, trailHeight }) =>
     {
         if (!course) {return undefined;}
         const group = new Group();
         group.name = "Sled team";
         group.position.y = trailLift;
-        const dogs = coats.map((coat, i) => createDog(coat, i * 0.37));
+        const height = drawnHeight(terrain, ground?.meshHeight);
+        let near = 0;
+        const dogs = coats.map((coat, i) =>
+        {
+            if (huskies && (i === 2 || huskies.four))
+            {
+                huskies.count++;
+                return huskies.make((x, z) => trailHeight ? trailHeight(x, z, near) - trailLift : height(x, z));
+            }
+            return createDog(coat, i * 0.37);
+        });
         const sled = buildSled();
         sled.group.rotation.order = "YXZ";
         const cord = new MeshStandardNodeMaterial({ color: "#d9a520", roughness: 0.8 });
@@ -143,19 +156,23 @@ export const raceTeamLayer: Layer = {
             alert += (Number(unsure) - alert) * share;
             crouch += (Math.max(team.brake, team.push > 0 ? 0.6 : 0) - crouch) * share;
 
+            if (huskies) {huskies.tufts = huskies.fur && fx.choice().preset !== "low";}
             for (const [i, dog] of dogs.entries())
             {
                 const place = pose.dogs[i];
                 if (!place) {continue;}
                 const leads = i < 2;
+                near = (leads ? team.lead : team.wheel).distance;
                 dog.group.position.set(place.x, place.y, place.z);
                 dog.group.rotation.y = place.yaw;
-                dog.move({
+                const motion: DogMotion = {
                     travelled: place.travelled, speed: place.speed, time,
                     effort: Math.min(1, (leads ? team.lead : team.wheel).load / fullLoad) * (team.regroup > 0 ? 0.4 : 1),
                     glance: leads ? glance : 0.25 * glance,
                     alert: leads ? alert : 0.5 * alert,
-                });
+                };
+                if ("tug" in dog) {dog.move(motion, place, race.countdown, !!huskies?.tufts);}
+                else {dog.move(motion);}
             }
 
             const { x, y, z, yaw, pitch, roll } = pose.sled;
@@ -186,7 +203,9 @@ export const raceTeamLayer: Layer = {
             {
                 const dog = pose.dogs[i];
                 if (!dog) {continue;}
-                tug.lay(i < 2 ? front : hitch, [dog.x + Math.sin(dog.yaw) * 0.3, dog.y + harness, dog.z + Math.cos(dog.yaw) * 0.3]);
+                const model = dogs[i];
+                const knot = model && "tug" in model ? model.tug : undefined;
+                tug.lay(i < 2 ? front : hitch, knot ? [knot.x, knot.y, knot.z] : [dog.x + Math.sin(dog.yaw) * 0.3, dog.y + harness, dog.z + Math.cos(dog.yaw) * 0.3]);
             }
         };
     },

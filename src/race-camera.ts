@@ -8,8 +8,8 @@ import type { Terrain } from "./terrain.ts";
 // horizon level and turns and climbs more slowly. The chase view rides along the course itself,
 // which keeps it out of the trees. Pure.
 
-/** The two places to look from; V changes between them. */
-export type RaceView = "runners" | "chase";
+/** V switches between runners and chase. Side is for inspecting a stride. */
+export type RaceView = "runners" | "chase" | "side";
 
 /** An eye and where it looks, in metres and radians. */
 export interface RaceEye
@@ -86,6 +86,15 @@ export function createRaceCamera(course: Pick<RaceCourse, "at">, ground: Pick<Te
         {
             // The view on the runners goes on meanwhile, so changing back does not swing it round.
             const near = runners(pose, steady, step);
+            const dog = pose.dogs[2];
+            if (view === "side" && dog)
+            {
+                return {
+                    eye: [dog.x - Math.cos(dog.yaw) * 1.04, dog.y + 0.46, dog.z + Math.sin(dog.yaw) * 1.04],
+                    look: { yaw: dog.yaw - Math.PI / 2, pitch: 0 },
+                    roll: 0,
+                };
+            }
             return view === "chase" ? chase(pose, distance) : near;
         },
         /** Forgets where it was, for a team that starts again elsewhere. */

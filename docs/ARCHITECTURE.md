@@ -272,9 +272,11 @@ dense north road is part of the trees and their colliders.
 - `src/sled-team.ts` - pure: four dogs in two pairs, a towline that only pulls and a sled on two runners, one 60 Hz step at a time. Calls, kicks, mat and brake go in; all its numbers are in `teamTable`.
 - `src/team-clock.ts` - runs that team on the caller's clock: timed inputs take effect at the same step whatever the frame rate, and poses are interpolated between steps.
 - `src/race.ts` - pure: one timed run from the start board to the results, with the countdown, the gates passed in order, the interpolated finish and the run-out. `raceCaption` is what the panel says.
-- `src/race-camera.ts` - pure: the race's two views, from the runners and from behind the sled, steadier with reduced motion.
+- `src/race-camera.ts` - pure: views from the runners and behind the sled, plus a side camera for inspecting the left wheel dog.
 - `src/race-trail.ts` - opt-in strip of packed snow over the course, with the start posts and the finish banner. It stands in until snow falls and changes nothing under it.
-- `src/race-team-layer.ts` - opt-in team, posed from the race each frame: dogs from `src/race-dog.ts`, lines from `src/race-lines.ts`, the sled and, seen from behind, the driver.
+- `src/race-team-layer.ts` - opt-in team, posed from the race each frame: trial dogs from `src/race-dog.ts` and a harnessed husky, lines from `src/race-lines.ts`, the sled and, seen from behind, the driver.
+- `src/husky.ts` - race-only skinned dog, with the original mesh and actions from `tools/husky.py` in `public/husky.glb`. Mixes the glance and stride, solves the joints and places the tug.
+- `src/husky-gait.ts` - pure leg timing and paw placement on the packed trail, holding each contact in world space through turns.
 - `src/race-panel.ts` - the race's words on the page: start board, countdown, clock, calls and results.
 
 ## Physics
