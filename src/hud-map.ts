@@ -4,6 +4,7 @@ import type { Look } from "./looks.ts";
 import { mapPainter, prominentLandmarks, roadName, traceArrow } from "./map-paint.ts";
 import type { MapView } from "./map-view.ts";
 import { labelSpots, toCanvas } from "./map-view.ts";
+import type { RaceCourse } from "./race-course.ts";
 import type { Terrain } from "./terrain.ts";
 
 // A round map at the lower left of the chase view, heading up and lying back as far as the look
@@ -120,9 +121,9 @@ function wipe(context: CanvasRenderingContext2D, size: number): void
 }
 
 /** The round picture without names: ground, lake and roads, fading out at the rim. */
-function createDisc(terrain: Terrain)
+function createDisc(terrain: Terrain, course?: RaceCourse)
 {
-    const painter = mapPainter(terrain);
+    const painter = mapPainter(terrain, course);
     const sheet = layer();
     const disc = layer();
     let drawn: { view: SheetView; look: Look; road?: string; ratio: number } | undefined;
@@ -240,7 +241,7 @@ export function createRoadWatch(terrain: Pick<Terrain, "roadAt">)
 export const mapPart: HudPart = {
     name: "map",
     side: "left",
-    create: ({ terrain }) =>
+    create: ({ terrain, course }) =>
     {
         const names: Named[] = [
             ...terrain.lakes.map((lake): Named => ({ text: lake.name, role: "water", spots: [lake] })),
@@ -273,7 +274,7 @@ export const mapPart: HudPart = {
                 const { context } = pen;
                 const { tilt } = look;
                 pen.shade(0, 0, 215, 0.4);
-                disc ??= createDisc(terrain);
+                disc ??= createDisc(terrain, course);
                 const picture = disc(view, look, context.getTransform().a, road);
                 context.save();
                 context.scale(1, tilt);

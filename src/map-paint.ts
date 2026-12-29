@@ -2,6 +2,8 @@ import type { Survey } from "./map-survey.ts";
 import { shoreline } from "./map-survey.ts";
 import type { MapView } from "./map-view.ts";
 import { labelSpots, scaleBar, toCanvas } from "./map-view.ts";
+import type { CourseSign, RaceCourse } from "./race-course.ts";
+import { signColours } from "./race-course.ts";
 import type { Condition, RoadLink } from "./roads.ts";
 import type { Landmark, Terrain } from "./terrain.ts";
 
@@ -154,8 +156,56 @@ function paintArrow(pen: Pen, x: number, y: number, turn: number, size: number):
     pen.restore();
 }
 
-/** Draw maps of one world. Until the survey arrives the roads stand on one plain colour. */
-export function mapPainter(terrain: Terrain)
+/** A sign's shape around the origin, `size` across. */
+function signShape(kind: CourseSign["kind"], size: number): Path2D
+{
+    const path = new Path2D();
+    const half = size / 2;
+    if (kind === "turn") {path.arc(0, 0, half, 0, 2 * Math.PI);}
+    else if (kind === "caution")
+    {
+        path.moveTo(0, -half * 1.1);
+        path.lineTo(half * 1.15, half * 0.85);
+        path.lineTo(-half * 1.15, half * 0.85);
+        path.closePath();
+    }
+    else {path.rect(-half * 0.9, -half * 0.9, half * 1.8, half * 1.8);}
+    return path;
+}
+
+/** Draws the race course and its signs, `unit` being one pixel in the pen's own units. The shapes stand upright on the sheet. */
+function paintCourse(pen: Pen, { spots, length, signs }: RaceCourse, unit: number, turn: number): void
+{
+    const line = new Path2D();
+    for (const { distance, x, z } of spots) {if (distance >= 0 && distance <= length) {line.lineTo(x, z);}}
+    pen.lineCap = "round";
+    pen.lineJoin = "round";
+    pen.strokeStyle = "#1c1e1b";
+    pen.lineWidth = 4.5 * unit;
+    pen.stroke(line);
+    pen.strokeStyle = "#ff7a3d";
+    pen.lineWidth = 2.5 * unit;
+    pen.stroke(line);
+    // On a map of the whole world a turn's signs overlap, and the disc says more.
+    const turnsLast = signs.filter(({ kind }) => kind !== "turn").concat(signs.filter(({ kind }) => kind === "turn"));
+    for (const sign of turnsLast)
+    {
+        if (sign.kind === "lesson") {continue;}
+        const shape = signShape(sign.kind, 9 * unit);
+        pen.save();
+        pen.translate(sign.x, sign.z);
+        pen.rotate(-turn);
+        pen.strokeStyle = sign.kind === "distance" ? "#1c1e1b" : signColours.distance;
+        pen.lineWidth = 3 * unit;
+        pen.stroke(shape);
+        pen.fillStyle = signColours[sign.kind];
+        pen.fill(shape);
+        pen.restore();
+    }
+}
+
+/** Draw maps of one world, with a race course if there is one. Until the survey arrives the roads stand on one plain colour. */
+export function mapPainter(terrain: Terrain, course?: RaceCourse)
 {
     const { bounds } = terrain;
     const paper = terrain.wooded ? { land: "#b0c99e", beyond: "#8fa184" } : { land: "#cfc996", beyond: "#aaa583" };
@@ -201,6 +251,7 @@ export function mapPainter(terrain: Terrain)
             pen.stroke(road.line);
         }
         for (const road of roads) {strokeRoad(pen, road.line, road.condition, width(road, 4), unit);}
+        if (course) {paintCourse(pen, course, unit, view.turn);}
         pen.strokeStyle = "#7d8a72";
         pen.lineWidth = 2 * unit;
         pen.strokeRect(bounds.x - bounds.radius, bounds.z - bounds.radius, edge, edge);
@@ -304,6 +355,7 @@ export function mapPainter(terrain: Terrain)
             const driven = roads.find(({ name }) => name === here);
             if (driven) {stroke(driven.line, theme.here, theme.hereWidth, 1);}
             pen.globalAlpha = 1;
+            if (course) {paintCourse(pen, course, unit, view.turn);}
         },
     };
 }

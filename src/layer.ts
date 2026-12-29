@@ -13,6 +13,7 @@ import type { ImpactFrame } from "./impacts.ts";
 import type { LakeLayer } from "./lake-stream.ts";
 import type { createPalette } from "./palette.ts";
 import type { Weather } from "./precipitation.ts";
+import type { RaceCourse } from "./race-course.ts";
 import type { Look, View } from "./renderer.ts";
 import type { ViewName } from "./route.ts";
 import type { Scans } from "./scans.ts";
@@ -103,6 +104,8 @@ export interface LayerContext
     /** Called at every physics step while driving. Add to it while the layers are built. */
     vehicleSteps: ((step: VehicleStep) => void)[];
     views: Record<ViewName, Pose>;
+    /** The race course, with `?on=course`. */
+    course?: RaceCourse;
     /** Tree footprints shared by everything that must agree with the stand. */
     trees: readonly TreeSpot[];
     /** How the drawn trunks curve, by tree, for the colliders of a felled one. The layer that draws them fills it in. */

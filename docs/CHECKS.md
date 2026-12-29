@@ -145,6 +145,12 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   to go before a screenshot. Nothing steps until then.
 - **Lighting.** `?on=probes` adds a light stone, bark and dark soil in sun and
   in shade ahead of the `bend` view.
+- **Race course.** `?on=course` puts up the signs of the Haukitie sled dog course
+  and draws it on every map. `stillpine.course` has its `length`, `junctions`,
+  `signs` and `splits` in metres from the start, and `at(distance)` gives the line
+  anywhere from `from` to `to`, with the clear width, grade and pace there. To
+  stand 50 m before the first sign for a turn:
+  `const { signs, at } = stillpine.course; const { x, z, yaw } = at(signs.find(({ kind }) => kind === "turn").distance - 50); stillpine.place({ x, z, yaw, pitch: 0 })`.
 - **Condition.** `?light=morning` swaps the overcast for a low sun with mist,
   `?light=rainy` for a dark forest under heavy cloud (the light only; rain is separate).
   `stillpine.setLight("morning")`, `("rainy")` or `("overcast")` changes it in

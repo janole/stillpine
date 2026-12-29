@@ -11,6 +11,7 @@ import { chipsLayer } from "./chips.ts";
 import type { Condition } from "./conditions.ts";
 import { createConditions } from "./conditions.ts";
 import { attachControls } from "./controls.ts";
+import { courseSignsLayer } from "./course-signs.ts";
 import type { Daylight, DaylightName } from "./daylight.ts";
 import { changingBetween, daylights } from "./daylight.ts";
 import { isDeadwood } from "./deadwood.ts";
@@ -74,6 +75,8 @@ import { puddlesLayer } from "./puddles.ts";
 import type { Quality } from "./quality.ts";
 import { createQuality, qualities } from "./quality.ts";
 import { createQualityChange } from "./quality-change.ts";
+import type { RaceCourse } from "./race-course.ts";
+import { surveyCourse } from "./race-course.ts";
 import { rainLayer } from "./rain.ts";
 import { roadsidePose } from "./recovery.ts";
 import { reedsLayer } from "./reeds.ts";
@@ -227,6 +230,8 @@ interface CheckHandle
     keyPrompts: ReturnType<typeof attachKeyPrompts>["state"];
     /** Whether the menu is open, at which entry, and whether it has made way for the picture. */
     menu: ReturnType<typeof createMenu>["state"];
+    /** The race course with its junctions, signs and split places in metres from the start; absent without `?on=course`. `at` gives the line anywhere on it. */
+    course?: Pick<RaceCourse, "length" | "from" | "to" | "junctions" | "signs" | "splits" | "at">;
     /** What the dashboard and full maps last drew, and the base map's build time. */
     map?: WorldMap["state"];
     driveDuration: number;
@@ -310,7 +315,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, probesLayer, axeLayer, rainLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, probesLayer, courseSignsLayer, axeLayer, rainLayer];
 
 declare global
 {
@@ -378,6 +383,7 @@ const physicsLoading = Promise.all([joltLoading, sampleGround(world)]).then(
 try
 {
     const terrain = createWorld(world);
+    const course = activeLayers([courseSignsLayer], settings, terrain).length > 0 ? surveyCourse(terrain) : undefined;
     // A lake takes about a second to lay out, so its worker starts before the renderer.
     const plan: LakePlan = { water: settings.water, layers: activeLayers(layers, settings, terrain).map(layer => layer.name) };
     const workshop = lakeWorkshop(terrain, plan);
@@ -394,7 +400,7 @@ try
     view.setResolution(settings.pixels);
     const trees = placeWalkTrees(terrain);
     const query = new URLSearchParams(asked());
-    const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain)).catch((error: unknown) =>
+    const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain, course)).catch((error: unknown) =>
     {
         console.warn("Driving without the map", error);
         return undefined;
@@ -447,7 +453,7 @@ try
     changing.update(opening.x, opening.z, settings.time);
     const wetness = createWetness(weather.soaking(), settings.wetness);
     const surfaces = wetSurfaces(wetness, fx);
-    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, release: view.release, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [] };
+    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, release: view.release, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, course, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [] };
     const stand: Trunk[] = trees.map(tree => ({ id: tree.id, x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunkList = createTrunkList(edits);
     if (active.includes(treesLayer)) {trunkList.add(stand);}
@@ -481,7 +487,7 @@ try
     fx.watch("edits", switchImpacts);
     const felling = physics && active.includes(treesLayer) ? createFelling(physics, edits, terrain.height, context.curves) : undefined;
     const water = streamLakes(terrain, workshop, plan, lakes, view.scene, waterLevel);
-    const hud = wantsHud(asked(), settings) ? createHud(hudCanvas, { terrain }, settings) : undefined;
+    const hud = wantsHud(asked(), settings) ? createHud(hudCanvas, { terrain, course }, settings) : undefined;
 
     let mode: "free" | "route" = settings.route ? "route" : "free";
     let direction: RouteDirection = settings.route ?? "down";
@@ -919,6 +925,7 @@ try
         hud: hud && { state: hud.state, resetCounts: hud.resetCounts },
         keyPrompts: keyPrompts.state,
         menu: menu.state,
+        course: course && { length: course.length, from: course.from, to: course.to, junctions: course.junctions, signs: course.signs, splits: course.splits, at: course.at },
         map: worldMap?.state,
         drive: driving ? (seconds = 0) =>
         {
