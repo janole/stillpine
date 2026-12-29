@@ -1,0 +1,94 @@
+import type { RaceCourse } from "./race-course.ts";
+import type { TeamPose } from "./team-clock.ts";
+import type { Terrain } from "./terrain.ts";
+
+// Where the race is seen from: standing on the runners behind the handlebar, or from behind and
+// above. On the runners the view leans with the sled and turns towards the team, so the leaders
+// stay in sight as they go round a corner first. The steady view, for reduced motion, keeps the
+// horizon level and turns and climbs more slowly. The chase view rides along the course itself,
+// which keeps it out of the trees. Pure.
+
+/** The two places to look from; V changes between them. */
+export type RaceView = "runners" | "chase";
+
+/** An eye and where it looks, in metres and radians. */
+export interface RaceEye
+{
+    eye: [number, number, number];
+    look: { yaw: number; pitch: number };
+    roll: number;
+}
+
+/** The views' numbers, in metres, radians and seconds. */
+export const cameraTable = {
+    /** The driver's eye above the runners and behind the middle of the sled. */
+    height: 1.62,
+    back: 0.8,
+    /** How far the view turns from where the sled points to where the dogs are. */
+    towardsTeam: 0.7,
+    pitch: -0.13,
+    /** Shares of the sled's pitch and roll that reach the eye. */
+    nod: 0.6,
+    tilt: 0.45,
+    /** How soon the view follows, live and steady. */
+    follow: 0.16,
+    steadyFollow: 0.5,
+    chaseBack: 8,
+    chaseHeight: 3.4,
+} as const;
+
+const angle = (value: number): number => Math.atan2(Math.sin(value), Math.cos(value));
+
+/** Follows a team's poses. */
+export function createRaceCamera(course: Pick<RaceCourse, "at">, ground: Pick<Terrain, "height">)
+{
+    const table = cameraTable;
+    let last: { y: number; yaw: number; pitch: number; roll: number } | undefined;
+
+    const runners = ({ dogs, sled }: TeamPose, steady: boolean, step: number): RaceEye =>
+    {
+        const [ahead, aside] = [[-Math.sin(sled.yaw), -Math.cos(sled.yaw)], [Math.cos(sled.yaw), -Math.sin(sled.yaw)]] as const;
+        const middle = (key: "x" | "z"): number => dogs.reduce((sum, dog) => sum + dog[key], 0) / dogs.length;
+        const team = Math.atan2(sled.x - middle("x"), sled.z - middle("z"));
+        const wanted = {
+            y: sled.y - table.back * Math.sin(sled.pitch) + table.height,
+            yaw: sled.yaw + angle(team - sled.yaw) * table.towardsTeam,
+            pitch: table.pitch + (steady ? 0 : sled.pitch * table.nod),
+            roll: steady ? 0 : sled.roll * table.tilt,
+        };
+        const share = 1 - Math.exp(-step / (steady ? table.steadyFollow : table.follow));
+        const from = last ?? wanted;
+        last = {
+            // The body takes up the bumps, but the eye may not lag behind on a slope.
+            y: from.y + (wanted.y - from.y) * Math.min(1, share * 2),
+            yaw: from.yaw + angle(wanted.yaw - from.yaw) * share,
+            pitch: from.pitch + (wanted.pitch - from.pitch) * share,
+            roll: from.roll + (wanted.roll - from.roll) * share,
+        };
+        const lean = steady ? 0 : Math.sin(sled.roll) * table.height * table.tilt;
+        return {
+            eye: [sled.x - ahead[0] * table.back - aside[0] * lean, last.y, sled.z - ahead[1] * table.back - aside[1] * lean],
+            look: { yaw: last.yaw, pitch: last.pitch },
+            roll: last.roll,
+        };
+    };
+    const chase = ({ dogs, sled }: TeamPose, distance: number): RaceEye =>
+    {
+        const { x, z } = course.at(distance - table.chaseBack);
+        const y = ground.height(x, z) + table.chaseHeight;
+        const [left, right] = [dogs[2] ?? sled, dogs[3] ?? sled];
+        const [tx, ty, tz] = [(left.x + right.x) / 2, (left.y + right.y) / 2 + 0.6, (left.z + right.z) / 2];
+        return { eye: [x, y, z], look: { yaw: Math.atan2(x - tx, z - tz), pitch: Math.atan2(ty - y, Math.hypot(tx - x, tz - z)) }, roll: 0 };
+    };
+    return {
+        /** The view `step` seconds after the last one, the sled being `distance` metres along the course. */
+        follow: (view: RaceView, pose: TeamPose, distance: number, steady: boolean, step: number): RaceEye =>
+        {
+            // The view on the runners goes on meanwhile, so changing back does not swing it round.
+            const near = runners(pose, steady, step);
+            return view === "chase" ? chase(pose, distance) : near;
+        },
+        /** Forgets where it was, for a team that starts again elsewhere. */
+        cut: (): void => { last = undefined; },
+    };
+}

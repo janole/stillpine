@@ -14,6 +14,7 @@ import type { LakeLayer } from "./lake-stream.ts";
 import type { createPalette } from "./palette.ts";
 import type { Weather } from "./precipitation.ts";
 import type { RaceCourse } from "./race-course.ts";
+import type { RaceFrame } from "./race-team-layer.ts";
 import type { Look, View } from "./renderer.ts";
 import type { ViewName } from "./route.ts";
 import type { Scans } from "./scans.ts";
@@ -104,7 +105,7 @@ export interface LayerContext
     /** Called at every physics step while driving. Add to it while the layers are built. */
     vehicleSteps: ((step: VehicleStep) => void)[];
     views: Record<ViewName, Pose>;
-    /** The race course, with `?on=course`. */
+    /** The race course, in the race or with `?on=course`. */
     course?: RaceCourse;
     /** Tree footprints shared by everything that must agree with the stand. */
     trees: readonly TreeSpot[];
@@ -135,6 +136,8 @@ export interface LayerFrame
     felling?: FellingFrame;
     /** The axe, while it is out. */
     axe?: AxeFrame;
+    /** The sled team, in the race. */
+    race?: RaceFrame;
     /** The camera's eye position in metres. */
     eye: readonly [number, number, number];
     /** The scene clock in seconds. */

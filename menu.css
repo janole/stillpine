@@ -58,6 +58,7 @@
 }
 /* Behind the menu only the picture stays; the HUD returns while the menu makes way. */
 .paused .key-prompts,
+.paused .race,
 .paused:not(:has(.menu.clear)) .hud {
     visibility: hidden;
 }

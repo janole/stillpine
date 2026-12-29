@@ -23,10 +23,22 @@ export interface Abilities
     map: boolean;
     hud: boolean;
     axe: boolean;
+    /** Whether this page is the sled dog race, which has keys of its own instead. */
+    race?: boolean;
 }
 
+/** The keys of the sled dog race. */
+export const raceKeys: readonly KeyRow[] = [
+    ["Call Haw, left, or Gee, right", "A", "D", "←", "→"],
+    ["Kick to help, then rest", "W", "↑"],
+    ["Drag the mat", "S", "↓"],
+    ["Brake, let go to run on", "Space"],
+    ["From the runners or behind", "V"],
+    ["Start over, held", "R"],
+];
+
 /** Every key by what it is for, and the few shown after getting in. */
-export function keyRows({ vehicle, offroad, map, hud, axe }: Abilities): Record<"walking" | "driving" | "anytime" | "entry", KeyRow[]>
+export function keyRows({ vehicle, offroad, map, hud, axe, race }: Abilities): Record<"walking" | "driving" | "anytime" | "entry", KeyRow[]>
 {
     return {
         walking: [
@@ -50,6 +62,7 @@ export function keyRows({ vehicle, offroad, map, hud, axe }: Abilities): Record<
         ],
         anytime: [
             ...hud ? [["More or less HUD", "H"] as const] : [],
+            ...race && map ? [["Map", "N"] as const] : [],
             ["Mute", "M"],
             ["Techniques", "Tab"],
             ["Menu", "Esc"],
@@ -139,7 +152,7 @@ export function attachKeyPrompts(root: HTMLElement, abilities: Abilities)
 {
     const rows = keyRows(abilities);
     const anytime = (): HTMLElement => keyList("Anytime", rows.anytime);
-    const onFoot = element("div", "keys", [keyList("Walking", rows.walking), anytime()]);
+    const onFoot = element("div", "keys", [abilities.race ? keyList("Racing", raceKeys) : keyList("Walking", rows.walking), anytime()]);
     const atWheel = element("div", "keys", [keyList("Driving", rows.driving), anytime()]);
     const strip = element("div", "strip", rows.entry.map(([action, ...keys]) => element("span", "", [...caps(keys), action])));
     // The list for the wheel says the same to a screen reader.

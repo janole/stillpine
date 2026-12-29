@@ -75,8 +75,15 @@ import { puddlesLayer } from "./puddles.ts";
 import type { Quality } from "./quality.ts";
 import { createQuality, qualities } from "./quality.ts";
 import { createQualityChange } from "./quality-change.ts";
+import type { Race, RaceState } from "./race.ts";
+import { createRace } from "./race.ts";
+import type { RaceView } from "./race-camera.ts";
+import { createRaceCamera } from "./race-camera.ts";
 import type { RaceCourse } from "./race-course.ts";
 import { surveyCourse } from "./race-course.ts";
+import { createRacePanel } from "./race-panel.ts";
+import { raceTeamLayer } from "./race-team-layer.ts";
+import { raceTrailLayer } from "./race-trail.ts";
 import { rainLayer } from "./rain.ts";
 import { roadsidePose } from "./recovery.ts";
 import { reedsLayer } from "./reeds.ts";
@@ -216,7 +223,7 @@ interface CheckHandle
     /** Resolves once the GPU has finished the frames drawn so far, their shaders included. */
     caughtUp: View["caughtUp"];
     /** The camera's pose and eye position, and whether it follows the route. */
-    pose: () => Pose & { y: number; mode: "free" | "route" | "drive" };
+    pose: () => Pose & { y: number; mode: "free" | "route" | "drive" | "race" };
     /** Where the camera is and how it is turned, including head motion. Rotation in radians, vertical field of view in degrees. */
     camera: () => { position: [number, number, number]; pitch: number; yaw: number; roll: number; fov: number };
     /** How free walking moves: the walker asked for, or `simple` if physics failed. */
@@ -230,8 +237,14 @@ interface CheckHandle
     keyPrompts: ReturnType<typeof attachKeyPrompts>["state"];
     /** Whether the menu is open, at which entry, and whether it has made way for the picture. */
     menu: ReturnType<typeof createMenu>["state"];
-    /** The race course with its junctions, signs and split places in metres from the start; absent without `?on=course`. `at` gives the line anywhere on it. */
+    /** The race course with its junctions, signs and split places in metres from the start; absent without `?on=course` or the race. `at` gives the line anywhere on it. */
     course?: Pick<RaceCourse, "length" | "from" | "to" | "junctions" | "signs" | "splits" | "at">;
+    /** The sled dog race; absent outside its scene. `begin` and `restart` do what Enter and a held R do, and `view` sees it from the runners or from behind. */
+    race?: Pick<Race, "gates" | "begin"> & {
+        restart: () => void;
+        state: () => RaceState & { view: RaceView; caption: string | null };
+        view: (view: RaceView) => void;
+    };
     /** What the dashboard and full maps last drew, and the base map's build time. */
     map?: WorldMap["state"];
     driveDuration: number;
@@ -315,7 +328,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, probesLayer, courseSignsLayer, axeLayer, rainLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, probesLayer, courseSignsLayer, raceTrailLayer, raceTeamLayer, axeLayer, rainLayer];
 
 declare global
 {
@@ -350,6 +363,9 @@ const addressOf = (search: string): string => `${location.pathname}${directSearc
 const request = requestedBackend(location.search);
 const settings = readSettings(asked());
 const scene = readScene(location.search);
+const raceLayers = [courseSignsLayer, raceTrailLayer, raceTeamLayer];
+const racing = !!scene?.race && settings.world === "forest";
+if (racing) {settings.on.push(...raceLayers.map(({ name }) => name));}
 /** Says that the game could not start, in place of a scene's picture. */
 const fail = (error: unknown): void =>
 {
@@ -363,7 +379,7 @@ const physicsStart = performance.now();
 const joltLoading = loadJolt();
 const chosen = chooseVehicle(asked(), settings);
 const kind = chosen?.kind;
-const wantsMap = kind === "offroad" && !settings.off.includes("map");
+const wantsMap = (kind === "offroad" || racing) && !settings.off.includes("map");
 // Fetch the 4×4 alongside Jolt, so the scene never waits for one after the other. The uses below
 // handle a failure.
 if (kind === "offroad" && !settings.off.includes("model")) {import("./wagon.ts").catch(() => undefined);}
@@ -388,7 +404,14 @@ try
     const plan: LakePlan = { water: settings.water, layers: activeLayers(layers, settings, terrain).map(layer => layer.name) };
     const workshop = lakeWorkshop(terrain, plan);
     const views = namedViews(terrain, settings.start);
-    const opening = settings.view ? { ...views[settings.view] } : startPose(terrain, settings.start);
+    const race = racing && course ? createRace(course, terrain) : undefined;
+    /** Behind the waiting team, where the race loads the forest first. */
+    const raceStart = (): Pose | undefined =>
+    {
+        const sled = race?.pose().sled;
+        return sled && { x: sled.x, z: sled.z, yaw: sled.yaw, pitch: 0 };
+    };
+    const opening = raceStart() ?? (settings.view ? { ...views[settings.view] } : startPose(terrain, settings.start));
     // A drive on the highland road starts at the wheel; the views of the lake go without.
     const station = settings.view ? undefined : stationPose(terrain, settings.start);
     // Another view or a route in the address takes the scene's own start away.
@@ -400,7 +423,7 @@ try
     view.setResolution(settings.pixels);
     const trees = placeWalkTrees(terrain);
     const query = new URLSearchParams(asked());
-    const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain, course)).catch((error: unknown) =>
+    const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain, course, race && { marked: "team", trip: "race" })).catch((error: unknown) =>
     {
         console.warn("Driving without the map", error);
         return undefined;
@@ -489,7 +512,7 @@ try
     const water = streamLakes(terrain, workshop, plan, lakes, view.scene, waterLevel);
     const hud = wantsHud(asked(), settings) ? createHud(hudCanvas, { terrain, course }, settings) : undefined;
 
-    let mode: "free" | "route" = settings.route ? "route" : "free";
+    let mode: "free" | "route" | "race" = race ? "race" : settings.route ? "route" : "free";
     let direction: RouteDirection = settings.route ?? "down";
     // The route's pose; free walking keeps its own in the walker.
     let pose = opening;
@@ -515,6 +538,24 @@ try
     // Runs once, after the next frame the loop draws.
     let onDrawn: (() => void) | undefined;
 
+    const raceCamera = course && race ? createRaceCamera(course, terrain) : undefined;
+    const racePanel = course && race ? createRacePanel(keysRoot, course, race.gates) : undefined;
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    let raceView: RaceView = "runners";
+    /** Moves the race's view on by `step` seconds. */
+    const seeRace = (step: number) => race && raceCamera?.follow(raceView, race.pose(), race.state().team.sled.distance, reducedMotion.matches, step);
+    let raceEye = seeRace(0);
+    /** Back at the start of the course, or at the race after a check stood elsewhere. */
+    const toRace = (): void =>
+    {
+        const at = raceStart();
+        if (!at) {return;}
+        mode = "race";
+        raceCamera?.cut();
+        raceEye = seeRace(0);
+        stream.ensure(at.x, at.z);
+        water.ensure(at, clock);
+    };
     const free = (at: Pose): void =>
     {
         if (driving?.occupied()) {driving.park();}
@@ -528,6 +569,11 @@ try
     const current = (vehicle = driving?.frame()): { pose: Pose; eye: [number, number, number]; roll: number; look: { pitch: number; yaw: number } } =>
     {
         if (vehicle?.occupied) {return driverCamera(terrain, vehicle, !settings.off.includes("stabilization"));}
+        if (mode === "race" && race && raceEye)
+        {
+            const { x, z, yaw } = race.pose().sled;
+            return { pose: { x, z, yaw, pitch: raceEye.look.pitch }, ...raceEye };
+        }
         // The walkers put the eye at the standard height; the menu may raise or lower it.
         const lift = settings.eye - eyeHeight;
         if (mode === "route")
@@ -595,16 +641,28 @@ try
     felling?.onRecord(keepSoon);
     // Its notches must be on show.
     const axeOut = (): boolean => shown() && fx.option("felling") === "on";
-    const axe = physics && active.includes(axeLayer) ? createAxe(physics, edits, { sound: sound.axe, record: keepSoon }) : undefined;
+    const axe = physics && !race && active.includes(axeLayer) ? createAxe(physics, edits, { sound: sound.axe, record: keepSoon }) : undefined;
     const resetEdits = (): void =>
     {
         edits.reset();
         keepEdits();
     };
     const backendLabel = backendName(view.backend);
-    const canRecover = () => kind === "offroad" && !!driving?.occupied();
+    const canRecover = () => !!race || kind === "offroad" && !!driving?.occupied();
+    /** Starts the next run, from the results or, given up, from anywhere in one. */
+    const raceAgain = (start: () => boolean): void =>
+    {
+        if (!start()) {return;}
+        controls.release();
+        toRace();
+    };
     const reset = (road = false) =>
     {
+        if (race)
+        {
+            if (road) {raceAgain(race.restart);}
+            return;
+        }
         if (canRecover()) {controls.release();}
         if (driving?.occupied()) {driving.right(road);}
         else
@@ -617,7 +675,7 @@ try
         }
     };
     const vehicleName = kind === "offroad" ? "4×4" : kind ?? "";
-    const abilities = { vehicle: driving && vehicleName, offroad: kind === "offroad", map: !!worldMap, hud: !!hud, axe: !!axe && axeOut() };
+    const abilities = { vehicle: driving && vehicleName, offroad: kind === "offroad", map: !!worldMap, hud: !!hud, axe: !!axe && axeOut(), race: !!race };
     const keyPrompts = attachKeyPrompts(keysRoot, abilities);
     const showStatus = (): void => { status.textContent = [backendLabel, change.waiting() && preparing, sound.muted() && "Muted", refused && `Changes not replayed: ${refused}`].filter(Boolean).join(" · "); };
     const controls = attachControls(canvas, reset, () =>
@@ -641,6 +699,12 @@ try
         if (key === "KeyK")
         {
             keyPrompts.toggle();
+            return;
+        }
+        if (race)
+        {
+            if (key === "KeyV") {raceView = raceView === "chase" ? "runners" : "chase";}
+            if (key === "KeyN") {openRaceMap();}
             return;
         }
         if (!driving) {return;}
@@ -668,6 +732,13 @@ try
         else if (driving.enter(mode === "route" ? pose : walker.pose())) {mode = "free";}
     }, canRecover);
 
+    const openRaceMap = (): void =>
+    {
+        if (!race || !worldMap) {return;}
+        controls.release();
+        worldMap.prepare();
+        worldMap.toggle(race.pose().sled);
+    };
     // Behind the menu the picture stands still, so it is only drawn for a moment after a change.
     let drawUntil = 0;
     const redraw = (): void => { drawUntil = performance.now() / 1000 + 0.3; };
@@ -780,15 +851,15 @@ try
             showStatus();
         },
     });
-    const you = (): Pose => mode === "route" ? pose : walker.pose();
-    const mapPanel = worldMap && driving ? createMapPanel(terrain, worldMap.painter, () =>
+    const you = (): Pose => mode === "race" ? current().pose : mode === "route" ? pose : walker.pose();
+    const mapPanel = worldMap && (driving ?? race) ? createMapPanel(terrain, worldMap.painter, () =>
     {
-        const vehicle = driving.frame();
-        return { look: looks[settings.look], you: vehicle.occupied ? vehicle : you(), parked: vehicle.occupied ? undefined : vehicle };
+        const vehicle = driving?.frame();
+        return { look: looks[settings.look], you: vehicle?.occupied ? vehicle : you(), parked: vehicle?.occupied ? undefined : vehicle };
     }, () =>
     {
         worldMap.prepare();
-        worldMap.toggle(driving.frame());
+        worldMap.toggle(driving?.frame() ?? you());
     }) : undefined;
     const scenePanel = createScenePanel(scene?.id);
     const entries: MenuEntry[] = [
@@ -839,6 +910,13 @@ try
     });
     wear();
 
+    const raceFrame = (): LayerFrame["race"] =>
+    {
+        if (!race) {return undefined;}
+        const { team } = race.state();
+        // From anywhere else the driver shows, too.
+        return { pose: race.pose(), team, view: mode === "race" ? raceView : "chase", wanted: course?.junctions[team.heard.junction]?.call };
+    };
     /** Poses everything for the next frame, `step` seconds after the last. */
     const placeFrame = (step = 0): void =>
     {
@@ -852,11 +930,12 @@ try
         }
         const lens = cameraLens(vehicle);
         view.setFieldOfView(settings[lens]);
+        raceEye = seeRace(held ? 0 : step);
         const { eye: [x, y, z], roll, look } = current(vehicle);
         stream.update(x, z, fx.band("undergrowth").far ?? 22);
         view.camera.position.set(x, y, z);
         view.camera.rotation.set(look.pitch, look.yaw, roll, "YXZ");
-        const frame: LayerFrame = { eye: [x, y, z], time: clock, vehicle, impacts: impacts?.frame(), felling: felling?.frame(), axe: axe?.frame() };
+        const frame: LayerFrame = { eye: [x, y, z], time: clock, vehicle, impacts: impacts?.frame(), felling: felling?.frame(), axe: axe?.frame(), race: raceFrame() };
         for (const { speed, radius } of frame.impacts?.snaps ?? []) {sound.crack(speed, radius);}
         if (frame.felling) {sound.felling(frame.felling, held);}
         // The vehicle's place, so both of its cameras see the same weather.
@@ -865,7 +944,9 @@ try
         surfaces.update();
         for (const update of updates) {update(frame);}
         water.update(frame, step);
-        const scripted = mode === "route" || !!vehicle?.scripted;
+        if (race) {racePanel?.update({ state: race.state(), hud: settings.hud !== "off" });}
+        // The race's own panel shows its keys.
+        const scripted = mode === "race" || mode === "route" || !!vehicle?.scripted;
         hud?.update({ vehicle, step, paused: held, scripted });
         keyPrompts.update({ near, driving: !!vehicle?.occupied, scripted, mode: hud ? settings.hud : "off", step });
     };
@@ -926,6 +1007,18 @@ try
         keyPrompts: keyPrompts.state,
         menu: menu.state,
         course: course && { length: course.length, from: course.from, to: course.to, junctions: course.junctions, signs: course.signs, splits: course.splits, at: course.at },
+        race: race && {
+            gates: race.gates,
+            begin: () =>
+            {
+                const attempt = race.state().attempt;
+                raceAgain(race.begin);
+                return race.state().attempt > attempt;
+            },
+            restart: () => { raceAgain(race.restart); },
+            state: () => ({ ...race.state(), view: raceView, caption: racePanel?.caption() ?? null }),
+            view: next => { raceView = next; },
+        },
         map: worldMap?.state,
         drive: driving ? (seconds = 0) =>
         {
@@ -1052,6 +1145,30 @@ try
         head = stepHead(head, bob, { eyeY: walker.eye()[1], yaw: after.yaw, dx: after.x - before.x, dz: after.z - before.z }, settings.walk, step);
         return look.yaw === 0 && look.pitch === 0 && samePose(before, after);
     };
+    // The race takes its own keys and leaves the walker and the physics world alone.
+    const runRace = (step: number): void =>
+    {
+        const presses = controls.takePresses();
+        controls.takeLook();
+        stillSince = undefined;
+        if (!race || paused) {return;}
+        if (presses.has("Enter"))
+        {
+            raceAgain(race.begin);
+            return;
+        }
+        const { throttle, brake, handbrake } = controls.drive();
+        const pressed = (...keys: string[]): boolean => keys.some(key => presses.has(key));
+        const calls: ("left" | "right")[] = [];
+        if (pressed("KeyA", "ArrowLeft")) {calls.push("left");}
+        if (pressed("KeyD", "ArrowRight")) {calls.push("right");}
+        race.advance(step, {
+            calls,
+            kick: throttle > 0 || pressed("KeyW", "ArrowUp"),
+            mat: brake > 0 || pressed("KeyS", "ArrowDown"),
+            brake: handbrake || pressed("Space"),
+        });
+    };
     const move = (step: number, seconds: number): void =>
     {
         const activity = controls.takeActivity();
@@ -1061,6 +1178,11 @@ try
         {
             clock += step;
             wetness.advance(step, weather.soaking());
+        }
+        if (mode === "race")
+        {
+            runRace(step);
+            return;
         }
         if (driving?.occupied())
         {
@@ -1124,6 +1246,7 @@ try
         const step = waiting || !uncovered ? 0 : Math.min(delta, 0.1);
         if (!uncovered)
         {
+            controls.release();
             controls.takeLook();
             controls.takeSwing();
         }
@@ -1150,12 +1273,20 @@ try
         }
     };
     view.loop(tick);
+    // A run waits behind the menu when the player looks away, or it would go on without them.
+    const holdRace = (): void =>
+    {
+        const phase = race?.state().phase;
+        if (mode === "race" && (phase === "countdown" || phase === "running" || phase === "run-out") && !worldMap?.isOpen()) {openMenu();}
+    };
+    document.addEventListener("visibilitychange", () => { if (document.hidden) {holdRace();} });
     if (settings.idle)
     {
         watchAttention(away =>
         {
             if (away)
             {
+                holdRace();
                 awaySince ??= performance.now() / 1000;
                 return;
             }

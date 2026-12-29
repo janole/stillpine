@@ -220,7 +220,7 @@ test("a call counts once, only while the leaders listen and until they commit", 
     assert.equal(until(distance + 20, {}).junction, 1);
 });
 
-test("a run takes about five minutes, and no key held down wins it", () =>
+test("a run takes about five minutes, and no key held down wins it, and kicking on the rises does", () =>
 {
     for (const forest of forests)
     {
@@ -229,10 +229,11 @@ test("a run takes about five minutes, and no key held down wins it", () =>
         const time = driver => race(forest, state => ({ ...call(state), ...driver(state) })).steps * teamStep;
         const rises = ({ lead, breath }) => course.at(lead.distance).grade > 0.02 && lead.speed < 8.2 && breath > 0.4;
         const clean = time(state => ({ ...settling(state), kick: rises(state) }));
-        const [kicking, dragging, careless] = [time(state => ({ ...settling(state), kick: true })), time(() => ({ mat: true })), time(state => ({ kick: rises(state) }))];
-        const label = `seed ${seed}: ${clean.toFixed(1)} s, kicking ${kicking.toFixed(1)} s, on the mat ${dragging.toFixed(1)} s, never on it ${careless.toFixed(1)} s`;
+        const [kicking, resting, dragging, careless] = [time(state => ({ ...settling(state), kick: true })), time(settling), time(() => ({ mat: true })), time(state => ({ kick: rises(state) }))];
+        const label = `seed ${seed}: ${clean.toFixed(1)} s, kicking ${kicking.toFixed(1)} s, never kicking ${resting.toFixed(1)} s, on the mat ${dragging.toFixed(1)} s, never on it ${careless.toFixed(1)} s`;
         assert.ok(clean > 280 && clean < 315, label);
-        assert.ok(kicking > clean + 0.5, label);
+        assert.ok(kicking > clean + 5, label);
+        assert.ok(resting > clean + 2, label);
         assert.ok(dragging > clean + 60, label);
         assert.ok(careless > clean + 1, label);
     }

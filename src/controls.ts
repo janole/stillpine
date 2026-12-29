@@ -6,7 +6,8 @@ import type { WalkInput } from "./walker.ts";
 // the left and right arrows turn, Shift runs (so Shift with up and left runs round a left curve),
 // the mouse looks while the pointer is locked to the canvas (a click locks it, Escape releases it)
 // and its left button then swings the axe,
-// R resets, M mutes, H changes the HUD, K lists the keys and Escape opens the menu. Losing focus
+// R resets, M mutes, H changes the HUD, K lists the keys and Escape opens the menu. The race reads
+// its own keys from `takePresses`. Losing focus
 // drops every held key, so the walker never keeps going on its own. Keys typed into a form control
 // (the switchboard, the menu) are its own, and a click on the canvas takes the focus back.
 
@@ -20,6 +21,8 @@ export interface Controls
     drive: () => DriverInput;
     /** Whether the axe's button went down since the last call, and whether it is held. The click that captures the mouse does not count. */
     takeSwing: () => { pressed: boolean; held: boolean };
+    /** The keys that went down since the last call, by their codes, without those that act at once. */
+    takePresses: () => ReadonlySet<string>;
     release: () => void;
     /** Mouse look since the last call, in radians of yaw and pitch. */
     takeLook: () => { yaw: number; pitch: number };
@@ -35,10 +38,11 @@ const turnLeftKeys = new Set(["ArrowLeft"]);
 const turnRightKeys = new Set(["ArrowRight"]);
 const runKeys = new Set(["ShiftLeft", "ShiftRight"]);
 
-/** Only the occupied wagon defers reset until a tap or hold is known. */
+/** Only the occupied wagon and the race defer reset until a tap or hold is known. */
 export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolean) => void, onMute: () => void, onKey: (key: "Escape" | "KeyE" | "KeyH" | "KeyK" | "KeyN" | "KeyV") => void, canRecover: () => boolean): Controls
 {
     const held = new Set<string>();
+    let presses = new Set<string>();
     let yaw = 0;
     let pitch = 0;
     let active = false;
@@ -55,6 +59,7 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolea
     {
         cancelReset();
         held.clear();
+        presses.clear();
         button = { pressed: false, held: false };
     };
 
@@ -91,6 +96,7 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolea
             return;
         }
         held.add(event.code);
+        presses.add(event.code);
         active = true;
     });
     window.addEventListener("keyup", event =>
@@ -125,6 +131,12 @@ export function attachControls(canvas: HTMLCanvasElement, onReset: (road: boolea
 
     return {
         release,
+        takePresses: () =>
+        {
+            const taken = presses;
+            presses = new Set();
+            return taken;
+        },
         takeSwing: () =>
         {
             const { pressed, held } = button;

@@ -269,8 +269,13 @@ dense north road is part of the trees and their colliders.
 - `src/probes.ts` - opt-in stone, bark and soil calibration set in sun and shade.
 - `src/race-course.ts` - the Haukitie sled dog course: directed ways joined into one rounded line with its distance, curvature, grade, clear width and pace, and the junctions, signs and splits measured on it.
 - `src/course-signs.ts` - opt-in signs along that course: red disc, blue square, yellow triangle, distance board and the board at the start that explains them.
-- `src/sled-team.ts` - pure: four dogs in two pairs, a towline that only pulls and a sled on two runners, one 60 Hz step at a time. Calls, kicks, mat and brake go in; all its numbers are in `teamTable`. Nothing draws it yet.
+- `src/sled-team.ts` - pure: four dogs in two pairs, a towline that only pulls and a sled on two runners, one 60 Hz step at a time. Calls, kicks, mat and brake go in; all its numbers are in `teamTable`.
 - `src/team-clock.ts` - runs that team on the caller's clock: timed inputs take effect at the same step whatever the frame rate, and poses are interpolated between steps.
+- `src/race.ts` - pure: one timed run from the start board to the results, with the countdown, the gates passed in order, the interpolated finish and the run-out. `raceCaption` is what the panel says.
+- `src/race-camera.ts` - pure: the race's two views, from the runners and from behind the sled, steadier with reduced motion.
+- `src/race-trail.ts` - opt-in strip of packed snow over the course, with the start posts and the finish banner. It stands in until snow falls and changes nothing under it.
+- `src/race-team-layer.ts` - opt-in team, posed from the race each frame: dogs from `src/race-dog.ts`, lines from `src/race-lines.ts`, the sled and, seen from behind, the driver.
+- `src/race-panel.ts` - the race's words on the page: start board, countdown, clock, calls and results.
 
 ## Physics
 
