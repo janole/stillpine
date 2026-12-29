@@ -267,6 +267,8 @@ dense north road is part of the trees and their colliders.
 - `src/foliage.ts` - leaf material that lets sunlight through to its far side when a condition asks for it.
 - `src/shadows.ts` - cascaded, single or no sun shadows, chosen on the switchboard (`?fx=shadows:`).
 - `src/probes.ts` - opt-in stone, bark and soil calibration set in sun and shade.
+- `src/race-course.ts` - the Haukitie sled dog course: directed ways joined into one rounded line with its distance, curvature, grade, clear width and pace, and the junctions, signs and splits measured on it.
+- `src/course-signs.ts` - opt-in signs along that course: red disc, blue square, yellow triangle, distance board and the board at the start that explains them.
 
 ## Physics
 

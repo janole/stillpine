@@ -3,6 +3,7 @@ import { conditions, mapPainter, paintNorth, paintScale, strokeRoad } from "./ma
 import type { Survey } from "./map-survey.ts";
 import type { MapView } from "./map-view.ts";
 import { toWorld } from "./map-view.ts";
+import type { RaceCourse } from "./race-course.ts";
 import type { Terrain } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
 import type { World, WorldTerrain } from "./world.ts";
@@ -231,9 +232,9 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, follo
 }
 
 /** Both maps of this world. The survey waits for `prepare`, so opening the page never competes with it. */
-export function createWorldMap(terrain: WorldTerrain)
+export function createWorldMap(terrain: WorldTerrain, course?: RaceCourse)
 {
-    const painter = mapPainter(terrain);
+    const painter = mapPainter(terrain, course);
     const dash = createDashMap(painter);
     let full: ReturnType<typeof fullMap> | undefined;
     let buildMs: number | undefined;

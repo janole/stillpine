@@ -2,6 +2,7 @@ import type { DrivingFrame } from "./driving.ts";
 import type { HudSize } from "./hud-canvas.ts";
 import type { Pen } from "./hud-pen.ts";
 import type { Look } from "./looks.ts";
+import type { RaceCourse } from "./race-course.ts";
 import type { Terrain } from "./terrain.ts";
 
 // The one seam everything on the HUD enters through, as `Layer` is for the scene. A part lives in
@@ -13,6 +14,8 @@ import type { Terrain } from "./terrain.ts";
 export interface HudContext
 {
     terrain: Terrain;
+    /** The race course to show on the map, if there is one. */
+    course?: RaceCourse;
 }
 
 /** What a part sees each frame. */
