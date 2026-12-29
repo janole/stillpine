@@ -2,26 +2,31 @@ import type { Survey } from "./map-survey.ts";
 import { shoreline } from "./map-survey.ts";
 import type { MapView } from "./map-view.ts";
 import { labelSpots, scaleBar, toCanvas } from "./map-view.ts";
-import type { Landmark } from "./outer-ring.ts";
-import { landmarks } from "./outer-ring.ts";
 import type { Condition, RoadLink } from "./roads.ts";
-import type { Terrain } from "./terrain.ts";
+import type { Landmark, Terrain } from "./terrain.ts";
 
 // An original map drawing with two themes. The dashboard screen and the full map share the paper
 // one: the surveyed base, the lake, the gravel links by condition, invented names and the wagon's
 // arrow. The HUD's map (hud-map.ts) has the same lake and links as bright lines on nothing.
 
-// Finnish for how each road feels: the washboard road is named after its corrugations,
-// "nimismiehenkiharat".
+// Finnish for how each road in the forest feels: the washboard road is named after its corrugations,
+// "nimismiehenkiharat". Norwegian for where each stretch of the highland road leads.
 const roadNames: Record<string, string> = {
     bend: "Rantatie", straight: "Pitkätie", north: "Korpitie", west: "Nimismiehentie", east: "Uratie",
     cut: "Hakkuutie", marsh: "Suotie", climb: "Mäkitie", ford: "Kahluutie", ridge: "Harjutie",
+    shore: "Strandvegen", gorge: "Juvvegen", pass: "Skardvegen", basin: "Speilvegen", camp: "Leirvegen",
 };
 
 /** What the maps call a link. The outer roads go by their names already. */
 export function roadName(link: string): string
 {
     return roadNames[link] ?? link;
+}
+
+/** The landmarks that the maps of bright lines name beside their lakes and roads. */
+export function prominentLandmarks({ landmarks }: Pick<Terrain, "landmarks">): Landmark[]
+{
+    return landmarks.filter(({ prominent }) => prominent);
 }
 
 /** Road surfaces in the order the key lists them. */
@@ -39,7 +44,8 @@ const surfaces: Record<Condition, { fill: string; mark?: string }> = {
     wet: { fill: "#e4f1f6", mark: "#3d86ad" },
 };
 
-const landColours: Record<Landmark["kind"], string> = { hill: "#4b5b36", bog: "#2f6361", "clear-cut": "#6a5a27" };
+const waterColour = "#235a7c";
+const landColours: Record<Landmark["kind"], string> = { hill: "#4b5b36", bog: "#2f6361", "clear-cut": "#6a5a27", ford: waterColour, plain: "#6a5a27", camp: "#8a3f1d" };
 
 type Pen = CanvasRenderingContext2D;
 
@@ -148,10 +154,11 @@ function paintArrow(pen: Pen, x: number, y: number, turn: number, size: number):
     pen.restore();
 }
 
-/** Draw maps of one world. Until the survey arrives the roads stand on plain forest. */
+/** Draw maps of one world. Until the survey arrives the roads stand on one plain colour. */
 export function mapPainter(terrain: Terrain)
 {
-    const { bounds, home } = terrain;
+    const { bounds } = terrain;
+    const paper = terrain.wooded ? { land: "#b0c99e", beyond: "#8fa184" } : { land: "#cfc996", beyond: "#aaa583" };
     const roads = terrain.links.map(link =>
     {
         const path = new Path2D();
@@ -159,13 +166,8 @@ export function mapPainter(terrain: Terrain)
         return { ...link, line: path };
     });
     const places = [
-        ...terrain.lakes.map(({ x, z, name }) => ({ x, z, text: name, colour: "#235a7c" })),
-        { x: home.x, z: home.z + 60, text: "Ford", colour: "#235a7c" },
-        { x: 295, z: 330, text: "Kurkisuo", colour: landColours.bog },
-        { x: -455, z: -150, text: "Länsiaukea", colour: landColours["clear-cut"] },
-        { x: 560, z: -470, text: "Palokangas", colour: landColours["clear-cut"] },
-        { x: -340, z: -20, text: "Kotkanmäki", colour: landColours.hill },
-        ...landmarks.map(({ x, z, name, kind }) => ({ x, z, text: name, colour: landColours[kind] })),
+        ...terrain.lakes.map(({ x, z, name }) => ({ x, z, text: name, colour: waterColour })),
+        ...terrain.landmarks.map(({ x, z, name, kind }) => ({ x, z, text: name, colour: landColours[kind] })),
     ];
     let base: ReturnType<typeof baseMap> | undefined;
     let bank: Path2D | undefined;
@@ -175,7 +177,7 @@ export function mapPainter(terrain: Terrain)
     {
         const unit = 1 / view.scale;
         const edge = 2 * bounds.radius;
-        pen.fillStyle = "#b0c99e";
+        pen.fillStyle = paper.land;
         pen.fillRect(bounds.x - bounds.radius, bounds.z - bounds.radius, edge, edge);
         if (base)
         {
@@ -259,7 +261,7 @@ export function mapPainter(terrain: Terrain)
         paint: (pen: Pen, view: MapView, wagon: { x: number; z: number; yaw: number }, { width, height, size, ratio }: Sheet) =>
         {
             pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-            pen.fillStyle = "#8fa184";
+            pen.fillStyle = paper.beyond;
             pen.fillRect(0, 0, width, height);
             pen.save();
             pen.translate(view.left, view.top);

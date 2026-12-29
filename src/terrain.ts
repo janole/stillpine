@@ -2,7 +2,7 @@ import type { Station } from "./highland-road.ts";
 import type { Lake, LakeSpec } from "./lakes.ts";
 import { basinHeight, basinReach, createLake, furtherLakes, homeSeed, levelBelow, lowGround, nearestLake } from "./lakes.ts";
 import { createNoise2, fbm, smoothstep } from "./noise.ts";
-import { outerGround } from "./outer-ring.ts";
+import { landmarks as outerLandmarks, outerGround } from "./outer-ring.ts";
 import type { Alignment, RoadLink } from "./roads.ts";
 import { roadNetwork } from "./roads.ts";
 
@@ -52,6 +52,17 @@ export interface Circle
     radius: number;
 }
 
+/** A named piece of ground, for the maps. */
+export interface Landmark
+{
+    name: string;
+    kind: "hill" | "bog" | "clear-cut" | "ford" | "plain" | "camp";
+    x: number;
+    z: number;
+    /** Whether the maps of bright lines name it too, which otherwise keep to lakes and roads. */
+    prominent?: boolean;
+}
+
 /** The original ramp or the seeded littoral shelf. */
 export type BedProfile = "001" | "shelf";
 
@@ -79,6 +90,8 @@ export interface Terrain
     home: Lake;
     /** The nearest lake, which `shore`, `height` and the other samplers answer for. */
     lakeAt: (x: number, z: number) => Lake;
+    /** Named places besides the lakes, for the maps. The first ones get their room first. */
+    landmarks: readonly Landmark[];
     /** The clearing on the outside of the bend, kept free of trees. */
     clearing: Circle;
     /** The high resolution walk and lake, kept resident inside the streamed world. */
@@ -133,6 +146,14 @@ const segments: Segment[] = [
 const roadBehind = 25;
 const step = 0.5;
 const roadHalfWidth = 2.2;
+
+/** The named ground inside the inner square. */
+const innerLandmarks: readonly Landmark[] = [
+    { name: "Kurkisuo", kind: "bog", x: 295, z: 330 },
+    { name: "Länsiaukea", kind: "clear-cut", x: -455, z: -150 },
+    { name: "Palokangas", kind: "clear-cut", x: 560, z: -470 },
+    { name: "Kotkanmäki", kind: "hill", x: -340, z: -20 },
+];
 
 // How far from its middle the ridge and the ford shape the ground around the lake at the walk.
 const homeReach = 210;
@@ -307,6 +328,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
         home,
         lakeAt,
         clearing,
+        landmarks: [{ name: "Ford", kind: "ford", x: home.x, z: home.z + 60 }, ...innerLandmarks, ...outerLandmarks],
         core: { x: 40, z: -40, radius: 170 },
         bounds: { x: 0, z: 0, radius: 2048 },
         clearCut,

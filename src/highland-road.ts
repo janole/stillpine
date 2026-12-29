@@ -1,4 +1,5 @@
 import type { Condition, RoadLink } from "./roads.ts";
+import type { Landmark } from "./terrain.ts";
 
 // The road through the Nordic highlands and the six places on it where a drive starts. Like the
 // forest it has x to the east and z to the south, in metres, and it is the same for every seed.
@@ -24,6 +25,14 @@ export const highlandPlaces = {
     basin: { x: 1010, z: -1105, radius: 170 },
     camp: { x: 1371, z: -13, radius: 16 },
 } as const;
+
+/** Names for the maps, each beside the road rather than on it: the gorge, the top of the pass, the plain and the camp. */
+export const highlandLandmarks: readonly Landmark[] = [
+    { name: "Juvet", kind: "ford", x: highlandPlaces.ford.x - 100, z: highlandPlaces.ford.z + 100, prominent: true },
+    { name: "Skardet", kind: "hill", x: -800, z: -1475, prominent: true },
+    { name: "Speilsletta", kind: "plain", x: highlandPlaces.basin.x + 110, z: highlandPlaces.basin.z + 90, prominent: true },
+    { name: "Leirplassen", kind: "camp", x: highlandPlaces.camp.x - 60, z: highlandPlaces.camp.z + 60, prominent: true },
+];
 
 /** The drives' keys, in road order. They are part of links to the page, so they stay as they are. */
 export type StationKey = "highland-road" | "golden-peaks" | "river-gorge" | "mountain-pass" | "mirror-lake" | "midnight-camp";

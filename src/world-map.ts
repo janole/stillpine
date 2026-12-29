@@ -143,7 +143,7 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, follo
     key.className = "key";
     const title = document.createElement("h2");
     title.textContent = "Stillpine";
-    key.append(title, ...conditions.map(({ condition, label }) =>
+    key.append(title, ...conditions.filter(({ condition }) => terrain.links.some(link => link.condition === condition)).map(({ condition, label }) =>
     {
         const sample = document.createElement("canvas");
         sample.width = 88;

@@ -3,9 +3,10 @@ import { radiusAlong } from "./lakes.ts";
 import { createNoise2, createRandom, smoothstep } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
 
-// The base map, sampled once from the terrain: shaded relief with forest, clear-cuts and bog as
-// pixels, and each lake as outlines that stay sharp at any zoom. Pure, for the worker and the
-// Node tests. The roads are drawn over it from the network's own links.
+// The base map, sampled once from the terrain: shaded relief with forest, clear-cuts and bog, or
+// open highland coloured by height, as pixels, and each lake as outlines that stay sharp at any
+// zoom. Pure, for the worker and the Node tests. The roads are drawn over it from the network's
+// own links.
 
 /** Closed rings as x, z pairs in metres: around a lake, then around each island. */
 type Rings = Float32Array<ArrayBuffer>[];
@@ -33,6 +34,11 @@ const forest = [176, 201, 158] as const;
 const felled = [229, 219, 178] as const;
 const marsh = [178, 199, 184] as const;
 const reeds = [116, 156, 158] as const;
+// Open ground from the valleys to the passes, and the heights where these colours are reached.
+const heath = [200, 195, 152] as const;
+const fell = [217, 210, 197] as const;
+const heathBelow = 10;
+const fellAbove = 125;
 
 /** Points around a lake or an island. */
 const outlinePoints = 360;
@@ -89,6 +95,9 @@ export function surveyWorld(terrain: Terrain, size = 2048): Survey
         for (let i = 0; i < size; i++) {heights[j * size + i] = terrain.height(at(i, midX), at(j, midZ));}
     }
 
+    // The highlands are steep and rough: slopes over a wider span and a softer light keep their hills legible.
+    const reach = terrain.wooded ? 1 : Math.max(1, Math.round(16 / step));
+    const steepness = terrain.wooded ? 2.6 : 1.6;
     const pixels = new Uint8ClampedArray(size * size * 4);
     const stand = createNoise2(terrain.seed + 303);
     const random = createRandom(terrain.seed + 811);
@@ -99,19 +108,21 @@ export function surveyWorld(terrain: Terrain, size = 2048): Survey
         {
             const x = at(i, midX);
             const z = at(j, midZ);
-            // Light from the north-west, exaggerated since the land is gentle.
-            const slope = (height(i + 1, j) - height(i - 1, j) + height(i, j + 1) - height(i, j - 1)) / (2 * step);
-            const shade = 1 + 0.26 * Math.tanh(slope * 2.6);
+            // Light from the north-west, exaggerated where the land is gentle.
+            const slope = (height(i + reach, j) - height(i - reach, j) + height(i, j + reach) - height(i, j - reach)) / (2 * reach * step);
+            const shade = 1 + 0.26 * Math.tanh(slope * steepness);
             const bog = smoothstep(0.08, 0.3, terrain.bog(x, z));
             const open = terrain.clearCut(x, z);
             // The same field that thins the trees, with a little grain for the crowns.
-            const crowns = open ? 1 : 1 - 0.045 * stand(x / 30, z / 30) + 0.05 * (random() - 0.5);
+            const crowns = open || !terrain.wooded ? 1 : 1 - 0.045 * stand(x / 30, z / 30) + 0.05 * (random() - 0.5);
             // Broken level strokes, as printed maps mark wet ground.
             const stroke = bog > 0.5 && j % 5 === 0 && (i + 7 * (j / 5 % 3)) % 14 < 9;
             const ground = open ? felled : forest;
+            const high = smoothstep(heathBelow, fellAbove, height(i, j));
             for (let c = 0; c < 3; c++)
             {
-                const land = (ground[c] ?? 0) * (1 - bog) + (marsh[c] ?? 0) * bog;
+                const dry = terrain.wooded ? ground[c] ?? 0 : (heath[c] ?? 0) * (1 - high) + (fell[c] ?? 0) * high;
+                const land = dry * (1 - bog) + (marsh[c] ?? 0) * bog;
                 pixels[(j * size + i) * 4 + c] = (stroke ? reeds[c] ?? 0 : land) * shade * crowns;
             }
             pixels[(j * size + i) * 4 + 3] = 255;
