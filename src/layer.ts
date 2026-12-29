@@ -9,6 +9,7 @@ import type { FellingFrame } from "./felling.ts";
 import type { ForestSolid } from "./forest-solids.ts";
 import type { Board } from "./fx.ts";
 import type { GroundPoint } from "./ground-grid.ts";
+import type { loadHusky } from "./husky.ts";
 import type { ImpactFrame } from "./impacts.ts";
 import type { LakeLayer } from "./lake-stream.ts";
 import type { createPalette } from "./palette.ts";
@@ -107,6 +108,10 @@ export interface LayerContext
     views: Record<ViewName, Pose>;
     /** The race course, in the race or with `?on=course`. */
     course?: RaceCourse;
+    /** Height of the packed triangle near a given course distance. */
+    trailHeight?: (x: number, z: number, near: number) => number;
+    /** Race-only model factory and the detail actually drawn for comparisons. */
+    huskies?: { make: Awaited<ReturnType<typeof loadHusky>>; four: boolean; fur: boolean; count: number; tufts: boolean };
     /** Tree footprints shared by everything that must agree with the stand. */
     trees: readonly TreeSpot[];
     /** How the drawn trunks curve, by tree, for the colliders of a felled one. The layer that draws them fills it in. */

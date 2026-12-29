@@ -100,18 +100,21 @@ export const raceTrailLayer: Layer = {
     name: "trail",
     optIn: true,
     needsTrees: true,
-    add: ({ scene, terrain, course, ground }) =>
+    add: context =>
     {
+        const { scene, terrain, course, ground } = context;
         if (!course) {return undefined;}
         const height = drawnHeight(terrain, ground?.meshHeight);
         const noise = createNoise2(terrain.seed + 811);
         const material = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85 });
         const parts: { x: number; z: number; object: Mesh | Group }[] = [];
+        const sections: BufferGeometry[] = [];
         const rows = Math.floor((course.to - course.from) / rowGap);
         for (let row = 0; row < rows; row += pieceRows)
         {
             const count = Math.min(pieceRows, rows - row);
             const strip = new Mesh(piece(course, height, course.from + row * rowGap, count, noise), material);
+            sections.push(strip.geometry);
             strip.name = "Race trail";
             strip.receiveShadow = true;
             parts.push({ ...course.at(course.from + (row + count / 2) * rowGap), object: strip });
@@ -121,6 +124,40 @@ export const raceTrailLayer: Layer = {
             const spot = course.at(distance);
             parts.push({ x: spot.x, z: spot.z, object: gate(terrain, spot, banner) });
         }
+        context.trailHeight = (x, z, near) =>
+        {
+            // Search only the rows within reach of the dog. Across a turn even
+            // adjacent rows can be skewed, so interpolate the actual triangles.
+            const middle = Math.floor((near - course.from) / rowGap);
+            for (let row = middle - 2; row <= middle + 2; row++)
+            {
+                const geometry = sections[Math.floor(row / pieceRows)];
+                if (!geometry || row < 0 || row >= rows) {continue;}
+                const p = geometry.getAttribute("position");
+                const side = across.length;
+                const first = row % pieceRows * side;
+                const triangle = (a: number, b: number, c: number): number | undefined =>
+                {
+                    const dx = x - p.getX(a);
+                    const dz = z - p.getZ(a);
+                    const bx = p.getX(b) - p.getX(a);
+                    const bz = p.getZ(b) - p.getZ(a);
+                    const cx = p.getX(c) - p.getX(a);
+                    const cz = p.getZ(c) - p.getZ(a);
+                    const area = bx * cz - cx * bz;
+                    const u = (dx * cz - dz * cx) / area;
+                    const v = (dz * bx - dx * bz) / area;
+                    if (u < 0 || v < 0 || u + v > 1) {return undefined;}
+                    return (1 - u - v) * p.getY(a) + u * p.getY(b) + v * p.getY(c);
+                };
+                for (let a = first; a < first + side - 1; a++)
+                {
+                    const y = triangle(a, a + 1, a + side) ?? triangle(a + 1, a + side + 1, a + side);
+                    if (y !== undefined) {return y;}
+                }
+            }
+            return height(x, z) + trailLift;
+        };
         scene.add(...parts.map(({ object }) => object));
         return ({ eye: [x, , z] }) =>
         {
