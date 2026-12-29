@@ -46,6 +46,8 @@ export interface Scene extends SceneCard
     search: string;
     /** Whether it starts at the wheel of the 4×4. */
     seated?: boolean;
+    /** Whether it is the sled dog race, without the 4×4 and the walk. */
+    race?: boolean;
     /** Where the view starts, up or down in radians, if not as its named view looks. */
     pitch?: number;
 }
@@ -82,6 +84,16 @@ export const scenes: readonly Scene[] = [
     },
 ];
 
+/** Scenes still being made. Their addresses work, but no card shows them. */
+export const drafts: readonly Scene[] = [
+    {
+        id: "haukitie-sprint", name: "Haukitie Sprint", about: "Four sled dogs against the clock", group: "driving",
+        // Until it has a picture of its own.
+        picture: new URL("./scenes/forest.webp", import.meta.url).href,
+        search: `fx=${planting}`, race: true,
+    },
+];
+
 /** What a link has to say to leave out something its scene brings. Nothing brings puddles back. */
 const without: Readonly<Record<string, string>> = { light: "overcast", precipitation: "off" };
 /** What belongs to the scene being left, so the next one starts without it. */
@@ -93,7 +105,7 @@ const foreign = /^(utm_\w+|fbclid|gclid)$/;
 export function readScene(search: string): Scene | undefined
 {
     const name = new URLSearchParams(search).get("scene");
-    return scenes.find(({ id }) => id === name);
+    return [...scenes, ...drafts].find(({ id }) => id === name);
 }
 
 /** Whether an address opens the cards: the plain one, or one that asks for a scene without naming a known one, as `?scene&preset=low` does. Any other link opens directly, as it did before there were scenes. */

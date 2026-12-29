@@ -1,7 +1,7 @@
 import { showFirstScreen } from "./first-screen.ts";
 import { readLook, wearLook } from "./looks.ts";
 import { coverPage } from "./scene-cover.ts";
-import { opensCards, readScene } from "./scenes.ts";
+import { opensCards, readScene, scenes } from "./scenes.ts";
 
 // What stands between opening the page and starting the game: the cards, or at once the picture of
 // the scene the address names. Any other address goes straight on.
@@ -37,7 +37,8 @@ async function open(): Promise<void>
         coverPage(scene);
     }
     const scene = readScene(location.search);
-    if (scene) {remember(scene.id);}
+    // A scene without a card can't be the chosen one next time.
+    if (scene && scenes.includes(scene)) {remember(scene.id);}
 }
 
 /** Resolves once the address says what to open; the game (main.ts) waits for it. */

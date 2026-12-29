@@ -80,12 +80,14 @@ export const teamTable = {
     wary: 0.85,
 
     /** A kick's push, how long it lasts, the time between two, and the speed at which the foot no longer keeps up. */
-    kick: 260,
+    kick: 320,
     kickSeconds: 0.35,
     kickEvery: 0.9,
-    kickFades: 11,
+    kickFades: 13,
+    /** What a kick without breath does instead: the foot drags for as long. */
+    spentKick: -70,
     /** The share of a full breath each kick takes, the rest before it comes back, and the seconds to get all of it back. */
-    kickBreath: 0.2,
+    kickBreath: 0.12,
     breathRest: 1.5,
     breathSeconds: 14,
 
@@ -173,7 +175,7 @@ export interface TeamState
     saving: boolean;
     /** Seconds until the dogs have found their stride again. */
     regroup: number;
-    /** From 0 to 1, seconds since the last kick began, and the push of the one under way, in newtons. */
+    /** From 0 to 1, seconds since the last kick began, and the push of the one under way, in newtons; negative while a tired foot drags. */
     breath: number;
     sinceKick: number;
     push: number;
@@ -362,13 +364,15 @@ function mustBrake({ wheel, sled, clearance, saving }: TeamState): boolean
 /** The driver's free foot: when a kick begins, what it pushes and the breath it takes. */
 function kickOff(state: TeamState, wanted: boolean): Pick<TeamState, "breath" | "sinceKick" | "push">
 {
-    const { kick, kickSeconds, kickEvery, kickFades, kickBreath, breathRest, breathSeconds } = table;
+    const { kick, spentKick, kickSeconds, kickEvery, kickFades, kickBreath, breathRest, breathSeconds } = table;
     if (wanted && state.sinceKick >= kickEvery)
     {
         const { vx, vz, yaw } = state.sled;
-        const reach = clamp(1 - dot([vx, vz], forward(yaw)) / kickFades, 0, 1);
-        // A tired leg pushes less: the last of the breath is worth little.
-        return { breath: Math.max(0, state.breath - kickBreath), sinceKick: 0, push: kick * Math.min(1, state.breath * 2) * reach };
+        const speed = dot([vx, vz], forward(yaw));
+        const reach = clamp(1 - speed / kickFades, 0, 1);
+        // A tired leg pushes less, and one without any breath left is a burden. So a key held down loses time.
+        const push = state.breath < kickBreath ? spentKick * clamp(speed, 0, 1) : kick * Math.min(1, state.breath * 2) * reach;
+        return { breath: Math.max(0, state.breath - kickBreath), sinceKick: 0, push };
     }
     const sinceKick = state.sinceKick + teamStep;
     const rested = sinceKick > breathRest ? teamStep / breathSeconds : 0;

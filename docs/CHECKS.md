@@ -151,6 +151,12 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   anywhere from `from` to `to`, with the clear width, grade and pace there. To
   stand 50 m before the first sign for a turn:
   `const { signs, at } = stillpine.course; const { x, z, yaw } = at(signs.find(({ kind }) => kind === "turn").distance - 50); stillpine.place({ x, z, yaw, pitch: 0 })`.
+- **Sled dog race.** `?scene=haukitie-sprint&seed=1` opens the race, which no card
+  lists yet. Enter starts the countdown; it steps in real time, and a clean run takes
+  about 4:55. `stillpine.race.state()` gives the phase, clock, gates passed, the
+  team, the view and the caption; `begin()` and `restart()` do what Enter and R do,
+  and `view("chase")` or `view("runners")` sets the view. `?off=trail` or `?off=team`
+  leaves one of them out.
 - **Condition.** `?light=morning` swaps the overcast for a low sun with mist,
   `?light=rainy` for a dark forest under heavy cloud (the light only; rain is separate).
   `stillpine.setLight("morning")`, `("rainy")` or `("overcast")` changes it in

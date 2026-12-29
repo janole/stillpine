@@ -26,11 +26,11 @@ export function vehicleKind(name: string | null): VehicleKind | undefined
 
 /**
  * The vehicle in the scene. An address that names none gets the 4×4 on the opening walk (`opening`),
- * and so does every scene, but not a named view or the scripted walk, whose pictures and timings compare across builds.
+ * and so does every scene but the sled dog race, but not a named view or the scripted walk, whose pictures and timings compare across builds.
  */
 export function chooseVehicle(search: string, { view, route, off }: Pick<Settings, "view" | "route" | "off">): { kind: VehicleKind; opening: boolean } | undefined
 {
-    if (off.includes("vehicle")) {return undefined;}
+    if (off.includes("vehicle") || readScene(search)?.race) {return undefined;}
     const name = new URLSearchParams(search).get("vehicle");
     if (name === null) {return (view || route) && !readScene(search) ? undefined : { kind: "offroad", opening: true };}
     const kind = vehicleKind(name);

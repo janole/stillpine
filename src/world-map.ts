@@ -10,10 +10,17 @@ import type { World, WorldTerrain } from "./world.ts";
 
 // The 4×4's maps: one survey from a worker, the dashboard screen, and a dialog with the whole
 // world to pan and zoom. The page holds the drive while the dialog is open. Loaded only with the
-// 4×4 and left out by `?off=map`.
+// 4×4 or the race and left out by `?off=map`.
 
 const maxScale = 8;
 type Place = Pick<Pose, "x" | "z" | "yaw">;
+
+/** What the full map marks, and what waits behind it. */
+export interface MapWords
+{
+    marked: string;
+    trip: string;
+}
 
 const styles = `
 .world-map { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; outline: none; background: #8fa184; color: #2c2f28; font: 500 14px/1.4 system-ui, sans-serif; }
@@ -51,8 +58,8 @@ export function survey(world: World): Promise<Survey>
     });
 }
 
-/** The full map's dialog. `follow` reports and sets the dashboard's orientation. */
-function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, follow: { northUp: () => boolean; setNorthUp: (value: boolean) => void })
+/** The full map's dialog. `follow` reports and sets the dashboard's orientation, where there is one. */
+function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, { marked, trip }: MapWords, follow?: { northUp: () => boolean; setNorthUp: (value: boolean) => void })
 {
     const { bounds } = terrain;
     const dialog = document.createElement("dialog");
@@ -125,10 +132,10 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, follo
         return element;
     };
     const orient = button("", "Orientation of the dashboard screen (H)", () => { flip(); });
-    const orientation = () => { orient.textContent = follow.northUp() ? "Dash: north up" : "Dash: heading up"; };
+    const orientation = () => { orient.textContent = follow?.northUp() ? "Dash: north up" : "Dash: heading up"; };
     const flip = () =>
     {
-        follow.setNorthUp(!follow.northUp());
+        follow?.setNorthUp(!follow.northUp());
         orientation();
     };
     const bar = document.createElement("div");
@@ -138,7 +145,7 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, follo
     zoomIn.ariaLabel = "Zoom in";
     zoomOut.ariaLabel = "Zoom out";
     bar.append(zoomIn, zoomOut, button("Whole world", "Show everything (0)", fit),
-        button("My 4×4", "Centre on the 4×4 (C)", centre), orient, button("Close", "Back to the drive (N or Esc)", close));
+        button(`My ${marked}`, `Centre on the ${marked} (C)`, centre), ...follow ? [orient] : [], button("Close", `Back to the ${trip} (N or Esc)`, close));
 
     const key = document.createElement("div");
     key.className = "key";
@@ -165,7 +172,7 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, follo
     }));
     const hint = document.createElement("p");
     hint.className = "hint";
-    hint.textContent = "Drive paused · Drag or arrows to pan · Wheel or + − to zoom · N or Esc to close";
+    hint.textContent = `${trip.charAt(0).toUpperCase()}${trip.slice(1)} paused · Drag or arrows to pan · Wheel or + − to zoom · N or Esc to close`;
     dialog.append(style, canvas, key, bar, hint);
     document.body.append(dialog);
 
@@ -231,8 +238,8 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, follo
     };
 }
 
-/** Both maps of this world. The survey waits for `prepare`, so opening the page never competes with it. */
-export function createWorldMap(terrain: WorldTerrain, course?: RaceCourse)
+/** Both maps of this world. `words` are for a page without the 4×4 and its dashboard. The survey waits for `prepare`, so opening the page never competes with it. */
+export function createWorldMap(terrain: WorldTerrain, course?: RaceCourse, words?: MapWords)
 {
     const painter = mapPainter(terrain, course);
     const dash = createDashMap(painter);
@@ -259,7 +266,7 @@ export function createWorldMap(terrain: WorldTerrain, course?: RaceCourse)
         /** Open the full map with the wagon marked, or close it. */
         toggle: (place: Place) =>
         {
-            full ??= fullMap(terrain, painter, dash);
+            full ??= fullMap(terrain, painter, words ?? { marked: "4×4", trip: "drive" }, words ? undefined : dash);
             if (full.isOpen()) {full.close();}
             else {full.open(place);}
         },

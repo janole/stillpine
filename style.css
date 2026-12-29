@@ -120,6 +120,160 @@ canvas {
         transition: none;
     }
 }
+/* The sled dog race's words and figures, sized like the key prompts. */
+.race {
+    font: var(--plain, 500) clamp(13px, min(1.125vw, 2vh), 40px)/1.35 var(--face, system-ui), system-ui, sans-serif;
+    color: var(--ink, #f8f5e8);
+    text-shadow:
+        0 0 0.2em #050a08,
+        0 0.05em 0.15em #050a08;
+    pointer-events: none;
+}
+.race > * {
+    position: absolute;
+    left: 50%;
+    margin: 0;
+    transform: translateX(-50%);
+}
+.race p {
+    margin: 0;
+}
+.race kbd {
+    padding: 0.12em 0.45em;
+    border: 1.5px solid currentColor;
+    border-radius: 4px;
+    font: inherit;
+    font-size: 0.85em;
+}
+.race .strip {
+    top: 1em;
+    display: flex;
+    align-items: center;
+    gap: 1.4em;
+    padding: 0.4em 1.2em;
+    border-radius: 6px;
+    background: rgb(6 12 10 / 55%);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.race .clock {
+    min-width: 3.2em;
+    font-size: 2.1em;
+    font-weight: var(--strong);
+    line-height: 1.1;
+}
+.race small {
+    display: grid;
+    min-width: 7em;
+    font-size: 1em;
+}
+.race .breath {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+}
+.race .breath b {
+    width: 5em;
+    height: 0.5em;
+    border-radius: 3px;
+    background: rgb(255 255 255 / 25%);
+}
+.race .breath i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--main);
+}
+.race > .caption {
+    top: 5.2em;
+    padding: 0.15em 0.8em;
+    border-radius: 6px;
+    background: rgb(6 12 10 / 55%);
+    font-size: 1.35em;
+    font-weight: var(--strong);
+    white-space: nowrap;
+}
+.race > .count {
+    top: 22%;
+    font-size: 8em;
+    font-weight: var(--strong);
+    line-height: 1;
+}
+.race .board {
+    top: 50%;
+    /* Beside the waiting dogs. */
+    left: 3vw;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(26em, 92vw);
+    max-height: 92vh;
+    padding: 1.2em 1.8em;
+    border-radius: 8px;
+    background: rgb(10 15 13 / 80%);
+    transform: translateY(-50%);
+}
+.race .board > * + * {
+    margin-top: 0.8em;
+}
+.race h2 {
+    margin: 0;
+    color: var(--main);
+    font-size: 1.6em;
+    font-weight: var(--strong);
+    line-height: 1.2;
+}
+.race section h2 {
+    font-size: 1.1em;
+}
+.race ul,
+.race dl {
+    display: grid;
+    gap: 0.35em;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.race li {
+    display: flex;
+    align-items: center;
+    gap: 0.8em;
+}
+.race li i {
+    flex: none;
+    width: 1.3em;
+    height: 1.3em;
+}
+.race .turn {
+    border-radius: 50%;
+    background: #c5211b;
+}
+.race .straight {
+    background: #1d5cb4;
+}
+.race .caution {
+    background: #f2b10f;
+    clip-path: polygon(50% 5%, 100% 95%, 0 95%);
+}
+.race dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 2em;
+    font-variant-numeric: tabular-nums;
+}
+.race dd {
+    display: flex;
+    gap: 0.25em;
+    margin: 0;
+}
+.race > [hidden],
+.race > .caption:empty {
+    display: none;
+}
+.race .total {
+    font-size: 2.8em;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+}
 .instructions {
     position: absolute;
     bottom: 3%;

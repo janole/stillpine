@@ -1,15 +1,15 @@
 import type { Abilities } from "./key-prompts.ts";
-import { keyList, keyRows } from "./key-prompts.ts";
+import { keyList, keyRows, raceKeys } from "./key-prompts.ts";
 import { element } from "./menu-rows.ts";
 
 // The menu's reading pages: every key, and who made what. The full licence texts are at the top of
 // index.html and in the files linked here.
 
-/** The keys for driving, walking and anytime, from the same table as the prompts. */
+/** The keys for driving, walking and anytime, or for the race, from the same table as the prompts. */
 export function controlsPanel(abilities: Abilities): HTMLElement
 {
     const { walking, driving, anytime } = keyRows(abilities);
-    const lists = [...abilities.vehicle ? [keyList("Driving", driving)] : [], keyList("Walking", walking), keyList("Anytime", anytime)];
+    const lists = abilities.race ? [keyList("Racing", raceKeys), keyList("Anytime", anytime)] : [...abilities.vehicle ? [keyList("Driving", driving)] : [], keyList("Walking", walking), keyList("Anytime", anytime)];
     const keys = element("div", "lists", lists);
     // Long enough to scroll in a low window.
     keys.tabIndex = 0;
