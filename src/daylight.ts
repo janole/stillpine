@@ -163,7 +163,8 @@ const rainy: Daylight = {
     sky: {
         zenith: [0.35, 0.43, 0.49],
         horizon: [0.82, 0.92, 0.94],
-        ground: [0.3, 0.35, 0.37],
+        // The haze's own colour: where the drawn ground ends, anything darker shows as a block at the road's far end.
+        ground: [0.82, 0.92, 0.94],
         glow: [0, 0, 0],
         texture: 0.22,
     },
