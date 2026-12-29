@@ -114,6 +114,15 @@ export function streamLakes(terrain: Terrain, workshop: ReturnType<typeof lakeWo
     const retired: Mesh[] = [];
     let live: ReturnType<typeof attach> | undefined;
     let coming: Coming | undefined;
+    // The race can start with the first lake already attached, beyond the
+    // normal streaming window. Keep it until the eye reaches that window.
+    let approaching: Lake | undefined;
+    function wanted(at: Point, loaded?: Lake)
+    {
+        const lake = wantedLake(terrain, at, loaded);
+        if (lake) {approaching = undefined;}
+        return lake ?? approaching;
+    }
     let last: Point | undefined;
     const stats = { visits: 0, buildMs: 0, attachMs: 0, attachFrames: 0, worstStepMs: 0, reshapes: 0 };
 
@@ -237,7 +246,7 @@ export function streamLakes(terrain: Terrain, workshop: ReturnType<typeof lakeWo
     /** Leaves nothing to come into sight at a place, however long that takes. */
     function ensure(at: Point, now: number)
     {
-        const lake = wantedLake(terrain, at, live?.lake);
+        const lake = wanted(at, live?.lake);
         if (live && live.lake !== lake) {release();}
         if (!lake || live?.done || bankFrom(lake, at) > sight) {return;}
         for (const mesh of retired.splice(0)) {discard(mesh);}
@@ -276,7 +285,7 @@ export function streamLakes(terrain: Terrain, workshop: ReturnType<typeof lakeWo
         const moved = last ? Math.hypot(at.x - last.x, at.z - last.z) : 0;
         last = at;
         if (moved > jump) {ensure(at, frame.time);}
-        const lake = wantedLake(terrain, at, live?.lake ?? coming?.lake);
+        const lake = wanted(at, live?.lake ?? coming?.lake);
         if (live && live.lake !== lake) {release();}
         if (coming && coming.lake !== lake) {coming = undefined;}
         if (lake && !live && !coming)
@@ -296,10 +305,10 @@ export function streamLakes(terrain: Terrain, workshop: ReturnType<typeof lakeWo
     return {
         ensure, update,
         /** Attaches the lake for the first frame. */
-        start: async (at: Point, data: Promise<LakeData> | undefined) =>
+        start: async (at: Point, lake: Lake, data: Promise<LakeData>) =>
         {
-            const lake = wantedLake(terrain, at);
-            if (!lake || !data || !layers.length) {return;}
+            if (!layers.length) {return;}
+            if (!wantedLake(terrain, at)) {approaching = lake;}
             live = attach(lake, await data, 0);
             finish(live);
         },

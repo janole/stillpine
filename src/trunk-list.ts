@@ -16,29 +16,45 @@ export interface TrunkList
 /** Starts an empty list that follows the change log. */
 export function createTrunkList(edits: Pick<Edits, "of" | "watch">): TrunkList
 {
-    const groups = new Set<readonly Trunk[]>();
+    const groups = new Map<readonly Trunk[], number>();
     const standing: Trunk[] = [];
     const stands = ({ id }: Trunk) =>
     {
         const kind = id === undefined ? undefined : edits.of(id)?.kind;
         return kind !== "break" && kind !== "bend";
     };
+    // Append just the incoming tile. Remember its visible length so a departure
+    // can splice out one range without checking every trunk in the forest.
+    const append = (trunks: readonly Trunk[]) =>
+    {
+        const start = standing.length;
+        for (const trunk of trunks) {if (stands(trunk)) {standing.push(trunk);}}
+        groups.set(trunks, standing.length - start);
+    };
     const refill = () =>
     {
         standing.length = 0;
-        for (const group of groups) {for (const trunk of group) {if (stands(trunk)) {standing.push(trunk);}}}
+        for (const group of groups.keys()) {append(group);}
     };
     edits.watch(refill);
     return {
         standing,
         add: trunks =>
         {
-            groups.add(trunks);
-            refill();
+            if (!groups.has(trunks)) {append(trunks);}
             return () =>
             {
-                groups.delete(trunks);
-                refill();
+                let offset = 0;
+                for (const [group, count] of groups)
+                {
+                    if (group === trunks)
+                    {
+                        standing.splice(offset, count);
+                        groups.delete(group);
+                        break;
+                    }
+                    offset += count;
+                }
             };
         },
     };

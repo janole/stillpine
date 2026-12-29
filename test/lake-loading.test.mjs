@@ -119,7 +119,7 @@ function stream()
         await Promise.resolve();
         return lakes.state();
     };
-    return { scene, log, level, requests, lakes, step };
+    return { scene, log, level, requests, lakes, step, data, at };
 }
 
 test("a lake arrives over several frames, out of sight, and leaves nothing behind", async () =>
@@ -171,4 +171,20 @@ test("leaving before a lake is ready drops it", async () =>
     requests.pop()();
     for (let i = 0; i < 5; i++) {await step(385 + i);}
     assert.deepEqual(log, []);
+});
+
+test("a lake prepared at the start of a race waits out of sight and retires normally", async () =>
+{
+    const { lakes, data, at, requests, step, log } = stream();
+    await lakes.start(at(700), small, Promise.resolve(data(small)));
+    lakes.ensure(at(700), 0);
+    for (const distance of [700, 500, 350, 320, sight + 1])
+    {
+        const state = await step(distance);
+        assert.ok(state.ready && !state.visible);
+    }
+    assert.ok((await step(sight - 1)).visible);
+    assert.equal((await step(385)).name, undefined);
+    assert.deepEqual(log, ["+small", "-small"]);
+    assert.equal(requests.length, 0);
 });

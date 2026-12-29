@@ -419,7 +419,10 @@ try
     // Another view or a route in the address takes the scene's own start away.
     const atStart = !!scene && !settings.route && settings.view === readSettings(`?${scene.search}`).view;
     if (atStart && scene.pitch !== undefined) {opening.pitch = scene.pitch;}
-    const firstLake = wantedLake(terrain, opening);
+    // The first lakeshore introduces a whole set of shaders. On a known route
+    // let the opening cover absorb their first draw, before the clock starts.
+    const firstBank = race && course?.spots.find(spot => wantedLake(terrain, spot));
+    const firstLake = wantedLake(terrain, opening) ?? (firstBank && wantedLake(terrain, firstBank));
     const lakeLoading = firstLake && workshop.build(firstLake);
     const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
     view.setResolution(settings.pixels);
@@ -1137,7 +1140,7 @@ try
     // Unless the address says otherwise, a driving scene starts at the wheel.
     if (station || atStart && scene.seated) {driving?.enter(driving.frame(), true);}
     if (query.has("drive")) {handle.drive?.(settings.time);}
-    await water.start(opening, lakeLoading);
+    if (firstLake && lakeLoading) {await water.start(opening, firstLake, lakeLoading);}
     window.stillpine = handle;
     console.info(`Stillpine: drawing with ${view.backend}${request === "webgl" ? " (forced)" : ""}, seed ${String(terrain.seed)}.`);
 
@@ -1275,7 +1278,7 @@ try
         const telling = drawing === "full" && !waiting && uncovered && !change.waiting() && delta > 0 && (settings.fps ?? fastEnough) >= fastEnough;
         view.pace(telling ? delta * 1000 : null);
         placeFrame(step);
-        view.draw();
+        view.draw(!!race && !uncovered && handle.frames === 0);
         if (handle.frames === 0) {handle.loadMs = Math.round(performance.now());}
         handle.frames += 1;
         if (!uncovered) {uncover();}

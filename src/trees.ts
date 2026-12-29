@@ -44,6 +44,7 @@ export const treesLayer: Layer = {
     {
         context.solids.push(...trunkSolids(context.trees, context.terrain.height));
         const stands = new Set<ReturnType<typeof stand>>();
+        const spare = new Map<BufferGeometry, InstancedMesh[]>();
         const cutWood = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88 });
         const splinters = createSplinters(context.scene, cutWood, context.terrain.height);
         for (const kind of ["pine", "birch", ...context.terrain.dense ? ["spruce"] as const : []] as const)
@@ -65,7 +66,7 @@ export const treesLayer: Layer = {
                     const full = treeShape(stock, seed, true);
                     const simple = treeShape(stock, seed, false);
                     const build = (trees: TreeSpot[], height: LayerContext["terrain"]["height"]) =>
-                        stand(context, trees, { stock, seed, full, simple }, { wood, foliage, cutWood }, height);
+                        stand(context, trees, { stock, seed, full, simple }, { wood, foliage, cutWood }, height, spare);
                     stands.add(build(resident, context.terrain.height));
                     context.tiles.push(({ tile, grid, trees }) =>
                     {
@@ -162,7 +163,7 @@ interface Dress
 }
 
 function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: TreeSpot[], { stock, seed, full, simple }: Prototype,
-    { wood, foliage, cutWood }: Dress, ground: LayerContext["terrain"]["height"])
+    { wood, foliage, cutWood }: Dress, ground: LayerContext["terrain"]["height"], spare: Map<BufferGeometry, InstancedMesh[]>)
 {
     const birch = stock.kind === "birch";
     const { height, radius } = dimensions(stock);
@@ -209,7 +210,15 @@ function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: 
 
     function batch(geometry: BufferGeometry, material: MeshStandardNodeMaterial | Leaves)
     {
-        const mesh = new InstancedMesh(geometry, material, spots.length);
+        // Keep the GPU buffers and bindings when a tile leaves. A little spare
+        // capacity lets the next stand of this shape have a different size.
+        const pool = spare.get(geometry) ?? [];
+        spare.set(geometry, pool);
+        const index = pool.findIndex(mesh => mesh.instanceMatrix.count >= spots.length);
+        const reused = index < 0 ? undefined : pool.splice(index, 1)[0];
+        const mesh = reused ?? new InstancedMesh(geometry, material, Math.max(32, spots.length));
+        mesh.material = material;
+        mesh.count = 0;
         mesh.castShadow = mesh.receiveShadow = true;
         scene.add(mesh);
         const pack = (detailed?: boolean, by: "near" | "close" = "near") =>
@@ -228,7 +237,7 @@ function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: 
             if (mesh.instanceColor) {mesh.instanceColor.needsUpdate = true;}
             mesh.computeBoundingSphere();
         };
-        return { mesh, pack };
+        return { mesh, pack, pool };
     }
 
     let unwatch: (() => void) | undefined;
@@ -350,11 +359,12 @@ function stand({ scene, palette, edits, terrain, curves }: LayerContext, spots: 
         felled.dispose();
         for (const { id } of trees) {curves.delete(id);}
         unwatch?.();
-        for (const { mesh } of drawn)
+        for (const { mesh, pool } of drawn)
         {
             foliage.undress(mesh);
             scene.remove(mesh);
-            mesh.dispose();
+            if (pool.length < 4) {pool.push(mesh);}
+            else {mesh.dispose();}
         }
     } };
 }
