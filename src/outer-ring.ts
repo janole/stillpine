@@ -1,6 +1,7 @@
 import type { Noise2 } from "./noise.ts";
 import { smoothstep } from "./noise.ts";
 import type { Condition, RoadLink } from "./roads.ts";
+import type { Landmark } from "./terrain.ts";
 
 // The country around the first two kilometres: a border road all the way round, tied to the inner
 // loops by ten cross roads, with another hill, an esker, two bogs and three clear-cuts on the way.
@@ -10,15 +11,6 @@ type Point = readonly [number, number];
 
 /** Half the edge of the inner square, whose ground nothing here changes. */
 export const innerHalf = 1024;
-
-/** A named piece of ground, for the maps. */
-export interface Landmark
-{
-    name: string;
-    kind: "hill" | "bog" | "clear-cut";
-    x: number;
-    z: number;
-}
 
 interface Oval extends Landmark
 {

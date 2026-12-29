@@ -1,4 +1,4 @@
-import { highlandHalf, highlandPlaces, highlandRoad } from "./highland-road.ts";
+import { highlandHalf, highlandLandmarks, highlandPlaces, highlandRoad } from "./highland-road.ts";
 import { basinHeight, createLake, homeSeed } from "./lakes.ts";
 import { createNoise2, fbm, smoothstep } from "./noise.ts";
 import type { Alignment } from "./roads.ts";
@@ -123,6 +123,7 @@ export function highlandTerrain(seed: number, bed: BedProfile): Terrain
         road: { start: 0, end: length },
         stations,
         lakes: [home], home, lakeAt: () => home, shore: home.shore, shelfWidth: home.shelfWidth,
+        landmarks: highlandLandmarks,
         clearing: highlandPlaces.camp, clearCut: () => false, bog: () => 0,
         core: { x: 0, z: 816, radius: 102 },
         bounds: { x: 0, z: 0, radius: highlandHalf },

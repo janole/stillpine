@@ -1,7 +1,7 @@
 import { createPen } from "./hud-pen.ts";
 import type { Look } from "./looks.ts";
 import type { LineTheme, mapPainter } from "./map-paint.ts";
-import { roadName, traceArrow } from "./map-paint.ts";
+import { prominentLandmarks, roadName, traceArrow } from "./map-paint.ts";
 import type { MapView } from "./map-view.ts";
 import { toCanvas } from "./map-view.ts";
 import { button, element } from "./menu-rows.ts";
@@ -26,7 +26,7 @@ export interface MapNow
 const onRoad = 15;
 
 /** Where along a road its name stands, as a share of its length, for those whose middle is crowded. */
-const nameSpots: Record<string, number> = { straight: 0.3, north: 0.78, west: 0.67, cut: 0.12, marsh: 0.35, climb: 0.25, ford: 0.9, Siikatie: 0.85, Vaaratie: 0.2, Selkätie: 0.17 };
+const nameSpots: Record<string, number> = { straight: 0.3, north: 0.78, west: 0.67, cut: 0.12, marsh: 0.35, climb: 0.25, ford: 0.9, Siikatie: 0.85, Vaaratie: 0.2, Selkätie: 0.17, shore: 0.2, basin: 0.3 };
 
 /** The point a share of the way along a path. */
 function along(path: readonly (readonly [number, number])[], share: number): [number, number]
@@ -90,6 +90,11 @@ export function createMapPanel(terrain: Terrain, painter: ReturnType<typeof mapP
             // Beside Kuikkajärvi stands a road's name.
             if (lake.name === "Kuikkajärvi") {pen.text(lake.name, x, y + edge + 16, 15, "water", { align: "center", strong: false });}
             else {pen.text(lake.name, x + edge + 7, y + 5, 15, "water", { align: "left", strong: false });}
+        }
+        for (const { name, x, z } of prominentLandmarks(terrain))
+        {
+            const [left, top] = toCanvas(view, x, z);
+            pen.text(name, left, top + 5, 13, "ink", { align: "center", strong: false });
         }
         if (parked)
         {

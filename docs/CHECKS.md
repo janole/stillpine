@@ -214,8 +214,7 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   - Holding R at the wheel puts the 4×4 on the nearest clear stretch of road, facing
     the way it was driving, rather than back at the start.
 
-  There is no far landscape yet, so the ground ends in haze, and the maps still
-  carry the forest's place names.
+  There is no far landscape yet, so the ground ends in haze.
 - **Lakes.** `stillpine.lake()` names the loaded lake and says how far off its
   bank is, whether it is `ready` and `visible`, and what loading it cost: the
   worker's `buildMs`, then `attachMs` over `attachFrames` with the worst step.
