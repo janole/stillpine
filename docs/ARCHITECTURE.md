@@ -269,6 +269,8 @@ dense north road is part of the trees and their colliders.
 - `src/probes.ts` - opt-in stone, bark and soil calibration set in sun and shade.
 - `src/race-course.ts` - the Haukitie sled dog course: directed ways joined into one rounded line with its distance, curvature, grade, clear width and pace, and the junctions, signs and splits measured on it.
 - `src/course-signs.ts` - opt-in signs along that course: red disc, blue square, yellow triangle, distance board and the board at the start that explains them.
+- `src/sled-team.ts` - pure: four dogs in two pairs, a towline that only pulls and a sled on two runners, one 60 Hz step at a time. Calls, kicks, mat and brake go in; all its numbers are in `teamTable`. Nothing draws it yet.
+- `src/team-clock.ts` - runs that team on the caller's clock: timed inputs take effect at the same step whatever the frame rate, and poses are interpolated between steps.
 
 ## Physics
 

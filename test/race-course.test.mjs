@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { deadwoodSolids, placeDeadwood } from "../src/deadwood.ts";
 import { trunkSolids } from "../src/forest-solids.ts";
 import { surveyCourse } from "../src/race-course.ts";
+import { dogPlace, restingTeam, stepTeam } from "../src/sled-team.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { span, tileAt, treesNear } from "../src/world-tile.ts";
 
@@ -110,9 +111,6 @@ test("the ground is dry and gentle from the waiting sled to the end of the run-o
 
 test("a team and both runners stay on the road at walking and race pace", () =>
 {
-    const step = 1 / 60;
-    // From the lead dogs to the wheel dogs and on to the middle of the sled, in metres.
-    const [pairs, line] = [2.2, 2.6];
     for (const { seed, terrain, course } of forests)
     {
         const solids = solidsOf(terrain);
@@ -126,36 +124,32 @@ test("a team and both runners stay on the road at walking and race pace", () =>
         };
         for (const pace of [1.4, Infinity])
         {
-            // A sled on a taut line, whose runners grip sideways only so much.
-            let sled = course.at(course.from);
-            let [vx, vz] = [0, 0];
+            const slowed = { ...course, at: distance => { const spot = course.at(distance); return { ...spot, pace: Math.min(pace, spot.pace) }; } };
+            let team = restingTeam(slowed, terrain);
             let checked = -Infinity;
-            for (let lead = course.from + pairs + line; lead < course.to; lead += Math.min(pace, course.at(lead).pace) * step)
+            while (team.lead.distance < course.length)
             {
-                const wheel = course.at(lead - pairs);
-                const facing = () => [(wheel.x - sled.x) / apart(wheel, sled), (wheel.z - sled.z) / apart(wheel, sled)];
-                let [fx, fz] = facing();
-                const slip = vz * fx - vx * fz;
-                const held = Math.sign(slip) * Math.min(Math.abs(slip), 4 * step);
-                [vx, vz] = [vx + fz * held, vz - fx * held];
-                const last = sled;
-                sled = { x: last.x + vx * step, z: last.z + vz * step };
-                [fx, fz] = facing();
-                if (apart(wheel, sled) > line) {sled = { x: wheel.x - fx * line, z: wheel.z - fz * line };}
-                [vx, vz] = [(sled.x - last.x) / step, (sled.z - last.z) / step];
-
-                if (lead < checked + 0.4) {continue;}
-                checked = lead;
+                const next = course.junctions[team.heard.junction];
+                const call = next && next.call !== "straight" && team.heard.call !== next.call ? next.call : undefined;
+                team = stepTeam(slowed, terrain, team, { call, kick: false, mat: false, brake: false });
+                const { lead, wheel, sled } = team;
+                if (lead.distance < checked + 0.4) {continue;}
+                checked = lead.distance;
+                const [fx, fz] = [-Math.sin(sled.yaw), -Math.cos(sled.yaw)];
                 for (const along of [-0.9, 0.9])
                 {
                     const runners = [-0.3, 0.3].map(side => [sled.x + fx * along - fz * side, sled.z + fz * along + fx * side]);
-                    for (const [x, z] of runners) {clear(x, z, 0.05, "a runner", lead);}
+                    for (const [x, z] of runners) {clear(x, z, 0.05, "a runner", checked);}
                     const [a, b] = runners.map(([x, z]) => terrain.height(x, z));
-                    assert.ok(Math.abs(a - b) < 0.2, `seed ${seed}: the sled leans by ${Math.abs(a - b)} m at ${lead} m`);
+                    assert.ok(Math.abs(a - b) < 0.2, `seed ${seed}: the sled leans by ${Math.abs(a - b)} m at ${checked} m`);
                 }
-                for (const dogs of [course.at(lead), wheel])
+                for (const pair of [lead, wheel])
                 {
-                    for (const side of [-0.4, 0.4]) {clear(dogs.x + Math.cos(dogs.yaw) * side, dogs.z - Math.sin(dogs.yaw) * side, 0.25, "a dog", lead);}
+                    for (const side of [-1, 1])
+                    {
+                        const dog = dogPlace(course, terrain, pair, side);
+                        clear(dog.x, dog.z, 0.25, "a dog", checked);
+                    }
                 }
             }
         }
