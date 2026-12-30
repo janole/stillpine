@@ -56,7 +56,7 @@ export const vistaLayer: Layer = {
         const off = positionWorld.xz.sub(middle).abs();
         beyond.maskNode = off.x.max(off.y).greaterThan(gridReach - 64);
         const outer = new Mesh(gridGeometry(rim.positions.length / 3, rim.indices, rim), beyond);
-        const peaks = mountains(terrain.seed);
+        const peaks = mountains(terrain.seed, context.palette);
         fx.watch("mountains", () => { peaks.show(fx.option("mountains") !== "simple"); });
         peaks.show(fx.option("mountains") !== "simple");
         scene.add(grid, outer, peaks.group);

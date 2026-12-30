@@ -248,7 +248,9 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
 
   The land goes on to a ring of mountains, with a saddle 40° east of north. Look at it and at its
   reflection from `stillpine.place({ x: 75, z: 850, yaw: -0.7, pitch: 0 })` on the shore and from
-  `{ x: -293, z: 1448, yaw: -0.7, pitch: 0 }` on the crest. `stillpine.vista()` counts the steps
+  `{ x: -293, z: 1448, yaw: -0.7, pitch: 0 }` on the crest. A high
+  massif of seed 1 stands west of there, at `yaw: -4.4`; `&fov=30` brings its rock closer.
+  `stillpine.vista()` counts the steps
   the coarse land took with the eye and the jumps that were sampled on the page. `?off=vista`
   leaves the far landscape out, with the same number of detailed tiles.
 
