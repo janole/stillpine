@@ -264,6 +264,7 @@ dense north road is part of the trees and their colliders.
 - `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure, replaced together when the condition changes and only adjusted while the changing light moves. Each kind of shadow has a sun and a set of lights of its own.
 - `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it, as an `Air` that a condition with mist replaces. `blendedAir` lets the grey air give way to the misty or the blue one for the changing light.
 - `src/clouds.ts` - the sunny day's cumulus: marched through once into a panorama of the sky, which the dome, the haze, the puddles and the lake's mirror sample. The clouds follow from the seed and stand still.
+- `src/far-forest.ts` - the sunny day's forest on the horizon: four seeded ridges drawn as part of the sky, behind the last trees. The highlands have none.
 - `src/mist.ts` - the morning's `Air`: a clear sky behind height mist with drifting patches, worked out per surface in closed form.
 - `src/shafts.ts` - beams in the mist: a 216-line march through the sun's shadow maps before the frame, off with `?shafts=off`.
 - `src/foliage.ts` - leaf material that lets sunlight through to its far side when a condition asks for it.

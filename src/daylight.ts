@@ -79,8 +79,10 @@ export interface Daylight
     /**
      * How plain haze closes in: 1 − e^(−(d / distance)²), up to `max` at the world's edge. Near
      * haze takes the colour `shade`, if given, and reaches the sky's own only where it is thick.
+     * Where forest stands on the horizon, `forest` replaces all that: the colours of its nearest and
+     * farthest ridge, and how far the last trees pale to the nearest.
      */
-    haze: { distance: number; max: number; shade?: Rgb };
+    haze: { distance: number; max: number; shade?: Rgb; forest?: { near: Rgb; far: Rgb; most: number } };
     /** Heaped clouds in front of the sky's colours. */
     cumulus?: CumulusConditions;
     /** Replaces the plain haze. */
@@ -182,7 +184,7 @@ const sunny: Daylight & Required<Pick<Daylight, "cumulus">> = {
         glow: [0.3, 0.27, 0.22],
         texture: 0,
     },
-    haze: { distance: 420, max: 0.97, shade: [0.2, 0.3, 0.36] },
+    haze: { distance: 420, max: 0.97, shade: [0.2, 0.3, 0.36], forest: { near: [0.085, 0.15, 0.17], far: [0.24, 0.38, 0.52], most: 0.7 } },
     cumulus: { base: 1.1, depth: 1, cover: -0.17, light: [1, 0.97, 0.92], shade: [0.25, 0.3, 0.38] },
     sun: { direction: normalize([-0.45, 0.66, 0.6]), colour: [1, 0.93, 0.8], intensity: 7 },
     fill: { sky: [0.5, 0.68, 0.95], ground: [0.3, 0.3, 0.22], intensity: 2.3 },
