@@ -10,7 +10,7 @@ import { readSettings, viewSearch } from "../src/settings.ts";
 // The sun stands where the shadows were tuned for, the shadow box moves only in whole texels, and
 // the layer switches leave in exactly the layers asked for.
 
-const { overcast, morning, rainy } = daylights;
+const { overcast, sunny, morning, rainy } = daylights;
 const sunDirection = overcast.sun.direction;
 const texel = 0.04;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -24,7 +24,7 @@ test("the sun is a unit vector about 40° up", () =>
 
 test("the address chooses the condition and anything unknown is the overcast", () =>
 {
-    for (const name of ["morning", "rainy", "changing"]) {assert.equal(readDaylight(name), name);}
+    for (const name of ["sunny", "morning", "rainy", "changing"]) {assert.equal(readDaylight(name), name);}
     for (const name of [null, "", "overcast", "noon", "toString"]) {assert.equal(readDaylight(name), "overcast");}
 });
 
@@ -79,6 +79,16 @@ test("the rainy sky is far brighter than its ground light, hides the sun and clo
     assert.ok(rainy.haze.distance < overcast.haze.distance);
     assert.ok(luminance(rainy.haze.shade) < luminance(rainy.sky.horizon) / 4);
     assert.ok(Math.abs(Math.hypot(...rainy.sun.direction) - 1) < 1e-12);
+});
+
+test("the sunny sky is blue all the way up, and its sun outshines the fill", () =>
+{
+    const { zenith, horizon } = sunny.sky;
+    for (const [r, g, b] of [zenith, horizon]) {assert.ok(r < g && g < b);}
+    assert.ok(zenith[2] < horizon[2]);
+    assert.ok(sunny.sun.intensity > 2 * sunny.fill.intensity);
+    assert.ok(Math.abs(Math.hypot(...sunny.sun.direction) - 1) < 1e-12);
+    for (const other of [overcast, morning, rainy]) {assert.equal(other.cumulus, undefined);}
 });
 
 test("the morning sun is a unit vector 8 to 15° up", () =>
@@ -148,32 +158,44 @@ test("off leaves layers out and on adds opt-in ones, in listed order, and a worl
 
 test("the changing light turns its shadows only while nothing casts one, and moves in small steps", () =>
 {
-    const steps = 2000;
-    let last = changingDaylight(0);
-    assert.deepEqual(last.sky, rainy.sky);
-    assert.deepEqual(last.fill, rainy.fill);
-    assert.equal(last.sun.intensity, rainy.sun.intensity);
-    let turns = 0;
-    for (let i = 1; i <= steps; i++)
+    for (const [blue, target] of [[false, changingBetween.clear], [true, changingBetween.blue]])
     {
-        const next = changingDaylight(i / steps);
-        assert.deepEqual(next.sun.direction, last.sun.direction);
-        if (Boolean(next.sun.from) !== Boolean(last.sun.from))
+        const steps = 2000;
+        let last = changingDaylight(0, blue);
+        assert.deepEqual(last.sky, rainy.sky);
+        assert.deepEqual(last.fill, rainy.fill);
+        assert.equal(last.sun.intensity, rainy.sun.intensity);
+        let turns = 0;
+        for (let i = 1; i <= steps; i++)
         {
-            turns++;
-            assert.equal(last.sun.intensity, 0);
-            assert.equal(next.sun.intensity, 0);
-            assert.equal(next.cleared, 0);
+            const next = changingDaylight(i / steps, blue);
+            assert.deepEqual(next.sun.direction, last.sun.direction);
+            if (Boolean(next.sun.from) !== Boolean(last.sun.from))
+            {
+                turns++;
+                assert.equal(last.sun.intensity, 0);
+                assert.equal(next.sun.intensity, 0);
+                assert.equal(next.cleared, 0);
+            }
+            assert.ok(Math.abs(next.sun.intensity - last.sun.intensity) < 0.02);
+            assert.ok(Math.abs(next.exposure - last.exposure) < 0.001);
+            assert.equal(next.shadows.reach, last.shadows.reach);
+            last = next;
         }
-        assert.ok(Math.abs(next.sun.intensity - last.sun.intensity) < 0.02);
-        assert.ok(Math.abs(next.exposure - last.exposure) < 0.001);
-        assert.equal(next.shadows.reach, last.shadows.reach);
-        last = next;
+        assert.equal(turns, 1);
+        assert.equal(last.sun.intensity, target.sun.intensity);
+        assert.deepEqual(last.mist, target.mist);
+        assert.deepEqual(last.sky, target.sky);
     }
-    assert.equal(turns, 1);
-    assert.equal(last.sun.intensity, changingBetween.clear.sun.intensity);
-    assert.deepEqual(last.mist, changingBetween.clear.mist);
-    assert.deepEqual(last.sky, changingBetween.clear.sky);
+});
+
+test("in the grey nothing tells the two clearings apart but where the sun would come out", () =>
+{
+    const [misty, blue] = [changingDaylight(0), changingDaylight(0, true)];
+    for (const key of ["sky", "haze", "fill", "exposure", "shadows", "paintHighlight", "cleared"]) {assert.deepEqual(blue[key], misty[key], key);}
+    assert.equal(misty.leaves.lean, 0);
+    assert.equal(blue.leaves.lean, 0);
+    assert.deepEqual(blue.sun.from, misty.sun.from);
 });
 
 test("only the changing light moves, and a move reaches the followers alone", () =>

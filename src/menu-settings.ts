@@ -136,7 +136,7 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
                 set: value => page.setQuality(value as Quality),
                 picture: always,
             }),
-            ...weather ? [choiceRow({ name: "light", title: "Light", options: [["morning", "Misty morning"], ["overcast", "Overcast"], ["rainy", "Rainy"], ["changing", "Changing"]], get: () => settings.light, set: value => weather.setLight(value as DaylightName), picture: always }),
+            ...weather ? [choiceRow({ name: "light", title: "Light", options: [["sunny", "Sunny"], ["morning", "Misty morning"], ["overcast", "Overcast"], ["rainy", "Rainy"], ["changing", "Changing"]], get: () => settings.light, set: value => weather.setLight(value as DaylightName), picture: always }),
                 choiceRow({
                     name: "precipitation", title: "Precipitation", options: [["off", "Off"], ["rain", "Rain"]],
                     get: () => settings.precipitation.kind,

@@ -2,7 +2,7 @@ import { diffuseColor, normalViewGeometry, normalWorld, normalWorldGeometry, pos
 import type { MeshLambertNodeMaterialParameters, Node } from "three/webgpu";
 import { MeshLambertNodeMaterial, MeshStandardNodeMaterial, PhongLightingModel } from "three/webgpu";
 
-import type { Daylight, LeafConditions } from "./daylight.ts";
+import type { LeafConditions } from "./daylight.ts";
 
 // Light a leaf passes through to its far side is yellower than what it reflects.
 const passed = [1.3, 1.15, 0.45] as const;
@@ -52,9 +52,9 @@ class LeafMaterial extends MeshLambertNodeMaterial
 /**
  * Leaves and needles. Under a low sun their shading leans towards it and part of its light passes
  * through them, and they drop the sheen: seen against the sun it would turn whole crowns white.
- * `grown` foliage keeps the shape's own normals on both of its sides.
+ * `lean` points to the sun, as long as they lean that way. `grown` foliage keeps the shape's own normals on both of its sides.
  */
-export function leafMaterial(look: MeshLambertNodeMaterialParameters, sun: Daylight["sun"], leaves?: Omit<LeafConditions, "lean"> & { lean: number | Node<"float"> }, grown = false): MeshLambertNodeMaterial | MeshStandardNodeMaterial
+export function leafMaterial(look: MeshLambertNodeMaterialParameters, leaves?: Omit<LeafConditions, "lean"> & { lean: Node<"vec3"> }, grown = false): MeshLambertNodeMaterial | MeshStandardNodeMaterial
 {
     if (!leaves)
     {
@@ -63,6 +63,6 @@ export function leafMaterial(look: MeshLambertNodeMaterialParameters, sun: Dayli
         return matte;
     }
     const material = new LeafMaterial(look, leaves.transmission);
-    material.normalNode = transformNormalToView((grown ? normalWorldGeometry : normalWorld).add(vec3(...sun.direction).mul(leaves.lean)).normalize());
+    material.normalNode = transformNormalToView((grown ? normalWorldGeometry : normalWorld).add(leaves.lean).normalize());
     return material;
 }

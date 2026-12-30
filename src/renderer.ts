@@ -84,10 +84,12 @@ export interface LightSet
     dispose: (free: () => void) => void;
 }
 
-/** A full-view pass, `height` pixels high at the view's shape. */
+/** A full-view pass, `height` pixels high at the view's shape unless it has a `width`. */
 export interface ScreenPass
 {
     height: number;
+    /** A fixed width instead, for a picture that is not the view's. */
+    width?: number;
     /** Builds what to draw, asked again before each frame until it has everything it reads. */
     node: () => Node<"vec4"> | undefined;
     /** Whether the next frame can do without it. It is drawn once regardless, so that its shader is ready. */
@@ -469,13 +471,13 @@ function mirrorPass(renderer: WebGPURenderer, scene: Scene, camera: PerspectiveC
     return Object.assign(pass, { draw, aim });
 }
 
-function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { height, node, idle, early, update, ready }: ScreenPass)
+function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { height, width, node, idle, early, update, ready }: ScreenPass)
 {
     const target = new RenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
     let quad: QuadMesh | undefined;
     let shown = false;
     let rehearsed = false;
-    const fit = (): void => { target.setSize(Math.max(1, Math.round(height * camera.aspect)), height); };
+    const fit = (): void => { target.setSize(width ?? Math.max(1, Math.round(height * camera.aspect)), height); };
     const build = (): QuadMesh | undefined =>
     {
         const drawn = quad ? undefined : node();

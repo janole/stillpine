@@ -3,7 +3,6 @@ import type { Node, PerspectiveCamera } from "three/webgpu";
 import { Box3, BufferGeometry, Color, Float32BufferAttribute, Frustum, HalfFloatType, IcosahedronGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, RedFormat, Uint32BufferAttribute, Vector2, Vector3, Vector4 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
-import type { Vec3 } from "./daylight.ts";
 import { disturbanceSlopes } from "./disturbance-slopes.ts";
 import { prescribeDisturbances } from "./disturbances.ts";
 import { hasFish } from "./fish.ts";
@@ -56,15 +55,20 @@ export const lakeLayer: Layer = {
         // Whether the water has yet to be drawn in this light. Its shader takes up to half a second to
         // compile, so the next frame does that with nothing to draw, wherever the lake is.
         let unbuilt = true;
-        conditions.watch(({ daylight, air }) =>
+        const sunward = uniform(new Vector3());
+        conditions.watch(({ air }) =>
         {
             unbuilt = true;
-            material.colorNode = waterColour(clock, options, basin, mirror, settings.off.includes("light") ? undefined : air, daylight.sun.direction, reedCover, pads, disturbances?.slope, foam, transmission);
+            material.colorNode = waterColour(clock, options, basin, mirror, settings.off.includes("light") ? undefined : air, sunward, reedCover, pads, disturbances?.slope, foam, transmission);
             material.needsUpdate = true;
         });
         // Other shadows come with other lights, and three.js builds every shader again for those.
         fx.watch("shadows", () => { unbuilt = mesh.visible = true; });
-        conditions.follow(({ daylight }) => { options.sky = daylight.sky; });
+        conditions.follow(({ daylight }) =>
+        {
+            options.sky = daylight.sky;
+            sunward.value.set(...daylight.sun.direction);
+        });
         // Stays in the scene with nothing to draw between lakes.
         mesh.frustumCulled = false;
         mesh.count = 0;
@@ -201,7 +205,7 @@ function createBasin(terrain: Terrain, water: WaterConditions)
     return { seed, centre, radius, spectrum, show, update };
 }
 
-function waterColour(clock: Node<"float">, water: WaterConditions, basin: Basin, mirror: Mirror | undefined, air: Air | undefined, sunDirection: Vec3, reedCover: LayerContext["reedCover"], pads: LayerContext["pads"], disturbance: Node<"vec2"> | undefined, foam: ReturnType<typeof foamCover> | undefined, transmission?: { depth: Node<"float"> } | { screen: SceneCopy })
+function waterColour(clock: Node<"float">, water: WaterConditions, basin: Basin, mirror: Mirror | undefined, air: Air | undefined, sunward: Node<"vec3">, reedCover: LayerContext["reedCover"], pads: LayerContext["pads"], disturbance: Node<"vec2"> | undefined, foam: ReturnType<typeof foamCover> | undefined, transmission?: { depth: Node<"float"> } | { screen: SceneCopy })
 {
     const strength = uniform(water.wind).onFrameUpdate(() => water.wind);
     const sun = uniform(water.sunVisibility).onFrameUpdate(() => water.sunVisibility);
@@ -224,7 +228,7 @@ function waterColour(clock: Node<"float">, water: WaterConditions, basin: Basin,
     const incident = positionWorld.sub(cameraPosition).normalize();
     const ray = reflect(incident, normal);
     const gradient = mix(sky("horizon"), sky("zenith"), ray.y.clamp());
-    const glow = dot(ray, vec3(...sunDirection)).max(0).pow(6).mul(sun.add(0.55));
+    const glow = dot(ray, sunward).max(0).pow(6).mul(sun.add(0.55));
     const cloud = gradient.add(sky("glow").mul(glow));
 
     const skyWeight = reflectedSkyWeight(ray, detail?.variance, reedCover);

@@ -111,6 +111,9 @@ test("picking a scene keeps the player's settings and leaves the old scene behin
     assert.equal(next("?view=bend&vehicle=car&precipitation=rain&puddles=on&off=vehicle,lake&renderer=webgl", "lake"), "?scene=lake&off=lake&renderer=webgl");
     assert.equal(next("?route&fx=puddles:off,plants:001,trunks:simple"), "?scene=forest&fx=trunks:simple&puddles=off");
     assert.equal(next("?fx=puddles:planar,stretch:dense"), "?scene=forest");
+    // The calm water belongs to the scene, a lake of the player's own does not.
+    assert.equal(next("?scene=summer-lake"), "?scene=forest");
+    assert.equal(next("?scene=summer-lake&water=wind:0.6"), "?scene=forest&water=wind:0.6");
 });
 
 test("a scene has the 4×4 and the HUD, and shows the menu button like the plain page", () =>
