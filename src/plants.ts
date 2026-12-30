@@ -15,7 +15,7 @@ import { farReach, packPlants, placePlants, plantKinds, plantReach, plantVariant
 import { plantPool } from "./plant-pool.ts";
 import { deadwoodShape, plantShape } from "./plant-shape.ts";
 import { plantSheet } from "./plant-textures.ts";
-import { plantings } from "./roadside-planting.ts";
+import { plantingOf } from "./roadside-planting.ts";
 import { barkTexture } from "./tree-textures.ts";
 import { soakedTints, wetMaterial } from "./wet-surfaces.ts";
 import { walkDeadwood } from "./world-tile.ts";
@@ -58,7 +58,7 @@ export const plantsLayer: Layer = {
                 garden?.rewood();
             };
         });
-        const beds = plantBeds(terrain, (tile, verge) => packPlants(placePlants(terrain, tile, plantings[verge](terrain), ground.meshHeight)));
+        const beds = plantBeds(terrain, (tile, verge) => packPlants(placePlants(terrain, tile, plantingOf(terrain, verge), ground.meshHeight)));
         const flattening = createFlattening();
         edits.watch(() => { if (!edits.list().length) {flattening.clear();} });
         const mixed = (): boolean => fx.option("plants") === "mixed";
@@ -72,7 +72,7 @@ export const plantsLayer: Layer = {
             garden ??= plant(context, wood, beds);
             const far = fx.option("undergrowth") === "off" ? 0 : fx.band("plants").far ?? plantReach;
             const bands = fx.option("verge") === "bands";
-            if (far) {beds.update(x, z, far * (bands ? farReach : 1), bands ? "bands" : "001");}
+            if (far) {beds.update(x, z, far * (bands || !terrain.wooded ? farReach : 1), bands ? "bands" : "001");}
             if (vehicle && impacts?.on && flattening.drive(vehicle, clumps(beds))) {garden.press();}
             garden.update({ x, z, time, share: far / plantReach, pressed: impacts?.on ? flattening.pressed : undefined });
         };
@@ -244,18 +244,20 @@ function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, sh
     wetMaterial(wetness, lingonberry, soakedTints.undergrowth, 0.3);
 
     const shrub = new MeshStandardNodeMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.8 });
-    palette.tint(shrub.color, "bilberry", white, browned.shrub);
+    palette.tint(shrub.color, "bilberry", terrain.wooded ? white : tundra.shrub, terrain.wooded ? browned.shrub : tundra.shrub);
     shrub.positionNode = shrunk(root.w.mul(share)).add(sway(0.5));
     shrub.normalNode = upward(0.6);
     wetMaterial(wetness, shrub, soakedTints.undergrowth, 0.4);
     const sedge = new MeshStandardNodeMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.94 });
-    palette.tint(sedge.color, "grass", white, browned.sedge);
+    palette.tint(sedge.color, "grass", terrain.wooded ? white : tundra.sedge, terrain.wooded ? browned.sedge : tundra.sedge);
     sedge.positionNode = shrunk(root.w.mul(share)).add(sway(1));
     sedge.normalNode = upward(0.8);
     wetMaterial(wetness, sedge, soakedTints.undergrowth, 0.5);
 
     const grain = noiseMap(terrain.seed + 611);
-    const green = (tone: Node<"float">) => mix(palette.swatch("moss", 0x2c3a1a, 0x2a3218), palette.swatch("moss", 0x66742f, 0x5c6330), tone);
+    // Open country has pale lichen for cushions.
+    const [deep, tip] = terrain.wooded ? [palette.swatch("moss", 0x2c3a1a, 0x2a3218), palette.swatch("moss", 0x66742f, 0x5c6330)] : [palette.swatch("moss", 0x57553f), palette.swatch("moss", 0x9a957c)];
+    const green = (tone: Node<"float">) => mix(deep, tip, tone);
     const fuzz = (at: Node<"vec2">) => texture(grain, at.mul(13)).r.mul(0.55).add(texture(grain, at.yx.mul(1.7)).r.mul(0.45));
     const moss = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 1 });
     // Seen from above, but unrolled down the sides, where that alone would smear.
@@ -291,6 +293,12 @@ const browned = {
     lingonberry: new Color(0.95, 0.84, 0.9),
     shrub: new Color(0.8, 0.62, 0.8),
     sedge: new Color(0.6, 0.46, 0.62),
+};
+
+// The amber grass and russet dwarf birch of open country, under either palette.
+const tundra = {
+    shrub: new Color(2.3, 0.62, 0.5),
+    sedge: new Color(1.08, 0.6, 0.85),
 };
 
 /** How a height map tilts the ground, for a normal in world space. */

@@ -58,16 +58,17 @@ function outside({ x, z, radius }: Circle, width: number, atX: number, atZ: numb
     return smoothstep(radius, radius + width, Math.hypot(atX - x, atZ - z));
 }
 
-/** A low crown with two compacted strips, fading into the gravel shoulders. */
-function gravel(road: Alignment, wear: number, interior: number): RoadSample
+/** A low crown with two compacted strips, fading into the gravel shoulders. The stones spill `spill` metres over the graded edge, which keeps its shape. */
+function gravel(road: Alignment, wear: number, interior: number, spill: number): RoadSample
 {
     const { distance, halfWidth, side, condition } = road;
-    const edge = distance - halfWidth;
+    const graded = distance - halfWidth;
+    const edge = graded - spill;
     const track = 1 - smoothstep(0.08, 0.4, Math.abs(distance - 0.91));
     const growth = (1 - track) * smoothstep(-0.4, 0.6, edge);
     const depth = condition === "rutted" ? 0.02 + 0.03 * interior : 0.02;
     const ripple = condition === "washboard" ? 0.008 * interior * Math.sin(road.along * 4) : 0;
-    const offset = (track * (ripple - depth) - 0.05 * smoothstep(0, halfWidth, distance)) * smoothstep(1, 0, edge);
+    const offset = (track * (ripple - depth) - 0.05 * smoothstep(0, halfWidth, distance)) * smoothstep(1, 0, graded);
     return { ...road, edge, track, lane: side, damp: track * wear, growth, offset };
 }
 
@@ -92,10 +93,11 @@ export function highlandTerrain(seed: number, bed: BedProfile): Terrain
     const roadAt = (x: number, z: number): RoadSample =>
     {
         const road = nearest(x, z);
-        if (road.distance >= 2) {return gravel(road, 0, 0);}
+        const spill = road.distance < 9 ? 1.5 * smoothstep(9, 6, road.distance) * smoothstep(-0.2, 0.75, detail(x / 6.5, z / 6.5) + 0.45 * detail(x / 1.6, z / 1.6)) : 0;
+        if (road.distance >= 2) {return gravel(road, 0, 0, spill);}
         const section = sections.get(road.link);
         const interior = section ? smoothstep(0, 12, Math.min(road.along - section.start, section.end - road.along)) : 0;
-        return gravel(road, smoothstep(-0.5, 0.5, detail(x / 4, z / 4)), interior);
+        return gravel(road, smoothstep(-0.5, 0.5, detail(x / 4, z / 4)), interior, spill);
     };
     const surface = (x: number, z: number) =>
     {

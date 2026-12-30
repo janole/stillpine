@@ -37,7 +37,7 @@ export interface PlantSite
     road: RoadSample;
     /** Metres to the waterline. */
     shore: number;
-    /** As `moistureField` has it: up to one in the woods, and more on peat. */
+    /** As `moistureField` has it: up to one in the woods, more on peat, and the cover in open country. */
     moisture: number;
     /** The open sky left by the crowns, from zero to one. */
     light: number;

@@ -167,7 +167,9 @@ dense north road is part of the trees and their colliders.
 - `src/outer-ring.ts` - the country beyond the inner two kilometres: its roads as smooth curves, hills, bogs and clear-cuts.
 - `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and the nearest segment index, which takes any set of links.
 - `src/highland-road.ts` - the road through the highlands, the second world, which `?world=highland` opens: five links end to end, the six places where a drive starts, and the room kept for water and a camp.
-- `src/highland-terrain.ts` - the grade of the highland road, the slopes between its bends and the open bank of its first lake. It has no trees.
+- `src/highland-terrain.ts` - the grade of the highland road, the slopes between its bends and the open bank of its first lake. Gravel spills unevenly over the road's graded edge. It has no trees.
+- `src/tundra.ts` - what covers open country, as one number from the lie of the land: scoured ridge, heath or grassy hollow. The ground's colour, the plants and the rocks all follow it.
+- `src/tundra-rocks.ts` - the highlands' granite: ledges and broken blocks on the ridges, single boulders elsewhere, in the shapes of the dense stretch. Each rock belongs to the tile its middle lies in, and none lies near the gravel, a start, or the room kept for the ford, the basin and the camp.
 - `src/highland-ridges.ts` - seeded mountain fronts around the first highland lake, with a fixed saddle, inward normals and snow weights on both detail grids.
 - `src/distance-grid.ts` - the coarse landscape out to 2 km around the eye: nested squares of 4 to 32 m on a fixed world lattice, with normals, gravel cover, and lakes flat at their level up to the interpolated shoreline. Its layout and buffer sizes never change, and a step resamples only what came into a ring. The land beyond it, out to the foot of the mountains, is one fixed 64 m grid.
 - `src/vista.ts` - the highlands beyond the detailed ground: coarse land, its water and the mountains, none of it solid or in the shadows. The detailed ground takes on the coarse colours from 70 m and the two swap by height at about 168 m, so neither ends in view. The coarse water turns into the bed of the drawn lake as that fades in, 900 m from its bank. `?off=vista` goes back to a ground that ends in haze.
@@ -177,7 +179,7 @@ dense north road is part of the trees and their colliders.
 - `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
 - `src/dense-stretch.ts` - `?fx=stretch:dense`: what closes in 185 m of the north road, spruces down to the ground with boulders and ledges between them. It only adds to the seeded forest, whose trees, ids and plants stay as they are. The world is built with it, so the switch reloads.
 - `src/boulder-shape.ts` - near and far boulders and ledges with their moss, and the hulls they collide with.
-- `src/boulders.ts` - draws those rocks: granite under moss that thickens towards the sky.
+- `src/boulders.ts` - draws those rocks and the highlands': granite, in the forest under moss that thickens towards the sky. In open country the small ones sink out of sight first and the largest at 160 m. Toggle with `?off=boulders`, which takes their collisions too.
 - `src/world-worker.ts` - transfers the next tiles from a background sampler.
 - `src/stream.ts` - keeps the bend and lake resident, loads ahead of the 170 m haze and retires meshes and Jolt bodies together. `stillpine.stream()` reports tile counts, latest build and attach times in ms, and estimated current and peak streamed buffer bytes at live instance counts, excluding spare capacity, shared assets, objects, WASM and GPU copies.
 - `src/lake-stream.ts` - draws at most one lake, the nearest: asked of the worker 330 m from its bank, attached in steps of about 2 ms and 600 kB a frame, shown from 198 m and released beyond 380 m. The open highlands show it from 900 m, and its stones and plants from 450 m. A jump builds it on the page at once. Lakes share materials. Haukitie Sprint prepares its first lake and draws a sample of each shader and the reflection behind the opening picture. A layer adds its part to `context.lakes`.
@@ -193,9 +195,10 @@ dense north road is part of the trees and their colliders.
 - `src/floor-placement.ts` - seeded clumps and litter shaped by the stand, road, slope and moisture.
 - `src/floor-shape.ts` - curved grass blades, leafy shoots, forked twigs and stones in metres.
 - `src/floor.ts` - moss, needles, contact shading and instanced cover in a shared breeze. Toggle with `?off=floor`.
-- `src/plants.ts` - `?fx=plants:mixed`: ferns, bracken, heather, lingonberry, moss cushions, shrubs, sedge, stumps and logs over the floor, each kind with its seasons, wind and wet look. Nothing is made until it is first chosen; `001` is the floor alone. Toggle with `?off=plants`.
+- `src/plants.ts` - `?fx=plants:mixed`: ferns, bracken, heather, lingonberry, moss cushions, shrubs, sedge, stumps and logs over the floor, each kind with its seasons, wind and wet look. Nothing is made until it is first chosen; `001` is the floor alone. The highlands start with `mixed`. Toggle with `?off=plants`.
 - `src/plant-placement.ts` - the plants' lattices and `naturalPlanting`. Another planting is another `PlantRule`: the density and size of each kind at a place, from its road, shore, moisture, light and nearest trunk.
-- `src/roadside-planting.ts` - `?fx=plants:mixed,verge:bands`: shoulder, foot and bank of every road planted in communities a few metres wide, whose odds change from stretch to stretch with the seed, moisture and light. `001` keeps `naturalPlanting` up to the gravel.
+- `src/roadside-planting.ts` - `?fx=plants:mixed,verge:bands`: shoulder, foot and bank of every road planted in communities a few metres wide, whose odds change from stretch to stretch with the seed, moisture and light. `001` keeps `naturalPlanting` up to the gravel. The highlands have a planting of their own under either.
+- `src/tundra-planting.ts` - that planting: heather, berries and lichen on the slopes, amber grass and dwarf birch in the hollows, next to nothing on the ridges.
 - `src/plant-shape.ts` - near and far shapes of every plant, stump and log, growing by rules ported from rallybench-film.
 - `src/plant-textures.ts` - drawn sheets of a fern's frond, a bracken blade and a heather sprig.
 - `src/plant-beds.ts` - keeps the plants of the tiles around the eye, placed in `src/plants-worker.ts`.
