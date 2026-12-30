@@ -23,6 +23,7 @@ import { createEdits, encodeEdits, placementVersion } from "./edits.ts";
 import type { EditsPlace } from "./edits-address.ts";
 import { editsKeeper } from "./edits-address.ts";
 import { attachEditsPanel } from "./edits-panel.ts";
+import { farForest } from "./far-forest.ts";
 import { createFelling } from "./felling.ts";
 import { fishLayer } from "./fish.ts";
 import { floorLayer } from "./floor.ts";
@@ -469,7 +470,14 @@ try
     const waterLevel = uniform(terrain.home.level);
     // The sunny day and the changing light share one sky, so its clouds are painted once.
     let blueAir: Air | undefined;
-    const blueSky = (daylight: Daylight): Air => blueAir ??= plainAir(daylight, daylight.cumulus && cumulus(daylight.cumulus, daylight, terrain.seed, view.addScreenPass));
+    const blueSky = (daylight: Daylight): Air =>
+    {
+        const { cumulus: clouds, haze: { forest } } = daylight;
+        return blueAir ??= plainAir(daylight, {
+            heaped: clouds && cumulus(clouds, daylight, terrain.seed, view.addScreenPass),
+            forest: terrain.wooded && forest ? farForest(terrain.seed, forest.near, forest.far) : undefined,
+        });
+    };
     const makeAir = (daylight: Daylight, name?: DaylightName): Condition["air"] =>
     {
         const { mist } = daylight;

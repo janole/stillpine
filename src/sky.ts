@@ -26,8 +26,17 @@ export interface Air
     update?: (time: number, eye: readonly [number, number, number]) => void;
 }
 
-/** The air of a condition without mist, with `heaped` clouds, if any, in front of its sky. */
-export function plainAir(daylight: Daylight, heaped?: (direction: Node<"vec3">) => Node<"vec4">): Air
+/** What stands in front of a plain sky. */
+export interface Backdrop
+{
+    /** Clouds: their light, dimmed by their cover, and that cover. */
+    heaped?: (direction: Node<"vec3">) => Node<"vec4">;
+    /** Forest on the horizon, laid over the light behind it. With it, far surfaces stay in front of the sky almost to the world's edge. */
+    forest?: (direction: Node<"vec3">, light: Node<"vec3">) => Node<"vec3">;
+}
+
+/** The air of a condition without mist. */
+export function plainAir(daylight: Daylight, { heaped, forest }: Backdrop = {}): Air
 {
     const sun = vec3(...daylight.sun.direction);
     const skyColour = Fn(([direction]: [Node<"vec3">]) =>
@@ -49,10 +58,11 @@ export function plainAir(daylight: Daylight, heaped?: (direction: Node<"vec3">) 
         // A wide warm lift where the cloud thins, and a tighter bright patch at the break itself.
         const glow = pow(towardsSun, 6).mul(0.55).add(pow(towardsSun, 48).mul(0.9));
         const open = dome.mul(float(1).add(clouds.mul(sky.texture))).add(color(...sky.glow).mul(glow));
-        if (!heaped) {return open;}
+        const before = (light: Node<"vec3">) => forest ? forest(direction, light) : light;
+        if (!heaped) {return before(open);}
         const heap = heaped(direction).toVar();
         const disc = color(...sky.glow).mul(pow(towardsSun, 3000).mul(20));
-        return open.add(disc).mul(heap.a.oneMinus()).add(heap.rgb);
+        return before(open.add(disc).mul(heap.a.oneMinus()).add(heap.rgb));
     });
 
     const surfaceHaze = () =>
@@ -65,10 +75,24 @@ export function plainAir(daylight: Daylight, heaped?: (direction: Node<"vec3">) 
         // Squared, so the near forest keeps its contrast and the haze closes in towards the world's edge.
         const depth = distance.div(daylight.haze.distance);
         const amount = float(1).sub(exp(depth.mul(depth).negate())).min(daylight.haze.max);
+        const { shade, forest: silhouette } = daylight.haze;
+        if (forest && silhouette)
+        {
+            // Clouds must not show through a tree. It pales to the nearest ridge instead, and only
+            // the last metres turn into whatever is behind.
+            const pale = smoothstep(60, horizon - 10, distance).mul(silhouette.most);
+            const edge = smoothstep(horizon - 8, horizon, distance);
+            const colour = Fn(() =>
+            {
+                const seen = vec3(...silhouette.near).toVar();
+                If(edge.greaterThan(0), () => { seen.assign(mix(seen, skyColour(toSurface.normalize()), edge)); });
+                return seen;
+            })();
+            return { colour, amount: mix(pale, 1, edge) };
+        }
         const fade = smoothstep(horizon - 35, horizon, distance);
         const covered = mix(amount, 1, fade);
         const sky = skyColour(mix(heading, toSurface.normalize(), fade).normalize());
-        const { shade } = daylight.haze;
         // Under dark crowns the near air has little light to scatter, so only a long view goes pale.
         return { colour: shade ? mix(vec3(...shade), sky, covered) : sky, amount: covered };
     };
