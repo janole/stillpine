@@ -280,6 +280,12 @@ dense north road is part of the trees and their colliders.
 - `src/race-team-layer.ts` - opt-in team, posed from the race each frame: trial dogs from `src/race-dog.ts` and a harnessed husky, lines from `src/race-lines.ts`, the sled and, seen from behind, the driver.
 - `src/husky.ts` - race-only skinned dog, with the original mesh and actions from `tools/husky.py` in `public/husky.glb`. Mixes the glance and stride, solves the joints and places the tug.
 - `src/husky-gait.ts` - pure leg timing and paw placement on the packed trail, holding each contact in world space through turns.
+- `husky.html`, `src/husky-studio.ts` - a page of its own with the study husky on a plain floor, to be turned and looked at. Nothing links to it and the forest does not load. The race still draws `src/husky.ts`.
+- `src/husky-shape.ts` - pure distance fields of body, head and jaw, meshed by `src/iso-surface.ts`, and which bones each vertex follows.
+- `src/husky-coat.ts` - pure, seeded coat: pattern, skin colours and one ribbon per strand with its length and lie by body part.
+- `src/husky-dog.ts` - the study husky's meshes and materials on one skeleton, with eyes, lids, nose and tongue. The vertex shader turns the strands to the eye.
+- `src/husky-rig.ts` - pure joints, and bones from a posture and four paws: trunk outwards from the pelvis, legs solved back from the paws.
+- `src/husky-moves.ts`, `src/husky-motion.ts` - pure postures and gaits, and the fixed 120 Hz steps that join them, hold standing paws to the ground and let tail, ears and fur lag.
 - `src/race-panel.ts` - the race's words on the page: start board, countdown, clock, calls and results.
 
 ## Physics
