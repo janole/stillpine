@@ -169,6 +169,7 @@ dense north road is part of the trees and their colliders.
 - `src/highland-road.ts` - the road through the highlands, the second world, which `?world=highland` opens: five links end to end, the six places where a drive starts, and the room kept for water and a camp.
 - `src/highland-terrain.ts` - the grade of the highland road, the slopes between its bends and the open bank of its first lake. It has no trees.
 - `src/highland-ridges.ts` - seeded mountain fronts around the first highland lake, with a fixed saddle, inward normals and snow weights on both detail grids.
+- `src/distance-grid.ts` - the coarse landscape from about 130 m to 2 km around the eye: nested squares of 4 to 32 m on a fixed world lattice, with normals, gravel cover, and lakes flat at their level up to the interpolated shoreline. Its layout and buffer sizes never change, and a step resamples only what came into a ring. Pure data that nothing draws yet.
 - `src/world-tile.ts` - seeded 34 m grids, shared half-metre edges, tree footprints and packed plant roots.
 - `src/dense-stretch.ts` - `?fx=stretch:dense`: what closes in 185 m of the north road, spruces down to the ground with boulders and ledges between them. It only adds to the seeded forest, whose trees, ids and plants stay as they are. The world is built with it, so the switch reloads.
 - `src/boulder-shape.ts` - near and far boulders and ledges with their moss, and the hulls they collide with.
