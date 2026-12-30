@@ -1,4 +1,4 @@
-import type { BufferGeometry, MeshStandardNodeMaterial, Node, PerspectiveCamera, Scene } from "three/webgpu";
+import type { BufferGeometry, MeshStandardNodeMaterial, Node, PerspectiveCamera, Scene, UniformNode } from "three/webgpu";
 
 import type { AxeFrame } from "./axe.ts";
 import type { Curve } from "./bow.ts";
@@ -43,7 +43,7 @@ export interface GroundChannels
 export type GroundFinish = (base: GroundChannels, position?: Node<"vec3">) => GroundChannels & { positionNode: Node<"vec3"> };
 
 /** The treatments of the finished ground, in the order they apply. */
-export const groundFinishes = ["wetness", "puddles"] as const;
+export const groundFinishes = ["wetness", "puddles", "distance"] as const;
 
 /** What a layer is built from: the scene, the shared world data and the address settings. */
 export interface LayerContext
@@ -70,6 +70,8 @@ export interface LayerContext
     /** Metres below the nearest lake's mean level, negative above it. `ground` stays dry in hollows away from the lake. */
     waterDepth: { any: Node<"float">; ground: Node<"float"> };
     waterLevel: Node<"float">;
+    /** How far the drawn lake has taken over from the still water of a long view, from 0 to 1. The lake layer sets it. */
+    lakeShown: UniformNode<"float", number>;
     /** Base material supplied by the ground layer for subsequent surface treatments. */
     ground?: {
         material: MeshStandardNodeMaterial & GroundChannels;
@@ -103,6 +105,8 @@ export interface LayerContext
     plants?: () => { near: number; far: number; deadwood: number; tiles: number; waiting: number; buildMs: number };
     /** The pieces in the air that the wheels threw and all those thrown since the last reset, for the checks. */
     spray?: () => { flecks: number; clouds: number; thrown: number };
+    /** Where the coarse landscape of a long view is, and how often it moved, for the checks. */
+    vista?: () => { steps: number; jumps: number; failed: boolean; middle?: { x: number; z: number } };
     /** Called at every physics step while driving. Add to it while the layers are built. */
     vehicleSteps: ((step: VehicleStep) => void)[];
     views: Record<ViewName, Pose>;
@@ -161,6 +165,8 @@ export interface Layer
     optIn?: boolean;
     /** Left out of a world without trees. */
     needsTrees?: boolean;
+    /** Left out of a world whose trees close in the view. */
+    needsOpenCountry?: boolean;
     /** Builds the layer into the scene and returns what must run every frame, if anything. */
     add: (context: LayerContext) => LayerUpdate | undefined;
 }
@@ -168,5 +174,5 @@ export interface Layer
 /** The layers that the `on` and `off` lists and the world leave in, in their listed order. */
 export function activeLayers(layers: readonly Layer[], settings: Pick<Settings, "on" | "off">, { wooded }: Pick<Terrain, "wooded">): Layer[]
 {
-    return layers.filter(layer => !settings.off.includes(layer.name) && (!layer.optIn || settings.on.includes(layer.name)) && (wooded || !layer.needsTrees));
+    return layers.filter(layer => !settings.off.includes(layer.name) && (!layer.optIn || settings.on.includes(layer.name)) && (wooded ? !layer.needsOpenCountry : !layer.needsTrees));
 }

@@ -68,6 +68,15 @@ export const techniques: readonly Technique[] = [
         live: false,
     },
     {
+        name: "mountains",
+        label: "Mountains",
+        options: ["simple", "detailed"],
+        labels: { simple: "fewer slopes", detailed: "every gully" },
+        default: "detailed",
+        presets: { low: "simple" },
+        live: true,
+    },
+    {
         name: "edits",
         label: "Changes to the forest",
         options: ["off", "on"],

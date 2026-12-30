@@ -113,6 +113,7 @@ import { placeWalkTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
 import { createTrunkList } from "./trunk-list.ts";
 import { createVehicleLayer } from "./vehicle-layer.ts";
+import { vistaLayer } from "./vista.ts";
 import { walkGround } from "./walk-ground.ts";
 import type { Pose, Trunk, Walker } from "./walker.ts";
 import { eyeHeight, eyePosition, simpleWalker } from "./walker.ts";
@@ -317,6 +318,8 @@ interface CheckHandle
     chips?: LayerContext["chips"];
     /** Drops, grit and clouds in the air that the wheels threw; absent without a vehicle or with `?off=spray`. */
     spray?: LayerContext["spray"];
+    /** The coarse landscape's middle and how often a worker or, after a jump, the page moved it; absent in the forest or with `?off=vista`. */
+    vista?: LayerContext["vista"];
     /** Records a change and shows it: `{ kind: "cut", target: "t1234", height: 0.4, side: 90 }` or `{ kind: "clear", target: "f12" }`; `kind: "notch"` is one blow of the axe, and the last of them fells the tree. Throws if it cannot be made. */
     applyEdit: (edit: EditRequest) => Edit;
     /** Forgets every change, as the panel's Reset does. */
@@ -333,7 +336,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, probesLayer, courseSignsLayer, raceTrailLayer, raceTeamLayer, axeLayer, rainLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, vistaLayer, probesLayer, courseSignsLayer, raceTrailLayer, raceTeamLayer, axeLayer, rainLayer];
 
 declare global
 {
@@ -422,12 +425,14 @@ try
     // Another view or a route in the address takes the scene's own start away.
     const atStart = !!scene && !settings.route && settings.view === readSettings(`?${scene.search}`).view;
     if (atStart && scene.pitch !== undefined) {opening.pitch = scene.pitch;}
+    // With the country out to the mountains drawn, the air lets it show.
+    const openView = activeLayers([vistaLayer], settings, terrain).length > 0;
     // The first lakeshore introduces a whole set of shaders. On a known route
     // let the opening cover absorb their first draw, before the clock starts.
     const firstBank = race && course?.spots.find(spot => wantedLake(terrain, spot));
     const firstLake = wantedLake(terrain, opening) ?? (firstBank && wantedLake(terrain, firstBank));
     const lakeLoading = firstLake && workshop.build(firstLake);
-    const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
+    const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov, far: openView ? 30_000 : 2000 });
     view.setResolution(settings.pixels);
     const trees = placeWalkTrees(terrain);
     const query = new URLSearchParams(asked());
@@ -476,6 +481,7 @@ try
         return blueAir ??= plainAir(daylight, {
             heaped: clouds && cumulus(clouds, daylight, terrain.seed, view.addScreenPass),
             forest: terrain.wooded && forest ? farForest(terrain.seed, forest.near, forest.far) : undefined,
+            open: openView,
         });
     };
     const makeAir = (daylight: Daylight, name?: DaylightName): Condition["air"] =>
@@ -484,10 +490,10 @@ try
         if (name === "changing")
         {
             const { grey, clear, blue } = changingBetween;
-            return blendedAir(plainAir(grey), mistyAir(clear, terrain, view.camera, settings.shafts), blueSky(blue));
+            return blendedAir(plainAir(grey, { open: openView }), mistyAir(clear, terrain, view.camera, settings.shafts, openView), blueSky(blue));
         }
         if (daylight.cumulus) {return blueSky(daylight);}
-        return mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts) : plainAir(daylight);
+        return mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts, openView) : plainAir(daylight, { open: openView });
     };
     const conditions = createConditions(settings.light, makeAir);
     const weather = createWeather(settings.precipitation);
@@ -495,7 +501,7 @@ try
     changing.update(opening.x, opening.z, settings.time);
     const wetness = createWetness(weather.soaking(), settings.wetness);
     const surfaces = wetSurfaces(wetness, fx);
-    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, release: view.release, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, course, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [] };
+    const context: LayerContext = { cover, tiles, lakes, waterLevel, lakeShown: uniform(0), waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, release: view.release, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, course, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [] };
     if (race && active.includes(raceTeamLayer) && query.get("huskies") !== "0")
     {
         const make = await import("./husky.ts").then(module => module.loadHusky()).catch((error: unknown) =>
@@ -1089,6 +1095,7 @@ try
         setLight,
         precipitation: weather.current,
         setPrecipitation,
+        vista: context.vista,
         quality: quality.level,
         setQuality,
         setPuddles,

@@ -7,6 +7,9 @@ import type { Quality } from "./quality.ts";
 // neither the view from the road nor its reflection needs a camera-relative skirt. Bearings
 // follow the road convention, clockwise from north. Low skips alternate spokes and rows.
 
+/** The foot of the near front: metres from the first lake, and below its level. */
+export const ridgeFoot = { radius: 3800, depth: 150 } as const;
+
 /** Rows from foot to crest in world metres. Each row wraps back to its first vertex at the landmark. */
 export interface Ridge
 {
@@ -39,7 +42,7 @@ function saddle(degrees: number): number
 
 function ridge(noise: Noise2, columns: number, rows: number, far: boolean): Ridge
 {
-    const foot = far ? 6500 : 3800;
+    const foot = far ? 6500 : ridgeFoot.radius;
     const crest = far ? 16_000 : 7200;
     const count = columns * (rows + 1);
     const positions = new Float32Array(count * 3);
@@ -71,7 +74,7 @@ function ridge(noise: Noise2, columns: number, rows: number, far: boolean): Ridg
             const t = j / rows;
             const radius = foot + (crest - foot) * t;
             const gully = lowerChannel + (upperChannel - lowerChannel) * smoothstep(0.25, 0.9, t);
-            const height = -150 + (summit + 150) * t ** (1.6 + 0.65 * gully + 0.3 * valley);
+            const height = -ridgeFoot.depth + (summit + ridgeFoot.depth) * t ** (1.6 + 0.65 * gully + 0.3 * valley);
             const v = j * columns + i;
             positions.set([lake.x + radius * x, height, lake.z + radius * z], 3 * v);
             // Sheltered channels keep snow below the regional snow line. Steep walls

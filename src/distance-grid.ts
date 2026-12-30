@@ -1,9 +1,10 @@
+import { smoothstep } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
 
 // The country between the detailed tiles and the mountains, as one coarse mesh around the eye.
 //
-// Four nested squares double their spacing and their reach, from 4 m around the hole that the tiles
-// fill to 32 m at two kilometres. The middle moves in steps of the widest spacing, so every vertex
+// Four nested squares double their spacing and their reach, from 4 m around the eye to
+// 32 m at two kilometres. The middle moves in steps of the widest spacing, so every vertex
 // stays on a fixed world lattice and a step resamples only what came into a ring. The layout never
 // changes: indices are built once, and every step refills buffers of the same size.
 //
@@ -18,8 +19,6 @@ const cells = 64;
 export const gridStep = 32;
 /** Metres from the middle to the outer edge. */
 export const gridReach = cells * gridStep;
-/** Cells wholly inside this circle are left out. Up to 23 m off the eye, it stays inside the tiles' 170 m. */
-export const gridHole = 144;
 /** The most vertices the layout may take, so that 16-bit indices reach them all. */
 export const vertexLimit = 65_536;
 // Slopes are measured this far to either side at every spacing. That smooths over the hummocks,
@@ -78,7 +77,7 @@ function layOut()
             {
                 const farX = Math.max(-x, x + step);
                 const farZ = Math.max(-z, z + step);
-                if (step === finest ? Math.hypot(farX, farZ) <= gridHole : Math.max(farX, farZ) <= reach / 2) {continue;}
+                if (step > finest && Math.max(farX, farZ) <= reach / 2) {continue;}
                 const corners = [[x, z], [x, z + step], [x + step, z + step], [x + step, z]] as const;
                 const at = (n: number): number => vertex(...corners[n % 4] ?? corners[0]);
                 // Beside a finer square one edge has a vertex halfway. Fan out from it, so no edge is left open.
@@ -110,6 +109,51 @@ function drawn(terrain: Terrain, x: number, z: number)
     const { height, shore, road } = terrain.surface(x, z);
     const { level } = terrain.lakeAt(x, z);
     return { height: shore < 0 ? level : height, shore, level, road };
+}
+
+/** The land that the grid leaves open before the foot of the mountains, once and for all: a disc of `spacing` metres around the first lake, sinking to `depth` metres below the sea at `foot`. */
+export function outerCountry(terrain: Terrain, foot: number, depth: number)
+{
+    const spacing = 64;
+    const { home } = terrain;
+    const middle = { x: Math.round(home.x / spacing) * spacing, z: Math.round(home.z / spacing) * spacing };
+    const half = Math.ceil(foot / spacing) + 1;
+    const side = 2 * half + 1;
+    const positions = new Float32Array(side * side * 3);
+    const normals = new Float32Array(positions.length);
+    const surface = new Float32Array(positions.length);
+    const away = (i: number, j: number) => Math.hypot(i - half, j - half) * spacing;
+    const heightAt = (i: number, j: number) => positions[3 * (j * side + i) + 1] ?? 0;
+    for (let j = 0; j < side; j++)
+    {
+        for (let i = 0; i < side; i++)
+        {
+            const x = middle.x + (i - half) * spacing;
+            const z = middle.z + (j - half) * spacing;
+            const { height, shore, level } = drawn(terrain, x, z);
+            const down = smoothstep(0.68 * foot, foot, away(i, j));
+            const v = 3 * (j * side + i);
+            positions.set([x, height + (-depth - height) * down, z], v);
+            // At this spacing the road is too narrow to show.
+            surface.set([0, shore, level], v);
+        }
+    }
+    const indices: number[] = [];
+    for (let j = 0; j < side; j++)
+    {
+        for (let i = 0; i < side; i++)
+        {
+            const v = j * side + i;
+            const slope = (di: number, dj: number) => (heightAt(Math.max(i - di, 0), Math.max(j - dj, 0)) - heightAt(Math.min(i + di, side - 1), Math.min(j + dj, side - 1))) / (2 * spacing);
+            const dx = slope(1, 0);
+            const dz = slope(0, 1);
+            const length = Math.hypot(dx, 1, dz);
+            normals.set([dx / length, 1 / length, dz / length], 3 * v);
+            if (i === side - 1 || j === side - 1 || away(i + 0.5, j + 0.5) > foot + spacing) {continue;}
+            indices.push(v, v + side, v + side + 1, v, v + side + 1, v + 1);
+        }
+    }
+    return { positions, normals, surface, indices: Uint16Array.from(indices) };
 }
 
 /** The coarse landscape of a terrain. `sample` fills it for one middle and takes over what an earlier step already holds. */

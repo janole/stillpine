@@ -122,7 +122,7 @@ export function highlandTerrain(seed: number, bed: BedProfile): Terrain
         walk: { start: 1050, end: 1100 },
         road: { start: 0, end: length },
         stations,
-        lakes: [home], home, lakeAt: () => home, shore: home.shore, shelfWidth: home.shelfWidth,
+        lakes: [home], home, lakeAt: () => home, lakeSight: 900, shore: home.shore, shelfWidth: home.shelfWidth,
         landmarks: highlandLandmarks,
         clearing: highlandPlaces.camp, clearCut: () => false, bog: () => 0,
         core: { x: 0, z: 816, radius: 102 },

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { distanceGrid, gridHole, gridMiddle, gridReach, gridStep, vertexLimit } from "../src/distance-grid.ts";
+import { distanceGrid, gridMiddle, gridReach, gridStep, outerCountry, vertexLimit } from "../src/distance-grid.ts";
+import { ridgeFoot } from "../src/highland-ridges.ts";
 import { highlandPlaces, highlandRoad } from "../src/highland-road.ts";
 import { radiusAlong } from "../src/lakes.ts";
 import { createWorld } from "../src/world.ts";
@@ -62,7 +63,7 @@ function spacingAt(middle, x, z)
     return [4, 8, 16, 32].find(spacing => Math.max(Math.abs(x - middle.x), Math.abs(z - middle.z)) < 64 * spacing);
 }
 
-test("the triangles close every gap between the hole and the outer edge, within 16-bit indices", () =>
+test("the triangles close every gap out to the outer edge, within 16-bit indices", () =>
 {
     assert.ok(count <= vertexLimit && vertexLimit <= 65_536);
     assert.equal(new Set(indices).size, count);
@@ -84,30 +85,20 @@ test("the triangles close every gap between the hole and the outer edge, within 
             sides.set(at(from, to), [from, to]);
         }
     }
-    // An edge without a partner lies on the outer square or around the hole. The hole's edges enclose what is missing.
-    let hole = 0;
+    // Only the outer square has edges without a partner.
     for (const [from, to] of sides.values())
     {
         if (sides.has(at(to, from))) {continue;}
         const [ax, az] = place(samples, from);
         const [bx, bz] = place(samples, to);
         const outside = [ax, bx].every(x => Math.abs(x) === gridReach) || [az, bz].every(z => Math.abs(z) === gridReach);
-        if (outside) {continue;}
-        for (const [x, z] of [[ax, az], [bx, bz]])
-        {
-            const reach = Math.hypot(x, z);
-            assert.ok(reach <= gridHole && reach > gridHole - 9, `open edge ${reach} m from the middle`);
-        }
-        hole += (ax * bz - bx * az) / 2;
+        assert.ok(outside, `open edge at ${ax}, ${az}`);
     }
-    assert.equal(area + Math.abs(hole), (2 * gridReach) ** 2);
+    assert.equal(area, (2 * gridReach) ** 2);
 });
 
-test("from anywhere around a middle the tiles cover the hole and the grid starts about 130 m away", () =>
+test("the middle stays within half a step of the eye on its lattice", () =>
 {
-    const farthest = gridStep / 2 * Math.SQRT2;
-    assert.ok(gridHole + farthest < horizon);
-    assert.ok(gridHole - 9 - farthest > 110);
     for (const [x, z] of [[0, 0], [15.9, -15.9], [-0.1, -16.1], [-1999, 1755], [1371, -13]])
     {
         const middle = gridMiddle(x, z);
@@ -122,7 +113,7 @@ test("from anywhere around a middle the tiles cover the hole and the grid starts
 
 for (const world of worlds)
 {
-    test(`seed ${world.seed} takes its heights from the terrain and joins the tiles at the inner edge`, () =>
+    test(`seed ${world.seed} takes its heights from the terrain and stays close to the tiles`, () =>
     {
         const own = distanceGrid(world);
         // Away from the resident square, with tiles all around. The north-west has only negative coordinates.
@@ -144,7 +135,7 @@ for (const world of worlds)
                 assert.ok(surface[3 * i] >= 0 && surface[3 * i] <= 1);
                 const [nx, ny, nz] = normals.subarray(3 * i, 3 * i + 3);
                 assert.ok(ny > 0 && Math.abs(Math.hypot(nx, ny, nz) - 1) < 1e-6);
-                if (Math.hypot(x - middle.x, z - middle.z) > gridHole + 4) {continue;}
+                if (Math.hypot(x - middle.x, z - middle.z) > 148) {continue;}
 
                 // Where both are drawn, the vertex lies on a tile's and the ground between them stays close.
                 const tile = tileAt(world, x, z);
@@ -232,7 +223,7 @@ test("water lies flat at its level and its bank follows the outline in every rin
 test("both arms of a switchback keep their gravel and height, and nothing fills the ground between them", () =>
 {
     const { at: road } = highlandRoad();
-    const { middle, positions, surface } = hairpins;
+    const { positions, surface } = hairpins;
     const height = reader(hairpins, positions, 1);
     const gravel = reader(hairpins, surface, 0);
     const [from, to] = [3400, 4900];
@@ -241,7 +232,6 @@ test("both arms of a switchback keep their gravel and height, and nothing fills 
     for (let along = from; along <= to; along += 5)
     {
         const { x, z } = road(along);
-        if (Math.hypot(x - middle.x, z - middle.z) < gridHole + 6) {continue;}
         seen++;
         worst = Math.max(worst, Math.abs(height(x, z) - terrain.roadPoint(along).y));
         assert.ok(gravel(x, z) > 0.05, `the gravel breaks off at ${along} m`);
@@ -273,4 +263,28 @@ test("both arms of a switchback keep their gravel and height, and nothing fills 
         assert.ok(expected > 3000 && Math.abs(area / expected - 1) < 0.03, `${area} m² for ${expected}`);
         assert.equal(clear, 0);
     }
+});
+
+test("the outer land reaches the foot of the mountains and ends below it", () =>
+{
+    const depth = ridgeFoot.depth + 10;
+    const outer = outerCountry(terrain, ridgeFoot.radius, depth);
+    const { x: homeX, z: homeZ } = terrain.home;
+    const vertices = outer.positions.length / 3;
+    assert.ok(vertices <= vertexLimit);
+    const used = new Set(outer.indices);
+    let reach = 0;
+    for (const i of used)
+    {
+        const [x, y, z] = outer.positions.subarray(3 * i, 3 * i + 3);
+        const away = Math.hypot(x - homeX, z - homeZ);
+        reach = Math.max(reach, away);
+        if (away > ridgeFoot.radius + 64) {assert.ok(Math.abs(y + depth) < 1e-3, `${y} at ${away}`);}
+        assert.ok(outer.normals[3 * i + 1] > 0);
+    }
+    assert.ok(reach > ridgeFoot.radius);
+    // It takes over from the nearer grid on the land the grid itself would show.
+    const at = Array.from({ length: vertices }, (_, i) => i).find(i => outer.positions[3 * i] === 1024 && outer.positions[3 * i + 2] === -512);
+    const { height } = terrain.surface(1024, -512);
+    assert.ok(Math.abs(outer.positions[3 * at + 1] - height) < 1e-3);
 });
