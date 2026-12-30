@@ -2,40 +2,71 @@ import { attribute, cameraPosition, color, cross, mix, modelWorldMatrixInverse, 
 import type { Object3D } from "three/webgpu";
 import { Bone, BufferAttribute, BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, Skeleton, SkinnedMesh, SphereGeometry, Vector3 } from "three/webgpu";
 
-import type { Coat } from "./husky-coat.ts";
+import type { Coat, Growth, Strands } from "./husky-coat.ts";
 import { growCoat, skinColours } from "./husky-coat.ts";
+import { huskyHarness } from "./husky-harness.ts";
 import type { BonePlace, JointName } from "./husky-rig.ts";
 import { boneNumber, bones, joints } from "./husky-rig.ts";
 import type { Skin } from "./husky-shape.ts";
 import { huskySkins } from "./husky-shape.ts";
 import { isoSurface } from "./iso-surface.ts";
 
-// The study husky as three.js objects: skins and strands on one skeleton, with eyes, lids, nose,
-// tongue and whiskers riding on its bones. Everything is made here from numbers; nothing is loaded.
+// The husky as three.js objects: skins and strands on one skeleton, with eyes, lids, nose,
+// tongue and whiskers riding on its bones. Several dogs share all shapes and differ in their colours. Everything is made here from numbers; nothing is loaded.
+
+/** What tells one dog from another: its coat, the colour of its left and right eye, and its nose. */
+export interface Look { coat: Coat; eyes: readonly [string, string]; nose?: string }
+
+/** How much of it is made: strands, and how coarse the skins are. The race dogs wear a harness and leave out the whiskers. */
+export interface Build extends Omit<Growth, "pressed"> { coarse?: number; racing?: boolean }
 
 /** One dog. Its group stands on the ground, nose towards -z. */
-export interface StudyDog
+export interface HuskyModel
 {
     group: Group;
-    strands: number;
+    /** Draws at least this share of the strands grown, each that much wider, and returns how many. */
+    thin: (share: number) => number;
     /** Puts every bone in place. `lids` is 0 for open eyes; `sway` is where loose fur swings, in metres, `tongue` how far that hangs out. */
     pose: (places: readonly BonePlace[], lids: number, sway: Vector3, tongue: number) => void;
 }
 
-function skinGeometry(skin: Skin, coat: Coat): BufferGeometry
+/** A surface with bones, but no colours yet. */
+function boned({ positions, normals, bones: own, weights, indices }: Pick<Skin, "positions" | "normals" | "bones" | "weights" | "indices">): BufferGeometry
 {
     const made = new BufferGeometry();
-    made.setAttribute("position", new BufferAttribute(skin.positions, 3));
-    made.setAttribute("normal", new BufferAttribute(skin.normals, 3));
-    made.setAttribute("color", new BufferAttribute(skinColours(skin, coat), 3));
-    made.setAttribute("skinIndex", new BufferAttribute(skin.bones, 4));
-    made.setAttribute("skinWeight", new BufferAttribute(skin.weights, 4));
-    made.setIndex(skin.indices);
+    made.setAttribute("position", new BufferAttribute(positions, 3));
+    made.setAttribute("normal", new BufferAttribute(normals, 3));
+    made.setAttribute("skinIndex", new BufferAttribute(own, 4));
+    made.setAttribute("skinWeight", new BufferAttribute(weights, 4));
+    made.setIndex(indices);
+    return made;
+}
+
+function furGeometry(strands: Strands): BufferGeometry
+{
+    const made = new BufferGeometry();
+    made.setAttribute("position", new BufferAttribute(strands.positions, 3));
+    made.setAttribute("normal", new BufferAttribute(strands.normals, 4, true));
+    made.setAttribute("tangent", new BufferAttribute(strands.tangents, 4, true));
+    made.setAttribute("ribbon", new BufferAttribute(strands.ribbon, 4));
+    made.setAttribute("skinIndex", new BufferAttribute(strands.bones, 4));
+    made.setAttribute("skinWeight", new BufferAttribute(strands.weights, 4, true));
+    made.setIndex(new BufferAttribute(strands.indices, 1));
+    return made;
+}
+
+/** The same surface in another dog's colours. The buffers are shared. */
+function painted(shape: BufferGeometry, name: string, colours: BufferAttribute): BufferGeometry
+{
+    const made = new BufferGeometry();
+    for (const [key, attribute] of Object.entries(shape.attributes)) {made.setAttribute(key, attribute);}
+    made.setAttribute(name, colours);
+    made.setIndex(shape.index);
     return made;
 }
 
 /** Fur turned to the eye, so that every strand shows its width. */
-function furMaterial(sway: ReturnType<typeof uniform<"vec3", Vector3>>): MeshStandardNodeMaterial
+function furMaterial(sway: ReturnType<typeof uniform<"vec3", Vector3>>, wider: ReturnType<typeof uniform<"float", number>>): MeshStandardNodeMaterial
 {
     const material = new MeshStandardNodeMaterial({ roughness: 0.72, metalness: 0 });
     const ribbon = attribute<"vec4">("ribbon", "vec4");
@@ -44,7 +75,7 @@ function furMaterial(sway: ReturnType<typeof uniform<"vec3", Vector3>>): MeshSta
     const centre = positionLocal.add(sway.mul(ribbon.z.mul(along).mul(along)));
     const eye = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz;
     const across = normalize(cross(tangentLocal, eye.sub(centre)));
-    material.positionNode = centre.add(across.mul(ribbon.x.mul(ribbon.w).mul(0.001)));
+    material.positionNode = centre.add(across.mul(ribbon.x.mul(ribbon.w).mul(wider).mul(0.001)));
     material.colorNode = shade.xyz.mul(shade.xyz);
     return material;
 }
@@ -63,8 +94,24 @@ function eyeMaterial(iris: string): MeshPhysicalNodeMaterial
     return material;
 }
 
-/** Makes a dog. `density` thins the coat out. */
-export function createStudyDog(coat: Coat, density: number, iris = "#8fc7e8"): StudyDog
+/** Makes one dog for each look. */
+export function createHuskies(looks: readonly Look[], { coarse = 1, racing = false, ...growth }: Build): HuskyModel[]
+{
+    const skins = Object.values(huskySkins(coarse));
+    const harness = racing ? huskyHarness() : undefined;
+    const strands = growCoat(skins, looks.map(({ coat }) => coat), { ...growth, pressed: harness?.pressed });
+    const fur = furGeometry(strands);
+    const bare = skins.map(skin => ({ skin, shape: boned(skin) }));
+    const webbing = harness && painted(boned(harness.webbing), "color", new BufferAttribute(harness.webbing.colours, 3));
+    return looks.map((look, i) => assemble(look, {
+        skins: bare.map(({ skin, shape }) => painted(shape, "color", new BufferAttribute(skinColours(skin, look.coat), 3))),
+        fur: painted(fur, "shade", new BufferAttribute(strands.colours[i] ?? new Uint8Array(), 4, true)),
+        sown: strands.sown, webbing, whiskers: !racing,
+    }));
+}
+
+/** Hangs the surfaces of one dog on its own skeleton and gives it a face. */
+function assemble({ eyes, nose: noseColour = "#121114" }: Look, { skins, fur, sown, webbing, whiskers }: { skins: BufferGeometry[]; fur: BufferGeometry; sown: readonly number[]; webbing?: BufferGeometry; whiskers: boolean }): HuskyModel
 {
     const group = new Group();
     const list = bones.map(({ name, at }) =>
@@ -87,30 +134,21 @@ export function createStudyDog(coat: Coat, density: number, iris = "#8fc7e8"): S
         mesh.bind(skeleton, new Matrix4());
     };
 
-    const skins = huskySkins();
     const hide = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7 });
-    for (const skin of Object.values(skins)) {dress(skinGeometry(skin, coat), hide, true);}
+    for (const skin of skins) {dress(skin, hide, true);}
+    if (webbing) {dress(webbing, new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.75 }), false);}
 
-    const strands = growCoat(Object.values(skins), coat, density, 5);
-    const fur = new BufferGeometry();
-    fur.setAttribute("position", new BufferAttribute(strands.positions, 3));
-    fur.setAttribute("normal", new BufferAttribute(strands.normals, 4, true));
-    fur.setAttribute("tangent", new BufferAttribute(strands.tangents, 4, true));
-    fur.setAttribute("shade", new BufferAttribute(strands.colours, 4, true));
-    fur.setAttribute("ribbon", new BufferAttribute(strands.ribbon, 4));
-    fur.setAttribute("skinIndex", new BufferAttribute(strands.bones, 4));
-    fur.setAttribute("skinWeight", new BufferAttribute(strands.weights, 4, true));
-    fur.setIndex(new BufferAttribute(strands.indices, 1));
     const sway = uniform(new Vector3());
-    dress(fur, furMaterial(sway), false);
+    const wider = uniform(1);
+    dress(fur, furMaterial(sway, wider), false);
 
-    const wet = new MeshPhysicalNodeMaterial({ color: "#121114", roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25 });
+    const wet = new MeshPhysicalNodeMaterial({ color: noseColour, roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25 });
     const lidsOf: Object3D[] = [];
     const [ex, ey, ez] = joints.eye;
     const [hx, hy, hz] = joints.head;
     for (const side of [-1, 1])
     {
-        const ball = new Mesh(new SphereGeometry(0.0158, 32, 24), eyeMaterial(iris));
+        const ball = new Mesh(new SphereGeometry(0.0158, 32, 24), eyeMaterial(eyes[side < 0 ? 0 : 1]));
         // The iris is painted round z; the eyes look ahead and a little out.
         ball.rotation.y = -side * 0.12;
         hang("eye", side, ball);
@@ -160,7 +198,7 @@ export function createStudyDog(coat: Coat, density: number, iris = "#8fc7e8"): S
     slab("lick", 0.028, 0.0138);
 
     const whisker = new MeshStandardNodeMaterial({ color: "#e9e6df", roughness: 0.5 });
-    for (const side of [-1, 1])
+    for (const side of whiskers ? [-1, 1] : [])
     {
         for (let i = 0; i < 9; i++)
         {
@@ -174,7 +212,14 @@ export function createStudyDog(coat: Coat, density: number, iris = "#8fc7e8"): S
 
     return {
         group,
-        strands: strands.count,
+        thin: share =>
+        {
+            const all = sown.at(-1) ?? 0;
+            const count = sown.find(some => some >= share * all - 1) ?? all;
+            fur.setDrawRange(0, 9 * count);
+            wider.value = Math.sqrt(all / Math.max(1, count));
+            return count;
+        },
         pose: (places, lids, swing, out) =>
         {
             for (const [i, { p, q, size }] of places.entries())

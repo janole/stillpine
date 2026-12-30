@@ -4,19 +4,34 @@ import type { Skin } from "./husky-shape.ts";
 import { lipLine } from "./husky-shape.ts";
 import { createNoise2, createRandom, smoothstep } from "./noise.ts";
 
-// The study husky's coat: what colour every place has, and one strand of fur after another, rooted
+// The husky's coat: what colour every place has, and one strand of fur after another, rooted
 // on the skins of `husky-shape.ts`. Length, lie and thickness go by body part, the pattern by
 // place: a dark saddle and cap, pale legs, belly and face. Pure and seeded.
 
 type Rgb = readonly [number, number, number];
 
-/** The colours of one dog, linear. */
-export interface Coat { dark: Rgb; mid: Rgb; pale: Rgb }
+/** The colours of one dog, linear, and what sets its pattern apart. */
+export interface Coat
+{
+    dark: Rgb;
+    mid: Rgb;
+    pale: Rgb;
+    /** Metres the saddle hangs lower than the classic one. */
+    saddle?: number;
+    /** A white patch over the withers, off to the left. */
+    patch?: boolean;
+}
 
 const linear = (hex: string): Rgb => [1, 3, 5].map(i => (Number.parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2) as unknown as Rgb;
 
 /** Grey and white, the classic. */
 export const greyCoat: Coat = { dark: linear("#34373d"), mid: linear("#868a90"), pale: linear("#f7f3ec") };
+/** Black and white, with a deep saddle. */
+export const blackCoat: Coat = { dark: linear("#17181b"), mid: linear("#4b4d53"), pale: linear("#f5f2ec"), saddle: 0.028 };
+/** Red and white. */
+export const redCoat: Coat = { dark: linear("#6e4330"), mid: linear("#ad8468"), pale: linear("#f9f0e3"), saddle: 0.008 };
+/** Silver, with a white patch at the withers. */
+export const silverCoat: Coat = { dark: linear("#70757d"), mid: linear("#aeb2b8"), pale: linear("#faf7f1"), saddle: -0.012, patch: true };
 const pink = linear("#c99a90");
 const black = linear("#17161a");
 
@@ -32,7 +47,7 @@ function innerEar(x: number, y: number, z: number): boolean
 }
 
 /** How dark the pattern is at a place, from 0, pale, to 1. */
-function darkness(x: number, y: number, z: number, bone: JointName): number
+function darkness(x: number, y: number, z: number, bone: JointName, { saddle = 0, patch }: Coat): number
 {
     const side = Math.abs(x);
     const wild = 0.016 * noise(z * 21 + 3 * Math.sign(x), y * 21) + 0.007 * noise(z * 70, y * 70 + x * 40);
@@ -60,15 +75,16 @@ function darkness(x: number, y: number, z: number, bone: JointName): number
     // The saddle hangs lower over shoulders and thighs, higher over the flanks, and up the neck's back.
     const rump = 0.035 * smoothstep(0.18, 0.29, z);
     const shoulder = 0.055 * Math.exp(-(((z + 0.13) / 0.055) ** 2));
-    const line = 0.42 - rump - shoulder;
+    const line = 0.42 - rump - shoulder - saddle;
     const nape = smoothstep(-0.012, 0.03, z + 0.185 + 0.7 * Math.max(0, y - 0.46) + wild);
-    return smoothstep(-0.028, 0.03, y - line + 1.6 * wild) * nape;
+    const white = patch ? smoothstep(0.075, 0.05, Math.hypot(x + 0.03, y - 0.55, 0.8 * (z + 0.12)) + 1.5 * wild) : 0;
+    return smoothstep(-0.028, 0.03, y - line + 1.6 * wild) * nape * (1 - white);
 }
 
 /** The coat's colour at a place on a bone. */
 function colour(coat: Coat, x: number, y: number, z: number, bone: JointName): Rgb
 {
-    const dark = darkness(x, y, z, bone);
+    const dark = darkness(x, y, z, bone, coat);
     // Pale, then grey, then nearly black along the back.
     const spine = smoothstep(0.42, 0.53, y) * smoothstep(0.09, 0.02, Math.abs(x));
     const deep = blend(coat.mid, coat.dark, Math.min(1, dark * (0.62 + 0.5 * spine + (y > 0.6 ? 0.45 : 0))));
@@ -108,13 +124,30 @@ export interface Strands
     normals: Int8Array;
     /** The way each point runs on, for turning the ribbon to the eye. */
     tangents: Int8Array;
-    colours: Uint8Array;
+    /** One set for each coat. */
+    colours: Uint8Array[];
     /** Which edge, how far along, how loose, and half the width in millimetres. */
     ribbon: Float32Array;
     bones: Uint8Array;
     weights: Uint8Array;
     indices: Uint32Array;
+    /** How many strands there are after each sowing. Every sowing covers the whole dog, so the first few make a thinner coat. */
+    sown: number[];
 }
+
+/** How a coat is grown. */
+export interface Growth
+{
+    /** Scales how many strands there are. They widen to cover the same. */
+    density: number;
+    seed: number;
+    sowings?: number;
+    /** From 0 to 1, how flat something presses the fur at a place. */
+    pressed?: (x: number, y: number, z: number) => number;
+}
+
+/** Where the fur is short, so that light reaches the skin. */
+const legs = new Set<JointName>(["upper", "fore", "wrist", "paw", "shin", "hock", "foot"]);
 
 /** Skin colour at each vertex, seen where fur is thin. Tight dark lids, lips and pads. */
 export function skinColours(skin: Skin, coat: Coat): Float32Array
@@ -127,7 +160,7 @@ export function skinColours(skin: Skin, coat: Coat): Float32Array
         const bone = bones[skin.bones[4 * i] ?? 0]?.joint ?? "chest";
         const open = skin.open[i] ?? 1;
         let c = blend(colour(coat, x, y, z, bone), pink, innerEar(x, y, z) ? 0.75 : 0);
-        const light = mix(0.55 * open, 0.85, stretched(y, z, bone));
+        const light = mix((legs.has(bone) ? 0.78 : 0.55) * open, 0.85, stretched(y, z, bone));
         c = [c[0] * light, c[1] * light, c[2] * light];
         c = blend(c, black, bald(x, y, z));
         out.set(c, 3 * i);
@@ -151,14 +184,16 @@ function bald(x: number, y: number, z: number): number
 const stretched = (y: number, z: number, bone: JointName): number =>
     bone === "shin" || bone === "thigh" ? Math.exp(-(((y - joints.shin[1] + 0.01) / 0.045) ** 2)) * smoothstep(0.265, 0.225, z) : 0;
 
-/** Grows the coat. `density` scales how many strands, and they widen to cover the same. */
-export function growCoat(skins: readonly Skin[], coat: Coat, density: number, seed: number): Strands
+/** Grows one coat of strands, coloured for each of `coats`. */
+export function growCoat(skins: readonly Skin[], coats: readonly Coat[], { density, seed, sowings = 1, pressed }: Growth): Strands
 {
     const random = createRandom(seed);
-    const [positions, normals, tangents, colours, ribbon, boneList, weightList, indices]: number[][] = [[], [], [], [], [], [], [], []];
+    const [positions, normals, tangents, ribbon, boneList, weightList, indices]: number[][] = [[], [], [], [], [], [], []];
+    const colours: number[][] = coats.map(() => []);
+    const sown: number[] = [];
     const wider = 1 / Math.sqrt(density);
     let count = 0;
-    for (const skin of skins)
+    const sow = (skin: Skin): void =>
     {
         const at = (list: Float32Array, i: number): Rgb => [list[3 * i] ?? 0, list[3 * i + 1] ?? 0, list[3 * i + 2] ?? 0];
         let owed = 0;
@@ -180,7 +215,7 @@ export function growCoat(skins: readonly Skin[], coat: Coat, density: number, se
                 lie.x += w * own.way[0]; lie.y += w * own.way[1]; lie.z += w * own.way[2];
             }
             const bone = bones[skin.bones[4 * first] ?? 0]?.joint ?? "chest";
-            owed += area * lie.many * 1000 * density * (1 + 1.6 * stretched(a[1], a[2], bone));
+            owed += area * lie.many * 1000 * density / sowings * (1 + 1.6 * stretched(a[1], a[2], bone));
             while (owed > random())
             {
                 owed--;
@@ -192,6 +227,11 @@ export function growCoat(skins: readonly Skin[], coat: Coat, density: number, se
                 strand({ p, n, bone, lie, first, skin });
             }
         }
+    };
+    for (let i = 0; i < sowings; i++)
+    {
+        for (const skin of skins) {sow(skin);}
+        sown.push(count);
     }
 
     function strand({ p, n, bone, lie, first, skin }: { p: Rgb; n: Rgb; bone: JointName; lie: { long: number; lift: number; x: number; y: number; z: number }; first: number; skin: Skin }): void
@@ -228,6 +268,11 @@ export function growCoat(skins: readonly Skin[], coat: Coat, density: number, se
         }
         // The plume opens like a bottle brush, fullest in the middle.
         if (bone.startsWith("tail")) {long *= 0.62 + 0.55 * smoothstep(0.315, 0.435, z) * smoothstep(0.695, 0.575, z);}
+        const flattened = pressed?.(x, y, z) ?? 0;
+        // Nothing shows of the fur right under a strap, but it might poke through.
+        if (flattened > 0.85) {return;}
+        long *= 1 - 0.72 * flattened;
+        lift *= 1 - 0.6 * flattened;
         // Locks: neighbours lean the same way.
         const lean = 0.34 * noise(x * 60 + z * 75, y * 75 + x * 30) + 0.16 * (random() - 0.5);
         const off = way[0] * n[0] + way[1] * n[1] + way[2] * n[2];
@@ -243,17 +288,21 @@ export function growCoat(skins: readonly Skin[], coat: Coat, density: number, se
         const half = root.map((value, i) => value + 0.5 * long * (start[i] ?? 0));
         const tip = half.map((value, i) => value + 0.5 * long * (finish[i] ?? 0));
 
-        const own = colour(coat, x, y, z, bone);
+        const loose = smoothstep(0.012, 0.08, long);
         const light = 0.86 + 0.28 * random();
         const open = 0.35 + 0.65 * (skin.open[first] ?? 1);
         // Guard hairs in the dark parts are banded: pale wool below, dark further out, some tips frosted.
-        const wool = blend(own, coat.mid, 0.35);
         const frost = random() < 0.16 ? 0.4 : 0;
-        const shades = [wool.map(value => value * 0.42 * open), own.map(value => value * light * mix(0.8, 1, open)), blend(own, coat.pale, frost).map(value => value * light)];
+        for (const [i, coat] of coats.entries())
+        {
+            const own = colour(coat, x, y, z, bone);
+            const wool = blend(own, coat.mid, 0.35);
+            const shades = [wool.map(value => value * mix(0.75, 0.42, loose) * open), own.map(value => value * light * mix(0.8, 1, open)), blend(own, coat.pale, frost).map(value => value * light)];
+            for (const point of [0, 0, 1, 1, 2]) {colours[i]?.push(...(shades[point] ?? []).map(value => Math.round(255 * Math.min(1, Math.sqrt(value)))), 255);}
+        }
         const width = 0.5 * mix(0.75, 1.55, smoothstep(0.012, 0.05, long)) * wider * (0.8 + 0.4 * random());
         const base = count * 5;
-        const loose = smoothstep(0.012, 0.08, long);
-        const add = (at: number[], going: number[], shade: number[], edge: number, t: number): void =>
+        const add = (at: number[], going: number[], edge: number, t: number): void =>
         {
             positions?.push(...at);
             const g = Math.hypot(...going) || 1;
@@ -262,7 +311,6 @@ export function growCoat(skins: readonly Skin[], coat: Coat, density: number, se
             const l = Math.hypot(...lit) || 1;
             normals?.push(...lit.map(value => Math.round(127 * value / l)), 0);
             tangents?.push(...going.map(value => Math.round(127 * value / g)), 127);
-            colours?.push(...shade.map(value => Math.round(255 * Math.min(1, Math.sqrt(value)))), 255);
             ribbon?.push(edge, t, loose, width);
             for (let j = 0; j < 4; j++)
             {
@@ -270,18 +318,18 @@ export function growCoat(skins: readonly Skin[], coat: Coat, density: number, se
                 weightList?.push(Math.round(255 * (skin.weights[4 * first + j] ?? 0)));
             }
         };
-        add(root, start, shades[0] ?? [], -1, 0);
-        add(root, start, shades[0] ?? [], 1, 0);
-        add(half, start.map((value, i) => value + (finish[i] ?? 0)), shades[1] ?? [], -0.9, 0.5);
-        add(half, start.map((value, i) => value + (finish[i] ?? 0)), shades[1] ?? [], 0.9, 0.5);
-        add(tip, finish, shades[2] ?? [], 0, 1);
+        add(root, start, -1, 0);
+        add(root, start, 1, 0);
+        add(half, start.map((value, i) => value + (finish[i] ?? 0)), -0.9, 0.5);
+        add(half, start.map((value, i) => value + (finish[i] ?? 0)), 0.9, 0.5);
+        add(tip, finish, 0, 1);
         indices?.push(base, base + 1, base + 2, base + 2, base + 1, base + 3, base + 2, base + 3, base + 4);
         count++;
     }
     return {
-        count,
+        count, sown,
         positions: new Float32Array(positions ?? []), normals: new Int8Array(normals ?? []), tangents: new Int8Array(tangents ?? []),
-        colours: new Uint8Array(colours ?? []), ribbon: new Float32Array(ribbon ?? []),
+        colours: colours.map(list => new Uint8Array(list)), ribbon: new Float32Array(ribbon ?? []),
         bones: new Uint8Array(boneList ?? []), weights: new Uint8Array(weightList ?? []), indices: new Uint32Array(indices ?? []),
     };
 }

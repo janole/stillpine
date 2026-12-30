@@ -6,17 +6,25 @@ import type { BonePlace, Frame, PawPlace } from "./husky-rig.ts";
 import { channels, pawHome, solve } from "./husky-rig.ts";
 import { createRandom, smoothstep } from "./noise.ts";
 
-// Brings the study husky to life in fixed steps, so the same moves at the same times always give the
+// Brings the husky to life in fixed steps, so the same moves at the same times always give the
 // same picture: goes over from one move to the next, holds every standing paw to its spot on the
 // ground, steps when a paw is out of place, and lets tail, ears and fur follow late. Pure.
 
-const tick = 1 / 120;
+/** Seconds in one step, at most. */
+const longest = 1 / 120;
 /** Seconds one corrective step takes, and how far off a paw may stand before it takes one. */
 const stepTime = 0.2;
 const astray = 0.012;
 
 /** Metres the hind paws work ahead of where they stand at rest. */
 const under = 0.05;
+
+/** What a dog in harness does beyond running: how hard it pulls, where it looks (radians to the left) and how far it lifts its head, both from 0 to 1. */
+export interface Bearing { effort: number; glance: number; alert: number }
+/** Where a dog that is led has got to, and what it does until it goes. */
+export interface Lead extends Place, Bearing { speed: number; idle: string }
+/** Metres a second from which a led dog goes over to each gait, and below which it leaves it again. */
+const gaits = [["walk", 0.12, 0.08], ["trot", 1.5, 1.2], ["gallop", 4.8, 4.2]] as const;
 
 /** Where the dog is on the ground. */
 export interface Place { x: number; z: number; yaw: number }
@@ -61,9 +69,13 @@ function cruise(t: number, whole: number, v0: number, v1: number): number
 }
 const still: Gait = { speed: 0, stride: 1, stance: 0.6, lands: [0.25, 0.75, 0, 0.5], lift: [0.04, 0.03] };
 
-/** One dog in motion. */
-export function createMotion(seed: number)
+/** One dog in motion. `ground` is how high the ground is at a place, level unless given. */
+export function createMotion(seed: number, ground?: (x: number, z: number) => number)
 {
+    let tick = longest;
+    /** Where it is being led, how it carries itself there, and which height its own space starts from. */
+    let lead: { from: Place & { speed: number }; to: Lead; share: number; y: number } | undefined;
+    const slope = { rise: 0, pitch: 0 };
     const random = createRandom(seed);
     const place: Place = { x: 0, z: 0, yaw: 0 };
     const paws: Paw[] = [0, 1, 2, 3].map(leg =>
@@ -91,6 +103,7 @@ export function createMotion(seed: number)
     const swing = [follower(210, 11), follower(210, 11), follower(210, 11)] as const;
     const sway = new Vector3();
     let bounce = { y: 0, speed: 0, roll: 0, rolling: 0 };
+    let posture = frame;
     let solved: { places: BonePlace[]; reach: number[] } = solve(frame, paws.map(({ now }) => now));
 
     const toDog = (x: number, z: number) =>
@@ -116,14 +129,18 @@ export function createMotion(seed: number)
         return { x: x * Math.cos(angle) + z * Math.sin(angle), z: -x * Math.sin(angle) + z * Math.cos(angle) };
     };
 
+    /** How much longer than built its strides are, when it runs faster than the gait was made for. The paws stand on the ground as far as ever; it flies further. */
+    const longer = (): number => gait.speed ? Math.max(1, speed / gait.speed) ** 0.8 : 1;
+    const stance = (): number => gait.stance / longer();
     /** Metres in a stride: while it gathers way they are shorter, not only slower. */
-    const length = (): number => gait.stride * mix(0.55, 1, Math.min(1, speed / Math.max(0.1, gait.speed)));
+    const length = (): number => gait.stride * mix(0.55, 1, Math.min(1, speed / Math.max(0.1, gait.speed))) * longer();
 
     const striding = (paw: Paw, leg: number): void =>
     {
         const at = phase - (gait.lands[leg] ?? 0);
         const own = at - Math.floor(at);
-        if (own < gait.stance)
+        const stands = stance();
+        if (own < stands)
         {
             if (paw.air !== undefined)
             {
@@ -131,9 +148,9 @@ export function createMotion(seed: number)
                 paw.trailing = false;
                 paw.spot = toGround(paw.now.x, paw.now.z + speed * tick);
             }
-            paw.now = { ...toDog(paw.spot.x, paw.spot.z), y: paw.home.y, curl: 0.55 * smoothstep(0.78, 1, own / gait.stance) };
+            paw.now = { ...toDog(paw.spot.x, paw.spot.z), y: paw.home.y, curl: 0.55 * smoothstep(0.78, 1, own / stands) };
             // The heel leaves the ground before the toes.
-            paw.now.y += 0.012 * smoothstep(0.78, 1, own / gait.stance);
+            paw.now.y += 0.012 * smoothstep(0.78, 1, own / stands);
             // One that stood too far back when the dog set off lets go early and trails until its turn.
             // So does one behind a body that has not taken up the new gait yet.
             const early = 0.06 * (1 - smoothstep(0, move.into, since));
@@ -146,18 +163,18 @@ export function createMotion(seed: number)
             }
             return;
         }
-        const along = (own - gait.stance) / (1 - gait.stance);
+        const along = (own - stands) / (1 - stands);
         if (paw.air === undefined) {paw.from = { x: paw.now.x, y: paw.now.y, z: paw.now.z };}
         paw.air = along;
         const to = landing(leg, paw.home);
         const share = smoothstep(0, 1, along);
         // It swings forwards at a steady pace. It lands moving back as fast as the ground does, so that
         // it neither stops nor snaps, and leaves with some of that. Both within what the leg can reach.
-        const ground = length() * (1 - gait.stance);
+        const passing = length() * (1 - stands);
         const swung = Math.abs(paw.from.z - to.z);
         const high = gait.lift[leg < 2 ? 0 : 1];
         paw.now = {
-            x: mix(paw.from.x, to.x, share), z: paw.from.z + cruise(along, to.z - paw.from.z, Math.min(ground, 0.35 * swung), Math.min(ground, 0.95 * swung)),
+            x: mix(paw.from.x, to.x, share), z: paw.from.z + cruise(along, to.z - paw.from.z, Math.min(passing, 0.35 * swung), Math.min(passing, 0.95 * swung)),
             y: mix(paw.from.y, paw.home.y, share) + high * Math.sin(Math.PI * along ** 0.8) ** 1.4,
             // A hind foot unfolds slowly, or the heel would whip forwards.
             curl: 0.55 * (1 - smoothstep(0, leg < 2 ? 0.3 : 0.75, along)) + (leg < 2 ? 1.2 : 0.4) * Math.sin(Math.PI * Math.min(1, along * (leg < 2 ? 1.1 : 1))) ** 2,
@@ -241,38 +258,95 @@ export function createMotion(seed: number)
         if (speed === 0) {for (const paw of paws) {paw.air = undefined;}}
         gait = to.gait;
     };
+    /** Follows the lead's place, pace and gait for one step. */
+    const follow = ({ from, to, share }: NonNullable<typeof lead>): void =>
+    {
+        const turn = Math.atan2(Math.sin(to.yaw - from.yaw), Math.cos(to.yaw - from.yaw));
+        const yaw = from.yaw + turn * share;
+        turning = (yaw - place.yaw) / tick;
+        place.x = mix(from.x, to.x, share);
+        place.z = mix(from.z, to.z, share);
+        place.yaw = yaw;
+        const [was, pace] = [speed, mix(from.speed, to.speed, share)];
+        const now = gaits.findIndex(([name]) => name === move.name);
+        let next = now;
+        while (next + 1 < gaits.length && pace > (gaits[next + 1]?.[1] ?? Infinity)) {next++;}
+        while (next >= 0 && pace < (gaits[next]?.[2] ?? 0)) {next--;}
+        const wanted = gaits[next]?.[0] ?? to.idle;
+        if (wanted !== move.name) {start(moves.find(({ name }) => name === wanted) ?? move);}
+        speed = next < 0 ? 0 : pace;
+        if (was > 0 && speed === 0) {halt();}
+    };
+    /** Comes to a stand. A paw caught in the air steps down from right there. */
+    const halt = (): void =>
+    {
+        speed = 0;
+        changed = true;
+        for (const paw of paws)
+        {
+            if (paw.air === undefined && !paw.trailing) {continue;}
+            paw.air = 0;
+            paw.from = { x: paw.now.x, y: paw.now.y, z: paw.now.z };
+        }
+    };
+    /** Bends the posture to the work in harness, and to the slope. */
+    const bear = (out: Frame, { to: { effort, glance, alert }, y }: NonNullable<typeof lead>): void =>
+    {
+        const add = (key: string, value: number): void => { out[key] = (out[key] ?? 0) + value; };
+        add("y", -0.018 * effort);
+        add("neckPitch", -0.14 * effort + 0.3 * alert);
+        add("headPitch", 0.1 * effort + 0.05 * alert);
+        add("neckYaw", 0.3 * glance);
+        add("napeYaw", 0.3 * glance);
+        add("headYaw", 0.35 * glance);
+        add("earsBack", -0.4 * alert);
+        if (!ground) {return;}
+        const height = (z: number): number =>
+        {
+            const at = toGround(0, z);
+            return ground(at.x, at.z) - y;
+        };
+        const [fore, hind] = [height(-0.19), height(0.26)];
+        // The body takes up what is sudden.
+        const soon = 1 - Math.exp(-tick / 0.06);
+        slope.rise += (hind - slope.rise) * soon;
+        slope.pitch += (Math.atan2(fore - hind, 0.45) - slope.pitch) * soon;
+        add("y", slope.rise);
+        add("pelvisPitch", slope.pitch);
+    };
+    /** The paws on the ground as it is there. */
+    const grounded = (): PawPlace[] => paws.map(({ now }) =>
+    {
+        if (!ground || !lead) {return now;}
+        const at = toGround(now.x, now.z);
+        return { ...now, y: now.y + ground(at.x, at.z) - lead.y };
+    });
+
     /** Legs at a walk would whirr at the speed of a gallop. */
     const tooFast = (to: Move): boolean => to.gait !== undefined && speed > 1.5 * to.gait.speed;
 
     const step = (): void =>
     {
         time += tick;
+        if (lead) {follow(lead);}
         if (next && !tooFast(next)) {start(next);}
         // It brakes before it settles into anything on the spot.
         since += tick * (move.gait ? 1 : 1 - 0.8 * Math.min(1, speed));
         // Getting up takes longer, so that the hind paws find their places first.
         const share = smoothstep(0, move.into + (move.gait ? 0 : 0.6 * (left.hocks ?? 0)), since);
         const to = move.at(since, phase) as Frame;
-        const wanted = (next ?? move).gait?.speed ?? 0;
-        const ease = 1 - Math.exp(-tick * (wanted ? 3.4 : 5));
-        speed += (wanted - speed) * ease;
-        turning += (((next ?? move).turning ?? 0) - turning) * ease;
-        if (!wanted && speed > 0 && speed < 0.12)
+        if (!lead)
         {
-            speed = 0;
-            changed = true;
-            // A paw caught in the air steps down from right there.
-            for (const paw of paws)
-            {
-                if (paw.air === undefined && !paw.trailing) {continue;}
-                paw.air = 0;
-                paw.from = { x: paw.now.x, y: paw.now.y, z: paw.now.z };
-            }
+            const wanted = (next ?? move).gait?.speed ?? 0;
+            const ease = 1 - Math.exp(-tick * (wanted ? 3.4 : 5));
+            speed += (wanted - speed) * ease;
+            turning += (((next ?? move).turning ?? 0) - turning) * ease;
+            if (!wanted && speed > 0 && speed < 0.12) {halt();}
+            place.yaw += turning * tick;
+            place.x -= Math.sin(place.yaw) * speed * tick;
+            place.z -= Math.cos(place.yaw) * speed * tick;
         }
         for (const key of channels) {frame[key] = mix(left[key] ?? 0, to[key] ?? 0, share);}
-        place.yaw += turning * tick;
-        place.x -= Math.sin(place.yaw) * speed * tick;
-        place.z -= Math.cos(place.yaw) * speed * tick;
         phase = (phase + speed * tick / length()) % 1;
         for (const [leg, paw] of paws.entries())
         {
@@ -287,6 +361,7 @@ export function createMotion(seed: number)
 
         const out = { ...frame };
         alive(out);
+        if (lead) {bear(out, lead);}
         // The body's own jolts swing what hangs loose.
         const y = (out.y ?? 0) + 0.12 * ((out.pelvisPitch ?? 0) + (out.loinPitch ?? 0));
         const roll = (out.pelvisRoll ?? 0) + (out.loinRoll ?? 0) + (out.chestRoll ?? 0);
@@ -298,7 +373,7 @@ export function createMotion(seed: number)
         out.tailYaw = tailYaw(out.tailYaw ?? 0, tick);
         out.tailLift = tailLift((out.tailLift ?? 0) - 0.006 * jolt, tick);
         out.earsBack = Math.max(0, ears((out.earsBack ?? 0) + 0.006 * jolt, tick));
-        solved = solve(out, paws.map(({ now }) => now));
+        posture = out;
         lids = out.lids ?? 0;
         tongue = out.tongue ?? 0;
     };
@@ -321,11 +396,40 @@ export function createMotion(seed: number)
         advance: (seconds: number): void =>
         {
             rest += seconds;
+            if (rest < tick - 1e-9) {return;}
             while (rest >= tick - 1e-9)
             {
                 rest -= tick;
                 step();
             }
+            solved = solve(posture, grounded());
+        },
+        /** Goes along with something else that decides where it is, `seconds` after the last call: at `to` on a ground whose height there is `y`. */
+        lead: (to: Lead, y: number, seconds: number): void =>
+        {
+            // Put somewhere else, it has been running there for a moment already.
+            const far = !lead || seconds > 1 || Math.hypot(to.x - place.x, to.z - place.z) > 0.3 + 1.5 * seconds * Math.max(to.speed, lead.to.speed);
+            if (!far && seconds <= 0) {return;}
+            const lasting = far ? 1 : seconds;
+            if (far)
+            {
+                Object.assign(place, { x: to.x + Math.sin(to.yaw) * to.speed * lasting, z: to.z + Math.cos(to.yaw) * to.speed * lasting, yaw: to.yaw });
+                speed = to.speed;
+                for (const paw of paws)
+                {
+                    Object.assign(paw, { air: undefined, trailing: false, spot: toGround(paw.home.x, paw.home.z), ease: { x: 0, y: 0, z: 0, curl: 0 }, now: { x: paw.home.x, y: paw.home.y, z: paw.home.z, curl: 0 } });
+                }
+            }
+            const from = { ...place, speed: far ? to.speed : lead?.to.speed ?? 0 };
+            // Equal steps that end exactly at the frame, or the paws would jitter over the ground.
+            const steps = Math.ceil(lasting / longest - 1e-6);
+            tick = lasting / steps;
+            for (let i = 1; i <= steps; i++)
+            {
+                lead = { from, to, share: i / steps, y };
+                step();
+            }
+            solved = solve(posture, grounded());
         },
         state: () => ({ move: (next ?? move).name, time, since, phase, speed, lids, tongue, sway, places: solved.places, reach: solved.reach, paws: paws.map(({ now, air, trailing }) => ({ ...now, planted: air === undefined && !trailing, ground: toGround(now.x, now.z) })) }),
     };

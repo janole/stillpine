@@ -4,7 +4,7 @@ import type { Field, Grid } from "./iso-surface.ts";
 import { isoSurface } from "./iso-surface.ts";
 import { smoothstep } from "./noise.ts";
 
-// The study husky under its coat: trunk with legs and tail, head with ears, and lower jaw, each one
+// The husky under its coat: trunk with legs and tail, head with ears, and lower jaw, each one
 // closed surface melted from round pieces, and which bones every point follows. The coat hides where
 // head and trunk overlap. The body is slimmer than the dog, as the fur adds a few centimetres.
 
@@ -211,6 +211,14 @@ function headWeights(x: number, y: number): Map<number, number>
     return into;
 }
 
+/** The four bones that matter most, their shares adding up to 1. */
+export function strongest(shares: Map<number, number>): [bone: number, share: number][]
+{
+    const four = [...shares].sort((a, b) => b[1] - a[1]).slice(0, 4);
+    const total = four.reduce((sum, [, w]) => sum + w, 0) || 1;
+    return four.map(([bone, w]) => [bone, w / total]);
+}
+
 /** Shapes a field into a skin with bones. */
 function skin(field: Field, grid: Grid, weigh: (x: number, y: number, z: number) => Map<number, number>, sky: Field): Skin
 {
@@ -232,12 +240,10 @@ function skin(field: Field, grid: Grid, weigh: (x: number, y: number, z: number)
         let open = 1;
         for (const far of [0.03, 0.07, 0.12]) {open = Math.min(open, 0.25 + 0.75 * Math.max(0, sky(x + nx * far, y + ny * far, z + nz * far) / far));}
         made.open[i] = open;
-        const four = [...weigh(x, y, z)].sort((a, b) => b[1] - a[1]).slice(0, 4);
-        const total = four.reduce((sum, [, w]) => sum + w, 0) || 1;
-        for (const [j, [bone, w]] of four.entries())
+        for (const [j, [bone, w]] of strongest(weigh(x, y, z)).entries())
         {
             made.bones[4 * i + j] = bone;
-            made.weights[4 * i + j] = w / total;
+            made.weights[4 * i + j] = w;
         }
     }
     return made;
@@ -246,13 +252,13 @@ function skin(field: Field, grid: Grid, weigh: (x: number, y: number, z: number)
 const grid = (low: Vec, high: Vec, cell: number): Grid =>
     ({ low, cell, count: [0, 1, 2].map(i => Math.ceil(((high[i] ?? 0) - (low[i] ?? 0)) / cell) + 1) as [number, number, number] });
 
-/** The three skins of the dog. */
-export function huskySkins(): Record<"body" | "head" | "jaw", Skin>
+/** The three skins of the dog. `coarse` makes their triangles that much larger, for a dog seen from further away. */
+export function huskySkins(coarse = 1): Record<"body" | "head" | "jaw", Skin>
 {
     const whole: Field = (x, y, z) => Math.min(bodyField(x, y, z), headField(x, y, z));
     return {
-        body: skin(bodyField, grid([-0.15, -0.012, -0.38], [0.15, 0.76, 0.66], 0.0052), bodyWeights, whole),
-        head: skin(headField, grid([-0.12, 0.55, -0.52], [0.12, 0.87, -0.18], 0.0031), headWeights, whole),
-        jaw: skin(jawField, grid([-0.05, 0.615, -0.48], [0.05, 0.67, -0.32], 0.0028), () => new Map([[boneNumber("jaw", 0), 1]]), whole),
+        body: skin(bodyField, grid([-0.15, -0.012, -0.38], [0.15, 0.76, 0.66], 0.0052 * coarse), bodyWeights, whole),
+        head: skin(headField, grid([-0.12, 0.55, -0.52], [0.12, 0.87, -0.18], 0.0031 * coarse), headWeights, whole),
+        jaw: skin(jawField, grid([-0.05, 0.615, -0.48], [0.05, 0.67, -0.32], 0.0028 * coarse), () => new Map([[boneNumber("jaw", 0), 1]]), whole),
     };
 }

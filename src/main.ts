@@ -249,7 +249,7 @@ interface CheckHandle
         state: () => RaceState & { view: RaceView; caption: string | null };
         view: (view: RaceView) => void;
         step: (seconds: number) => void;
-        huskies: () => { count: number; tufts: boolean };
+        huskies: () => { strands: number };
     };
     /** What the dashboard and full maps last drew, and the base map's build time. */
     map?: WorldMap["state"];
@@ -502,14 +502,10 @@ try
     const wetness = createWetness(weather.soaking(), settings.wetness);
     const surfaces = wetSurfaces(wetness, fx);
     const context: LayerContext = { cover, tiles, lakes, waterLevel, lakeShown: uniform(0), waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, release: view.release, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, course, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [] };
-    if (race && active.includes(raceTeamLayer) && query.get("huskies") !== "0")
+    if (race && active.includes(raceTeamLayer))
     {
-        const make = await import("./husky.ts").then(module => module.loadHusky()).catch((error: unknown) =>
-        {
-            console.warn("Using the trial dogs", error);
-            return undefined;
-        });
-        if (make) {context.huskies = { make, four: query.get("huskies") === "4", fur: query.get("tufts") !== "off", count: 0, tufts: false };}
+        const { createTeamDogs } = await import("./race-husky.ts");
+        context.huskies = { make: createTeamDogs, fur: Math.max(0, Math.min(1, Number(query.get("fur") ?? 1) || 0)), strands: 0 };
     }
     const stand: Trunk[] = trees.map(tree => ({ id: tree.id, x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunkList = createTrunkList(edits);
@@ -947,9 +943,9 @@ try
     const raceFrame = (): LayerFrame["race"] =>
     {
         if (!race) {return undefined;}
-        const { team, countdown } = race.state();
+        const { team, phase } = race.state();
         // From anywhere else the driver shows, too.
-        return { pose: race.pose(), team, countdown, view: mode === "race" ? raceView : "chase", wanted: course?.junctions[team.heard.junction]?.call };
+        return { pose: race.pose(), team, ready: phase !== "ready", view: mode === "race" ? raceView : "chase", wanted: course?.junctions[team.heard.junction]?.call };
     };
     /** Poses everything for the next frame, `step` seconds after the last. */
     const placeFrame = (step = 0): void =>
@@ -1052,7 +1048,7 @@ try
             restart: () => { raceAgain(race.restart); },
             state: () => ({ ...race.state(), view: raceView, caption: racePanel?.caption() ?? null }),
             view: next => { raceView = next; },
-            huskies: () => ({ count: context.huskies?.count ?? 0, tufts: context.huskies?.tufts ?? false }),
+            huskies: () => ({ strands: context.huskies?.strands ?? 0 }),
             step: seconds =>
             {
                 if (!paused || !Number.isFinite(seconds) || seconds <= 0 || seconds > 360) {return;}
