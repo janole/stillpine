@@ -6,10 +6,15 @@ import type { Terrain } from "./terrain.ts";
 // above. On the runners the view leans with the sled and turns towards the team, so the leaders
 // stay in sight as they go round a corner first. The steady view, for reduced motion, keeps the
 // horizon level and turns and climbs more slowly. The chase view rides along the course itself,
-// which keeps it out of the trees. Pure.
+// which keeps it out of the trees, and so does the front view, just ahead of the leaders and looking
+// back at them. Pure.
 
-/** V switches between runners and chase. Side is for inspecting a stride. */
-export type RaceView = "runners" | "chase" | "side";
+/** Side is for inspecting a stride. */
+export type RaceView = "runners" | "chase" | "front" | "side";
+
+const round = ["runners", "chase", "front"] as const;
+/** The view V goes on to. */
+export const nextView = (view: RaceView): RaceView => round[(round.findIndex(name => name === view) + 1) % round.length] ?? "runners";
 
 /** An eye and where it looks, in metres and radians. */
 export interface RaceEye
@@ -35,6 +40,10 @@ export const cameraTable = {
     steadyFollow: 0.5,
     chaseBack: 8,
     chaseHeight: 3.4,
+    /** Metres ahead of the middle of the leaders, to the right of the line, and above the ground. */
+    frontAhead: 1.9,
+    frontAside: 0.65,
+    frontHeight: 1.05,
 } as const;
 
 const angle = (value: number): number => Math.atan2(Math.sin(value), Math.cos(value));
@@ -80,9 +89,22 @@ export function createRaceCamera(course: Pick<RaceCourse, "at">, ground: Pick<Te
         const [tx, ty, tz] = [(left.x + right.x) / 2, (left.y + right.y) / 2 + 0.6, (left.z + right.z) / 2];
         return { eye: [x, y, z], look: { yaw: Math.atan2(x - tx, z - tz), pitch: Math.atan2(ty - y, Math.hypot(tx - x, tz - z)) }, roll: 0 };
     };
+    const front = ({ dogs, sled }: TeamPose, distance: number): RaceEye =>
+    {
+        const [left, right, wheelLeft, wheelRight] = [dogs[0] ?? sled, dogs[1] ?? sled, dogs[2] ?? sled, dogs[3] ?? sled];
+        // The team is drawn between two steps, so go by where it is drawn, or it would judder this close.
+        const near = course.at(distance);
+        const drawn = distance - ((left.x + right.x) / 2 - near.x) * Math.sin(near.yaw) - ((left.z + right.z) / 2 - near.z) * Math.cos(near.yaw);
+        const { x: mx, z: mz, yaw } = course.at(drawn + table.frontAhead);
+        const [x, z] = [mx + Math.cos(yaw) * table.frontAside, mz - Math.sin(yaw) * table.frontAside];
+        const y = ground.height(x, z) + table.frontHeight;
+        const middle = (key: "x" | "y" | "z"): number => (left[key] + right[key] + wheelLeft[key] + wheelRight[key]) / 4;
+        const [tx, ty, tz] = [middle("x"), middle("y") + 0.4, middle("z")];
+        return { eye: [x, y, z], look: { yaw: Math.atan2(x - tx, z - tz), pitch: Math.atan2(ty - y, Math.hypot(tx - x, tz - z)) }, roll: 0 };
+    };
     return {
-        /** The view `step` seconds after the last one, the sled being `distance` metres along the course. */
-        follow: (view: RaceView, pose: TeamPose, distance: number, steady: boolean, step: number): RaceEye =>
+        /** The view `step` seconds after the last one, the sled and the leaders being this many metres along the course. */
+        follow: (view: RaceView, pose: TeamPose, along: { sled: number; lead: number }, steady: boolean, step: number): RaceEye =>
         {
             // The view on the runners goes on meanwhile, so changing back does not swing it round.
             const near = runners(pose, steady, step);
@@ -95,7 +117,8 @@ export function createRaceCamera(course: Pick<RaceCourse, "at">, ground: Pick<Te
                     roll: 0,
                 };
             }
-            return view === "chase" ? chase(pose, distance) : near;
+            if (view === "front") {return front(pose, along.lead);}
+            return view === "chase" ? chase(pose, along.sled) : near;
         },
         /** Forgets where it was, for a team that starts again elsewhere. */
         cut: (): void => { last = undefined; },

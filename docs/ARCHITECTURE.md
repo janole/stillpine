@@ -282,7 +282,7 @@ dense north road is part of the trees and their colliders.
 - `src/sled-team.ts` - pure: four dogs in two pairs, a towline that only pulls and a sled on two runners, one 60 Hz step at a time. Calls, kicks, mat and brake go in; all its numbers are in `teamTable`.
 - `src/team-clock.ts` - runs that team on the caller's clock: timed inputs take effect at the same step whatever the frame rate, and poses are interpolated between steps.
 - `src/race.ts` - pure: one timed run from the start board to the results, with the countdown, the gates passed in order, the interpolated finish and the run-out. `raceCaption` is what the panel says.
-- `src/race-camera.ts` - pure: views from the runners and behind the sled, plus a side camera for inspecting the left wheel dog.
+- `src/race-camera.ts` - pure: views from the runners, behind the sled and in front of the leaders, plus a side camera for inspecting the left wheel dog.
 - `src/race-trail.ts` - opt-in strip of packed snow over the course, with the start posts and the finish banner. It stands in until snow falls and changes nothing under it.
 - `src/race-team-layer.ts` - opt-in team, posed from the race each frame: four huskies, lines from `src/race-lines.ts`, the sled and, seen from behind, the driver.
 - `src/race-husky.ts` - loaded only with the race: leads the four dogs where the simulation has them, thins their fur by distance and places the tug lines.

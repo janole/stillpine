@@ -155,7 +155,7 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   lists yet. Enter starts the countdown; it steps in real time, and a clean run takes
   about 4:55. `stillpine.race.state()` gives the phase, clock, gates passed, the
   team, the view and the caption; `begin()` and `restart()` do what Enter and R do,
-  and `view("chase")` or `view("runners")` sets the view. `?off=trail` or `?off=team`
+  and `view("runners")`, `view("chase")` or `view("front")` sets the view. `?off=trail` or `?off=team`
   leaves one of them out.
 - **Race dogs.** `stillpine.race.huskies()` gives the strands of fur drawn: fewer for dogs
   further away and on Low, and `&fur=0.5` halves them. While paused, `step(seconds)` advances
