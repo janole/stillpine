@@ -20,6 +20,8 @@ import type { Look, View } from "./renderer.ts";
 import type { ViewName } from "./route.ts";
 import type { Scans } from "./scans.ts";
 import type { Settings } from "./settings.ts";
+import type { TeamState } from "./sled-team.ts";
+import type { Pawfall } from "./snow-spray.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
@@ -116,6 +118,12 @@ export interface LayerContext
     trailHeight?: (x: number, z: number, near: number) => number;
     /** What makes the race's dogs on a ground, the share of their fur asked for, and how many strands the last frame drew. */
     huskies?: { make: (ground: (x: number, z: number) => number) => TeamDog[]; fur: number; strands: number };
+    /** What the dogs' paws did since the last frame. The team layer fills it in. */
+    pawfalls?: readonly Pawfall[];
+    /** The snow in the air behind the team and all thrown since the start, for the checks. */
+    powder?: () => { grains: number; puffs: number; thrown: number };
+    /** Called at every step of the sled team, with the run it belongs to. Add to it while the layers are built. */
+    teamSteps: ((team: TeamState, attempt: number) => void)[];
     /** Tree footprints shared by everything that must agree with the stand. */
     trees: readonly TreeSpot[];
     /** How the drawn trunks curve, by tree, for the colliders of a felled one. The layer that draws them fills it in. */

@@ -51,6 +51,8 @@ export interface RaceState
     /** The least clear metres there were between the sled and a wheel dog. */
     closest: number;
     team: TeamState;
+    /** Seconds since "Go", which go on after the finish. */
+    clock: number;
 }
 
 /** The gates of a course in order: a split after each turn, the crossing to go straight over and the finish. */
@@ -137,8 +139,8 @@ export function createRace(course: RaceCourse, ground: Pick<Terrain, "height">)
             start();
             return true;
         },
-        /** Lets `seconds` pass with the driver doing `input`. */
-        advance: (seconds: number, input: RaceInput): void =>
+        /** Lets `seconds` pass with the driver doing `input`, and hands every step of the team to `each`. */
+        advance: (seconds: number, input: RaceInput, each?: (team: TeamState, attempt: number) => void): void =>
         {
             if (phase === "ready") {return;}
             const from = Math.max(0, time);
@@ -154,6 +156,7 @@ export function createRace(course: RaceCourse, ground: Pick<Terrain, "height">)
                 timing.move(last, now, state.steps * teamStep, teamStep);
                 last = now;
                 closest = Math.min(closest, state.clearance);
+                each?.(state, attempt);
             });
             if (phase === "running" && finish() !== undefined) {phase = "run-out";}
             if (phase === "run-out" && team.state.sled.distance - teamTable.tail > course.length + raceTable.clear) {phase = "results";}
@@ -167,6 +170,7 @@ export function createRace(course: RaceCourse, ground: Pick<Terrain, "height">)
             finish: finish(),
             remaining: Math.max(0, course.length - nose(team.state)),
             team: team.state,
+            clock: Math.max(0, time),
         }),
     };
 }
