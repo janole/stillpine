@@ -3,12 +3,13 @@ import { test } from "node:test";
 import { BoxGeometry, Mesh, MeshBasicMaterial, Scene } from "three/webgpu";
 
 import { buffersOf, createLakeBuilder } from "../src/lake-data.ts";
-import { sight, streamLakes, wantedLake } from "../src/lake-stream.ts";
+import { lakeReach, sight, streamLakes, wantedLake } from "../src/lake-stream.ts";
 import { shoreRocks } from "../src/lakebed-placement.ts";
 import { lakeApproach } from "../src/route.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { readWater } from "../src/water.ts";
 import { createWaterSampler } from "../src/water-sampler.ts";
+import { createWorld } from "../src/world.ts";
 import { buildTile, drawnHeight, tileAt, tileHeight } from "../src/world-tile.ts";
 
 // Two lakes that don't ship: a small one, and a large one with an island.
@@ -187,4 +188,13 @@ test("a lake prepared at the start of a race waits out of sight and retires norm
     assert.equal((await step(385)).name, undefined);
     assert.deepEqual(log, ["+small", "-small"]);
     assert.equal(requests.length, 0);
+});
+
+test("open country asks for a lake in time to show it from afar", () =>
+{
+    const { lakeSight } = createWorld({ name: "highland", seed: 1, bed: "shelf", dense: false });
+    const { sight: shown, dressed, ahead, behind } = lakeReach({ lakeSight });
+    assert.equal(shown, lakeSight);
+    assert.ok(dressed < shown && shown < ahead && ahead < behind);
+    assert.deepEqual(lakeReach({}), { sight, dressed: sight, ahead: 330, behind: 380 });
 });

@@ -210,3 +210,12 @@ test("only the changing light moves, and a move reaches the followers alone", ()
     conditions.move(1);
     assert.deepEqual(heard, ["watch rainy", "follow rainy undefined", "watch changing", "follow changing 0", "follow changing 1"]);
 });
+
+test("a world has the layers for its trees or those for its open view", () =>
+{
+    const layers = [{ name: "trees", needsTrees: true }, { name: "vista", needsOpenCountry: true }, { name: "road" }];
+    const names = (wooded, off = []) => activeLayers(layers, { on: [], off }, { wooded }).map(({ name }) => name);
+    assert.deepEqual(names(true), ["trees", "road"]);
+    assert.deepEqual(names(false), ["vista", "road"]);
+    assert.deepEqual(names(false, ["vista"]), ["road"]);
+});
