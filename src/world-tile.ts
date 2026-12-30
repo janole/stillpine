@@ -1,7 +1,7 @@
 import { placeDeadwood } from "./deadwood.ts";
 import type { Boulder } from "./dense-stretch.ts";
 import { boulderCircles, planStretch, stretchLength, stretchPoint, stretchReach } from "./dense-stretch.ts";
-import { moistureField } from "./floor-placement.ts";
+import { grassShare, moistureField } from "./floor-placement.ts";
 import type { GroundPoint } from "./ground-grid.ts";
 import { groundGrid } from "./ground-grid.ts";
 import { bankExposure } from "./lakebed-placement.ts";
@@ -12,6 +12,7 @@ import { windFetch } from "./shoaling.ts";
 import type { Circle, Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import { lakeOpenings, placeTrees, placeWalkTrees } from "./tree-placement.ts";
+import { placeGranite } from "./tundra-rocks.ts";
 
 // Ten tiles span the resident walk. Both sides share the last row of samples,
 // with an extra unused row and column for Jolt's even block count.
@@ -248,12 +249,25 @@ function sharedOut(terrain: Terrain)
     return parts;
 }
 
+/** The rocks standing in a tile: granite in open country, and in the forest those of the dense stretch. */
+function rocksIn(terrain: Terrain, tile: Tile): readonly Boulder[]
+{
+    return terrain.wooded ? stretchIn(terrain, tile).rocks : placeGranite(terrain, tile, span);
+}
+
+/** The rocks all over the resident walk, which the streamed tiles leave out. */
+export function walkRocks(terrain: Terrain): Boulder[]
+{
+    const { x, z, radius } = terrain.core;
+    return terrain.wooded ? [] : placeGranite(terrain, { x: x - radius, z: z - radius }, 2 * radius);
+}
+
 /** The ground that rocks cover in a tile and in reach of its edges. */
 export function rocksNear(terrain: Terrain, tile: Tile): Circle[]
 {
-    if (!terrain.dense) {return [];}
+    if (!terrain.dense && terrain.wooded) {return [];}
     return Array.from({ length: 9 }, (_, i) => tileAt(terrain, tile.x + (i % 3 - 0.5) * span, tile.z + (Math.floor(i / 3) - 0.5) * span))
-        .flatMap(beside => stretchIn(terrain, beside).rocks.flatMap(boulderCircles))
+        .flatMap(beside => rocksIn(terrain, beside).flatMap(boulderCircles))
         .filter(({ x, z }) => distanceTo(tile, x, z) < 4);
 }
 
@@ -298,13 +312,14 @@ export function buildTile(terrain: Terrain, tile: Tile, gravel = false)
     const start = performance.now();
     const grid = tile.core ? undefined : ground(terrain, tile, gravel);
     const trees = tile.core ? [] : tileTrees(terrain, tile);
-    const rocks: readonly Boulder[] = tile.core ? [] : stretchIn(terrain, tile).rocks;
+    const rocks: readonly Boulder[] = tile.core ? [] : rocksIn(terrain, tile);
     // The plants are numbered by their order, so those the stretch covers keep their place and shrink to nothing.
     const seeded = trees.filter(({ kind }) => kind !== "spruce");
-    const added = [...trees.filter(({ kind }) => kind === "spruce"), ...grid ? rocksNear(terrain, tile) : []];
+    const added = [...trees.filter(({ kind }) => kind === "spruce"), ...grid || !terrain.wooded ? rocksNear(terrain, tile) : []];
     const random = createRandom(terrain.seed + Math.imul(tile.x, 3571) + Math.imul(tile.z, 9001));
     // Pack plant roots for transfer. Thin the new grass into the walk's existing planting.
     const roots = [];
+    const cover = moistureField(terrain);
     for (let i = 0; i < span * span * 2; i++)
     {
         const x = tile.x + random() * span;
@@ -313,6 +328,7 @@ export function buildTile(terrain: Terrain, tile: Tile, gravel = false)
         if (road.edge < 0 || terrain.shore(x, z) < 1) {continue;}
         const walk = Math.hypot(road.distance, Math.max(0, -road.along, road.along - terrain.walk.end));
         if (tile.core && road.link === "bend" && random() > smoothstep(19, 30, walk)) {continue;}
+        if (!terrain.wooded && random() > grassShare(cover(x, z, terrain.shore(x, z)))) {continue;}
         if (seeded.some(tree => (tree.x - x) ** 2 + (tree.z - z) ** 2 < (tree.radius + 0.17) ** 2)) {continue;}
         const y = grid ? tileHeight(tile, grid.positions, x, z) : 0;
         const covered = added.some(circle => (circle.x - x) ** 2 + (circle.z - z) ** 2 < (circle.radius + 0.05) ** 2);

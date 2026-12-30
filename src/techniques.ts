@@ -1,4 +1,5 @@
 import type { FxChoice, Technique } from "./fx.ts";
+import type { World } from "./world.ts";
 
 // Layers read the same board through their context. Without a preset each technique draws
 // its default. `ultra` equals `high` until a technique costs more than the defaults.
@@ -201,10 +202,16 @@ export const techniques: readonly Technique[] = [
     },
 ];
 
-/** Loading the maps once makes both scan modes and the procedural comparison live. */
-export function groundTechniques(loaded: boolean, floatTargets = true): readonly Technique[]
+/** The techniques as a world draws them. Open country has its heather and grass without being asked. */
+export function worldTechniques(world: World["name"]): readonly Technique[]
 {
-    return techniques.map(t =>
+    return world === "forest" ? techniques : techniques.map(t => t.name === "plants" ? { ...t, default: "mixed" } : t);
+}
+
+/** Loading the maps once makes both scan modes and the procedural comparison live. */
+export function groundTechniques(loaded: boolean, floatTargets = true, known = techniques): readonly Technique[]
+{
+    return known.map(t =>
     {
         if (loaded && t.name === "tiling") {return { ...t, live: true };}
         if (!floatTargets && t.name === "puddles") {return { ...t, webgl: { ssr: "probe", planar: "probe" } };}
