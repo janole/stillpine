@@ -49,6 +49,16 @@ function follower(stiff: number, damping: number): (target: number, dt: number) 
 }
 
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+/** How far something has come at `t`, from 0 to 1, that turns from speed `v0` to a steady one and ends at `v1`, `whole` further on. */
+function cruise(t: number, whole: number, v0: number, v1: number): number
+{
+    const ramp = 0.24;
+    const steady = (whole - (v0 + v1) * ramp / 2) / (1 - ramp);
+    const eased = (u: number): number => u ** 3 - u ** 4 / 2;
+    if (t < ramp) {return v0 * t + (steady - v0) * ramp * eased(t / ramp);}
+    if (t > 1 - ramp) {return whole - v1 * (1 - t) - (steady - v1) * ramp * eased((1 - t) / ramp);}
+    return (v0 + steady) * ramp / 2 + steady * (t - ramp);
+}
 const still: Gait = { speed: 0, stride: 1, stance: 0.6, lands: [0.25, 0.75, 0, 0.5], lift: [0.04, 0.03] };
 
 /** One dog in motion. */
@@ -141,16 +151,16 @@ export function createMotion(seed: number)
         paw.air = along;
         const to = landing(leg, paw.home);
         const share = smoothstep(0, 1, along);
-        // It lands moving back as fast as the ground does, so that it neither stops nor snaps, and
-        // leaves with some of that. Both within what the leg can reach.
+        // It swings forwards at a steady pace. It lands moving back as fast as the ground does, so that
+        // it neither stops nor snaps, and leaves with some of that. Both within what the leg can reach.
         const ground = length() * (1 - gait.stance);
         const swung = Math.abs(paw.from.z - to.z);
-        const drift = Math.min(ground, 0.35 * swung) * along * (1 - along) ** 2 - Math.min(ground, 0.95 * swung) * along ** 2 * (1 - along);
         const high = gait.lift[leg < 2 ? 0 : 1];
         paw.now = {
-            x: mix(paw.from.x, to.x, share), z: mix(paw.from.z, to.z, share) + drift,
+            x: mix(paw.from.x, to.x, share), z: paw.from.z + cruise(along, to.z - paw.from.z, Math.min(ground, 0.35 * swung), Math.min(ground, 0.95 * swung)),
             y: mix(paw.from.y, paw.home.y, share) + high * Math.sin(Math.PI * along ** 0.8) ** 1.4,
-            curl: 0.55 * (1 - smoothstep(0, 0.3, along)) + (leg < 2 ? 1.35 : 0.95) * Math.sin(Math.PI * Math.min(1, along * 1.1)) ** 2,
+            // A hind foot unfolds slowly, or the heel would whip forwards.
+            curl: 0.55 * (1 - smoothstep(0, leg < 2 ? 0.3 : 0.75, along)) + (leg < 2 ? 1.2 : 0.4) * Math.sin(Math.PI * Math.min(1, along * (leg < 2 ? 1.1 : 1))) ** 2,
         };
     };
 

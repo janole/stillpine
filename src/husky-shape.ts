@@ -56,9 +56,9 @@ function trunkField(x: number, y: number, z: number): number
     d = melt(d, cone(p, [0.012, 0.397, -0.05], [0.018, 0.428, 0.2], 0.09, 0.07), 0.04);
     d = melt(d, egg(p, [0, 0.427, -0.07], [0.092, 0.122, 0.165]), 0.05);
     // Throat and breastbone run down to the forelegs in one line, with no ball ahead of them.
-    d = melt(d, cone(p, [0, 0.555, -0.238], [0, 0.385, -0.165], 0.07, 0.064), 0.06);
-    d = melt(d, cone(p, [0.012, 0.485, -0.16], [0.006, 0.58, -0.25], 0.08, 0.07), 0.06);
-    return melt(d, cone(p, [0, 0.58, -0.25], [0, 0.665, -0.3], 0.076, 0.066), 0.04);
+    d = melt(d, cone(p, [0, 0.555, -0.238], [0, 0.385, -0.165], 0.064, 0.064), 0.06);
+    d = melt(d, cone(p, [0.012, 0.485, -0.16], [0.006, 0.58, -0.25], 0.076, 0.063), 0.06);
+    return melt(d, cone(p, [0, 0.58, -0.25], [0, 0.665, -0.3], 0.068, 0.062), 0.04);
 }
 
 function foreleg(p: Vec): number
@@ -172,10 +172,11 @@ function along(limb: keyof typeof limbs, p: Vec, share: number, into: Map<number
         if (d < best) {best = d; where = before + t * long;}
         before += long;
     }
-    const soft = handover[limb];
     let left = 1;
     for (let i = names.length - 1; i >= 0; i--)
     {
+        // The neck bends furthest: over a short stretch its throat would fold and its mane stand off the withers.
+        const soft = names[i] === "neck" ? 0.11 : names[i] === "nape" ? 0.08 : handover[limb];
         const past = i ? smoothstep((starts[i] ?? 0) - soft, (starts[i] ?? 0) + soft, where) : 1;
         const own = left * past;
         left -= own;

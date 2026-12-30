@@ -156,7 +156,8 @@ function trotting(_t: number, phase: number): Posture
     return {
         y: -0.012 + 0.013 * wave(2 * phase - 0.12), pelvisPitch: 0.02 * wave(2 * phase),
         pelvisRoll: 0.03 * wave(phase), pelvisYaw: 0.05 * wave(phase + 0.25), loinYaw: -0.045 * wave(phase + 0.25), chestRoll: -0.03 * wave(phase), chestYaw: -0.035 * wave(phase + 0.25),
-        neckPitch: -0.12 + 0.025 * wave(2 * phase + 0.2), napePitch: -0.02, headPitch: 0.1 - 0.03 * wave(2 * phase + 0.1),
+        // The neck stretches forwards, the eyes stay on the trail.
+        neckPitch: -0.42 + 0.03 * wave(2 * phase + 0.2), napePitch: -0.16, headPitch: 0.5 - 0.03 * wave(2 * phase + 0.1),
         tailLift: 0.42, tailCurl: 0.26, tailYaw: 0.07 * wave(phase), jaw: 0.34 + 0.05 * wave(2 * phase), tongue: 0.75, earsBack: 0.14, lids: 0.08,
     };
 }
@@ -165,16 +166,18 @@ function trotting(_t: number, phase: number): Posture
 function galloping(_t: number, phase: number): Posture
 {
     const curl = wave(phase + 0.36);
+    const nod = wave(phase + 0.3);
     return {
         y: -0.024 + 0.032 * wave(phase + 0.32), z: 0.012 * curl,
         pelvisPitch: 0.08 + 0.23 * curl, loinPitch: -0.27 * curl, chestPitch: -0.09 - 0.12 * curl,
-        neckPitch: -0.24 + 0.13 * curl, napePitch: -0.1 + 0.06 * curl, headPitch: 0.31 - 0.06 * curl,
+        // Head and neck reach ahead. They dip as the hind legs swing under and rise as the body stretches.
+        neckPitch: -0.42 - 0.07 * nod, napePitch: -0.16 - 0.06 * nod, headPitch: 0.52 + 0.2 * nod,
         pelvisYaw: 0.03, chestYaw: -0.03,
         tailLift: 0.08 - 0.12 * curl, tailCurl: 0.13 + 0.05 * wave(phase + 0.1), jaw: 0.5 + 0.07 * curl, tongue: 1, earsBack: 0.62, lids: 0.12,
     };
 }
 
-const walk: Gait = { speed: 0.95, stride: 0.66, stance: 0.62, lands: [0.25, 0.75, 0, 0.5], lift: [0.05, 0.036] };
+const walk: Gait = { speed: 0.95, stride: 0.66, stance: 0.6, lands: [0.25, 0.75, 0, 0.5], lift: [0.05, 0.036] };
 const trot: Gait = { speed: 2.4, stride: 1.02, stance: 0.39, lands: [0, 0.5, 0.5, 0], lift: [0.085, 0.062] };
 const gallop: Gait = { speed: 6.4, stride: 1.95, stance: 0.235, lands: [0.42, 0.54, 0, 0.11], lift: [0.12, 0.095] };
 
