@@ -26,8 +26,8 @@ export interface Air
     update?: (time: number, eye: readonly [number, number, number]) => void;
 }
 
-/** The air of a condition without mist. */
-export function plainAir(daylight: Daylight): Air
+/** The air of a condition without mist, with `heaped` clouds, if any, in front of its sky. */
+export function plainAir(daylight: Daylight, heaped?: (direction: Node<"vec3">) => Node<"vec4">): Air
 {
     const sun = vec3(...daylight.sun.direction);
     const skyColour = Fn(([direction]: [Node<"vec3">]) =>
@@ -43,12 +43,16 @@ export function plainAir(daylight: Daylight): Air
         // Haze over the ground and the water looks level or down, where there are no clouds to work out.
         const clouds = float(0).toVar();
         const shown = smoothstep(0.02, 0.25, up);
-        If(shown.greaterThan(0), () => { clouds.assign(mx_fractal_noise_float(deck, 4, 2, 0.5).mul(shown)); });
+        if (sky.texture > 0) {If(shown.greaterThan(0), () => { clouds.assign(mx_fractal_noise_float(deck, 4, 2, 0.5).mul(shown)); });}
 
         const towardsSun = max(dot(direction, sun), 0);
         // A wide warm lift where the cloud thins, and a tighter bright patch at the break itself.
         const glow = pow(towardsSun, 6).mul(0.55).add(pow(towardsSun, 48).mul(0.9));
-        return dome.mul(float(1).add(clouds.mul(sky.texture))).add(color(...sky.glow).mul(glow));
+        const open = dome.mul(float(1).add(clouds.mul(sky.texture))).add(color(...sky.glow).mul(glow));
+        if (!heaped) {return open;}
+        const heap = heaped(direction).toVar();
+        const disc = color(...sky.glow).mul(pow(towardsSun, 3000).mul(20));
+        return open.add(disc).mul(heap.a.oneMinus()).add(heap.rgb);
     });
 
     const surfaceHaze = () =>
@@ -71,34 +75,40 @@ export function plainAir(daylight: Daylight): Air
     return { skyColour, surfaceHaze };
 }
 
-/** Two airs over each other, `clear` replacing `grey` by a share from 0 to 1. Only the airs that show are worked out. */
-export function blendedAir<Clear extends Air>(grey: Air, clear: Clear): Clear & { clear: (share: number) => void }
+/** A `grey` air that gives way to a `misty` or a `blue` one, by a share from 0 to 1. Only the airs that show are worked out. */
+export function blendedAir<Misty extends Air>(grey: Air, misty: Misty, blue: Air): Misty & { clear: (share: number, blue: boolean) => void }
 {
-    const share = uniform(0);
-    const either = (before: () => Node<"vec4">, after: () => Node<"vec4">) => Fn(() =>
+    const shares = { misty: uniform(0), blue: uniform(0) };
+    const blend = (part: (air: Air) => Node<"vec4">) => Fn(() =>
     {
         const sum = vec4(0).toVar();
-        If(share.lessThan(1), () => { sum.addAssign(before().mul(share.oneMinus())); });
-        If(share.greaterThan(0), () => { sum.addAssign(after().mul(share)); });
+        const left = shares.misty.add(shares.blue).oneMinus();
+        for (const [air, share] of [[grey, left], [misty, shares.misty], [blue, shares.blue]] as const)
+        {
+            If(share.greaterThan(0), () => { sum.addAssign(part(air).mul(share)); });
+        }
         return sum;
     })();
-    // Mixing what each air adds and covers gives the mix of the two pictures.
-    const covering = ({ colour, amount }: ReturnType<Air["surfaceHaze"]>) => vec4(colour.mul(amount), amount);
+    // Mixing what each air adds and covers gives the mix of the pictures.
+    const covering = (haze?: ReturnType<Air["surfaceHaze"]>) => haze ? vec4(haze.colour.mul(haze.amount), haze.amount) : vec4(0);
     const uncover = (haze: Node<"vec4">) =>
     {
         const seen = haze.toVar();
         return { colour: seen.rgb.div(seen.a.max(1e-5)), amount: seen.a };
     };
-    const { beforeWater } = clear;
     return {
-        ...clear,
+        ...misty,
         skyColour: direction =>
         {
             const ray = direction.toVar();
-            return either(() => vec4(grey.skyColour(ray), 1), () => vec4(clear.skyColour(ray), 1)).rgb;
+            return blend(air => vec4(air.skyColour(ray), 1)).rgb;
         },
-        surfaceHaze: () => uncover(either(() => covering(grey.surfaceHaze()), () => covering(clear.surfaceHaze()))),
-        ...beforeWater && { beforeWater: () => uncover(either(() => vec4(0), () => covering(beforeWater()))) },
-        clear: (next: number) => { share.value = next; },
+        surfaceHaze: () => uncover(blend(air => covering(air.surfaceHaze()))),
+        ...misty.beforeWater && { beforeWater: () => uncover(blend(air => covering(air.beforeWater?.()))) },
+        clear: (share: number, toBlue: boolean) =>
+        {
+            shares.misty.value = toBlue ? 0 : share;
+            shares.blue.value = toBlue ? share : 0;
+        },
     };
 }

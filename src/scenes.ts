@@ -82,6 +82,11 @@ export const scenes: readonly Scene[] = [
         picture: new URL("./scenes/lake.webp", import.meta.url).href,
         search: `view=shore&fx=${planting}`, pitch: -0.12,
     },
+    {
+        id: "summer-lake", name: "Summer day by the lake", about: "White clouds over calm water", group: "walking",
+        picture: new URL("./scenes/summer-lake.webp", import.meta.url).href,
+        search: `view=shore&light=sunny&water=wind:0.2&fx=${planting}`, pitch: 0.06,
+    },
 ];
 
 /** Scenes still being made. Their addresses work, but no card shows them. */
@@ -95,7 +100,7 @@ export const drafts: readonly Scene[] = [
 ];
 
 /** What a link has to say to leave out something its scene brings. Nothing brings puddles back. */
-const without: Readonly<Record<string, string>> = { light: "overcast", precipitation: "off" };
+const without: Readonly<Record<string, string>> = { light: "overcast", precipitation: "off", water: "wind:1" };
 /** What belongs to the scene being left, so the next one starts without it. */
 const ofScene = ["scene", "world", "start", "view", "route", "vehicle", "drive", "t", "pause", "light", "precipitation", "wetness", "edits"];
 /** What other sites add to a link. */
@@ -189,6 +194,8 @@ export function shortSearch(search: string): string
 export function sceneSearch(search: string, id: string): string
 {
     const query = new URLSearchParams(fullSearch(search));
+    // A lake the player has changed stays; the one the scene brought goes with it.
+    if (query.get("water") === new URLSearchParams(readScene(search)?.search).get("water")) {query.delete("water");}
     for (const name of [...ofScene, ...[...query.keys()].filter(key => foreign.test(key))]) {query.delete(name);}
     const options = readOptions(query.get("fx"));
     const puddles = options.get("puddles");

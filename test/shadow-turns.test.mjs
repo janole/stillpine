@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { vec3 } from "three/tsl";
 import { DoubleSide, PerspectiveCamera } from "three/webgpu";
 
 import { daylights } from "../src/daylight.ts";
@@ -42,7 +43,7 @@ test("a jump, a quick turn and another sun draw every map at once", () =>
 test("three.js draws sunlit leaves once, with everything opaque", () =>
 {
     const { sun, leaves } = daylights.morning;
-    const material = leafMaterial({ side: DoubleSide }, sun, leaves);
+    const material = leafMaterial({ side: DoubleSide }, { ...leaves, lean: vec3(...sun.direction).mul(leaves.lean) });
     assert.equal(material.transparent, false);
     // three.js draws a material with any of these twice, and again in every shadow map.
     for (const name of ["transmission", "transmissionNode", "backdropNode"]) {assert.ok(!material[name], name);}

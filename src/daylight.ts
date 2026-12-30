@@ -50,6 +50,19 @@ export interface LeafConditions
     transmission: number;
 }
 
+/** Heaped clouds with flat bases, in kilometres. */
+export interface CumulusConditions
+{
+    /** Height of the bases and how far the highest tops rise above them. */
+    base: number;
+    depth: number;
+    /** How much of the sky they fill: about half at 0, more above it. */
+    cover: number;
+    /** Sunlight on their tops, and the light left on their shaded sides, from the bases up. */
+    light: Rgb;
+    shade: Rgb;
+}
+
 /** One lighting condition: sky, haze, sun, fill and exposure. */
 export interface Daylight
 {
@@ -68,6 +81,8 @@ export interface Daylight
      * haze takes the colour `shade`, if given, and reaches the sky's own only where it is thick.
      */
     haze: { distance: number; max: number; shade?: Rgb };
+    /** Heaped clouds in front of the sky's colours. */
+    cumulus?: CumulusConditions;
     /** Replaces the plain haze. */
     mist?: MistConditions;
     /**
@@ -88,8 +103,10 @@ export interface Daylight
     leaves?: LeafConditions;
     /** Strength of the sun's highlight on car paint, 1 unless given. The mirrored surroundings keep theirs. */
     paintHighlight?: number;
-    /** In the changing light, how far the mist and the clear sky have replaced the grey ones, from 0 to 1. */
+    /** In the changing light, how far the clear sky has replaced the grey one, from 0 to 1. */
     cleared?: number;
+    /** Whether that clear sky is the sunny day's rather than the one with mist. */
+    blue?: boolean;
 }
 
 /**
@@ -154,6 +171,27 @@ const morning: Daylight & Required<Pick<Daylight, "leaves" | "mist" | "paintHigh
 };
 
 /**
+ * A clear summer's day: deep blue between heaped white clouds, and a high sun in a gap between them,
+ * where the overcast has its break. The sun does most of the lighting, so the shade is dark and blue.
+ */
+const sunny: Daylight & Required<Pick<Daylight, "cumulus">> = {
+    sky: {
+        zenith: [0.045, 0.16, 0.5],
+        horizon: [0.42, 0.63, 0.86],
+        ground: [0.3, 0.42, 0.5],
+        glow: [0.3, 0.27, 0.22],
+        texture: 0,
+    },
+    haze: { distance: 420, max: 0.97, shade: [0.2, 0.3, 0.36] },
+    cumulus: { base: 1.1, depth: 1, cover: -0.17, light: [1, 0.97, 0.92], shade: [0.25, 0.3, 0.38] },
+    sun: { direction: normalize([-0.45, 0.66, 0.6]), colour: [1, 0.93, 0.8], intensity: 7 },
+    fill: { sky: [0.5, 0.68, 0.95], ground: [0.3, 0.3, 0.22], intensity: 2.3 },
+    exposure: 0.82,
+    shadows: { reach: 160, penumbra: 1.8 },
+    leaves: { lean: 0.3, transmission: 0.5 },
+};
+
+/**
  * Heavy rain cloud over a dark forest. The sky stays far brighter than the ground, so it shows in
  * puddles and pales the road's far end, while crowns and trunks keep most of the light off the
  * verges. No sun is drawn: the directional light stands for the brightest part of the cloud, high
@@ -190,39 +228,45 @@ const clear = {
 /** Where in a clearing the cloud's light has gone, the sun takes its place, and the mist begins. */
 const turn = { gone: 0.13, over: 0.16, sunny: 0.19 } as const;
 
+/** The other break: the sunny day, with the reach and the filter that every shadow of the changing light shares. */
+const bright = { ...sunny, shadows: { reach: clear.shadows.reach, penumbra: sunny.shadows.penumbra, lift: 1.5 }, leaves: { lean: 0.3, transmission: 0.5 }, paintHighlight: 1 } as const satisfies Daylight;
+
 /**
- * The light between the rainy forest at 0 and low sun in golden mist at 1. The sun never moves
- * across the sky: the cloud's faint light fades out, and only at no strength at all do the shadows
- * turn to the low sun, which then grows from nothing, slower than the mist: wet gravel glints early.
+ * The light between the rainy forest at 0 and, at 1, low sun in golden mist or, if `blue`, the sunny
+ * day. At 0 the two are the same but for where a sun would come out. The sun never moves across the sky: the cloud's faint light fades out, and only at no strength at all do the shadows
+ * turn to that sun, which then grows from nothing, slower than the mist: wet gravel glints early.
  */
-export function changingDaylight(clearing: number): Daylight
+export function changingDaylight(clearing: number, blue = false): Daylight
 {
     const cleared = smoothstep(turn.sunny, 1, clearing);
     const sunny = clearing > turn.over;
-    const { leaves, mist, shadows } = clear;
+    const target = blue ? bright : clear;
+    const { leaves, shadows } = target;
+    const { mist } = clear;
     const between = (from: Rgb, to: Rgb, share: number): Rgb => [lerp(from[0], to[0], share), lerp(from[1], to[1], share), lerp(from[2], to[2], share)];
-    const band = (name: "zenith" | "horizon" | "ground" | "glow"): Rgb => between(rainy.sky[name], clear.sky[name], cleared);
+    const band = (name: "zenith" | "horizon" | "ground" | "glow"): Rgb => between(rainy.sky[name], target.sky[name], cleared);
     return {
-        sky: { zenith: band("zenith"), horizon: band("horizon"), ground: band("ground"), glow: band("glow"), texture: lerp(rainy.sky.texture, clear.sky.texture, cleared) },
+        sky: { zenith: band("zenith"), horizon: band("horizon"), ground: band("ground"), glow: band("glow"), texture: lerp(rainy.sky.texture, target.sky.texture, cleared) },
         haze: rainy.haze,
-        mist: { ...mist, air: mist.air * cleared, ground: mist.ground * cleared, lake: mist.lake * cleared },
+        ...!blue && { mist: { ...mist, air: mist.air * cleared, ground: mist.ground * cleared, lake: mist.lake * cleared } },
         sun: sunny
-            ? { direction: clear.sun.direction, colour: clear.sun.colour, intensity: clear.sun.intensity * cleared ** 1.6 }
-            : { direction: clear.sun.direction, from: rainy.sun.direction, colour: rainy.sun.colour, intensity: rainy.sun.intensity * (1 - smoothstep(0, turn.gone, clearing)) },
-        fill: { sky: between(rainy.fill.sky, clear.fill.sky, clearing), ground: between(rainy.fill.ground, clear.fill.ground, clearing), intensity: lerp(rainy.fill.intensity, clear.fill.intensity, clearing) },
-        exposure: lerp(rainy.exposure, clear.exposure, clearing),
+            ? { direction: target.sun.direction, colour: target.sun.colour, intensity: target.sun.intensity * cleared ** 1.6 }
+            : { direction: target.sun.direction, from: rainy.sun.direction, colour: rainy.sun.colour, intensity: rainy.sun.intensity * (1 - smoothstep(0, turn.gone, clearing)) },
+        fill: { sky: between(rainy.fill.sky, target.fill.sky, clearing), ground: between(rainy.fill.ground, target.fill.ground, clearing), intensity: lerp(rainy.fill.intensity, target.fill.intensity, clearing) },
+        exposure: lerp(rainy.exposure, target.exposure, clearing),
         shadows: sunny ? shadows : { reach: shadows.reach, penumbra: rainy.shadows.penumbra, lift: 1.5 },
         leaves: { ...leaves, lean: leaves.lean * cleared },
-        paintHighlight: lerp(0, clear.paintHighlight, cleared),
+        paintHighlight: lerp(0, target.paintHighlight, cleared),
         cleared,
+        blue,
     };
 }
 
-/** The two conditions the changing light goes between. */
-export const changingBetween = { grey: rainy, clear } as const;
+/** The conditions the changing light goes between: from the grey into either of the others. */
+export const changingBetween = { grey: rainy, clear, blue: sunny } as const;
 
 /** The conditions `?light=` chooses from. `changing` stands for its start: conditions.ts moves it on. */
-export const daylights = { overcast, morning, rainy, changing: changingDaylight(0) } as const;
+export const daylights = { overcast, sunny, morning, rainy, changing: changingDaylight(0) } as const;
 
 export type DaylightName = keyof typeof daylights;
 

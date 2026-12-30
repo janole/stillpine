@@ -13,7 +13,7 @@ export interface Condition
 {
     name: DaylightName;
     daylight: Daylight;
-    air: Air & { shafts?: ShaftMist; clear?: (share: number) => void };
+    air: Air & { shafts?: ShaftMist; clear?: (share: number, blue: boolean) => void };
 }
 
 /** The condition every layer reads, and how to change it while the page runs. */
@@ -25,8 +25,8 @@ export interface Conditions
     /** Like `watch`, and also calls after every move of the changing light, always after the watchers. */
     follow: (apply: (condition: Condition) => void) => void;
     choose: (name: DaylightName) => void;
-    /** Moves the changing light between grey rain at 0 and low sun at 1. The other lights stay as they are. */
-    move: (clearing: number) => void;
+    /** Moves the changing light between grey rain at 0 and, at 1, low sun in mist or the `blue` sky. The other lights stay as they are. */
+    move: (clearing: number, blue?: boolean) => void;
 }
 
 /** Starts in the named condition. `makeAir` runs once for each condition that is used. */
@@ -45,6 +45,7 @@ export function createConditions(initial: DaylightName, makeAir: (daylight: Dayl
     const watchers: ((condition: Condition) => void)[] = [];
     const followers: ((condition: Condition) => void)[] = [];
     let clearing = 0;
+    let blue = false;
     let current = condition(initial);
     return {
         current: () => current,
@@ -64,11 +65,12 @@ export function createConditions(initial: DaylightName, makeAir: (daylight: Dayl
             current = condition(name);
             for (const apply of [...watchers, ...followers]) {apply(current);}
         },
-        move: next =>
+        move: (next, nextBlue = false) =>
         {
-            if (next === clearing || current.name !== "changing") {return;}
+            if (next === clearing && nextBlue === blue || current.name !== "changing") {return;}
             clearing = next;
-            current.daylight = changingDaylight(clearing);
+            blue = nextBlue;
+            current.daylight = changingDaylight(clearing, blue);
             for (const apply of followers) {apply(current);}
         },
     };

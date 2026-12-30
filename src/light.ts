@@ -62,13 +62,13 @@ function illuminate(context: LayerContext, { daylight, air }: Condition)
     const adjust = (next: Daylight): void =>
     {
         now = next;
-        const { fill, exposure, cleared = 1 } = next;
+        const { fill, exposure, cleared = 1, blue = false } = next;
         setLook({ toneMapping: NeutralToneMapping, exposure });
         sky.color.setRGB(...fill.sky);
         sky.groundColor.setRGB(...fill.ground);
         sky.intensity = fill.intensity;
         sun?.adjust(next);
-        air.clear?.(cleared);
+        air.clear?.(cleared, blue);
     };
     adjust(daylight);
     cast();
@@ -120,10 +120,10 @@ function shine({ scene, camera, addScreenPass, addLighting, settings }: LayerCon
         leave: () => { scene.remove(group); },
         adjust: (next: Daylight) =>
         {
-            const { sun, cleared = 1 } = next;
+            const { sun, cleared = 1, blue } = next;
             light.color.setRGB(...sun.colour);
             light.intensity = sun.intensity;
-            misty = cleared;
+            misty = blue ? 0 : cleared;
             shadows.turn(next);
         },
         follow: (eye: Vec3) =>

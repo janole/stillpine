@@ -8,6 +8,7 @@ import { backendName, requestedBackend, startFailureMessage } from "./backend.ts
 import { bouldersLayer } from "./boulders.ts";
 import { physicsWalker } from "./character.ts";
 import { chipsLayer } from "./chips.ts";
+import { cumulus } from "./clouds.ts";
 import type { Condition } from "./conditions.ts";
 import { createConditions } from "./conditions.ts";
 import { attachControls } from "./controls.ts";
@@ -99,6 +100,7 @@ import { createScenePanel } from "./scene-panel.ts";
 import { directSearch, fullSearch, readScene, shortSearch } from "./scenes.ts";
 import type { ForestColour, Lens } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
+import type { Air } from "./sky.ts";
 import { blendedAir, plainAir } from "./sky.ts";
 import { attachSound } from "./sound.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
@@ -289,7 +291,7 @@ interface CheckHandle
     quality: () => Quality | undefined;
     setQuality: (level: Quality) => Promise<void>;
     setPuddles: (on: boolean) => Promise<void>;
-    /** What `changing` light shows here, and holding a state everywhere: `setWeather({ clearing: 1, rain: 0 })`. Without one the place decides again. */
+    /** What `changing` light shows here, and holding a state everywhere: `setWeather({ clearing: 1, blue: true, rain: 0 })`. Without one the place decides again. */
     weather: () => WeatherState;
     setWeather: (state?: WeatherState) => void;
     /** How wet the open ground is, from 0 to 1. */
@@ -465,14 +467,18 @@ try
     const cover: TileCover[] = [];
     const lakes: LakeLayer[] = [];
     const waterLevel = uniform(terrain.home.level);
+    // The sunny day and the changing light share one sky, so its clouds are painted once.
+    let blueAir: Air | undefined;
+    const blueSky = (daylight: Daylight): Air => blueAir ??= plainAir(daylight, daylight.cumulus && cumulus(daylight.cumulus, daylight, terrain.seed, view.addScreenPass));
     const makeAir = (daylight: Daylight, name?: DaylightName): Condition["air"] =>
     {
         const { mist } = daylight;
         if (name === "changing")
         {
-            const { grey, clear } = changingBetween;
-            return blendedAir(plainAir(grey), mistyAir(clear, terrain, view.camera, settings.shafts));
+            const { grey, clear, blue } = changingBetween;
+            return blendedAir(plainAir(grey), mistyAir(clear, terrain, view.camera, settings.shafts), blueSky(blue));
         }
+        if (daylight.cumulus) {return blueSky(daylight);}
         return mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts) : plainAir(daylight);
     };
     const conditions = createConditions(settings.light, makeAir);

@@ -23,14 +23,15 @@ break in the cloud.
 
 ## Scenes
 
-The plain address opens with five scenes to choose from: two drives in the rain and
-three walks. Pick one with the mouse, or with the arrow keys and **Enter**. **Settings**
+The plain address opens with six scenes to choose from: two drives in the rain and
+four walks. Pick one with the mouse, or with the arrow keys and **Enter**. **Settings**
 in the corner is the menu's own, so a slower machine can lower the quality before
 anything is drawn. The next visit starts on the scene you played last.
 
 A scene brings its place, light, rain and planting; everything else stays as you set
 it. The menu's **Scenes** changes to another one. Each has a short address:
-`?scene=rain-drive`, `rain-and-sun`, `forest`, `misty-morning` or `lake`. Anything else in
+`?scene=rain-drive`, `rain-and-sun`, `forest`, `misty-morning`, `lake` or
+`summer-lake`. Anything else in
 the address wins over the scene, so `?scene=lake&light=morning` is the lake in the mist.
 Every other link, such as `?view=bend` or `?seed=2`, opens directly without the cards.
 
@@ -119,11 +120,12 @@ bends the bed, a shelf of sand, stones and logs, reeds, underwater plants and fi
 single techniques back on (`?water=water:001,waves:spectrum`). `disturbances:rings` and `wakes` add
 scripted test drops in the shore view; foam (`foam:local` or `history`) is still under review.
 Inspect the sand, stones and logs with `?view=shore&off=lake`.
-**Settings → Picture → Light** changes between the overcast, a misty morning and
-a dark, rainy sky where you stand, on foot or at the wheel; `?light=morning` and
-`?light=rainy` open in them. **Changing** (`?light=changing`) lets it vary from place to
-place: with rain chosen, the north road leads out of a dark downpour into low sun on wet
-gravel, and back into the grey. **Precipitation** below it lets it rain in any light, from
+**Settings → Picture → Light** changes between the overcast, a sunny day with
+white summer clouds in a blue sky, a misty morning and a dark, rainy sky where you stand, on
+foot or at the wheel; `?light=sunny`, `?light=morning` and `?light=rainy` open in them.
+**Changing** (`?light=changing`) lets it vary from place to place: with rain chosen, the north
+road leads out of a dark downpour into low sun on wet gravel and back into the grey, and both
+roads from the junction beyond lead on under a blue sky. **Precipitation** below it lets it rain in any light, from
 a sparse drizzle to a downpour (`?precipitation=rain`, or `rain:0.2` for less).
 The rain soaks the road, forest floor and bark within a minute, less so under the crowns, and
 they dry over about five once it stops. With **Road puddles** on (`?fx=puddles:planar`),
