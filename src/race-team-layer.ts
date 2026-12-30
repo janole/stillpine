@@ -2,6 +2,7 @@ import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshStanda
 
 import type { Layer } from "./layer.ts";
 import type { RaceView } from "./race-camera.ts";
+import { groomed } from "./race-ground.ts";
 import { createCord, sagOf } from "./race-lines.ts";
 import { trailLift } from "./race-trail.ts";
 import type { Heard, TeamState } from "./sled-team.ts";
@@ -120,7 +121,7 @@ export const raceTeamLayer: Layer = {
         const group = new Group();
         group.name = "Sled team";
         group.position.y = trailLift;
-        const height = drawnHeight(terrain, ground?.meshHeight);
+        const height = groomed(course, drawnHeight(terrain, ground?.meshHeight));
         let near = 0;
         const under = (x: number, z: number): number => trailHeight ? trailHeight(x, z, near) - trailLift : height(x, z);
         const dogs = huskies.make(under);

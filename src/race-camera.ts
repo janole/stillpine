@@ -1,4 +1,6 @@
 import type { RaceCourse } from "./race-course.ts";
+import { flightLine } from "./race-ground.ts";
+import { teamTable } from "./sled-team.ts";
 import type { TeamPose } from "./team-clock.ts";
 import type { Terrain } from "./terrain.ts";
 
@@ -7,7 +9,7 @@ import type { Terrain } from "./terrain.ts";
 // stay in sight as they go round a corner first. The steady view, for reduced motion, keeps the
 // horizon level and turns and climbs more slowly. The chase view rides along the course itself,
 // which keeps it out of the trees, and so does the front view, just ahead of the leaders and looking
-// back at them. Pure.
+// back at them. Both fly on a smooth line over the bumps, like a drone. Pure.
 
 /** Side is for inspecting a stride. */
 export type RaceView = "runners" | "chase" | "front" | "side";
@@ -40,6 +42,8 @@ export const cameraTable = {
     steadyFollow: 0.5,
     chaseBack: 8,
     chaseHeight: 3.4,
+    /** From the sled to the pair of dogs the chase view looks at. */
+    chaseAhead: 3.5,
     /** Metres ahead of the middle of the leaders, to the right of the line, and above the ground. */
     frontAhead: 1.9,
     frontAside: 0.65,
@@ -49,9 +53,10 @@ export const cameraTable = {
 const angle = (value: number): number => Math.atan2(Math.sin(value), Math.cos(value));
 
 /** Follows a team's poses. */
-export function createRaceCamera(course: Pick<RaceCourse, "at">, ground: Pick<Terrain, "height">)
+export function createRaceCamera(course: Pick<RaceCourse, "at" | "from" | "to">, ground: Pick<Terrain, "height">)
 {
     const table = cameraTable;
+    const line = flightLine(course, ground.height);
     let last: { y: number; yaw: number; pitch: number; roll: number } | undefined;
 
     const runners = ({ dogs, sled }: TeamPose, steady: boolean, step: number): RaceEye =>
@@ -84,9 +89,9 @@ export function createRaceCamera(course: Pick<RaceCourse, "at">, ground: Pick<Te
     const chase = ({ dogs, sled }: TeamPose, distance: number): RaceEye =>
     {
         const { x, z } = course.at(distance - table.chaseBack);
-        const y = ground.height(x, z) + table.chaseHeight;
+        const y = line(distance - table.chaseBack) + table.chaseHeight;
         const [left, right] = [dogs[2] ?? sled, dogs[3] ?? sled];
-        const [tx, ty, tz] = [(left.x + right.x) / 2, (left.y + right.y) / 2 + 0.6, (left.z + right.z) / 2];
+        const [tx, ty, tz] = [(left.x + right.x) / 2, line(distance + table.chaseAhead) + 0.6, (left.z + right.z) / 2];
         return { eye: [x, y, z], look: { yaw: Math.atan2(x - tx, z - tz), pitch: Math.atan2(ty - y, Math.hypot(tx - x, tz - z)) }, roll: 0 };
     };
     const front = ({ dogs, sled }: TeamPose, distance: number): RaceEye =>
@@ -97,9 +102,9 @@ export function createRaceCamera(course: Pick<RaceCourse, "at">, ground: Pick<Te
         const drawn = distance - ((left.x + right.x) / 2 - near.x) * Math.sin(near.yaw) - ((left.z + right.z) / 2 - near.z) * Math.cos(near.yaw);
         const { x: mx, z: mz, yaw } = course.at(drawn + table.frontAhead);
         const [x, z] = [mx + Math.cos(yaw) * table.frontAside, mz - Math.sin(yaw) * table.frontAside];
-        const y = ground.height(x, z) + table.frontHeight;
-        const middle = (key: "x" | "y" | "z"): number => (left[key] + right[key] + wheelLeft[key] + wheelRight[key]) / 4;
-        const [tx, ty, tz] = [middle("x"), middle("y") + 0.4, middle("z")];
+        const y = line(drawn + table.frontAhead) + table.frontHeight;
+        const middle = (key: "x" | "z"): number => (left[key] + right[key] + wheelLeft[key] + wheelRight[key]) / 4;
+        const [tx, ty, tz] = [middle("x"), line(drawn - teamTable.pairGap / 2) + 0.4, middle("z")];
         return { eye: [x, y, z], look: { yaw: Math.atan2(x - tx, z - tz), pitch: Math.atan2(ty - y, Math.hypot(tx - x, tz - z)) }, roll: 0 };
     };
     return {
