@@ -122,7 +122,7 @@ test("the coat covers three closed skins and follows their bones", () =>
         assert.ok([...edges.values()].every(sum => sum === 0));
         for (let i = 0; i < skin.weights.length; i += 4) {assert.ok(Math.abs(skin.weights.slice(i, i + 4).reduce((a, b) => a + b) - 1) < 1e-5);}
     }
-    const strands = growCoat(skins, greyCoat, 0.1, 5);
+    const strands = growCoat(skins, [greyCoat], { density: 0.1, seed: 5 });
     assert.ok(strands.count > 10000);
     assert.equal(strands.positions.length, strands.count * 15);
     assert.ok(strands.positions.every(Number.isFinite));

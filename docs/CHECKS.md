@@ -157,23 +157,17 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   team, the view and the caption; `begin()` and `restart()` do what Enter and R do,
   and `view("chase")` or `view("runners")` sets the view. `?off=trail` or `?off=team`
   leaves one of them out.
-- **Wheel dog.** The left wheel dog uses the local skinned model. Add `&huskies=0`
-  for the trial shapes or `&huskies=4` for four copies to time. Low and `&tufts=off`
-  omit the locks of fur. Check the actual count and detail with `stillpine.race.huskies()`.
-  For matching frames open the race with `&pause&dpr=1&hud=off`, then run
-  `const r = stillpine.race; r.begin(); r.step(1)` for the glance and
-  `r.step(4.5)` for the loaded trot. From there `r.step(36.7)` reaches the first
-  turn without a call. While paused, `step(seconds)` advances the race with no
-  input and cuts directly to the new camera pose. Inspect a stride with
-  `r.view("side")` and repeated `r.step(1/120)`. Use the same step sequence for
-  both renderers since the stride integrates distance at the speed of each frame.
-  The original rig, coat, harness and clips are under the repository licence.
-  Rebuild the GLB with `blender --background --factory-startup --python tools/husky.py`
-  in Blender 5.2 from the repository root.
+- **Race dogs.** `stillpine.race.huskies()` gives the strands of fur drawn: fewer for dogs
+  further away and on Low, and `&fur=0.5` halves them. While paused, `step(seconds)` advances
+  the race with no input and cuts to the new camera pose. For matching frames open the race with
+  `&pause&dpr=1&hud=off`, then run `const r = stillpine.race; r.begin(); r.step(7)` for the trot
+  or `r.step(12)` for the gallop. Inspect a stride with `r.view("side")` and repeated
+  `r.step(1/120)`. Use the same steps for both renderers, since the dogs' motion follows them.
 - **Husky study.** `husky.html` shows one furry husky alone: drag to turn, wheel to come closer,
   buttons or the number keys for its movements, Space to pause. To repeat a frame:
   `husky.html?move=sit&t=2&orbit=40,8,2.4&aim=0.4&ahead=0&pause&bare&dpr=1`, where `orbit` is degrees
-  round (0 faces the dog), degrees up and metres away. `fur=0.3` grows fewer, wider strands. In the
+  round (0 faces the dog), degrees up and metres away. `fur=0.3` grows fewer, wider strands,
+  `coat=` takes `grey`, `black`, `red` or `silver`, and `harness` dresses the dog for the race. In the
   page `husky.begin("trot")`, `husky.step(seconds)`, `husky.orbit` and `husky.state()` do the same;
   `state().reach` near 1 is a straight leg. With `&time`, on WebGPU, `husky.gpuTime()` gives GPU
   milliseconds since the last call.

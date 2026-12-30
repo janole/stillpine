@@ -1,7 +1,7 @@
 import type { Channel } from "./husky-rig.ts";
 import { smoothstep } from "./noise.ts";
 
-// What the study husky can do. A move gives the posture at a moment as numbers for the joints
+// What the husky can do. A move gives the posture at a moment as numbers for the joints
 // (`husky-rig.ts`), and how fast and with which steps the dog travels; `husky-motion.ts` joins the
 // moves, plants the paws and adds what lags behind. Angles in radians, metres and seconds. Pure.
 

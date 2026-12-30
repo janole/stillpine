@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from "three/webgpu";
 
 import { smoothstep } from "./noise.ts";
 
-// The joints of the study husky (`husky.html`) and how a frame of numbers bends them. Metres, y up,
+// The joints of the husky (`husky.html`) and how a frame of numbers bends them. Metres, y up,
 // nose towards -z, so its left is -x. Trunk, neck, head and tail turn from the pelvis outwards; the
 // legs are solved afterwards from where the paws are. Every bone ends up in the dog's own space.
 

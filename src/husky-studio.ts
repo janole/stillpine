@@ -2,13 +2,13 @@ import { color, float, fwidth, mix, positionWorld, smoothstep, uniform, vec2 } f
 import { ACESFilmicToneMapping, CircleGeometry, Color, DirectionalLight, Group, HemisphereLight, Mesh, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
 import { backendName, requestedBackend, startFailureMessage } from "./backend.ts";
-import { greyCoat } from "./husky-coat.ts";
-import { createStudyDog } from "./husky-dog.ts";
+import { createHuskies } from "./husky-dog.ts";
 import { createMotion } from "./husky-motion.ts";
 import { moves } from "./husky-moves.ts";
+import { teamLooks } from "./husky-team.ts";
 import { startView } from "./renderer.ts";
 
-// A page of its own (`husky.html`) that shows the study husky and nothing else, to be turned and
+// A page of its own (`husky.html`) that shows the husky and nothing else, to be turned and
 // looked at from all sides. It travels over a plain floor and the camera goes with it.
 // `?move=sit&t=2&orbit=40,8,1.6&aim=0.4&pause&bare` repeats a frame, `?fur=0.3` thins the coat.
 
@@ -45,7 +45,9 @@ async function start(target: HTMLCanvasElement): Promise<void>
     view.setLook({ toneMapping: ACESFilmicToneMapping, exposure: 1.02 });
     view.scene.background = new Color(backdrop);
     await new Promise(resolve => { setTimeout(resolve, 20); });
-    const dog = createStudyDog(greyCoat, number("fur", 1));
+    const look = teamLooks.find(({ name }) => name === (query.get("coat") ?? "grey"));
+    const [dog] = createHuskies(look ? [look] : [], { density: number("fur", 1), seed: 5, racing: query.has("harness") });
+    if (!dog) {throw new Error("There is no husky with that coat.");}
     const motion = createMotion(1);
     const middle = uniform(new Vector3());
     const ground = floor(middle);
@@ -154,7 +156,7 @@ async function start(target: HTMLCanvasElement): Promise<void>
     });
     Object.assign(window, {
         husky: {
-            backend: backendName(view.backend), strands: dog.strands, orbit, begin,
+            backend: backendName(view.backend), strands: dog.thin(1), orbit, begin,
             /** Pauses and goes on by exactly this long. */
             step: (seconds: number) => { paused = true; motion.advance(seconds); },
             state: () => { const { places: _places, ...rest } = motion.state(); return { ...rest, place: { ...motion.place }, frames }; },
