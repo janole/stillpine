@@ -10,13 +10,13 @@ type Vec = readonly [number, number, number];
 
 /** Where each joint sits in the standing dog the coat is grown on. Paired joints are the right one's. */
 export const joints = {
-    pelvis: [0, 0.472, 0.19], loin: [0, 0.478, 0.085], chest: [0, 0.465, -0.04],
+    pelvis: [0, 0.482, 0.262], loin: [0, 0.486, 0.125], chest: [0, 0.465, -0.04],
     neck: [0, 0.49, -0.175], nape: [0, 0.57, -0.245], head: [0, 0.655, -0.29],
     jaw: [0, 0.667, -0.37], tongue: [0, 0.655, -0.415], lick: [0, 0.652, -0.455],
     ear: [0.052, 0.765, -0.325], eye: [0.038, 0.7155, -0.402],
-    tail0: [0, 0.51, 0.262], tail1: [0, 0.516, 0.312], tail2: [0, 0.518, 0.362], tail3: [0, 0.518, 0.412], tail4: [0, 0.516, 0.462], tail5: [0, 0.512, 0.512],
+    tail0: [0, 0.51, 0.337], tail1: [0, 0.516, 0.387], tail2: [0, 0.518, 0.437], tail3: [0, 0.518, 0.487], tail4: [0, 0.516, 0.537], tail5: [0, 0.512, 0.587],
     blade: [0.052, 0.5, -0.135], upper: [0.078, 0.375, -0.215], fore: [0.08, 0.275, -0.15], wrist: [0.074, 0.098, -0.17], paw: [0.074, 0.028, -0.188],
-    thigh: [0.062, 0.442, 0.2], shin: [0.078, 0.298, 0.15], hock: [0.072, 0.142, 0.262], foot: [0.072, 0.028, 0.242],
+    thigh: [0.06, 0.448, 0.27], shin: [0.076, 0.3, 0.224], hock: [0.072, 0.144, 0.352], foot: [0.072, 0.028, 0.33],
 } as const satisfies Record<string, Vec>;
 
 export type JointName = keyof typeof joints;
@@ -98,6 +98,13 @@ const bind = (joint: JointName, side = 0): Vector3 =>
 export function pawHome(leg: number): Vector3
 {
     return bind(leg < 2 ? "paw" : "foot", leg % 2 ? 1 : -1);
+}
+
+/** How far a leg of bones `long` in all stretches towards something `far` away: ever less as it straightens, so that it never snaps straight. */
+function stretch(far: number, long: number): number
+{
+    const [from, room] = [0.89 * long, 0.095 * long];
+    return far < from ? far : from + room * (1 - Math.exp((from - far) / room));
 }
 
 /** The middle joint of two bones reaching from `a` to `b`, bent towards `pole`; `b` comes nearer if out of reach. */
@@ -202,17 +209,17 @@ export function solve(frame: Frame, paws: readonly PawPlace[]): { places: BonePl
             // Raise or drop the blade rather than overstretch the leg.
             const arm = bind("upper", side).distanceTo(bind("fore", side));
             const lower = bind("fore", side).distanceTo(bind("wrist", side));
-            const spare = shoulder.distanceTo(ankle) - (arm + lower) * 0.985;
-            const give = Math.max(0, Math.min(0.035, spare));
+            const far = shoulder.distanceTo(ankle);
+            const give = Math.min(0.06, far - stretch(far, arm + lower));
             const shift = ankle.clone().sub(shoulder).normalize().multiplyScalar(give);
             shoulder.add(shift);
             set("blade", side, top.add(shift), bladeQ);
             const pole = bend(shoulder, ankle, body.q, side * 0.12, -1);
-            const { knee, end, reach: stretch } = middle(shoulder, ankle, arm, lower, pole);
+            const { knee, end, reach: taut } = middle(shoulder, ankle, arm, lower, pole);
             const upperQ = aim("upper", "fore", shoulder, knee, bladeQ);
             aim("fore", "wrist", knee, end, level.clone().slerp(upperQ, 0.3));
             aim("wrist", "paw", end, place, level);
-            reach.push(stretch);
+            reach.push(taut);
         }
         else
         {
@@ -225,8 +232,9 @@ export function solve(frame: Frame, paws: readonly PawPlace[]): { places: BonePl
             // pushing off, back when reaching ahead. Angles are from straight up, backwards.
             const hip = socket.clone().sub(place).applyQuaternion(level.clone().invert());
             const flat = Math.max(1e-6, Math.hypot(hip.y, hip.z));
-            const most = Math.acos(Math.max(-1, Math.min(1, (long ** 2 + hip.lengthSq() - ((femur + tibia) * 0.965) ** 2) / (2 * long * flat))));
             const towards = Math.atan2(hip.z, hip.y) - Math.atan2(heel.z, heel.y);
+            const far = Math.sqrt(Math.max(0, long ** 2 + hip.lengthSq() - 2 * long * flat * Math.cos(lean - towards)));
+            const most = Math.acos(Math.max(-1, Math.min(1, (long ** 2 + hip.lengthSq() - stretch(far, femur + tibia) ** 2) / (2 * long * flat))));
             lean = Math.max(towards - most, Math.min(towards + most, lean));
             const ankle = heel.applyAxisAngle(rightward, lean).applyQuaternion(level).add(place);
             const pole = bend(socket, ankle, level, side * (0.1 + 0.35 * get("hocks")), 1);
@@ -235,11 +243,11 @@ export function solve(frame: Frame, paws: readonly PawPlace[]): { places: BonePl
             // Close to the ground the knee goes out to the side instead of down.
             const low = smoothstep(0.13, 0.03, middle(socket, ankle, femur, tibia, pole).knee.y);
             pole.addScaledVector(new Vector3(side, 0.6, 0).applyQuaternion(level), 3 * low);
-            const { knee, end, reach: stretch } = middle(socket, ankle, femur, tibia, pole);
+            const { knee, end, reach: taut } = middle(socket, ankle, femur, tibia, pole);
             const thighQ = aim("thigh", "shin", socket, knee, body.q);
             aim("shin", "hock", knee, end, level.clone().slerp(thighQ, 0.3));
             aim("hock", "foot", end, place, level);
-            reach.push(stretch);
+            reach.push(taut);
         }
     }
     return { places, reach };

@@ -16,7 +16,7 @@ const stepTime = 0.2;
 const astray = 0.012;
 
 /** Metres the hind paws work ahead of where they stand at rest. */
-const under = 0.042;
+const under = 0.05;
 
 /** Where the dog is on the ground. */
 export interface Place { x: number; z: number; yaw: number }
@@ -106,6 +106,9 @@ export function createMotion(seed: number)
         return { x: x * Math.cos(angle) + z * Math.sin(angle), z: -x * Math.sin(angle) + z * Math.cos(angle) };
     };
 
+    /** Metres in a stride: while it gathers way they are shorter, not only slower. */
+    const length = (): number => gait.stride * mix(0.55, 1, Math.min(1, speed / Math.max(0.1, gait.speed)));
+
     const striding = (paw: Paw, leg: number): void =>
     {
         const at = phase - (gait.lands[leg] ?? 0);
@@ -116,7 +119,7 @@ export function createMotion(seed: number)
             {
                 paw.air = undefined;
                 paw.trailing = false;
-                paw.spot = toGround(paw.now.x, paw.now.z);
+                paw.spot = toGround(paw.now.x, paw.now.z + speed * tick);
             }
             paw.now = { ...toDog(paw.spot.x, paw.spot.z), y: paw.home.y, curl: 0.55 * smoothstep(0.78, 1, own / gait.stance) };
             // The heel leaves the ground before the toes.
@@ -124,7 +127,7 @@ export function createMotion(seed: number)
             // One that stood too far back when the dog set off lets go early and trails until its turn.
             // So does one behind a body that has not taken up the new gait yet.
             const early = 0.06 * (1 - smoothstep(0, move.into, since));
-            const behind = paw.home.z - early + gait.stride * gait.stance / 2 * Math.max(0.6, Math.min(1, speed / gait.speed)) + (leg < 2 ? 0.017 : 0.03 - under);
+            const behind = paw.home.z - early + gait.stride * gait.stance / 2 * Math.max(0.6, Math.min(1, speed / gait.speed)) + (leg < 2 ? 0.024 : 0.036 - under);
             if (paw.now.z > behind)
             {
                 paw.now = { ...paw.now, z: behind, y: paw.home.y + 0.015, curl: 0.55 };
@@ -138,28 +141,38 @@ export function createMotion(seed: number)
         paw.air = along;
         const to = landing(leg, paw.home);
         const share = smoothstep(0, 1, along);
-        const drift = 0.3 * gait.stride * (1 - gait.stance) * Math.min(1, speed / gait.speed);
+        // It lands moving back as fast as the ground does, so that it neither stops nor snaps, and
+        // leaves with some of that. Both within what the leg can reach.
+        const ground = length() * (1 - gait.stance);
+        const swung = Math.abs(paw.from.z - to.z);
+        const drift = Math.min(ground, 0.35 * swung) * along * (1 - along) ** 2 - Math.min(ground, 0.95 * swung) * along ** 2 * (1 - along);
         const high = gait.lift[leg < 2 ? 0 : 1];
         paw.now = {
-            // It leaves with some of the ground's speed and is drawn back again before it lands.
-            x: mix(paw.from.x, to.x, share), z: mix(paw.from.z, to.z, share) + drift * along * (1 - along) * (1 - 2 * along),
-            y: mix(paw.from.y, paw.home.y, share) + high * Math.sin(Math.PI * along ** 0.8),
-            curl: 0.55 * (1 - smoothstep(0, 0.3, along)) + (leg < 2 ? 1.35 : 0.95) * Math.sin(Math.PI * Math.min(1, along * 1.15)) ** 2 * (along < 0.87 ? 1 : 0),
+            x: mix(paw.from.x, to.x, share), z: mix(paw.from.z, to.z, share) + drift,
+            y: mix(paw.from.y, paw.home.y, share) + high * Math.sin(Math.PI * along ** 0.8) ** 1.4,
+            curl: 0.55 * (1 - smoothstep(0, 0.3, along)) + (leg < 2 ? 1.35 : 0.95) * Math.sin(Math.PI * Math.min(1, along * 1.1)) ** 2,
         };
+    };
+
+    /** Where a standing paw is, where the posture wants it, how far apart those are, and how high it is held. */
+    const wanting = (paw: Paw, leg: number) =>
+    {
+        const name = ["LF", "RF", "LH", "RH"][leg] ?? "LF";
+        const to = { x: paw.home.x + (frame[name + "x"] ?? 0), z: paw.home.z + (frame[name + "z"] ?? 0) };
+        const here = toDog(paw.spot.x, paw.spot.z);
+        return { here, to, off: Math.hypot(here.x - to.x, here.z - to.z), lift: frame[name + "y"] ?? 0 };
     };
 
     const stepping = (paw: Paw, leg: number): void =>
     {
         paw.trailing = false;
-        const name = ["LF", "RF", "LH", "RH"][leg] ?? "LF";
-        const [ox, oy, oz] = [frame[name + "x"] ?? 0, frame[name + "y"] ?? 0, frame[name + "z"] ?? 0];
-        const to = { x: paw.home.x + ox, z: paw.home.z + oz };
-        const here = toDog(paw.spot.x, paw.spot.z);
+        const { here, to, off, lift: oy } = wanting(paw, leg);
         if (paw.air === undefined)
         {
-            const others = paws.filter((other, i) => i !== leg && other.air !== undefined && i % 3 !== 3 - leg % 3).length;
-            const off = Math.hypot(here.x - to.x, here.z - to.z);
-            if (off > astray && others === 0)
+            // The one furthest from its place goes first. The one across may join it, but only as it leaves.
+            const free = paws.every((other, i) => other.air === undefined ? wanting(other, i).off <= off + 1e-6 : false)
+                || paws.every((other, i) => other.air === undefined || (i === 3 - leg && other.air < 0.2));
+            if (off > astray && free)
             {
                 paw.air = 0;
                 paw.from = { x: here.x, y: paw.now.y, z: here.z };
@@ -179,14 +192,14 @@ export function createMotion(seed: number)
     };
 
     const way = (paw: Paw): number => (speed > 0 ? 4 : 0) + (paw.air === undefined ? 0 : 1) + (paw.trailing ? 2 : 0);
-    /** Goes on from where the paw was seen last. Only one in the air may still move over the ground. */
+    /** Goes on from where the paw was seen last, at the ground's pace. Only one in the air may still move over the ground. */
     const settle = (paw: Paw, before: PawPlace, anew: boolean): void =>
     {
         const { now, ease } = paw;
         const fade = Math.exp(-tick / 0.055);
         for (const key of ["x", "y", "z", "curl"] as const)
         {
-            ease[key] = anew ? before[key] - now[key] : ease[key] * fade;
+            ease[key] = anew ? before[key] + (key === "z" ? Math.min(0.008, speed * tick) : 0) - now[key] : ease[key] * fade;
             if (paw.air === undefined && !paw.trailing && (key === "x" || key === "z")) {ease[key] = 0;}
         }
         paw.now = { x: now.x + ease.x, y: Math.max(paw.home.y, now.y + ease.y), z: now.z + ease.z, curl: now.curl + ease.curl };
@@ -228,7 +241,7 @@ export function createMotion(seed: number)
         // It brakes before it settles into anything on the spot.
         since += tick * (move.gait ? 1 : 1 - 0.8 * Math.min(1, speed));
         // Getting up takes longer, so that the hind paws find their places first.
-        const share = smoothstep(0, move.into + (move.gait ? 0 : 0.4 * (left.hocks ?? 0)), since);
+        const share = smoothstep(0, move.into + (move.gait ? 0 : 0.6 * (left.hocks ?? 0)), since);
         const to = move.at(since, phase) as Frame;
         const wanted = (next ?? move).gait?.speed ?? 0;
         const ease = 1 - Math.exp(-tick * (wanted ? 3.4 : 5));
@@ -250,9 +263,7 @@ export function createMotion(seed: number)
         place.yaw += turning * tick;
         place.x -= Math.sin(place.yaw) * speed * tick;
         place.z -= Math.cos(place.yaw) * speed * tick;
-        // While it gathers way the strides are shorter, not only slower.
-        const long = gait.stride * mix(0.55, 1, Math.min(1, speed / Math.max(0.1, gait.speed)));
-        phase = (phase + speed * tick / long) % 1;
+        phase = (phase + speed * tick / length()) % 1;
         for (const [leg, paw] of paws.entries())
         {
             const before = paw.now;

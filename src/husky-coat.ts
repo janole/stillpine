@@ -38,7 +38,7 @@ function darkness(x: number, y: number, z: number, bone: JointName): number
     const wild = 0.016 * noise(z * 21 + 3 * Math.sign(x), y * 21) + 0.007 * noise(z * 70, y * 70 + x * 40);
     if (bone.startsWith("tail"))
     {
-        const tip = smoothstep(0.5, 0.45, z + 2 * wild);
+        const tip = smoothstep(0.575, 0.525, z + 2 * wild);
         return smoothstep(-0.012, 0.012, y - 0.51 + wild) * tip;
     }
     if (innerEar(x, y, z)) {return 0;}
@@ -58,7 +58,7 @@ function darkness(x: number, y: number, z: number, bone: JointName): number
         return Math.max(Math.max(cap, cheek * behind) * (1 - brow * 0.95), bridge);
     }
     // The saddle hangs lower over shoulders and thighs, higher over the flanks, and up the neck's back.
-    const rump = 0.035 * smoothstep(0.12, 0.22, z);
+    const rump = 0.035 * smoothstep(0.18, 0.29, z);
     const shoulder = 0.055 * Math.exp(-(((z + 0.13) / 0.055) ** 2));
     const line = 0.42 - rump - shoulder;
     const nape = smoothstep(-0.012, 0.03, z + 0.185 + 0.7 * Math.max(0, y - 0.46) + wild);
@@ -149,7 +149,7 @@ function bald(x: number, y: number, z: number): number
 
 /** From 0 to 1 towards the front of the hind knee, whose skin stretches most when the dog sits. */
 const stretched = (y: number, z: number, bone: JointName): number =>
-    bone === "shin" || bone === "thigh" ? Math.exp(-(((y - joints.shin[1] + 0.01) / 0.045) ** 2)) * smoothstep(0.185, 0.145, z) : 0;
+    bone === "shin" || bone === "thigh" ? Math.exp(-(((y - joints.shin[1] + 0.01) / 0.045) ** 2)) * smoothstep(0.265, 0.225, z) : 0;
 
 /** Grows the coat. `density` scales how many strands, and they widen to cover the same. */
 export function growCoat(skins: readonly Skin[], coat: Coat, density: number, seed: number): Strands
@@ -218,7 +218,7 @@ export function growCoat(skins: readonly Skin[], coat: Coat, density: number, se
         if (bone === "fore") {long *= mix(0.6, 1, smoothstep(0.12, 0.26, y));}
         if (bone === "thigh") {long *= mix(0.6, 1, smoothstep(0.27, 0.4, y));}
         if (bone === "shin") {long *= mix(0.5, 1, smoothstep(0.15, 0.27, y));}
-        long *= 1 + 0.35 * stretched(y, z, bone);
+        long *= 1 + 0.1 * stretched(y, z, bone);
         if (bone === "chest" || bone === "neck" || bone === "blade")
         {
             const breast = smoothstep(0.35, 0.8, -n[2]);
@@ -227,7 +227,7 @@ export function growCoat(skins: readonly Skin[], coat: Coat, density: number, se
             way[0] += 0.35 * side * breast;
         }
         // The plume opens like a bottle brush, fullest in the middle.
-        if (bone.startsWith("tail")) {long *= 0.62 + 0.55 * smoothstep(0.24, 0.36, z) * smoothstep(0.62, 0.5, z);}
+        if (bone.startsWith("tail")) {long *= 0.62 + 0.55 * smoothstep(0.315, 0.435, z) * smoothstep(0.695, 0.575, z);}
         // Locks: neighbours lean the same way.
         const lean = 0.34 * noise(x * 60 + z * 75, y * 75 + x * 30) + 0.16 * (random() - 0.5);
         const off = way[0] * n[0] + way[1] * n[1] + way[2] * n[2];

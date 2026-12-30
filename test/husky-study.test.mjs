@@ -63,6 +63,32 @@ test("no leg is torn and no joint jumps", () =>
     }
 });
 
+test("a paw lands at the ground's pace, so that no leg snaps", () =>
+{
+    for (const name of ["walk", "trot"])
+    {
+        const motion = createMotion(4);
+        motion.begin(name);
+        motion.advance(5);
+        let [last, before] = [undefined, []];
+        let landings = 0;
+        for (let i = 0; i < 240; i++)
+        {
+            motion.advance(1 / 120);
+            const state = motion.state();
+            const pace = last ? state.paws.map((paw, leg) => (paw.z - last.paws[leg].z) * 120) : [];
+            for (const [leg, paw] of state.paws.entries())
+            {
+                if (!paw.planted || last?.paws[leg].planted !== false || before[leg] === undefined) {continue;}
+                landings++;
+                assert.ok(before[leg] > 0.3 * state.speed, `${name}: paw ${leg} lands at ${before[leg]} m/s on ground passing at ${state.speed}`);
+            }
+            [last, before] = [state, pace];
+        }
+        assert.ok(landings >= 8);
+    }
+});
+
 test("the same moves give the same pose at any frame rate", () =>
 {
     const run = rate =>

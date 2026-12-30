@@ -49,9 +49,12 @@ const cut = (a: number, b: number, k: number): number => -melt(-a, -b, k);
 function trunkField(x: number, y: number, z: number): number
 {
     const p = [Math.abs(x), y, z] as const;
-    let d = cone(p, [0.03, 0.458, 0.09], [0.028, 0.456, 0.215], 0.07, 0.07);
-    d = melt(d, cone(p, [0.02, 0.445, -0.02], [0.02, 0.464, 0.1], 0.083, 0.07), 0.05);
-    d = melt(d, egg(p, [0, 0.437, -0.075], [0.09, 0.108, 0.17]), 0.05);
+    // The back runs level from the withers to the croup, which slopes to the tail.
+    let d = cone(p, [0.028, 0.466, 0.19], [0.026, 0.452, 0.272], 0.071, 0.07);
+    d = melt(d, cone(p, [0.022, 0.462, -0.07], [0.022, 0.467, 0.18], 0.083, 0.071), 0.03);
+    // The belly rises gently from the breastbone, level with the elbows, to the flank.
+    d = melt(d, cone(p, [0.012, 0.397, -0.05], [0.018, 0.428, 0.2], 0.09, 0.07), 0.04);
+    d = melt(d, egg(p, [0, 0.427, -0.07], [0.092, 0.122, 0.165]), 0.05);
     // Throat and breastbone run down to the forelegs in one line, with no ball ahead of them.
     d = melt(d, cone(p, [0, 0.555, -0.238], [0, 0.385, -0.165], 0.07, 0.064), 0.06);
     d = melt(d, cone(p, [0.012, 0.485, -0.16], [0.006, 0.58, -0.25], 0.08, 0.07), 0.06);
@@ -69,9 +72,11 @@ function foreleg(p: Vec): number
 
 function hindleg(p: Vec): number
 {
-    let d = cone(p, [0.056, 0.442, 0.195], [0.076, 0.312, 0.162], 0.068, 0.042);
-    d = melt(d, cone(p, [0.058, 0.432, 0.235], [0.075, 0.29, 0.205], 0.05, 0.028), 0.04);
-    d = melt(d, cone(p, joints.shin, joints.hock, 0.036, 0.0205), 0.03);
+    let d = cone(p, [0.052, 0.445, 0.255], [0.073, 0.32, 0.245], 0.07, 0.036);
+    // Loose skin spans from the flank to the knee, and the buttock runs down towards the heel.
+    d = melt(d, cone(p, [0.042, 0.42, 0.18], [0.066, 0.345, 0.234], 0.05, 0.034), 0.05);
+    d = melt(d, cone(p, [0.054, 0.43, 0.29], [0.073, 0.245, 0.292], 0.055, 0.027), 0.04);
+    d = melt(d, cone(p, joints.shin, joints.hock, 0.037, 0.0215), 0.03);
     d = melt(d, cone(p, joints.hock, joints.foot, 0.021, 0.021), 0.015);
     return melt(d, toes(p, joints.foot, 0.94), 0.014);
 }
@@ -89,7 +94,7 @@ function toes(p: Vec, [x, , z]: Vec, size: number): number
 
 function tailField(p: Vec): number
 {
-    return cone(p, [0, 0.504, 0.24], [0, 0.512, 0.545], 0.031, 0.013);
+    return cone(p, [0, 0.504, 0.315], [0, 0.512, 0.62], 0.031, 0.013);
 }
 
 /** Trunk, legs and tail as one. */
@@ -144,7 +149,7 @@ const limbs = {
     hindleg: ["thigh", "shin", "hock", "foot"],
     tail: ["tail0", "tail1", "tail2", "tail3", "tail4", "tail5"],
 } as const satisfies Record<string, readonly JointName[]>;
-const ends: Record<keyof typeof limbs, Vec> = { spine: [0, 0.72, -0.4], foreleg: [0.074, 0.02, -0.235], hindleg: [0.072, 0.02, 0.197], tail: [0, 0.51, 0.56] };
+const ends: Record<keyof typeof limbs, Vec> = { spine: [0, 0.72, -0.4], foreleg: [0.074, 0.02, -0.235], hindleg: [0.072, 0.02, 0.285], tail: [0, 0.51, 0.635] };
 /** Metres either side of a joint over which one bone hands over to the next. */
 const handover = { spine: 0.055, foreleg: 0.026, hindleg: 0.028, tail: 0.025 } as const;
 
@@ -245,7 +250,7 @@ export function huskySkins(): Record<"body" | "head" | "jaw", Skin>
 {
     const whole: Field = (x, y, z) => Math.min(bodyField(x, y, z), headField(x, y, z));
     return {
-        body: skin(bodyField, grid([-0.15, -0.012, -0.38], [0.15, 0.76, 0.58], 0.0052), bodyWeights, whole),
+        body: skin(bodyField, grid([-0.15, -0.012, -0.38], [0.15, 0.76, 0.66], 0.0052), bodyWeights, whole),
         head: skin(headField, grid([-0.12, 0.55, -0.52], [0.12, 0.87, -0.18], 0.0031), headWeights, whole),
         jaw: skin(jawField, grid([-0.05, 0.615, -0.48], [0.05, 0.67, -0.32], 0.0028), () => new Map([[boneNumber("jaw", 0), 1]]), whole),
     };

@@ -53,9 +53,9 @@ function standing(t: number): Posture
 function sitting(t: number): Posture
 {
     return {
-        y: -0.285, z: -0.035, pelvisPitch: 0.92, loinPitch: -0.12, chestPitch: -0.16,
+        y: -0.29, z: -0.045, pelvisPitch: 0.88, loinPitch: -0.12, chestPitch: -0.16,
         neckPitch: -0.02, napePitch: -0.1, headPitch: -0.52 + 0.02 * wave(t / 3.3),
-        hocks: 1, LHx: -0.035, RHx: 0.035, LHz: -0.225, RHz: -0.225,
+        hocks: 1, LHx: -0.035, RHx: 0.035, LHz: -0.255, RHz: -0.255,
         LFz: 0.02, RFz: 0.02,
         tailLift: 0.16, tailCurl: 0.2, tailYaw: 0.18 + 0.05 * wave(t / 2.9),
         lids: 0.06,
@@ -114,7 +114,7 @@ function bowing(t: number): Posture
     const down = 0.88 + 0.12 * wave(t * 1.3);
     const hop = during(c, 3.4, 4.0, 0.18);
     return {
-        pelvisPitch: -0.44 * down, y: 0.015, z: 0.05, loinPitch: -0.12 * down, chestPitch: 0.1,
+        pelvisPitch: -0.4 * down, y: 0.015, z: 0.05, loinPitch: -0.12 * down, chestPitch: 0.1,
         neckPitch: 0.3, napePitch: 0.2, headPitch: 0.05, headRoll: 0.24 * wave(t / 4.4), headYaw: 0.2 * wave(t / 4.4),
         LFz: -0.13, RFz: -0.13, LFx: -0.02, RFx: 0.02, LFy: 0.05 * hop,
         tailLift: 1.15, tailCurl: 0.2, tailYaw: 0.32 * wave(t * 3.1), pelvisYaw: 0.05 * wave(t * 3.1),
