@@ -102,12 +102,12 @@ test("the switch is out of reach at a low level, unless a link draws puddles the
 
 test("a level replaces a link's own techniques and leaves the scene's alone", () =>
 {
-    const page = open("?precipitation=rain&fx=stretch:dense,plants:mixed,spray:on,trunks:simple,puddles:ssr");
+    const page = open("?precipitation=rain&fx=stretch:dense,plants:001,spray:on,trunks:simple,puddles:ssr");
     assert.equal(page.quality.level(), undefined);
     page.quality.choose("medium");
     assert.equal(page.quality.level(), "medium");
     assert.deepEqual([page.drawn(), page.drawn("trunks")], ["probe", "detailed"]);
-    assert.deepEqual([page.drawn("stretch"), page.drawn("plants"), page.drawn("spray")], ["dense", "mixed", "on"]);
+    assert.deepEqual([page.drawn("stretch"), page.drawn("plants"), page.drawn("spray")], ["dense", "001", "on"]);
     const without = open("?precipitation=rain&fx=puddles:off");
     without.quality.choose("medium");
     assert.equal(without.drawn(), "off");
@@ -134,4 +134,36 @@ test("a change of scene leaves the player's level and puddles as they are", () =
     assert.deepEqual([page.quality.level(), page.drawn()], ["medium", "off"]);
     page.quality.reset();
     assert.deepEqual([page.quality.level(), page.drawn(), page.drawn("stretch")], ["high", "planar", "dense"]);
+});
+
+test("the undergrowth a player picks outlasts levels and a copied link", () =>
+{
+    const drawn = { off: ["off", "mixed"], simple: ["procedural", "001"], full: ["procedural", "mixed"] };
+    for (const [amount, options] of Object.entries(drawn))
+    {
+        const page = open("");
+        page.quality.setUndergrowth(amount);
+        assert.equal(page.quality.level(), "high", amount);
+        page.quality.choose("low");
+        assert.deepEqual([page.drawn("undergrowth"), page.quality.undergrowth.available()], ["off", false]);
+        page.quality.choose("medium");
+        assert.equal(page.quality.level(), "medium", amount);
+        for (const { quality, drawn: option } of [page, open(page.address())])
+        {
+            assert.equal(quality.undergrowth.shown(), amount);
+            assert.deepEqual([option("undergrowth"), option("plants")], options);
+        }
+        page.quality.reset();
+        assert.equal(page.quality.undergrowth.shown(), "full");
+        assert.equal(page.address(), "");
+    }
+});
+
+test("links with undergrowth of their own keep it and the setting takes over from there", () =>
+{
+    assert.equal(open("?fx=plants:mixed,verge:001").quality.undergrowth.shown(), undefined);
+    const page = open("?preset=low&fx=undergrowth:procedural,verge:001");
+    assert.equal(page.quality.undergrowth.available(), true);
+    page.quality.setUndergrowth("simple");
+    assert.deepEqual([page.quality.undergrowth.shown(), page.drawn("undergrowth")], ["simple", "procedural"]);
 });

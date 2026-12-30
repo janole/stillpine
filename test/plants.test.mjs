@@ -24,10 +24,10 @@ const far = tileAt(terrain, 12, 150);
 const place = (tile, rule) => placePlants(terrain, tile, rule, walk);
 const both = [near, far].map(tile => ({ tile, plants: place(tile) }));
 
-test("today's floor stays the default", () =>
+test("every place has the full planting unless a link asks for less", () =>
 {
     const plants = techniques.find(({ name }) => name === "plants");
-    assert.equal(plants.default, "001");
+    assert.equal(plants.default, "mixed");
     assert.equal(plants.presets, undefined);
 });
 
@@ -70,16 +70,16 @@ test("a rule sets density and size kind by kind and leaves the other kinds where
 
 const banded = roadsidePlanting(terrain);
 
-test("the roadside stays as it was unless the bands are chosen", () =>
+test("bands line the road and leave the forest behind them alone", () =>
 {
     const verge = techniques.find(({ name }) => name === "verge");
-    assert.equal(verge.default, "001");
+    assert.equal(verge.default, "bands");
     assert.deepEqual(Object.keys(plantings), verge.options);
     assert.equal(plantings["001"], naturalPlanting);
     // The forest behind the verge keeps every plant.
     const deep = plants => plants.filter(({ x, z }) => terrain.roadAt(x, z).edge > 18);
     assert.deepEqual(deep(place(far, banded)), deep(both[1].plants));
-    const board = createBoard(techniques, readFx(techniques, "?fx=verge:bands"), "webgpu");
+    const board = createBoard(techniques, readFx(techniques, "?fx=plants:001"), "webgpu");
     assert.equal(board.state().techniques.verge.waitsFor, "Plants");
     board.set("plants", "mixed");
     assert.equal(board.state().techniques.verge.waitsFor, undefined);
@@ -114,6 +114,21 @@ test("stretches of road differ, and each kind has its place", () =>
         assert.ok(Math.max(...counts) > 100, `${kind}: ${counts}`);
         assert.ok(Math.max(...counts) > 2 * Math.min(...counts), `${kind}: ${counts}`);
     }
+});
+
+test("ferns keep to the spruces, the shores and the ditches, and berries take the pine heath", () =>
+{
+    // Per square metre of the same place, with only its spruces and its shore changed.
+    const rule = naturalPlanting(terrain);
+    const mean = (kind, changes) =>
+    {
+        const sites = Array.from({ length: 400 }, (_, i) => ({ x: 7 * (i % 20), z: 7 * Math.floor(i / 20), road: { edge: 20 }, shore: 200, moisture: 0.75, light: 0.5, trunk: 2, spruce: 4, ...changes }));
+        return sites.reduce((sum, site) => sum + rule(kind, site).density, 0) / sites.length;
+    };
+    const heath = mean("fern", {});
+    for (const changes of [{ spruce: 1 }, { shore: 10 }, { road: { edge: 1.5 } }]) {assert.ok(mean("fern", changes) > 2 * heath, JSON.stringify(changes));}
+    assert.ok(mean("lingonberry", { moisture: 0.5 }) > 5 * mean("fern", { moisture: 0.5 }));
+    assert.ok(mean("bracken", {}) > 0);
 });
 
 test("verge plants are seen from farther off, within what the beds hold", () =>

@@ -51,6 +51,13 @@ function createFirstMenu(page: HTMLElement)
             quality.setPuddles(on);
             apply();
         },
+        undergrowth: quality.undergrowth,
+        setUndergrowth: amount =>
+        {
+            quality.setUndergrowth(amount);
+            apply();
+            return Promise.resolve();
+        },
         resetQuality: quality.reset,
         muted: readMuted,
         setMuted: keepMuted,

@@ -3,7 +3,7 @@ import { searchText } from "./query.ts";
 import { techniques } from "./techniques.ts";
 
 // The scenes a player can pick, as data. A scene is a place and something to do there: where it
-// starts, on foot or at the wheel, its light, its rain and its planting. Cards, short addresses and
+// starts, on foot or at the wheel, its light and its rain. The planting is the player's. Cards, short addresses and
 // the menu all follow from `scenes`, so another one is an entry here with a picture beside the
 // others; its group makes the row it stands in.
 //
@@ -52,8 +52,7 @@ export interface Scene extends SceneCard
     pitch?: number;
 }
 
-const planting = "plants:mixed,verge:bands";
-const northRoad = `view=spruces&precipitation=rain:0.8&puddles=on&fx=${planting},stretch:dense,spray:on`;
+const northRoad = "view=spruces&precipitation=rain:0.8&puddles=on&fx=stretch:dense,spray:on";
 
 /** Every scene, in the order of the cards. The first is chosen until one has been played. */
 export const scenes: readonly Scene[] = [
@@ -70,22 +69,22 @@ export const scenes: readonly Scene[] = [
     {
         id: "forest", name: "Explore the forest", about: "A quiet walk under grey skies", group: "walking",
         picture: new URL("./scenes/forest.webp", import.meta.url).href,
-        search: `fx=${planting}`,
+        search: "",
     },
     {
         id: "misty-morning", name: "Misty morning", about: "Low sun through the trees", group: "walking",
         picture: new URL("./scenes/misty-morning.webp", import.meta.url).href,
-        search: `view=bend&light=morning&fx=${planting}`,
+        search: "view=bend&light=morning",
     },
     {
         id: "lake", name: "By the lake", about: "Reeds and lilies at the shore", group: "walking",
         picture: new URL("./scenes/lake.webp", import.meta.url).href,
-        search: `view=shore&fx=${planting}`, pitch: -0.12,
+        search: "view=shore", pitch: -0.12,
     },
     {
         id: "summer-lake", name: "Summer day by the lake", about: "White clouds over calm water", group: "walking",
         picture: new URL("./scenes/summer-lake.webp", import.meta.url).href,
-        search: `view=shore&light=sunny&water=wind:0.2&fx=${planting}`, pitch: 0.06,
+        search: "view=shore&light=sunny&water=wind:0.2", pitch: 0.06,
     },
 ];
 
@@ -95,7 +94,7 @@ export const drafts: readonly Scene[] = [
         id: "haukitie-sprint", name: "Haukitie Sprint", about: "Four sled dogs against the clock", group: "driving",
         // Until it has a picture of its own.
         picture: new URL("./scenes/forest.webp", import.meta.url).href,
-        search: `fx=${planting}`, race: true,
+        search: "", race: true,
     },
 ];
 

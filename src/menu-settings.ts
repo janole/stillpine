@@ -7,8 +7,8 @@ import type { Row, SliderSpec } from "./menu-rows.ts";
 import { actionRow, button, choiceRow, element, sliderRow, switchRow } from "./menu-rows.ts";
 import type { Precipitation, PrecipitationKind } from "./precipitation.ts";
 import { intensityRange, toIntensity } from "./precipitation.ts";
-import type { Quality } from "./quality.ts";
-import { qualities } from "./quality.ts";
+import type { Quality, Undergrowth } from "./quality.ts";
+import { qualities, undergrowths } from "./quality.ts";
 import type { ForestColour, Lens, Pixels, ViewSettings } from "./settings.ts";
 import { defaultFov, defaultHudSize, eyeRange, forestColour, fovRange, hudSizeRange, limitedFps, seasons } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
@@ -45,7 +45,11 @@ export interface SettingsPage
     /** Whether puddles come with the rain, and whether the quality draws any. */
     puddles: { shown: () => boolean; available: () => boolean };
     setPuddles: (on: boolean) => void;
-    /** Puts quality and puddles back. */
+    /** How much grows on the forest floor, and whether the quality draws any. */
+    undergrowth: { shown: () => Undergrowth | undefined; available: () => boolean };
+    /** Changes it; resolves once a frame shows it. */
+    setUndergrowth: (amount: Undergrowth) => Promise<void>;
+    /** Puts quality, undergrowth and puddles back. */
     resetQuality: () => void;
     muted: () => boolean;
     setMuted: (muted: boolean) => void;
@@ -135,6 +139,13 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
                 get: () => page.quality() ?? "",
                 set: value => page.setQuality(value as Quality),
                 picture: always,
+            }),
+            choiceRow({
+                name: "undergrowth", title: "Undergrowth", options: undergrowths.map(name => [name, name.charAt(0).toUpperCase() + name.slice(1)] as const),
+                get: () => page.undergrowth.shown() ?? "",
+                set: value => page.setUndergrowth(value as Undergrowth),
+                picture: always,
+                unavailable: () => page.undergrowth.available() ? undefined : "Not drawn at Low quality",
             }),
             ...weather ? [choiceRow({ name: "light", title: "Light", options: [["sunny", "Sunny"], ["morning", "Misty morning"], ["overcast", "Overcast"], ["rainy", "Rainy"], ["changing", "Changing"]], get: () => settings.light, set: value => weather.setLight(value as DaylightName), picture: always }),
                 choiceRow({

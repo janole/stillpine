@@ -135,7 +135,7 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/menu.ts` - the shell: entries, panels, keys, focus, opening and closing, and the button that keeps out of posed pictures. It knows nothing about Stillpine and can be copied to another game.
 - `src/menu-rows.ts` - slider, choice, switch and action rows.
 - `src/menu-settings.ts` - the settings in five tabs, applied live and written back to the address. A player's setting goes here; a technique to compare goes on the switchboard.
-- `src/quality.ts` - the player's Quality (`?preset=`) and Puddles (`?puddles=`) between the menu and the switchboard. They decide how things are drawn and leave alone what describes the scene (light, rain, planting, roads); a change of scene sets those and calls `follow`.
+- `src/quality.ts` - the player's Quality (`?preset=`), Undergrowth (`?fx=undergrowth:,plants:,verge:`) and Puddles (`?puddles=`) between the menu and the switchboard. They decide how things are drawn and leave alone what describes the scene (light, rain, roads); a change of scene sets those and calls `follow`.
 - `src/quality-change.ts` - changes either of them without a stall: it shows the scene the new way for a moment between two frames, has every view prepared, and switches once all are ready. What a level decides must therefore keep the old way's materials until then (`mode-materials.ts`).
 - `src/menu-map.ts` - the world's roads and lakes as bright lines, and the way to the full map.
 - `src/menu-pages.ts` - the controls and the credits.
@@ -144,7 +144,7 @@ only for a moment after a change. A row that changes the picture dispatches
 ## Scenes
 
 A scene is an entry in `src/scenes.ts`: name, picture, group and the parameters a link
-would use for its place, light, rain and planting. The cards, the short address and the
+would use for its place, light and rain. The cards, the short address and the
 menu follow from that list; a new group is a new row. `main.ts` reads the address through
 `fullSearch`, which spells the scene out, and writes it through `shortSearch`, so no other
 module needs to know about scenes. A scene picked on the first screen starts in the page
@@ -195,9 +195,9 @@ dense north road is part of the trees and their colliders.
 - `src/floor-placement.ts` - seeded clumps and litter shaped by the stand, road, slope and moisture.
 - `src/floor-shape.ts` - curved grass blades, leafy shoots, forked twigs and stones in metres.
 - `src/floor.ts` - moss, needles, contact shading and instanced cover in a shared breeze. Toggle with `?off=floor`.
-- `src/plants.ts` - `?fx=plants:mixed`: ferns, bracken, heather, lingonberry, moss cushions, shrubs, sedge, stumps and logs over the floor, each kind with its seasons, wind and wet look. Nothing is made until it is first chosen; `001` is the floor alone. The highlands start with `mixed`. Toggle with `?off=plants`.
-- `src/plant-placement.ts` - the plants' lattices and `naturalPlanting`. Another planting is another `PlantRule`: the density and size of each kind at a place, from its road, shore, moisture, light and nearest trunk.
-- `src/roadside-planting.ts` - `?fx=plants:mixed,verge:bands`: shoulder, foot and bank of every road planted in communities a few metres wide, whose odds change from stretch to stretch with the seed, moisture and light. `001` keeps `naturalPlanting` up to the gravel. The highlands have a planting of their own under either.
+- `src/plants.ts` - `?fx=plants:mixed`, the default: ferns, bracken, heather, lingonberry, moss cushions, shrubs, sedge, stumps and logs over the floor, each kind with its seasons, wind and wet look. Nothing is made until it is first chosen; `001` is the floor alone. Toggle with `?off=plants`.
+- `src/plant-placement.ts` - the plants' lattices and `naturalPlanting`. Another planting is another `PlantRule`: the density and size of each kind at a place, from its road, shore, moisture, light and nearest trunk and spruce. Ferns keep to spruces, shores and ditches.
+- `src/roadside-planting.ts` - `?fx=verge:bands`, the default: shoulder, foot and bank of every road planted in communities a few metres wide, whose odds change from stretch to stretch with the seed, moisture, light, spruces and lakes. `001` keeps `naturalPlanting` up to the gravel. The highlands have a planting of their own under either.
 - `src/tundra-planting.ts` - that planting: heather, berries and lichen on the slopes, amber grass and dwarf birch in the hollows, next to nothing on the ridges.
 - `src/plant-shape.ts` - near and far shapes of every plant, stump and log, growing by rules ported from rallybench-film.
 - `src/plant-textures.ts` - drawn sheets of a fern's frond, a bracken blade and a heather sprig.

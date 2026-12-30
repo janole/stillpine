@@ -108,7 +108,7 @@ import type { TeamState } from "./sled-team.ts";
 import { attachSound } from "./sound.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import { streamWorld } from "./stream.ts";
-import { groundTechniques, needsScans, worldTechniques } from "./techniques.ts";
+import { groundTechniques, needsScans, techniques } from "./techniques.ts";
 import type { Terrain } from "./terrain.ts";
 import { tilingLayer } from "./tiling.ts";
 import { placeWalkTrees } from "./tree-placement.ts";
@@ -398,7 +398,6 @@ const wantsMap = (kind === "offroad" || racing) && !settings.off.includes("map")
 if (kind === "offroad" && !settings.off.includes("model")) {import("./wagon.ts").catch(() => undefined);}
 if (chosen) {import("./spray.ts").catch(() => undefined);}
 if (wantsMap) {import("./world-map.ts").catch(() => undefined);}
-const techniques = worldTechniques(settings.world);
 const choice = readFx(techniques, asked());
 const world = chooseWorld(settings, choice);
 const physicsLoading = Promise.all([joltLoading, sampleGround(world)]).then(
@@ -467,7 +466,7 @@ try
         delete choice.options.scans;
         console.warn("Using procedural materials after scan preload failed", error);
     }) : undefined;
-    const fx = createBoard(groundTechniques(!!scans, view.floatTargets, techniques), choice, view.backend);
+    const fx = createBoard(groundTechniques(!!scans, view.floatTargets), choice, view.backend);
     const fxAddress = (): string => addressOf(fxSearch(techniques, asked(), fx.choice()));
     const quality = createQuality(fx, settings);
     fx.onChange(() => { history.replaceState(history.state, "", fxAddress()); });
@@ -888,6 +887,8 @@ try
         setQuality,
         puddles: { shown: () => change.chosen().puddles.shown(), available: () => change.chosen().puddles.available() },
         setPuddles: on => { void setPuddles(on); },
+        undergrowth: { shown: () => change.chosen().undergrowth.shown(), available: () => change.chosen().undergrowth.available() },
+        setUndergrowth: amount => change.change(settled => { settled.setUndergrowth(amount); }),
         resetQuality: () => { void change.change(settled => { settled.reset(); }); },
         muted: sound.muted,
         setMuted: next =>

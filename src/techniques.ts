@@ -1,5 +1,4 @@
 import type { FxChoice, Technique } from "./fx.ts";
-import type { World } from "./world.ts";
 
 // Layers read the same board through their context. Without a preset each technique draws
 // its default. `ultra` equals `high` until a technique costs more than the defaults.
@@ -45,7 +44,7 @@ export const techniques: readonly Technique[] = [
         label: "Plants",
         options: ["001", "mixed"],
         labels: { "001": "grass and bilberry", mixed: "ferns, heather, deadwood" },
-        default: "001",
+        default: "mixed",
         // The farthest ferns; smaller kinds end sooner, in proportion.
         band: { far: 36 },
         live: true,
@@ -55,7 +54,7 @@ export const techniques: readonly Technique[] = [
         label: "Roadside",
         options: ["001", "bands"],
         labels: { "001": "as in the forest", bands: "ferns, shrubs, sedge in clumps" },
-        default: "001",
+        default: "bands",
         needs: { technique: "plants", options: ["mixed"] },
         live: true,
     },
@@ -202,16 +201,10 @@ export const techniques: readonly Technique[] = [
     },
 ];
 
-/** The techniques as a world draws them. Open country has its heather and grass without being asked. */
-export function worldTechniques(world: World["name"]): readonly Technique[]
-{
-    return world === "forest" ? techniques : techniques.map(t => t.name === "plants" ? { ...t, default: "mixed" } : t);
-}
-
 /** Loading the maps once makes both scan modes and the procedural comparison live. */
-export function groundTechniques(loaded: boolean, floatTargets = true, known = techniques): readonly Technique[]
+export function groundTechniques(loaded: boolean, floatTargets = true): readonly Technique[]
 {
-    return known.map(t =>
+    return techniques.map(t =>
     {
         if (loaded && t.name === "tiling") {return { ...t, live: true };}
         if (!floatTargets && t.name === "puddles") {return { ...t, webgl: { ssr: "probe", planar: "probe" } };}

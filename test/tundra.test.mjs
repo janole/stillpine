@@ -8,7 +8,7 @@ import { fxSearch, readFx } from "../src/fx.ts";
 import { highlandPlaces } from "../src/highland-road.ts";
 import { placePlants } from "../src/plant-placement.ts";
 import { plantingOf } from "../src/roadside-planting.ts";
-import { techniques, worldTechniques } from "../src/techniques.ts";
+import { techniques } from "../src/techniques.ts";
 import { prominence } from "../src/tundra.ts";
 import { placeGranite } from "../src/tundra-rocks.ts";
 import { createWorld } from "../src/world.ts";
@@ -173,11 +173,9 @@ test("nothing of the forest grows in the open, and the gravel's edge wanders", (
 
 test("the highlands are planted without being asked, and the address says when they are not", () =>
 {
-    const open = worldTechniques("highland");
-    assert.equal(worldTechniques("forest"), techniques);
-    assert.equal(open.find(({ name }) => name === "plants").default, "mixed");
-    const bare = readFx(open, "?world=highland&fx=plants:001");
+    assert.equal(techniques.find(({ name }) => name === "plants").default, "mixed");
+    const bare = readFx(techniques, "?world=highland&fx=plants:001");
     assert.equal(bare.options.plants, "001");
-    assert.equal(fxSearch(open, "?world=highland", bare), "?world=highland&fx=plants:001");
-    assert.equal(fxSearch(open, "?world=highland", readFx(open, "?world=highland")), "?world=highland");
+    assert.equal(fxSearch(techniques, "?world=highland", bare), "?world=highland&fx=plants:001");
+    assert.equal(fxSearch(techniques, "?world=highland", readFx(techniques, "?world=highland")), "?world=highland");
 });
