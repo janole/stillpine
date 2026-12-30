@@ -2,11 +2,12 @@ import type { Board, FxChoice, Preset, Technique } from "./fx.ts";
 import { createBoard, presetOption } from "./fx.ts";
 import type { ViewSettings } from "./settings.ts";
 
-// The player's two settings for how much to draw: Quality, which is the switchboard's preset
-// (`?preset=`), and Puddles (`?puddles=`). They sit between the menu and the board (fx.ts) and
+// The player's settings for how much to draw: Quality, which is the switchboard's preset
+// (`?preset=`), Puddles (`?puddles=`) and Undergrowth, three choices made of the techniques
+// `undergrowth`, `plants` and `verge` (`?fx=`). They sit between the menu and the board (fx.ts) and
 // leave alone whatever describes the scene itself: light, rain, and techniques no preset decides,
-// such as the plants or the dense north road. So a change of scene sets those and calls `follow`,
-// a new address carries `preset` and `puddles` along, and the player's choices hold.
+// such as the dense north road. So a change of scene sets those and calls `follow`,
+// a new address carries all three along, and the player's choices hold.
 // A change can be drafted and rehearsed first, for quality-change.ts to compile what it needs.
 // Pure, for the Node tests.
 
@@ -14,7 +15,12 @@ import type { ViewSettings } from "./settings.ts";
 export const qualities = ["low", "medium", "high"] as const;
 export type Quality = typeof qualities[number];
 
+/** How much grows on the forest floor: nothing, grass and bilberry, or ferns, heather and more as well. */
+export const undergrowths = ["off", "simple", "full"] as const;
+export type Undergrowth = typeof undergrowths[number];
+
 const puddles = "puddles";
+const undergrowth = "undergrowth";
 
 /** What the player chose, to be drawn later. */
 export interface Plan
@@ -36,7 +42,10 @@ export interface QualitySettings
     puddles: { shown: () => boolean; available: () => boolean };
     /** Wants puddles or not, over what a link said about them. */
     setPuddles: (on: boolean) => void;
-    /** Back to the best level, with puddles whenever it rains. */
+    /** How much undergrowth shows, or none of these where a link mixes its own, and whether the level draws any. */
+    undergrowth: { shown: () => Undergrowth | undefined; available: () => boolean };
+    setUndergrowth: (amount: Undergrowth) => void;
+    /** Back to the best level, with all undergrowth, and puddles whenever it rains. */
     reset: () => void;
     /** The same settings on a board nobody draws from, to try a change on. */
     draft: () => QualitySettings;
@@ -66,11 +75,14 @@ export function createQuality(board: Board, settings: Pick<ViewSettings, "puddle
         if (!raining) {settings.puddles ??= true;}
         board.ask(puddles, raining && settings.puddles === true);
     };
+    /** Undergrowth switched off by itself is the player's setting, which levels neither count nor clear. */
+    const bare = (technique: Technique): boolean => technique.name === undergrowth && board.choice().options[undergrowth] === "off";
     const choose = (preset: Preset | undefined): void =>
     {
         // A link's own kind of puddles gives way to the level's; whether there are any stays.
         if (single() !== undefined) {settings.puddles = shown();}
-        board.setPreset(preset, byQuality);
+        const cleared = board.techniques.filter(technique => byQuality(technique) && !bare(technique));
+        board.setPreset(preset, technique => cleared.includes(technique));
         follow();
     };
     const available = (): boolean =>
@@ -78,6 +90,25 @@ export function createQuality(board: Board, settings: Pick<ViewSettings, "puddle
         const technique = board.techniques.find(({ name }) => name === puddles);
         const option = single();
         return option !== undefined && option !== "off" || !technique || presetOption(technique, board.choice().preset, true) !== "off";
+    };
+    const grows = (): boolean =>
+    {
+        const { preset, options } = board.choice();
+        const technique = board.techniques.find(({ name }) => name === undergrowth);
+        const option = options[undergrowth];
+        return option !== undefined && option !== "off" || !!technique && presetOption(technique, preset) !== "off";
+    };
+    const setUndergrowth = (amount: Undergrowth): void =>
+    {
+        if (amount === "off")
+        {
+            board.set(undergrowth, "off");
+            return;
+        }
+        if (board.choice().options[undergrowth] === "off") {board.clear(undergrowth);}
+        board.clear("verge");
+        if (amount === "simple") {board.set("plants", "001");}
+        else {board.clear("plants");}
     };
     const adopt = (plan: Plan): void =>
     {
@@ -94,7 +125,7 @@ export function createQuality(board: Board, settings: Pick<ViewSettings, "puddle
             const mixed = board.techniques.filter(byQuality).some(technique =>
             {
                 const option = options[technique.name];
-                if (option === undefined || technique.asked && option === "off") {return false;}
+                if (option === undefined || bare(technique) || technique.asked && option === "off") {return false;}
                 return option !== presetOption(technique, preset, !!technique.asked);
             });
             return mixed ? undefined : qualities.find(name => name === preset) ?? "high";
@@ -107,8 +138,19 @@ export function createQuality(board: Board, settings: Pick<ViewSettings, "puddle
             board.clear(puddles);
             follow();
         },
+        undergrowth: {
+            shown: () =>
+            {
+                if (board.option(undergrowth) === "off") {return "off";}
+                if (board.option("plants") === "001") {return "simple";}
+                return board.option("verge") === "bands" ? "full" : undefined;
+            },
+            available: grows,
+        },
+        setUndergrowth,
         reset: () =>
         {
+            setUndergrowth("full");
             choose(undefined);
             settings.puddles = true;
             follow();

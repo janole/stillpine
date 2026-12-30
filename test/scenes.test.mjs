@@ -36,7 +36,7 @@ test("every scene is a known place with a picture in a known group", () =>
         const wanted = new URLSearchParams(search);
         const { settings, board } = open(`?scene=${id}`);
         assert.equal(settings.view, wanted.get("view") ?? undefined, id);
-        for (const pair of wanted.get("fx").split(",")) {assert.equal(`${pair.split(":")[0]}:${board.option(pair.split(":")[0])}`, pair, id);}
+        for (const pair of (wanted.get("fx") ?? "").split(",").filter(Boolean)) {assert.equal(`${pair.split(":")[0]}:${board.option(pair.split(":")[0])}`, pair, id);}
     }
 });
 
@@ -66,6 +66,8 @@ test("changes in a scene survive the short address", () =>
         page => { page.settings.precipitation = { kind: "rain", intensity: 0.3 }; page.quality.follow(); },
         page => { page.quality.setPuddles(false); },
         page => { page.quality.choose("low"); },
+        page => { page.quality.setUndergrowth("off"); },
+        page => { page.quality.setUndergrowth("simple"); },
         page => { page.board.set("plants", "001"); },
         page => { page.board.set("spray", "on"); page.board.set("trunks", "simple"); },
         page => { page.board.set("puddles", "ssr"); },
@@ -109,8 +111,14 @@ test("picking a scene keeps the player's settings and leaves the old scene behin
     assert.equal(next("?scene=rain-drive&light=morning&precipitation=off&edits=1&t=4&pause"), "?scene=forest");
     assert.equal(next("?scene=rain-drive&puddles=off&look=rally&hud=minimal&walk=footsteps:off&season=autumn"), "?scene=forest&puddles=off&look=rally&hud=minimal&walk=footsteps:off&season=autumn");
     assert.equal(next("?view=bend&vehicle=car&precipitation=rain&puddles=on&off=vehicle,lake&renderer=webgl", "lake"), "?scene=lake&off=lake&renderer=webgl");
-    assert.equal(next("?route&fx=puddles:off,plants:001,trunks:simple"), "?scene=forest&fx=trunks:simple&puddles=off");
+    assert.equal(next("?route&fx=puddles:off,plants:001,trunks:simple"), "?scene=forest&fx=plants:001,trunks:simple&puddles=off");
     assert.equal(next("?fx=puddles:planar,stretch:dense"), "?scene=forest");
+    for (const amount of ["off", "simple", "full"])
+    {
+        const page = open("?scene=rain-drive");
+        page.quality.setUndergrowth(amount);
+        assert.equal(open(next(page.address())).quality.undergrowth.shown(), amount);
+    }
     // The calm water belongs to the scene, a lake of the player's own does not.
     assert.equal(next("?scene=summer-lake"), "?scene=forest");
     assert.equal(next("?scene=summer-lake&water=wind:0.6"), "?scene=forest&water=wind:0.6");

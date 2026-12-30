@@ -28,7 +28,7 @@ four walks. Pick one with the mouse, or with the arrow keys and **Enter**. **Set
 in the corner is the menu's own, so a slower machine can lower the quality before
 anything is drawn. The next visit starts on the scene you played last.
 
-A scene brings its place, light, rain and planting; everything else stays as you set
+A scene brings its place, light and rain; everything else stays as you set
 it. The menu's **Scenes** changes to another one. Each has a short address:
 `?scene=rain-drive`, `rain-and-sun`, `forest`, `misty-morning`, `lake` or
 `summer-lake`. Anything else in
@@ -76,7 +76,8 @@ Arrow keys, Enter and Tab reach everything in it, and **Escape** or **Continue**
 goes back to where you were. It wears the HUD's look. While you change something
 you can see, the menu makes way for the picture.
 
-**Settings** has five tabs. **Picture** has the quality (Low, Medium or High), the light,
+**Settings** has five tabs. **Picture** has the quality (Low, Medium or High), the undergrowth
+(Off, Simple or Full with ferns, heather and berries; Low draws none), the light,
 the rain and its puddles, which Low leaves out, the lake's wind and clarity,
 the forest's colour, the resolution, which goes down by itself when frames are
 slow (Auto) or stays fixed, and ways to draw less (60 fps, 30 fps standing still). **Walking** has the field of view, eye height, each part of the

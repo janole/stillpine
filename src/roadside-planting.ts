@@ -1,14 +1,14 @@
 import type { Noise2 } from "./noise.ts";
 import { createNoise2, smoothstep } from "./noise.ts";
 import type { Growth, PlantKind, PlantRule, PlantSite } from "./plant-placement.ts";
-import { farReach, naturalPlanting } from "./plant-placement.ts";
+import { farReach, fernShade, naturalPlanting } from "./plant-placement.ts";
 import type { Terrain } from "./terrain.ts";
 
 // The verge of `?fx=verge:bands`: three bands along every road, planted in communities a few metres
 // wide. Each stretch of road has a character that weights the communities of each band, as the
 // hand-written table in rallybench-film does for its one road (https://github.com/matthewthedude/rallybench-film,
 // assets/side_plan.py at 54c4b27, MIT License, Copyright (c) 2026 @matthewabides; the notice is in
-// index.html). Here the characters follow from the seed, the moisture and the crowns. Everything is
+// index.html). Here the characters follow from the seed, the moisture, the crowns, the spruces and the lakes. Everything is
 // sampled in world space, so tiles, junctions and both sides of a road agree without knowing of
 // each other.
 
@@ -35,7 +35,7 @@ const names = Object.keys(communities) as Community[];
 
 /** The odds of each community on the shoulder, at the foot of the bank and up to the trees. */
 const characters: Record<"ferny" | "berried" | "grassy" | "heathy", readonly [Mix, Mix, Mix]> = {
-    ferny: [{ fern: 8, berries: 1.5, turf: 0.7, moss: 0.4, gravel: 0.3 }, { fern: 9, berries: 2.5, bracken: 1, moss: 0.4, sedge: 0.4 }, { fern: 6, berries: 2.5, bracken: 2.5, moss: 0.8, litter: 0.3 }],
+    ferny: [{ fern: 5, berries: 2, turf: 1.2, moss: 0.8, gravel: 0.4 }, { fern: 9, berries: 2.5, bracken: 1, moss: 0.4, sedge: 0.4 }, { fern: 5, berries: 3, bracken: 1.5, moss: 1, litter: 0.3 }],
     berried: [{ moss: 2, gravel: 1.5, litter: 1, berries: 1.5 }, { berries: 5, moss: 2, fern: 1 }, { berries: 5, moss: 1.5, fern: 0.8, litter: 1 }],
     grassy: [{ turf: 4, gravel: 1, sedge: 1 }, { sedge: 4, bracken: 2, fern: 1, turf: 1 }, { bracken: 4, sedge: 1.5, berries: 1, fern: 1 }],
     heathy: [{ gravel: 1, turf: 2.5, heather: 2.5, litter: 0.7 }, { heather: 4, turf: 1, gravel: 0.7, moss: 0.6 }, { heather: 4, berries: 1, litter: 1.5, moss: 1 }],
@@ -58,7 +58,7 @@ export function roadsidePlanting(terrain: Terrain): PlantRule
         const sunny = 0.4 * (light - 0.8);
         const field = open(x / 70, z / 70);
         return {
-            ferny: Math.exp(7 * (0.24 + wet - sunny - bog)),
+            ferny: terrain.wooded ? Math.exp(7 * (0.02 + 0.25 * fernShade(site) + wet - sunny - bog)) : 0,
             berried: Math.exp(7 * (0.02 - 0.8 * field - 0.5 * sunny - bog)),
             grassy: Math.exp(7 * (0.8 * field + sunny + 1.5 * bog)),
             heathy: Math.exp(7 * (sunny - wet - 0.05)),

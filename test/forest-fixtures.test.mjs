@@ -150,7 +150,7 @@ test("old links keep their meaning, and what they say wins over their scene", ()
     // Compared by name, since the order of parameters means nothing.
     assert.deepEqual(Object.fromEntries(new URLSearchParams(full)), {
         scene: "rain-drive", seed: "2", view: "spruces", light: "morning", precipitation: "rain:0.8", puddles: "on",
-        fx: "plants:mixed,verge:bands,stretch:dense,spray:off",
+        fx: "stretch:dense,spray:off",
     });
     assert.equal(shortSearch(full), link);
     // The next scene keeps the seed, which is the player's, and drops the light, which was this drive's.

@@ -43,6 +43,8 @@ export interface PlantSite
     light: number;
     /** Metres to the nearest trunk's bark or rock, up to a few metres. */
     trunk: number;
+    /** Metres to the nearest spruce's bark, up to a few metres. */
+    spruce: number;
 }
 
 /** Says how a kind grows at a place. A density above the kind's `most` is cut off there. */
@@ -96,6 +98,12 @@ export interface Plant
     age: number;
 }
 
+/** How much a place suits lush ferns, from zero to one: beneath spruces and by the water. The pine heath between has few. */
+export function fernShade({ spruce, shore }: Pick<PlantSite, "spruce" | "shore">): number
+{
+    return Math.max(smoothstep(3.6, 1.2, spruce), smoothstep(45, 12, shore));
+}
+
 /** The forest's own planting: each kind in patches where it finds its moisture and light. */
 export function naturalPlanting(terrain: Terrain): PlantRule
 {
@@ -105,6 +113,8 @@ export function naturalPlanting(terrain: Terrain): PlantRule
     {
         // Left to the floor's own bilberry and grass.
         if (kind === "shrub" || kind === "sedge") {return { density: 0, size: 1 };}
+        // Neither fern grows on the open fells.
+        if (!terrain.wooded && (kind === "fern" || kind === "bracken")) {return { density: 0, size: 1 };}
         const { x, z, road, moisture, light, shore } = site;
         const edge = ragged(x / 1.6, z / 1.6);
         const bog = smoothstep(1.1, 1.6, moisture);
@@ -116,7 +126,8 @@ export function naturalPlanting(terrain: Terrain): PlantRule
             case "fern":
             {
                 // The verge gets the water that runs off the road.
-                const damp = smoothstep(0.42, 0.92, moisture + 0.22 * smoothstep(5, 1, road.edge));
+                const ditch = smoothstep(5, 1, road.edge);
+                const damp = smoothstep(0.42, 0.92, moisture + 0.22 * ditch) * (0.3 + 0.7 * Math.max(fernShade(site), ditch));
                 const patch = smoothstep(-0.14, 0.26, ferns(x / 7.5, z / 7.5) + 0.28 * edge);
                 return { density: 2.5 * damp * patch * (1 - 0.45 * light) * (1 - bog) * verge * bank, size: (0.62 + 0.45 * patch) * (0.7 + 0.3 * verge) };
             }
@@ -134,7 +145,7 @@ export function naturalPlanting(terrain: Terrain): PlantRule
             case "lingonberry":
             {
                 const dry = smoothstep(1, 0.5, moisture);
-                const patch = smoothstep(0, 0.32, berries(x / 4.5, z / 4.5) + 0.3 * edge);
+                const patch = smoothstep(-0.1, 0.24, berries(x / 4.5, z / 4.5) + 0.3 * edge);
                 return { density: 6.5 * dry * patch * (0.45 + 0.55 * smoothstep(0, 0.5, light)) * verge * bank, size: 0.8 + 0.35 * patch };
             }
             default:
@@ -155,7 +166,9 @@ export function placePlants(terrain: Terrain, tile: Tile, rule: PlantRule = natu
     const shelter = shelterAround(terrain);
     // Moss climbs the foot of a rock as it does a trunk's, whose flare counts as part of it.
     // The ferns leave a margin about a rock, or none would be seen from the road.
-    const trees = [...treesNear(terrain, tile), ...rocksNear(terrain, tile).map(({ x, z, radius }) => ({ x, z, radius: 1.45 * radius / flare }))];
+    const standing = treesNear(terrain, tile);
+    const spruces = standing.filter(tree => tree.kind === "spruce");
+    const trees = [...standing, ...rocksNear(terrain, tile).map(({ x, z, radius }) => ({ x, z, radius: 1.45 * radius / flare }))];
     const plants: Plant[] = [];
     for (const [order, kind] of plantKinds.entries())
     {
@@ -183,6 +196,7 @@ export function placePlants(terrain: Terrain, tile: Tile, rule: PlantRule = natu
                 get moisture() { return moisture(x, z, shore); },
                 get light() { return 1 - shelter(x, z); },
                 get trunk() { return barkDistance(trees, x, z); },
+                get spruce() { return barkDistance(spruces, x, z); },
             };
             const { density, size, reach: stretch = 1 } = rule(kind, site);
             if (needed >= density || site.trunk < 0.06) {continue;}

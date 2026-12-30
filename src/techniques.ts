@@ -44,7 +44,7 @@ export const techniques: readonly Technique[] = [
         label: "Plants",
         options: ["001", "mixed"],
         labels: { "001": "grass and bilberry", mixed: "ferns, heather, deadwood" },
-        default: "001",
+        default: "mixed",
         // The farthest ferns; smaller kinds end sooner, in proportion.
         band: { far: 36 },
         live: true,
@@ -54,7 +54,7 @@ export const techniques: readonly Technique[] = [
         label: "Roadside",
         options: ["001", "bands"],
         labels: { "001": "as in the forest", bands: "ferns, shrubs, sedge in clumps" },
-        default: "001",
+        default: "bands",
         needs: { technique: "plants", options: ["mixed"] },
         live: true,
     },

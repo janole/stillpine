@@ -871,6 +871,8 @@ try
         setQuality,
         puddles: { shown: () => change.chosen().puddles.shown(), available: () => change.chosen().puddles.available() },
         setPuddles: on => { void setPuddles(on); },
+        undergrowth: { shown: () => change.chosen().undergrowth.shown(), available: () => change.chosen().undergrowth.available() },
+        setUndergrowth: amount => change.change(settled => { settled.setUndergrowth(amount); }),
         resetQuality: () => { void change.change(settled => { settled.reset(); }); },
         muted: sound.muted,
         setMuted: next =>

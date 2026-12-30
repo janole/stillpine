@@ -65,7 +65,8 @@ For timings leave the first two off and fix the resolution with `?dpr=`.
 ## Benchmark on a phone
 
 `?benchmark` ([live](https://janole.github.io/stillpine/?benchmark)) times the scripted walk on the device
-itself, without a console. It starts nothing until a button is pressed.
+itself, without a console. It starts nothing until a button is pressed. Every case has the plain
+planting (`plants:001,verge:001`), so results compare with older ones.
 
 1. Turn the phone the way you want to test it, switch Low Power Mode off and close other
    game tabs. Name the device, its system and the browser under **For the report**: Safari's user
@@ -207,15 +208,15 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `?view=spruces&vehicle=offroad&light=rainy&precipitation=rain:0.8&fx=puddles:planar,stretch:dense,spray:on`
   from 30 to 60 km/h in both cameras; the ford lies on the lake's southern
   causeway. The counts fall to 0 within five seconds of stopping and at R.
-- **Mixed plants.** `?fx=plants:mixed` or `stillpine.setFx("plants:mixed")` adds
-  ferns, bracken, heather, lingonberry, moss cushions, stumps and logs; `001` is
-  the floor without them. `stillpine.plants()` counts what is drawn near and
+- **Mixed plants.** The default, `plants:mixed`, has ferns, bracken, heather,
+  lingonberry, moss cushions, stumps and logs; `?fx=plants:001` or
+  `stillpine.setFx("plants:001")` is the floor without them. Ferns are lush near
+  spruces, lakes and ditches and sparse under the pines; the highlands have none. `stillpine.plants()` counts what is drawn near and
   farther off, the tiles held and `waiting`, and the worker's `buildMs` for the
   last tile. Wait for `waiting` to be 0 after a jump. `&band=plants:far24`
   brings every plant's limit in.
-- **Roadside.** `?fx=plants:mixed,verge:bands` or `stillpine.setFx("verge:bands")`
-  plants the roadsides in clumps of ferns, shrubs, bracken, sedge, heather and
-  moss, drawn up to 56 m off; `001` is the forest's own planting up to the
+- **Roadside.** The default, `verge:bands`, plants the roadsides in clumps of ferns, shrubs, bracken, sedge, heather and
+  moss, drawn up to 56 m off; `verge:001` is the forest's own planting up to the
   gravel, and `verge` does nothing without `plants:mixed`. On seed 1 the `bend`
   is full of ferns, `stillpine.place({ x: 0.5, z: 440, yaw: 0.1, pitch: -0.12 })`
   shows heather, `{ x: 300, z: 361, yaw: 1.4, pitch: -0.12 }` sedge and bracken
@@ -288,6 +289,9 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   rain and no `puddles` has none, and `?fx=puddles:` wins over both until the
   menu changes one of them. A level replaces single options only of the
   techniques the levels decide, so `stretch`, `plants` and the like stay.
+- **Undergrowth.** Settings → Picture has Off (`?fx=undergrowth:off`), Simple
+  (`plants:001`) and Full, which leaves both out. The choice holds through scenes
+  and levels; Low draws no undergrowth and greys the row out.
 - **Road puddles.** Try `?view=bend&pause&fx=puddles:planar` or switch live
   with `stillpine.setFx("puddles:ssr")`. Choices are `off` (default), `probe`
   (sky), `ssr` (visible hits, sky on misses) and `planar` (nearest visible
