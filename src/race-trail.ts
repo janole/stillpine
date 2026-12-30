@@ -3,6 +3,7 @@ import { BoxGeometry, BufferGeometry, CylinderGeometry, Float32BufferAttribute, 
 import type { Layer } from "./layer.ts";
 import { createNoise2, smoothstep } from "./noise.ts";
 import type { CourseSpot, RaceCourse } from "./race-course.ts";
+import { groomed } from "./race-ground.ts";
 import { teamTable } from "./sled-team.ts";
 import type { Terrain } from "./terrain.ts";
 import { drawnHeight, horizon } from "./world-tile.ts";
@@ -11,8 +12,8 @@ import { drawnHeight, horizon } from "./world-tile.ts";
 // posts at the start and a chequered banner over the finish. It needs no snowfall and changes
 // nothing under it. The team stands `trailLift` above the ground, which is where the strip lies.
 
-/** Metres the packed snow lies above the ground. */
-export const trailLift = 0.05;
+/** Metres the packed snow lies above the groomed ground, which clears the crests of a washboard road. */
+export const trailLift = 0.09;
 /** Metres along the course between two rows of the strip, and in one of its pieces. */
 const rowGap = 0.5;
 const pieceRows = 80;
@@ -25,7 +26,7 @@ const packed: Colour = [0.66, 0.72, 0.79];
 const soft: Colour = [0.86, 0.89, 0.92];
 
 /** One piece of the strip, from `first` for `rows` rows. */
-function piece(course: RaceCourse, height: (x: number, z: number) => number, first: number, rows: number, noise: (x: number, y: number) => number): BufferGeometry
+function piece(course: RaceCourse, height: (x: number, z: number) => number, snow: (x: number, z: number) => number, first: number, rows: number, noise: (x: number, y: number) => number): BufferGeometry
 {
     const positions: number[] = [];
     const colours: number[] = [];
@@ -42,7 +43,7 @@ function piece(course: RaceCourse, height: (x: number, z: number) => number, fir
             // The rim wanders a little and runs out into the ground.
             const wide = edge ? out * (1 + 0.09 * noise(distance * 0.55, i)) : out;
             const [px, pz] = [x + rx * wide, z + rz * wide];
-            positions.push(px, height(px, pz) + (edge ? -0.03 : Math.abs(out) === groove ? trailLift - 0.012 : trailLift), pz);
+            positions.push(px, edge ? height(px, pz) - 0.03 : snow(px, pz) + (Math.abs(out) === groove ? trailLift - 0.012 : trailLift), pz);
             const loose = smoothstep(teamTable.packed - 0.3, teamTable.soft, Math.abs(out));
             const worn = (Math.abs(out) === groove ? 0.8 : 1) * (1 + 0.06 * noise(distance * 0.8, out * 2));
             colours.push(...packed.map((value, channel) => Math.min(1, (value + ((soft[channel] ?? 1) - value) * loose) * worn)));
@@ -105,6 +106,7 @@ export const raceTrailLayer: Layer = {
         const { scene, terrain, course, ground } = context;
         if (!course) {return undefined;}
         const height = drawnHeight(terrain, ground?.meshHeight);
+        const snow = groomed(course, height);
         const noise = createNoise2(terrain.seed + 811);
         const material = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85 });
         const parts: { x: number; z: number; object: Mesh | Group }[] = [];
@@ -113,7 +115,7 @@ export const raceTrailLayer: Layer = {
         for (let row = 0; row < rows; row += pieceRows)
         {
             const count = Math.min(pieceRows, rows - row);
-            const strip = new Mesh(piece(course, height, course.from + row * rowGap, count, noise), material);
+            const strip = new Mesh(piece(course, height, snow, course.from + row * rowGap, count, noise), material);
             sections.push(strip.geometry);
             strip.name = "Race trail";
             strip.receiveShadow = true;
@@ -156,7 +158,7 @@ export const raceTrailLayer: Layer = {
                     if (y !== undefined) {return y;}
                 }
             }
-            return height(x, z) + trailLift;
+            return snow(x, z) + trailLift;
         };
         scene.add(...parts.map(({ object }) => object));
         return ({ eye: [x, , z] }) =>

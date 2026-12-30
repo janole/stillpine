@@ -83,6 +83,7 @@ import type { RaceView } from "./race-camera.ts";
 import { createRaceCamera, nextView } from "./race-camera.ts";
 import type { RaceCourse } from "./race-course.ts";
 import { surveyCourse } from "./race-course.ts";
+import { groomed } from "./race-ground.ts";
 import { createRacePanel } from "./race-panel.ts";
 import { raceTeamLayer } from "./race-team-layer.ts";
 import { raceTrailLayer } from "./race-trail.ts";
@@ -417,7 +418,7 @@ try
     const plan: LakePlan = { water: settings.water, layers: activeLayers(layers, settings, terrain).map(layer => layer.name) };
     const workshop = lakeWorkshop(terrain, plan);
     const views = namedViews(terrain, settings.start);
-    const race = racing && course ? createRace(course, terrain) : undefined;
+    const race = racing && course ? createRace(course, { height: groomed(course, terrain.height) }) : undefined;
     /** Behind the waiting team, where the race loads the forest first. */
     const raceStart = (): Pose | undefined =>
     {
