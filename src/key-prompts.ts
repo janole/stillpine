@@ -33,7 +33,7 @@ export const raceKeys: readonly KeyRow[] = [
     ["Kick to help, then rest", "W", "↑"],
     ["Drag the mat", "S", "↓"],
     ["Brake, let go to run on", "Space"],
-    ["From the runners or behind", "V"],
+    ["From the runners, behind or in front", "V"],
     ["Start over, held", "R"],
 ];
 

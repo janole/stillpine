@@ -166,7 +166,7 @@ export const raceTeamLayer: Layer = {
             sled.mat.position.y = 0.2 - 0.02 * team.mat;
             sled.brake.position.y = 0.24 - 0.17 * team.brake;
             // From the runners the driver is where the eye is.
-            sled.driver.visible = view === "chase";
+            sled.driver.visible = view !== "runners";
             sled.driver.rotation.x = -0.16 * crouch;
 
             /** Between the dogs of a pair, `behind` metres behind their middles. */

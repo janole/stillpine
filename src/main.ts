@@ -80,7 +80,7 @@ import { createQualityChange } from "./quality-change.ts";
 import type { Race, RaceState } from "./race.ts";
 import { createRace } from "./race.ts";
 import type { RaceView } from "./race-camera.ts";
-import { createRaceCamera } from "./race-camera.ts";
+import { createRaceCamera, nextView } from "./race-camera.ts";
 import type { RaceCourse } from "./race-course.ts";
 import { surveyCourse } from "./race-course.ts";
 import { createRacePanel } from "./race-panel.ts";
@@ -576,7 +576,12 @@ try
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     let raceView: RaceView = "runners";
     /** Moves the race's view on by `step` seconds. */
-    const seeRace = (step: number) => race && raceCamera?.follow(raceView, race.pose(), race.state().team.sled.distance, reducedMotion.matches, step);
+    const seeRace = (step: number) =>
+    {
+        if (!race || !raceCamera) {return undefined;}
+        const { sled, lead } = race.state().team;
+        return raceCamera.follow(raceView, race.pose(), { sled: sled.distance, lead: lead.distance }, reducedMotion.matches, step);
+    };
     let raceEye = seeRace(0);
     /** Back at the start of the course, or at the race after a check stood elsewhere. */
     const toRace = (): void =>
@@ -736,7 +741,7 @@ try
         }
         if (race)
         {
-            if (key === "KeyV") {raceView = raceView === "chase" ? "runners" : "chase";}
+            if (key === "KeyV") {raceView = nextView(raceView);}
             if (key === "KeyN") {openRaceMap();}
             return;
         }
