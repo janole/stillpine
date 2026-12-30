@@ -29,6 +29,9 @@ const gaits = [["walk", 0.12, 0.08], ["trot", 1.5, 1.2], ["gallop", 4.8, 4.2]] a
 /** Where the dog is on the ground. */
 export interface Place { x: number; z: number; yaw: number }
 
+/** A paw coming down or pushing off: which one, where on the ground, and how many seconds before the dog got to where it is now. */
+export interface Contact { leg: number; lands: boolean; x: number; z: number; ago: number }
+
 interface Paw
 {
     home: Vector3;
@@ -75,6 +78,9 @@ export function createMotion(seed: number, ground?: (x: number, z: number) => nu
     let tick = longest;
     /** Where it is being led, how it carries itself there, and which height its own space starts from. */
     let lead: { from: Place & { speed: number }; to: Lead; share: number; y: number } | undefined;
+    /** What the paws did on the way to where it is led, and how much of that way is left. */
+    let contacts: Contact[] = [];
+    let ahead = 0;
     const slope = { rise: 0, pitch: 0 };
     const random = createRandom(seed);
     const place: Place = { x: 0, z: 0, yaw: 0 };
@@ -218,6 +224,7 @@ export function createMotion(seed: number, ground?: (x: number, z: number) => nu
         }
     };
 
+    const planted = (paw: Paw): boolean => paw.air === undefined && !paw.trailing;
     const way = (paw: Paw): number => (speed > 0 ? 4 : 0) + (paw.air === undefined ? 0 : 1) + (paw.trailing ? 2 : 0);
     /** Goes on from where the paw was seen last, at the ground's pace. Only one in the air may still move over the ground. */
     const settle = (paw: Paw, before: PawPlace, anew: boolean): void =>
@@ -352,9 +359,11 @@ export function createMotion(seed: number, ground?: (x: number, z: number) => nu
         {
             const before = paw.now;
             const was = way(paw);
+            const stood = planted(paw);
             if (speed > 0) {striding(paw, leg);}
             else {stepping(paw, leg);}
             settle(paw, before, was !== way(paw) || changed);
+            if (lead && stood !== planted(paw)) {contacts.push({ leg, lands: !stood, ...paw.spot, ago: ahead });}
         }
 
         changed = false;
@@ -407,6 +416,7 @@ export function createMotion(seed: number, ground?: (x: number, z: number) => nu
         /** Goes along with something else that decides where it is, `seconds` after the last call: at `to` on a ground whose height there is `y`. */
         lead: (to: Lead, y: number, seconds: number): void =>
         {
+            contacts = [];
             // Put somewhere else, it has been running there for a moment already.
             const far = !lead || seconds > 1 || Math.hypot(to.x - place.x, to.z - place.z) > 0.3 + 1.5 * seconds * Math.max(to.speed, lead.to.speed);
             if (!far && seconds <= 0) {return;}
@@ -427,10 +437,13 @@ export function createMotion(seed: number, ground?: (x: number, z: number) => nu
             for (let i = 1; i <= steps; i++)
             {
                 lead = { from, to, share: i / steps, y };
+                ahead = lasting - i * tick;
                 step();
             }
             solved = solve(posture, grounded());
         },
         state: () => ({ move: (next ?? move).name, time, since, phase, speed, lids, tongue, sway, places: solved.places, reach: solved.reach, paws: paws.map(({ now, air, trailing }) => ({ ...now, planted: air === undefined && !trailing, ground: toGround(now.x, now.z) })) }),
+        /** What the paws did during the last `lead`. */
+        contacts: (): readonly Contact[] => contacts,
     };
 }

@@ -103,6 +103,7 @@ import type { ForestColour, Lens } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
 import type { Air } from "./sky.ts";
 import { blendedAir, plainAir } from "./sky.ts";
+import type { TeamState } from "./sled-team.ts";
 import { attachSound } from "./sound.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import { streamWorld } from "./stream.ts";
@@ -319,6 +320,8 @@ interface CheckHandle
     chips?: LayerContext["chips"];
     /** Drops, grit and clouds in the air that the wheels threw; absent without a vehicle or with `?off=spray`. */
     spray?: LayerContext["spray"];
+    /** Grains and puffs of snow in the air behind the sled dogs; absent outside the race or with `?off=powder`. */
+    powder?: LayerContext["powder"];
     /** The coarse landscape's middle and how often a worker or, after a jump, the page moved it; absent in the forest or with `?off=vista`. */
     vista?: LayerContext["vista"];
     /** Records a change and shows it: `{ kind: "cut", target: "t1234", height: 0.4, side: 90 }` or `{ kind: "clear", target: "f12" }`; `kind: "notch"` is one blow of the axe, and the last of them fells the tree. Throws if it cannot be made. */
@@ -450,7 +453,9 @@ try
         console.warn("Driving without spray", error);
         return undefined;
     }) : undefined;
-    const active = activeLayers([...layers, ...vehicleLayer ? [vehicleLayer] : [], ...sprayLayer ? [sprayLayer] : []], settings, terrain);
+    const powderLayer = race ? await import("./race-powder.ts").then(module => module.racePowderLayer) : undefined;
+    if (powderLayer) {settings.on.push(powderLayer.name);}
+    const active = activeLayers([...layers, ...vehicleLayer ? [vehicleLayer] : [], ...sprayLayer ? [sprayLayer] : [], ...powderLayer ? [powderLayer] : []], settings, terrain);
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
     const solids: ForestSolid[] = [];
@@ -503,7 +508,7 @@ try
     changing.update(opening.x, opening.z, settings.time);
     const wetness = createWetness(weather.soaking(), settings.wetness);
     const surfaces = wetSurfaces(wetness, fx);
-    const context: LayerContext = { cover, tiles, lakes, waterLevel, lakeShown: uniform(0), waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, release: view.release, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, course, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [] };
+    const context: LayerContext = { cover, tiles, lakes, waterLevel, lakeShown: uniform(0), waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, release: view.release, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, course, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [], teamSteps: [] };
     if (race && active.includes(raceTeamLayer))
     {
         const { createTeamDogs } = await import("./race-husky.ts");
@@ -571,6 +576,7 @@ try
     // Runs once, after the next frame the loop draws.
     let onDrawn: (() => void) | undefined;
 
+    const stepped = (team: TeamState, attempt: number): void => { for (const each of context.teamSteps) {each(team, attempt);} };
     const raceCamera = course && race ? createRaceCamera(course, terrain) : undefined;
     const racePanel = course && race ? createRacePanel(keysRoot, course, race.gates) : undefined;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -951,9 +957,9 @@ try
     const raceFrame = (): LayerFrame["race"] =>
     {
         if (!race) {return undefined;}
-        const { team, phase } = race.state();
+        const { team, phase, attempt, clock: gone } = race.state();
         // From anywhere else the driver shows, too.
-        return { pose: race.pose(), team, ready: phase !== "ready", view: mode === "race" ? raceView : "chase", wanted: course?.junctions[team.heard.junction]?.call };
+        return { pose: race.pose(), team, attempt, clock: gone, ready: phase !== "ready", view: mode === "race" ? raceView : "chase", wanted: course?.junctions[team.heard.junction]?.call };
     };
     /** Poses everything for the next frame, `step` seconds after the last. */
     const placeFrame = (step = 0): void =>
@@ -1060,7 +1066,7 @@ try
             step: seconds =>
             {
                 if (!paused || !Number.isFinite(seconds) || seconds <= 0 || seconds > 360) {return;}
-                race.advance(seconds, { kick: false, mat: false, brake: false, calls: [] });
+                race.advance(seconds, { kick: false, mat: false, brake: false, calls: [] }, stepped);
                 clock += seconds;
                 raceCamera?.cut();
                 placeFrame();
@@ -1124,6 +1130,7 @@ try
         chips: context.chips,
         plants: context.plants,
         spray: context.spray,
+        powder: context.powder,
         applyEdit: request =>
         {
             if (!terrain.wooded) {throw new Error("Only the forest keeps changes.");}
@@ -1215,7 +1222,7 @@ try
             kick: throttle > 0 || pressed("KeyW", "ArrowUp"),
             mat: brake > 0 || pressed("KeyS", "ArrowDown"),
             brake: handbrake || pressed("Space"),
-        });
+        }, stepped);
     };
     const move = (step: number, seconds: number): void =>
     {

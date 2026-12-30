@@ -1,17 +1,19 @@
 import { attribute, exp, float, Fn, fract, length, max, mix, positionGeometry, positionWorld, screenSize, sin, smoothstep, step, texture, uniform, varyingProperty, vec2, vec3, vec4 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { DataTexture, DoubleSide, DynamicDrawUsage, Euler, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, RedFormat, RepeatWrapping, Vector3 } from "three/webgpu";
+import { DoubleSide, Euler, Matrix4, Mesh, MeshBasicNodeMaterial, Vector3 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
 import type { Daylight } from "./daylight.ts";
 import type { VehicleStep } from "./driving.ts";
 import type { Layer } from "./layer.ts";
-import { createRandom } from "./noise.ts";
 import { eyeMotion } from "./rain-motion.ts";
+import { quads, tatters } from "./spray-draw.ts";
+import type { Ring } from "./spray-ring.ts";
+import { alive, gravity } from "./spray-ring.ts";
 import type { VehicleKind } from "./vehicle.ts";
 import { vehicles } from "./vehicle.ts";
-import type { Moisture, Ring } from "./wheel-spray.ts";
-import { alive, cloudKinds, createWheelSpray, drag, gravity } from "./wheel-spray.ts";
+import type { Moisture } from "./wheel-spray.ts";
+import { cloudKinds, createWheelSpray, drag } from "./wheel-spray.ts";
 import { shelterAround } from "./world-tile.ts";
 
 // Draws what the wheels throw up (wheel-spray.ts) in two batches: flecks as the streaks a short
@@ -46,72 +48,6 @@ function lit({ fill, sun, sky }: Daylight): { white: Vector3; clear: Vector3 }
         .add(new Vector3(...sun.colour).multiplyScalar(0.3 * sun.intensity / Math.PI));
     const clear = new Vector3(...sky.horizon).lerp(new Vector3(...sky.zenith), 0.5);
     return { white, clear: clear.lerp(white, 0.5) };
-}
-
-/** One quad per piece, with the ring's own arrays as attributes. */
-function quads(from: Ring)
-{
-    const geometry = new InstancedBufferGeometry();
-    geometry.setAttribute("position", new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-    geometry.setIndex([0, 1, 2, 0, 2, 3]);
-    const { origin, launch, look, air, capacity } = from;
-    const attributes = Object.entries({ origin, launch, look, ...air ? { air } : {} }).map(([name, values]) =>
-    {
-        const buffer = new InstancedBufferAttribute(values, 4);
-        buffer.setUsage(DynamicDrawUsage);
-        geometry.setAttribute(name, buffer);
-        return buffer;
-    });
-    let sent = 0;
-    let era = 0;
-    const send = (): void =>
-    {
-        if (from.era !== era) {sent = 0;}
-        ({ era } = from);
-        const fresh = Math.min(from.written - sent, capacity);
-        if (fresh > 0)
-        {
-            const first = (from.written - fresh) % capacity;
-            const before = Math.min(fresh, capacity - first);
-            for (const buffer of attributes)
-            {
-                buffer.addUpdateRange(first * 4, before * 4);
-                if (fresh > before) {buffer.addUpdateRange(0, (fresh - before) * 4);}
-                buffer.needsUpdate = true;
-            }
-        }
-        sent = from.written;
-        // One piece even while there is none, so the shaders are ready for the first.
-        geometry.instanceCount = Math.max(1, Math.min(from.written, capacity));
-    };
-    return { geometry, send };
-}
-
-/** Smooth noise that repeats, for the ragged edges of the clouds. */
-function tatters(seed: number): DataTexture
-{
-    const size = 128;
-    const random = createRandom(seed + 6113);
-    const total = new Float32Array(size * size);
-    for (const [cells, weight] of [[8, 0.5], [16, 0.28], [32, 0.15], [64, 0.07]] as const)
-    {
-        const grid = Array.from({ length: cells * cells }, random);
-        const ease = (t: number): number => t * t * (3 - 2 * t);
-        for (let i = 0; i < size * size; i++)
-        {
-            const [x, y] = [i % size * cells / size, Math.floor(i / size) * cells / size];
-            const [u, v] = [ease(x % 1), ease(y % 1)];
-            const at = (dx: number, dy: number): number => grid[(Math.floor(y) + dy) % cells * cells + (Math.floor(x) + dx) % cells] ?? 0;
-            total[i] = (total[i] ?? 0) + weight * ((at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v);
-        }
-    }
-    const map = new DataTexture(Uint8Array.from(total, value => Math.round(255 * value)), size, size, RedFormat);
-    map.wrapS = map.wrapT = RepeatWrapping;
-    map.magFilter = LinearFilter;
-    map.minFilter = LinearMipmapLinearFilter;
-    map.generateMipmaps = true;
-    map.needsUpdate = true;
-    return map;
 }
 
 /** The spray of one kind of vehicle, behind the `spray` technique. */

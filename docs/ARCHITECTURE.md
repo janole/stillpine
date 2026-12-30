@@ -267,6 +267,8 @@ dense north road is part of the trees and their colliders.
 - `src/rain-motion.ts` - pure: where the drops sit in their repeating box, how fast each falls and how fast the eye moves.
 - `src/rain.ts` - the rain layer: one streak per drop, as a short exposure from the moving camera would show it, and none inside or under the 4×4. `?off=rain` leaves it out.
 - `src/wheel-spray.ts` - what the tyres throw up, at each physics step: the one lookup from ground to dust, grit and water, the rates, and two rings of at most 8,192 flecks and 512 clouds. Pure, for the tests.
+- `src/spray-ring.ts` - pure: the ring that holds what is thrown up, by the tyres or on the race's snow, each piece written once.
+- `src/spray-draw.ts` - the batch of quads fed from a ring, and the noise that tears clouds.
 - `src/spray.ts` - draws those rings in two batches, each piece placed on the GPU by its age, lit by the sky and kept out of the cabin and the mirrors. `?fx=spray:on` shows it, `?off=spray` leaves it out.
 - `src/light.ts` - the light layer: sky, haze, fill, sun, shadows and fixed exposure, replaced together when the condition changes and only adjusted while the changing light moves. Each kind of shadow has a sun and a set of lights of its own.
 - `src/sky.ts` - the overcast sky colour in any direction and the haze that fades into it, as an `Air` that a condition with mist replaces. In open country the haze thins with height and never closes. `blendedAir` lets the grey air give way to the misty or the blue one for the changing light.
@@ -286,6 +288,8 @@ dense north road is part of the trees and their colliders.
 - `src/race-trail.ts` - opt-in strip of packed snow over the course, with the start posts and the finish banner. It stands in until snow falls and changes nothing under it.
 - `src/race-team-layer.ts` - opt-in team, posed from the race each frame: four huskies, lines from `src/race-lines.ts`, the sled and, seen from behind, the driver.
 - `src/race-husky.ts` - loaded only with the race: leads the four dogs where the simulation has them, thins their fur by distance and places the tug lines.
+- `src/snow-spray.ts` - pure: the snow the team throws up. Each footfall of the drawn dogs gives puffs and grains; the outer runner, the mat and the brake throw at the team's fixed steps. At most 4,096 grains and 512 puffs.
+- `src/race-powder.ts` - loaded only with the race: draws that snow, lit like level snow at its place. `?off=powder` leaves it out, and Low draws fewer grains.
 - `src/husky-team.ts` - who is in the team: coats, eyes and what each dog does while it waits.
 - `husky.html`, `src/husky-studio.ts` - a page of its own with one husky of the team on a plain floor, to be turned and looked at. Nothing links to it and the forest does not load.
 - `src/husky-shape.ts` - pure distance fields of body, head and jaw, meshed by `src/iso-surface.ts`, and which bones each vertex follows.

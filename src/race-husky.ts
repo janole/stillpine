@@ -4,7 +4,7 @@ import { Vector3 } from "three/webgpu";
 import type { HuskyModel } from "./husky-dog.ts";
 import { createHuskies } from "./husky-dog.ts";
 import { tugPoint } from "./husky-harness.ts";
-import type { Bearing } from "./husky-motion.ts";
+import type { Bearing, Contact } from "./husky-motion.ts";
 import { createMotion } from "./husky-motion.ts";
 import { boneNumber, joints } from "./husky-rig.ts";
 import { teamLooks } from "./husky-team.ts";
@@ -24,6 +24,8 @@ export interface TeamDog
     tug: Vector3;
     /** Puts it at its place, `seconds` after the last time. Before the countdown it need not stand ready. */
     move: (place: Place, bearing: Bearing, seconds: number, ready: boolean) => void;
+    /** The paws that came down or pushed off on the way to its place. */
+    contacts: () => readonly Contact[];
     /** Draws as much fur as is seen from `far` metres, times `quality`, and returns how many strands. */
     detail: (far: number, quality: number) => number;
 }
@@ -61,6 +63,7 @@ function drive({ group, thin, pose }: HuskyModel, i: number, ground: (x: number,
             const pelvis = places[boneNumber("pelvis", 0)];
             if (pelvis) {tug.copy(knot).applyQuaternion(pelvis.q).add(pelvis.p).applyQuaternion(group.quaternion).add(group.position);}
         },
+        contacts: motion.contacts,
         detail: (far, quality) => thin(quality * Math.min(1, near / Math.max(far, 0.1))),
     };
 }

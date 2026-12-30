@@ -163,6 +163,10 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `&pause&dpr=1&hud=off`, then run `const r = stillpine.race; r.begin(); r.step(7)` for the trot
   or `r.step(12)` for the gallop. Inspect a stride with `r.view("side")` and repeated
   `r.step(1/120)`. Use the same steps for both renderers, since the dogs' motion follows them.
+- **Thrown snow.** `stillpine.powder()` counts the grains and puffs in the air and all `thrown` in
+  this run. The counts hold in a pause and are 0 after a restart. `?off=powder` leaves the snow out.
+  For a gallop use `r.step(16)` and any view; for the brake call `stillpine.play()`, hold Space and
+  `stillpine.pause()` within a second.
 - **Husky study.** `husky.html` shows one furry husky alone: drag to turn, wheel to come closer,
   buttons or the number keys for its movements, Space to pause. To repeat a frame:
   `husky.html?move=sit&t=2&orbit=40,8,2.4&aim=0.4&ahead=0&pause&bare&dpr=1`, where `orbit` is degrees

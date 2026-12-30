@@ -6,6 +6,7 @@ import { createCord, sagOf } from "./race-lines.ts";
 import { trailLift } from "./race-trail.ts";
 import type { Heard, TeamState } from "./sled-team.ts";
 import { teamTable } from "./sled-team.ts";
+import type { Pawfall } from "./snow-spray.ts";
 import type { TeamPose } from "./team-clock.ts";
 import { drawnHeight } from "./world-tile.ts";
 
@@ -21,6 +22,9 @@ export interface RaceFrame
     /** The countdown has begun, so the dogs stand up. */
     ready: boolean;
     team: TeamState;
+    /** The run, and its seconds since "Go", which go on after the finish. */
+    attempt: number;
+    clock: number;
     view: RaceView;
     /** The call at the next junction, to tell a doubt from an answer. */
     wanted?: Heard["call"];
@@ -109,15 +113,17 @@ export const raceTeamLayer: Layer = {
     name: "team",
     optIn: true,
     needsTrees: true,
-    add: ({ scene, course, terrain, ground, huskies, fx, trailHeight }) =>
+    add: context =>
     {
+        const { scene, course, terrain, ground, huskies, fx, trailHeight } = context;
         if (!course || !huskies) {return undefined;}
         const group = new Group();
         group.name = "Sled team";
         group.position.y = trailLift;
         const height = drawnHeight(terrain, ground?.meshHeight);
         let near = 0;
-        const dogs = huskies.make((x, z) => trailHeight ? trailHeight(x, z, near) - trailLift : height(x, z));
+        const under = (x: number, z: number): number => trailHeight ? trailHeight(x, z, near) - trailLift : height(x, z);
+        const dogs = huskies.make(under);
         const sled = buildSled();
         sled.group.rotation.order = "YXZ";
         const cord = new MeshStandardNodeMaterial({ color: "#d9a520", roughness: 0.8 });
@@ -145,6 +151,8 @@ export const raceTeamLayer: Layer = {
 
             const quality = huskies.fur * (fx.choice().preset === "low" ? sparse : 1);
             huskies.strands = 0;
+            const pawfalls: Pawfall[] = [];
+            context.pawfalls = pawfalls;
             for (const [i, dog] of dogs.entries())
             {
                 const place = pose.dogs[i];
@@ -156,6 +164,7 @@ export const raceTeamLayer: Layer = {
                     glance: leads ? glance : 0.25 * glance,
                     alert: leads ? alert : 0.5 * alert,
                 }, passed, race.ready);
+                for (const { lands, x, z, ago } of dog.contacts()) {pawfalls.push({ lands, x, y: under(x, z) + trailLift, z, ago, yaw: place.yaw, speed: place.speed });}
                 huskies.strands += dog.detail(Math.hypot(eye[0] - place.x, eye[1] - place.y - 0.4, eye[2] - place.z), quality);
             }
 
