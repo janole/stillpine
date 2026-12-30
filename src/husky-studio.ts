@@ -41,7 +41,7 @@ function floor(middle: ReturnType<typeof uniform<"vec3", Vector3>>): Mesh
 
 async function start(target: HTMLCanvasElement): Promise<void>
 {
-    const view = await startView(target, requestedBackend(location.search), { timing: query.has("time"), pixelRatio: query.has("dpr") ? number("dpr", 1) : undefined, fov: 26 });
+    const view = await startView(target, requestedBackend(location.search), { timing: query.has("time"), pixelRatio: query.has("dpr") ? number("dpr", 1) : undefined, fov: 26, far: 100 });
     view.setLook({ toneMapping: ACESFilmicToneMapping, exposure: 1.02 });
     view.scene.background = new Color(backdrop);
     await new Promise(resolve => { setTimeout(resolve, 20); });
