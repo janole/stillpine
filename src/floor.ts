@@ -1,7 +1,9 @@
-import { attribute, mix, normalWorld, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3 } from "three/tsl";
+import { attribute, cameraPosition, color, mix, normalWorld, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, transformNormalToView, uniform, vec2, vec3 } from "three/tsl";
+import type { Node } from "three/webgpu";
 import { Color, DataTexture, DoubleSide, Float32BufferAttribute, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, Object3D, RedFormat, RepeatWrapping, Sphere, Vector3 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
+import { boulderCircles } from "./dense-stretch.ts";
 import { tileSuffix } from "./edits.ts";
 import { createFlattening } from "./flattening.ts";
 import type { Patch } from "./floor-placement.ts";
@@ -11,7 +13,7 @@ import { floorStoneSolids } from "./forest-solids.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom, smoothstep as fade } from "./noise.ts";
 import { soakedTints, wetMaterial } from "./wet-surfaces.ts";
-import { span as tileSpan } from "./world-tile.ts";
+import { span as tileSpan, walkRocks } from "./world-tile.ts";
 
 // The road dresses the same surface last, breaking the moss up with its own gravel mask.
 // All detail is procedural. The scene clock drives a wave across otherwise fixed clumps.
@@ -22,7 +24,7 @@ export const floorLayer: Layer = {
     add: ({ scene, terrain, trees, ground, solids, fx, palette, cover, edits, wetness }) =>
     {
         if (!ground) {return undefined;}
-        const patches = placeFloor(terrain, trees, ground.meshHeight);
+        const patches = placeFloor(terrain, trees, ground.meshHeight, walkRocks(terrain).flatMap(boulderCircles));
         const remain = (spots: readonly Patch[]) => spots.filter(({ id }) => !edits.of(id));
         const contact = contactMap(remain(patches));
         moss(ground, terrain, contact.map, palette);
@@ -42,8 +44,8 @@ export const floorLayer: Layer = {
         {
             const material = kind === "grass" || kind === "bilberry" ? foliage.clone() :
                 new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.98, side: DoubleSide });
-            const tint = coverTints[kind];
-            if (kind === "grass" || kind === "bilberry") {palette.tint(material.color, kind, new Color(), tint);}
+            const tint = terrain.wooded ? coverTints[kind] : { ...coverTints, ...tundraTints }[kind];
+            if (kind === "grass" || kind === "bilberry") {palette.tint(material.color, kind, terrain.wooded ? new Color() : tint, tint);}
             else {palette.watch(duff => duff ? material.color.copy(tint) : material.color.setScalar(1));}
             wetMaterial(wetness, material, soakedTints[wetTints[kind]], 0.5);
             const shape = floorShape(kind, terrain.seed + 426);
@@ -152,6 +154,13 @@ const coverTints = {
     stone: new Color(0.89, 1.14, 1.51),
 };
 
+// The amber grass, reddened bilberry and granite chips of open country.
+const tundraTints = {
+    grass: new Color(1.02, 0.48, 0.6),
+    bilberry: new Color(1.7, 0.42, 0.5),
+    stone: new Color(1, 1.08, 1.16),
+};
+
 // The farthest any clump is drawn at the declared band, in metres.
 const farthest = 22;
 
@@ -220,15 +229,38 @@ function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext
     const humus = mix(swatch("litter", 0x453526, 0x40342c), swatch("litter", 0x665136, 0x796043), coarse.g);
     const green = mix(swatch("moss", 0x43532b, 0x303b2b), swatch("moss", 0x74783b, 0x505638), cushion.b);
     const floor = mix(humus, green, cover).mul(tuft.mul(0.76).add(0.94).max(0.28));
-    ground.needles = fine.a;
-    const needles = fine.a.mul(coarse.g.add(0.35)).mul(cover.mul(-0.55).add(1));
     const land = smoothstep(0.6, 3, attribute("surface", "vec4").w);
+    const slope = fine.gb.add(coarse.bg).sub(1).mul(land).mul(0.39);
+    material.normalNode = transformNormalToView(normalWorld.add(vec3(slope.x, 0, slope.y)).normalize());
+    if (!terrain.wooded)
+    {
+        material.colorNode = mix(material.colorNode, openGround({ fine, coarse, cushion, cover: wet }, swatch), land);
+        return;
+    }
+    ground.needles = fine.a;
     const shade = texture(contact, xz.sub(vec2(contactX, contactZ)).div(contactSpan).add(0.5)).r;
+    const needles = fine.a.mul(coarse.g.add(0.35)).mul(cover.mul(-0.55).add(1));
     const litter = mix(floor, swatch("litter", 0xaa7441), needles).mul(shade);
     const peat = swatch("litter", 0x33261a).mul(coarse.g.add(0.65));
     material.colorNode = mix(material.colorNode, mix(litter, peat, smoothstep(1, 2, wet)), land);
-    const slope = fine.gb.add(coarse.bg).sub(1).mul(land).mul(0.39);
-    material.normalNode = transformNormalToView(normalWorld.add(vec3(slope.x, 0, slope.y)).normalize());
+}
+
+type Swatch = LayerContext["palette"]["swatch"];
+
+// Scoured grit, heath and withered grass by the cover, in the tones the long view goes on with.
+function openGround({ fine, coarse, cushion, cover }: Record<"fine" | "coarse" | "cushion", Node<"vec4">> & { cover: Node<"float"> }, swatch: Swatch): Node<"vec3">
+{
+    const ragged = coarse.r.sub(0.5).mul(0.5).add(cushion.r.sub(0.5).mul(0.35)).add(fine.r.sub(0.5).mul(0.3));
+    const place = cover.add(ragged);
+    const grit = mix(color(0x544c42), color(0x968d7f), fine.g.mul(0.5).add(coarse.b.mul(0.5)));
+    const heath = mix(swatch("litter", 0x3a3027), swatch("litter", 0x675640), coarse.g);
+    const straw = mix(swatch("litter", 0x5e4f39), swatch("litter", 0x8c7756), cushion.b.mul(0.5).add(fine.b.mul(0.5)));
+    const soil = mix(mix(grit, heath, smoothstep(0, 0.38, place).mul(0.8).add(0.2)), straw, smoothstep(0.52, 0.84, place));
+    const bare = soil.mul(fine.r.sub(0.5).add(coarse.r.sub(0.5)).mul(0.8).add(0.96));
+    // Where the plants thin out with distance the ground takes on their colour, or they would end in a ring.
+    const grown = mix(color(0x5f4d42), color(0x8d7142), smoothstep(0.5, 0.78, place));
+    const share = smoothstep(18, 44, positionWorld.sub(cameraPosition).length()).mul(smoothstep(0.12, 0.5, place)).mul(0.7);
+    return mix(bare, grown.mul(coarse.r.sub(0.5).mul(0.6).add(1)), share);
 }
 
 // Mip-filter the grain and slender needles together. Wrap strokes crossing a tile edge.

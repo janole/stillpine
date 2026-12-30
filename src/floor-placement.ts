@@ -1,16 +1,24 @@
 import { createNoise2, createRandom, smoothstep } from "./noise.ts";
-import type { Terrain } from "./terrain.ts";
+import type { Circle, Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
+import { tundraCover } from "./tundra.ts";
 
 // Independent jittered samples keep gaps irregular. The same damp patches colour the ground
 // and favour bilberries, while openings in the stand support more hair-grass.
 
-/** Relative moisture from local variation and the lake, with saturated peat above one. */
+/** Relative moisture from local variation and the lake, with saturated peat above one. In open country it is the cover, from scoured ridges at zero to grassy hollows at one. */
 export function moistureField(terrain: Terrain)
 {
+    if (!terrain.wooded) {return tundraCover(terrain);}
     const noise = createNoise2(terrain.seed + 612);
     return (x: number, z: number, shore: number) =>
         smoothstep(-0.55, 0.48, noise(x * 0.28, z * 0.28) + 0.45 * noise(x, z) + 0.6 * smoothstep(12, 1, shore)) + terrain.bog(x, z) * 2;
+}
+
+/** The share of the seeded grass that grows on a cover of open country. */
+export function grassShare(cover: number): number
+{
+    return 0.06 + 0.94 * smoothstep(0.3, 0.75, cover);
 }
 
 /** Half-extents of a floor stone at scale one, in metres. */
@@ -32,7 +40,7 @@ export interface Patch
 }
 
 /** Seed the walk and its surroundings, feathering the outer margin into the moss. */
-export function placeFloor(terrain: Terrain, trees: readonly TreeSpot[], height: (x: number, z: number) => number): Patch[]
+export function placeFloor(terrain: Terrain, trees: readonly TreeSpot[], height: (x: number, z: number) => number, rocks: readonly Circle[] = []): Patch[]
 {
     const random = createRandom(terrain.seed + 157);
     const moisture = moistureField(terrain);
@@ -64,6 +72,7 @@ export function placeFloor(terrain: Terrain, trees: readonly TreeSpot[], height:
                 const shore = terrain.shore(x, z);
                 const density = road.growth * smoothstep(29, 17, reach) * smoothstep(0.6, 2, shore);
                 if (roll >= density) {continue;}
+                if (rocks.some(rock => Math.hypot(rock.x - x, rock.z - z) < rock.radius)) {continue;}
 
                 const light = canopyLight(nearby, x, z);
                 if (light === undefined) {continue;}
@@ -76,6 +85,7 @@ export function placeFloor(terrain: Terrain, trees: readonly TreeSpot[], height:
                 const colony = smoothstep(-0.3, 0.38, cover(x * 0.65, z * 0.65) + 0.35 * wet);
                 const kind = chooseCover(pick, gentle, colony, wet, light, road.edge);
                 if (!kind || kind === "twig" && !terrain.wooded) {continue;}
+                if (!terrain.wooded && kind !== "stone" && size > grassShare(wet)) {continue;}
 
                 const plant = kind === "grass" || kind === "bilberry";
                 const scale = (0.55 + size * 0.78) * (plant ? 0.48 + 0.52 * road.growth : 1);

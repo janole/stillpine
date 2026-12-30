@@ -3,6 +3,7 @@ import { createNoise2, smoothstep } from "./noise.ts";
 import type { Growth, PlantKind, PlantRule, PlantSite } from "./plant-placement.ts";
 import { farReach, naturalPlanting } from "./plant-placement.ts";
 import type { Terrain } from "./terrain.ts";
+import { tundraPlanting } from "./tundra-planting.ts";
 
 // The verge of `?fx=verge:bands`: three bands along every road, planted in communities a few metres
 // wide. Each stretch of road has a character that weights the communities of each band, as the
@@ -15,6 +16,12 @@ import type { Terrain } from "./terrain.ts";
 /** The plantings to choose from: the forest's own up to the gravel, or bands along the road. */
 export const plantings = { "001": naturalPlanting, bands: roadsidePlanting } as const;
 export type Verge = keyof typeof plantings;
+
+/** The planting of a terrain. Open country has one of its own, whichever is chosen for the forest. */
+export function plantingOf(terrain: Terrain, verge: Verge): PlantRule
+{
+    return terrain.wooded ? plantings[verge](terrain) : tundraPlanting(terrain);
+}
 
 type Community = "gravel" | "litter" | "turf" | "sedge" | "heather" | "berries" | "fern" | "bracken" | "moss";
 type Mix = Partial<Record<Community, number>>;

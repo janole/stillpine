@@ -247,6 +247,13 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `{ x: -293, z: 1448, yaw: -0.7, pitch: 0 }` on the crest. `stillpine.vista()` counts the steps
   the coarse land took with the eye and the jumps that were sampled on the page. `?off=vista`
   leaves the far landscape out, with the same number of detailed tiles.
+
+  Heather, amber grass and granite cover the ground by default. `?fx=plants:001` leaves only the
+  short grass, `?off=plants` turns the planting off for good and `?off=boulders` removes the rocks
+  with their collisions. On seed 1 look at a grassy hollow from
+  `{ x: -1000, z: -764, yaw: -2, pitch: -0.12 }`, at bare granite from
+  `{ x: 1603, z: -1289, yaw: -2.5, pitch: -0.1 }` and at the scoured ridge by the lake from
+  `{ x: -8, z: 801, yaw: -0.4, pitch: -0.12 }`, each once `stillpine.plants().waiting` is 0.
 - **Lakes.** `stillpine.lake()` names the loaded lake and says how far off its
   bank is, whether it is `ready` and `visible`, and what loading it cost: the
   worker's `buildMs`, then `attachMs` over `attachFrames` with the worst step.

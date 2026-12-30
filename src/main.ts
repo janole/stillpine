@@ -16,7 +16,7 @@ import { courseSignsLayer } from "./course-signs.ts";
 import type { Daylight, DaylightName } from "./daylight.ts";
 import { changingBetween, daylights } from "./daylight.ts";
 import { isDeadwood } from "./deadwood.ts";
-import { stretchPoint } from "./dense-stretch.ts";
+import { boulderCircles, stretchPoint } from "./dense-stretch.ts";
 import { cameraLens, chooseVehicle, createDriving, driveDuration, driverCamera } from "./driving.ts";
 import type { Edit, EditRequest, Target } from "./edits.ts";
 import { createEdits, encodeEdits, placementVersion } from "./edits.ts";
@@ -106,7 +106,7 @@ import { blendedAir, plainAir } from "./sky.ts";
 import { attachSound } from "./sound.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import { streamWorld } from "./stream.ts";
-import { groundTechniques, needsScans, techniques } from "./techniques.ts";
+import { groundTechniques, needsScans, worldTechniques } from "./techniques.ts";
 import type { Terrain } from "./terrain.ts";
 import { tilingLayer } from "./tiling.ts";
 import { placeWalkTrees } from "./tree-placement.ts";
@@ -126,6 +126,7 @@ import { createWetness, toWetness } from "./wetness.ts";
 import type { World } from "./world.ts";
 import { chooseWorld, createWorld } from "./world.ts";
 import type { WorldMap } from "./world-map.ts";
+import { walkRocks } from "./world-tile.ts";
 
 // Starts the renderer, builds the scene from one seeded terrain, and runs the frame loop that
 // moves the camera either from the keys and mouse or along the scripted walk. Every feature is a
@@ -393,6 +394,7 @@ const wantsMap = (kind === "offroad" || racing) && !settings.off.includes("map")
 if (kind === "offroad" && !settings.off.includes("model")) {import("./wagon.ts").catch(() => undefined);}
 if (chosen) {import("./spray.ts").catch(() => undefined);}
 if (wantsMap) {import("./world-map.ts").catch(() => undefined);}
+const techniques = worldTechniques(settings.world);
 const choice = readFx(techniques, asked());
 const world = chooseWorld(settings, choice);
 const physicsLoading = Promise.all([joltLoading, sampleGround(world)]).then(
@@ -459,7 +461,7 @@ try
         delete choice.options.scans;
         console.warn("Using procedural materials after scan preload failed", error);
     }) : undefined;
-    const fx = createBoard(groundTechniques(!!scans, view.floatTargets), choice, view.backend);
+    const fx = createBoard(groundTechniques(!!scans, view.floatTargets, techniques), choice, view.backend);
     const fxAddress = (): string => addressOf(fxSearch(techniques, asked(), fx.choice()));
     const quality = createQuality(fx, settings);
     fx.onChange(() => { history.replaceState(history.state, "", fxAddress()); });
@@ -510,6 +512,7 @@ try
     const stand: Trunk[] = trees.map(tree => ({ id: tree.id, x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunkList = createTrunkList(edits);
     if (active.includes(treesLayer)) {trunkList.add(stand);}
+    if (active.includes(bouldersLayer)) {trunkList.add(walkRocks(terrain).flatMap(boulderCircles));}
     const trunks = trunkList.standing;
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
     const waiting = performance.now();

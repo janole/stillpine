@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import initJolt from "jolt-physics/wasm";
 
+import { boulderCircles } from "../src/dense-stretch.ts";
 import { editsKeeper, longestCode } from "../src/edits-address.ts";
 import { encodeEdits } from "../src/edits.ts";
 import { placeFloor } from "../src/floor-placement.ts";
@@ -14,7 +15,7 @@ import { readSettings } from "../src/settings.ts";
 import { streamWorld } from "../src/stream.ts";
 import { placeWalkTrees } from "../src/tree-placement.ts";
 import { createWorld } from "../src/world.ts";
-import { buildTile, rocksNear, shelterAround, tileAt, treesNear, walkDeadwood } from "../src/world-tile.ts";
+import { buildTile, shelterAround, tileAt, treesNear, walkDeadwood } from "../src/world-tile.ts";
 
 // The highlands are open country: no tree, log or stump is placed there, so nothing has to be
 // hidden or taken out of the physics later, and the forest's change log means nothing to them.
@@ -50,8 +51,8 @@ test("no tree or deadwood stands on the walk or the tiles, with the dense stretc
         const shelter = shelterAround(terrain);
         for (const tile of tiles)
         {
-            const { trees: spots, deadwood, rocks, roots } = buildTile(terrain, tile);
-            assert.deepEqual([spots, deadwood, rocks, treesNear(terrain, tile), rocksNear(terrain, tile)], [[], [], [], [], []]);
+            const { trees: spots, deadwood, roots } = buildTile(terrain, tile);
+            assert.deepEqual([spots, deadwood, treesNear(terrain, tile)], [[], [], []]);
             assert.ok(roots.every(Number.isFinite));
             assert.equal(shelter(tile.x + 5, tile.z + 5), 0);
             assert.equal(terrain.bog(tile.x + 5, tile.z + 5), 0);
@@ -71,7 +72,7 @@ test("no twigs lie on the walk and no limbs in the lake", () =>
     assert.equal(lake.logs.matrices.length, 0);
 });
 
-test("streamed tiles bring ground but no trunk or log to Jolt", async () =>
+test("streamed tiles bring ground and the drawn granite to Jolt, but no trunk or log", async () =>
 {
     const jolt = await initJolt();
     const { Worker } = globalThis;
@@ -79,12 +80,12 @@ test("streamed tiles bring ground but no trunk or log to Jolt", async () =>
     globalThis.Worker = class extends EventTarget { postMessage() { /* Never answers. */ } };
     try
     {
-        const solidsIn = (terrain, tiles) =>
+        const solidsIn = (terrain, tiles, boulders = true) =>
         {
             const physics = createForestPhysics(jolt, terrain, trunkSolids(placeWalkTrees(terrain), terrain.height), groundSamples(terrain));
             const added = [];
             const trunks = { add: list => { added.push(...list); return () => undefined; } };
-            const stream = streamWorld(terrain, false, [], [], physics, trunks, { trees: true, deadwood: true, boulders: true });
+            const stream = streamWorld(terrain, false, [], [], physics, trunks, { trees: true, deadwood: true, boulders });
             for (const { x, z } of tiles) {stream.ensure(x + 1, z + 1);}
             assert.equal(stream.stats().loads, tiles.length);
             return { trunks: added.length, solids: physics.find(() => true).length };
@@ -93,7 +94,11 @@ test("streamed tiles bring ground but no trunk or log to Jolt", async () =>
         assert.ok(inForest.trunks > 0 && inForest.solids > inForest.trunks);
         for (const terrain of worlds.slice(0, 2))
         {
-            assert.deepEqual(solidsIn(terrain, outerTiles(terrain)), { trunks: 0, solids: 0 });
+            const tiles = outerTiles(terrain);
+            const rocks = tiles.flatMap(tile => buildTile(terrain, tile).rocks);
+            assert.ok(rocks.length > 0);
+            assert.deepEqual(solidsIn(terrain, tiles), { trunks: rocks.flatMap(boulderCircles).length, solids: rocks.length });
+            assert.deepEqual(solidsIn(terrain, tiles, false), { trunks: 0, solids: 0 });
         }
     }
     finally {globalThis.Worker = Worker;}
