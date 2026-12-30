@@ -10,13 +10,13 @@ type Vec = readonly [number, number, number];
 
 /** Where each joint sits in the standing dog the coat is grown on. Paired joints are the right one's. */
 export const joints = {
-    pelvis: [0, 0.45, 0.19], loin: [0, 0.47, 0.085], chest: [0, 0.465, -0.04],
+    pelvis: [0, 0.472, 0.19], loin: [0, 0.478, 0.085], chest: [0, 0.465, -0.04],
     neck: [0, 0.49, -0.175], nape: [0, 0.57, -0.245], head: [0, 0.655, -0.29],
     jaw: [0, 0.667, -0.37], tongue: [0, 0.655, -0.415], lick: [0, 0.652, -0.455],
     ear: [0.052, 0.765, -0.325], eye: [0.038, 0.7155, -0.402],
-    tail0: [0, 0.488, 0.262], tail1: [0, 0.494, 0.312], tail2: [0, 0.496, 0.362], tail3: [0, 0.496, 0.412], tail4: [0, 0.494, 0.462], tail5: [0, 0.49, 0.512],
+    tail0: [0, 0.51, 0.262], tail1: [0, 0.516, 0.312], tail2: [0, 0.518, 0.362], tail3: [0, 0.518, 0.412], tail4: [0, 0.516, 0.462], tail5: [0, 0.512, 0.512],
     blade: [0.052, 0.5, -0.135], upper: [0.078, 0.375, -0.215], fore: [0.08, 0.275, -0.15], wrist: [0.074, 0.098, -0.17], paw: [0.074, 0.028, -0.188],
-    thigh: [0.062, 0.42, 0.2], shin: [0.08, 0.275, 0.115], hock: [0.072, 0.138, 0.228], foot: [0.072, 0.028, 0.2],
+    thigh: [0.062, 0.442, 0.2], shin: [0.078, 0.298, 0.15], hock: [0.072, 0.142, 0.262], foot: [0.072, 0.028, 0.242],
 } as const satisfies Record<string, Vec>;
 
 export type JointName = keyof typeof joints;
@@ -230,6 +230,8 @@ export function solve(frame: Frame, paws: readonly PawPlace[]): { places: BonePl
             lean = Math.max(towards - most, Math.min(towards + most, lean));
             const ankle = heel.applyAxisAngle(rightward, lean).applyQuaternion(level).add(place);
             const pole = bend(socket, ankle, level, side * (0.1 + 0.35 * get("hocks")), 1);
+            // Sitting down, it comes forwards and up, wherever the paw still is.
+            pole.addScaledVector(new Vector3(side * 0.1, 0.5, -1).applyQuaternion(level), 2.5 * get("hocks"));
             // Close to the ground the knee goes out to the side instead of down.
             const low = smoothstep(0.13, 0.03, middle(socket, ankle, femur, tibia, pole).knee.y);
             pole.addScaledVector(new Vector3(side, 0.6, 0).applyQuaternion(level), 3 * low);

@@ -15,6 +15,9 @@ const tick = 1 / 120;
 const stepTime = 0.2;
 const astray = 0.012;
 
+/** Metres the hind paws work ahead of where they stand at rest. */
+const under = 0.042;
+
 /** Where the dog is on the ground. */
 export interface Place { x: number; z: number; yaw: number }
 
@@ -98,7 +101,7 @@ export function createMotion(seed: number)
         const half = gait.speed ? gait.stride * gait.stance / 2 * Math.min(1, speed / gait.speed) : 0;
         const time = half / Math.max(0.3, speed);
         // In a turn the ground swings past sideways too.
-        const [x, z] = [home.x * (gait.speed > 4 ? 0.72 : gait.speed > 2 ? 0.82 : 0.92), home.z - half + (leg < 2 ? 0.012 : gait.speed > 4 ? 0.022 : -0.012)];
+        const [x, z] = [home.x * (gait.speed > 4 ? 0.72 : gait.speed > 2 ? 0.82 : 0.92), home.z - half + (leg < 2 ? 0.012 : (gait.speed > 4 ? 0.022 : -0.012) - under)];
         const angle = turning * time;
         return { x: x * Math.cos(angle) + z * Math.sin(angle), z: -x * Math.sin(angle) + z * Math.cos(angle) };
     };
@@ -121,7 +124,7 @@ export function createMotion(seed: number)
             // One that stood too far back when the dog set off lets go early and trails until its turn.
             // So does one behind a body that has not taken up the new gait yet.
             const early = 0.06 * (1 - smoothstep(0, move.into, since));
-            const behind = paw.home.z - early + gait.stride * gait.stance / 2 * Math.max(0.6, Math.min(1, speed / gait.speed)) + (leg < 2 ? 0.017 : 0.03);
+            const behind = paw.home.z - early + gait.stride * gait.stance / 2 * Math.max(0.6, Math.min(1, speed / gait.speed)) + (leg < 2 ? 0.017 : 0.03 - under);
             if (paw.now.z > behind)
             {
                 paw.now = { ...paw.now, z: behind, y: paw.home.y + 0.015, curl: 0.55 };
@@ -224,7 +227,8 @@ export function createMotion(seed: number)
         if (next && !tooFast(next)) {start(next);}
         // It brakes before it settles into anything on the spot.
         since += tick * (move.gait ? 1 : 1 - 0.8 * Math.min(1, speed));
-        const share = smoothstep(0, move.into, since);
+        // Getting up takes longer, so that the hind paws find their places first.
+        const share = smoothstep(0, move.into + (move.gait ? 0 : 0.4 * (left.hocks ?? 0)), since);
         const to = move.at(since, phase) as Frame;
         const wanted = (next ?? move).gait?.speed ?? 0;
         const ease = 1 - Math.exp(-tick * (wanted ? 3.4 : 5));

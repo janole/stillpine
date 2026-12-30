@@ -53,9 +53,9 @@ function standing(t: number): Posture
 function sitting(t: number): Posture
 {
     return {
-        y: -0.27, z: -0.055, pelvisPitch: 0.94, loinPitch: -0.12, chestPitch: -0.16,
+        y: -0.285, z: -0.035, pelvisPitch: 0.92, loinPitch: -0.12, chestPitch: -0.16,
         neckPitch: -0.02, napePitch: -0.1, headPitch: -0.52 + 0.02 * wave(t / 3.3),
-        hocks: 1, LHx: -0.03, RHx: 0.03, LHz: -0.14, RHz: -0.14,
+        hocks: 1, LHx: -0.035, RHx: 0.035, LHz: -0.225, RHz: -0.225,
         LFz: 0.02, RFz: 0.02,
         tailLift: 0.16, tailCurl: 0.2, tailYaw: 0.18 + 0.05 * wave(t / 2.9),
         lids: 0.06,

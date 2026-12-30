@@ -39,7 +39,7 @@ function darkness(x: number, y: number, z: number, bone: JointName): number
     if (bone.startsWith("tail"))
     {
         const tip = smoothstep(0.5, 0.45, z + 2 * wild);
-        return smoothstep(-0.012, 0.012, y - 0.488 + wild) * tip;
+        return smoothstep(-0.012, 0.012, y - 0.51 + wild) * tip;
     }
     if (innerEar(x, y, z)) {return 0;}
     if (bone === "ear") {return 1;}
@@ -58,7 +58,7 @@ function darkness(x: number, y: number, z: number, bone: JointName): number
         return Math.max(Math.max(cap, cheek * behind) * (1 - brow * 0.95), bridge);
     }
     // The saddle hangs lower over shoulders and thighs, higher over the flanks, and up the neck's back.
-    const rump = 0.05 * smoothstep(0.12, 0.22, z);
+    const rump = 0.035 * smoothstep(0.12, 0.22, z);
     const shoulder = 0.055 * Math.exp(-(((z + 0.13) / 0.055) ** 2));
     const line = 0.42 - rump - shoulder;
     const nape = smoothstep(-0.012, 0.03, z + 0.185 + 0.7 * Math.max(0, y - 0.46) + wild);
@@ -127,7 +127,8 @@ export function skinColours(skin: Skin, coat: Coat): Float32Array
         const bone = bones[skin.bones[4 * i] ?? 0]?.joint ?? "chest";
         const open = skin.open[i] ?? 1;
         let c = blend(colour(coat, x, y, z, bone), pink, innerEar(x, y, z) ? 0.75 : 0);
-        c = [c[0] * 0.55 * open, c[1] * 0.55 * open, c[2] * 0.55 * open];
+        const light = mix(0.55 * open, 0.85, stretched(y, z, bone));
+        c = [c[0] * light, c[1] * light, c[2] * light];
         c = blend(c, black, bald(x, y, z));
         out.set(c, 3 * i);
     }
@@ -145,6 +146,10 @@ function bald(x: number, y: number, z: number): number
     const pads = smoothstep(0.006, 0.003, y);
     return Math.max(lids, lips, pads);
 }
+
+/** From 0 to 1 towards the front of the hind knee, whose skin stretches most when the dog sits. */
+const stretched = (y: number, z: number, bone: JointName): number =>
+    bone === "shin" || bone === "thigh" ? Math.exp(-(((y - joints.shin[1] + 0.01) / 0.045) ** 2)) * smoothstep(0.185, 0.145, z) : 0;
 
 /** Grows the coat. `density` scales how many strands, and they widen to cover the same. */
 export function growCoat(skins: readonly Skin[], coat: Coat, density: number, seed: number): Strands
@@ -175,7 +180,7 @@ export function growCoat(skins: readonly Skin[], coat: Coat, density: number, se
                 lie.x += w * own.way[0]; lie.y += w * own.way[1]; lie.z += w * own.way[2];
             }
             const bone = bones[skin.bones[4 * first] ?? 0]?.joint ?? "chest";
-            owed += area * lie.many * 1000 * density;
+            owed += area * lie.many * 1000 * density * (1 + 1.6 * stretched(a[1], a[2], bone));
             while (owed > random())
             {
                 owed--;
@@ -213,6 +218,7 @@ export function growCoat(skins: readonly Skin[], coat: Coat, density: number, se
         if (bone === "fore") {long *= mix(0.6, 1, smoothstep(0.12, 0.26, y));}
         if (bone === "thigh") {long *= mix(0.6, 1, smoothstep(0.27, 0.4, y));}
         if (bone === "shin") {long *= mix(0.5, 1, smoothstep(0.15, 0.27, y));}
+        long *= 1 + 0.35 * stretched(y, z, bone);
         if (bone === "chest" || bone === "neck" || bone === "blade")
         {
             const breast = smoothstep(0.35, 0.8, -n[2]);

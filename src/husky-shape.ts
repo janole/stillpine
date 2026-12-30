@@ -49,8 +49,8 @@ const cut = (a: number, b: number, k: number): number => -melt(-a, -b, k);
 function trunkField(x: number, y: number, z: number): number
 {
     const p = [Math.abs(x), y, z] as const;
-    let d = cone(p, [0.03, 0.44, 0.09], [0.028, 0.432, 0.215], 0.07, 0.07);
-    d = melt(d, cone(p, [0.02, 0.445, -0.02], [0.02, 0.452, 0.1], 0.083, 0.07), 0.05);
+    let d = cone(p, [0.03, 0.458, 0.09], [0.028, 0.456, 0.215], 0.07, 0.07);
+    d = melt(d, cone(p, [0.02, 0.445, -0.02], [0.02, 0.464, 0.1], 0.083, 0.07), 0.05);
     d = melt(d, egg(p, [0, 0.437, -0.075], [0.09, 0.108, 0.17]), 0.05);
     // Throat and breastbone run down to the forelegs in one line, with no ball ahead of them.
     d = melt(d, cone(p, [0, 0.555, -0.238], [0, 0.385, -0.165], 0.07, 0.064), 0.06);
@@ -69,8 +69,8 @@ function foreleg(p: Vec): number
 
 function hindleg(p: Vec): number
 {
-    let d = cone(p, [0.056, 0.42, 0.195], [0.077, 0.29, 0.13], 0.068, 0.042);
-    d = melt(d, cone(p, [0.058, 0.41, 0.235], [0.076, 0.28, 0.175], 0.05, 0.03), 0.04);
+    let d = cone(p, [0.056, 0.442, 0.195], [0.076, 0.312, 0.162], 0.068, 0.042);
+    d = melt(d, cone(p, [0.058, 0.432, 0.235], [0.075, 0.29, 0.205], 0.05, 0.028), 0.04);
     d = melt(d, cone(p, joints.shin, joints.hock, 0.036, 0.0205), 0.03);
     d = melt(d, cone(p, joints.hock, joints.foot, 0.021, 0.021), 0.015);
     return melt(d, toes(p, joints.foot, 0.94), 0.014);
@@ -89,7 +89,7 @@ function toes(p: Vec, [x, , z]: Vec, size: number): number
 
 function tailField(p: Vec): number
 {
-    return cone(p, [0, 0.482, 0.24], [0, 0.49, 0.545], 0.031, 0.013);
+    return cone(p, [0, 0.504, 0.24], [0, 0.512, 0.545], 0.031, 0.013);
 }
 
 /** Trunk, legs and tail as one. */
@@ -144,7 +144,7 @@ const limbs = {
     hindleg: ["thigh", "shin", "hock", "foot"],
     tail: ["tail0", "tail1", "tail2", "tail3", "tail4", "tail5"],
 } as const satisfies Record<string, readonly JointName[]>;
-const ends: Record<keyof typeof limbs, Vec> = { spine: [0, 0.72, -0.4], foreleg: [0.074, 0.02, -0.235], hindleg: [0.072, 0.02, 0.155], tail: [0, 0.488, 0.56] };
+const ends: Record<keyof typeof limbs, Vec> = { spine: [0, 0.72, -0.4], foreleg: [0.074, 0.02, -0.235], hindleg: [0.072, 0.02, 0.197], tail: [0, 0.51, 0.56] };
 /** Metres either side of a joint over which one bone hands over to the next. */
 const handover = { spine: 0.055, foreleg: 0.026, hindleg: 0.028, tail: 0.025 } as const;
 
