@@ -59,8 +59,8 @@ function darkness(x: number, y: number, z: number, bone: JointName): number
     }
     // The saddle hangs lower over shoulders and thighs, higher over the flanks, and up the neck's back.
     const rump = 0.05 * smoothstep(0.12, 0.22, z);
-    const shoulder = 0.04 * Math.exp(-(((z + 0.13) / 0.055) ** 2));
-    const line = 0.435 - rump - shoulder;
+    const shoulder = 0.055 * Math.exp(-(((z + 0.13) / 0.055) ** 2));
+    const line = 0.42 - rump - shoulder;
     const nape = smoothstep(-0.012, 0.03, z + 0.185 + 0.7 * Math.max(0, y - 0.46) + wild);
     return smoothstep(-0.028, 0.03, y - line + 1.6 * wild) * nape;
 }
@@ -82,18 +82,18 @@ const lies: Record<string, Lie> = {
     pelvis: { long: 0.05, lift: 0.36, way: [0, -0.35, 1], many: 130 },
     loin: { long: 0.045, lift: 0.3, way: [0, -0.35, 1], many: 130 },
     chest: { long: 0.05, lift: 0.34, way: [0, -0.5, 1], many: 130 },
-    neck: { long: 0.066, lift: 0.5, way: [0, -1, 0.5], many: 150 },
+    neck: { long: 0.058, lift: 0.4, way: [0, -1, 0.5], many: 150 },
     nape: { long: 0.064, lift: 0.58, way: [0, -0.85, 0.6], many: 150 },
     head: { long: 0.016, lift: 0.3, way: [0, 0.12, 1], many: 520 },
     jaw: { long: 0.009, lift: 0.25, way: [0, -0.2, 1], many: 700 },
     ear: { long: 0.0125, lift: 0.3, way: [0, 1, 0.15], many: 700 },
     blade: { long: 0.048, lift: 0.34, way: [0, -0.7, 0.8], many: 140 },
-    upper: { long: 0.036, lift: 0.34, way: [0, -1, 0.5], many: 170 },
-    fore: { long: 0.021, lift: 0.3, way: [0, -1, 0.25], many: 300 },
+    upper: { long: 0.026, lift: 0.34, way: [0, -1, 0.5], many: 170 },
+    fore: { long: 0.018, lift: 0.3, way: [0, -1, 0.25], many: 300 },
     wrist: { long: 0.012, lift: 0.3, way: [0, -1, 0.1], many: 420 },
     paw: { long: 0.01, lift: 0.32, way: [0, -0.5, -0.8], many: 560 },
     thigh: { long: 0.04, lift: 0.28, way: [0, -1, 0.6], many: 140 },
-    shin: { long: 0.032, lift: 0.3, way: [0, -0.9, 0.5], many: 220 },
+    shin: { long: 0.025, lift: 0.3, way: [0, -0.9, 0.5], many: 220 },
     hock: { long: 0.013, lift: 0.3, way: [0, -1, 0.1], many: 380 },
     foot: { long: 0.01, lift: 0.32, way: [0, -0.5, -0.8], many: 560 },
     tail: { long: 0.082, lift: 0.62, way: [0, 0, 1], many: 260 },
@@ -206,7 +206,13 @@ export function growCoat(skins: readonly Skin[], coat: Coat, density: number, se
             way[1] -= 0.9 * behind;
         }
         if (bone === "upper" || bone === "fore") {long *= 1 + 0.9 * smoothstep(0.3, 0.8, n[2]);}
-        if ((bone === "chest" || bone === "loin") && n[1] < -0.4) {long *= 1.1; way[2] *= 0.6;}
+        if ((bone === "chest" || bone === "loin") && n[1] < -0.4) {long *= 0.8; way[2] *= 0.6;}
+        // Shorter towards the legs, so that no skirt of fur ends above them.
+        if (z < -0.1 && (bone === "chest" || bone === "neck" || bone === "blade")) {long *= mix(0.55, 1, smoothstep(0.34, 0.48, y));}
+        if (bone === "upper") {long *= mix(0.55, 1, smoothstep(0.27, 0.38, y));}
+        if (bone === "fore") {long *= mix(0.6, 1, smoothstep(0.12, 0.26, y));}
+        if (bone === "thigh") {long *= mix(0.6, 1, smoothstep(0.27, 0.4, y));}
+        if (bone === "shin") {long *= mix(0.5, 1, smoothstep(0.15, 0.27, y));}
         if (bone === "chest" || bone === "neck" || bone === "blade")
         {
             const breast = smoothstep(0.35, 0.8, -n[2]);

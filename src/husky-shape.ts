@@ -51,18 +51,18 @@ function trunkField(x: number, y: number, z: number): number
     const p = [Math.abs(x), y, z] as const;
     let d = cone(p, [0.03, 0.44, 0.09], [0.028, 0.432, 0.215], 0.07, 0.07);
     d = melt(d, cone(p, [0.02, 0.445, -0.02], [0.02, 0.452, 0.1], 0.083, 0.07), 0.05);
-    d = melt(d, egg(p, [0, 0.43, -0.09], [0.108, 0.125, 0.165]), 0.05);
-    d = melt(d, egg(p, [0, 0.405, -0.195], [0.082, 0.09, 0.08]), 0.05);
-    d = melt(d, cone(p, [0, 0.54, -0.235], [0, 0.42, -0.205], 0.07, 0.074), 0.05);
+    d = melt(d, egg(p, [0, 0.437, -0.075], [0.09, 0.108, 0.17]), 0.05);
+    // Throat and breastbone run down to the forelegs in one line, with no ball ahead of them.
+    d = melt(d, cone(p, [0, 0.555, -0.238], [0, 0.385, -0.165], 0.07, 0.064), 0.06);
     d = melt(d, cone(p, [0.012, 0.485, -0.16], [0.006, 0.58, -0.25], 0.08, 0.07), 0.06);
     return melt(d, cone(p, [0, 0.58, -0.25], [0, 0.665, -0.3], 0.076, 0.066), 0.04);
 }
 
 function foreleg(p: Vec): number
 {
-    let d = cone(p, [0.056, 0.485, -0.145], [0.076, 0.385, -0.2], 0.042, 0.047);
-    d = melt(d, cone(p, [0.076, 0.385, -0.205], [0.079, 0.285, -0.15], 0.046, 0.036), 0.03);
-    d = melt(d, cone(p, joints.fore, joints.wrist, 0.033, 0.0225), 0.025);
+    let d = cone(p, [0.056, 0.485, -0.145], [0.07, 0.385, -0.178], 0.044, 0.041);
+    d = melt(d, cone(p, [0.07, 0.385, -0.178], [0.079, 0.275, -0.151], 0.041, 0.029), 0.025);
+    d = melt(d, cone(p, joints.fore, joints.wrist, 0.031, 0.0225), 0.012);
     d = melt(d, cone(p, joints.wrist, joints.paw, 0.0235, 0.022), 0.012);
     return melt(d, toes(p, joints.paw, 1), 0.014);
 }
@@ -71,7 +71,7 @@ function hindleg(p: Vec): number
 {
     let d = cone(p, [0.056, 0.42, 0.195], [0.077, 0.29, 0.13], 0.068, 0.042);
     d = melt(d, cone(p, [0.058, 0.41, 0.235], [0.076, 0.28, 0.175], 0.05, 0.03), 0.04);
-    d = melt(d, cone(p, joints.shin, joints.hock, 0.038, 0.0205), 0.03);
+    d = melt(d, cone(p, joints.shin, joints.hock, 0.036, 0.0205), 0.03);
     d = melt(d, cone(p, joints.hock, joints.foot, 0.021, 0.021), 0.015);
     return melt(d, toes(p, joints.foot, 0.94), 0.014);
 }
@@ -97,7 +97,7 @@ export const bodyField: Field = (x, y, z) =>
 {
     const p = [Math.abs(x), y, z] as const;
     let d = trunkField(x, y, z);
-    if (z < 0.02) {d = melt(d, foreleg(p), 0.032);}
+    if (z < 0.02) {d = melt(d, foreleg(p), 0.05);}
     else {d = melt(d, hindleg(p), 0.036);}
     return melt(d, tailField(p), 0.03);
 };
