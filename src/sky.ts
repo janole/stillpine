@@ -33,20 +33,41 @@ export interface Backdrop
     heaped?: (direction: Node<"vec3">) => Node<"vec4">;
     /** Forest on the horizon, laid over the light behind it. With it, far surfaces stay in front of the sky almost to the world's edge. */
     forest?: (direction: Node<"vec3">, light: Node<"vec3">) => Node<"vec3">;
+    /** Whether the land goes on to the mountains. Then nothing fades into the sky at the edge of the detailed ground. */
+    open?: boolean;
+}
+
+// Metres of height over which the haze of open country thins to a third, so peaks stand out above it.
+const hazeDepth = 1800;
+
+/** Share of the light that the haze of open country takes on the way to the surface being drawn. */
+export function openHaze({ haze }: Daylight): Node<"float">
+{
+    const toSurface = positionWorld.sub(cameraPosition);
+    // The mean density of an exponential layer between two heights, never dividing by zero.
+    const climb = toSurface.y.div(hazeDepth);
+    const steep = climb.abs().max(1e-3).mul(climb.lessThan(0).select(-1, 1));
+    const density = exp(steep.negate()).oneMinus().div(steep).mul(exp(cameraPosition.y.div(-hazeDepth)));
+    return exp(toSurface.length().mul(density).div(-haze.open)).oneMinus();
 }
 
 /** The air of a condition without mist. */
-export function plainAir(daylight: Daylight, { heaped, forest }: Backdrop = {}): Air
+export function plainAir(daylight: Daylight, { heaped, forest, open = false }: Backdrop = {}): Air
 {
     const sun = vec3(...daylight.sun.direction);
-    const skyColour = Fn(([direction]: [Node<"vec3">]) =>
+    const { sky } = daylight;
+    /** The light behind the clouds. */
+    const gradient = (up: Node<"float">) =>
     {
-        const { sky } = daylight;
-        const up = direction.y;
         const overcast = mix(color(...sky.horizon), color(...sky.zenith), pow(smoothstep(0, 1, up), 0.55));
         const below = mix(color(...sky.horizon), color(...sky.ground), smoothstep(0, -0.12, up));
-        const dome = up.greaterThan(0).select(overcast, below);
-
+        return up.greaterThan(0).select(overcast, below);
+    };
+    /** A wide warm lift where the cloud thins, and a tighter bright patch at the break itself. */
+    const glowing = (towardsSun: Node<"float">) => color(...sky.glow).mul(pow(towardsSun, 6).mul(0.55).add(pow(towardsSun, 48).mul(0.9)));
+    const skyColour = Fn(([direction]: [Node<"vec3">]) =>
+    {
+        const up = direction.y;
         // Cloud texture projected onto a flat deck, fading towards the horizon where it would alias.
         const deck = direction.xz.div(max(up, 0.06)).mul(0.9);
         // Haze over the ground and the water looks level or down, where there are no clouds to work out.
@@ -55,14 +76,12 @@ export function plainAir(daylight: Daylight, { heaped, forest }: Backdrop = {}):
         if (sky.texture > 0) {If(shown.greaterThan(0), () => { clouds.assign(mx_fractal_noise_float(deck, 4, 2, 0.5).mul(shown)); });}
 
         const towardsSun = max(dot(direction, sun), 0);
-        // A wide warm lift where the cloud thins, and a tighter bright patch at the break itself.
-        const glow = pow(towardsSun, 6).mul(0.55).add(pow(towardsSun, 48).mul(0.9));
-        const open = dome.mul(float(1).add(clouds.mul(sky.texture))).add(color(...sky.glow).mul(glow));
+        const bare = gradient(up).mul(float(1).add(clouds.mul(sky.texture))).add(glowing(towardsSun));
         const before = (light: Node<"vec3">) => forest ? forest(direction, light) : light;
-        if (!heaped) {return before(open);}
+        if (!heaped) {return before(bare);}
         const heap = heaped(direction).toVar();
         const disc = color(...sky.glow).mul(pow(towardsSun, 3000).mul(20));
-        return before(open.add(disc).mul(heap.a.oneMinus()).add(heap.rgb));
+        return before(bare.add(disc).mul(heap.a.oneMinus()).add(heap.rgb));
     });
 
     const surfaceHaze = () =>
@@ -72,6 +91,11 @@ export function plainAir(daylight: Daylight, { heaped, forest }: Backdrop = {}):
         // Haze takes the sky's colour just above the horizon in the same heading, so the far edge of
         // the forest meets the sky behind it without a seam.
         const heading = vec3(toSurface.x, max(toSurface.y, distance.mul(0.02)), toSurface.z).normalize();
+        if (open)
+        {
+            // Clouds stand behind the mountains, so the haze has only the light around them.
+            return { colour: gradient(heading.y).add(glowing(max(dot(heading, sun), 0))), amount: openHaze(daylight) };
+        }
         // Squared, so the near forest keeps its contrast and the haze closes in towards the world's edge.
         const depth = distance.div(daylight.haze.distance);
         const amount = float(1).sub(exp(depth.mul(depth).negate())).min(daylight.haze.max);

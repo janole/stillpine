@@ -9,9 +9,10 @@ import { hasFish } from "./fish.ts";
 import { foamCover } from "./foam-cover.ts";
 import { lakeMap } from "./lake-map.ts";
 import { lakeStones } from "./lake-stones.ts";
-import { bankFrom, sight } from "./lake-stream.ts";
+import { bankFrom, lakeReach } from "./lake-stream.ts";
 import type { Lake } from "./lakes.ts";
 import type { Layer, LayerContext } from "./layer.ts";
+import { smoothstep as smoothFrom } from "./noise.ts";
 import { refractedWater } from "./refraction.ts";
 import type { Mirror, SceneCopy } from "./renderer.ts";
 import { fineRipples, noiseWhere } from "./ripples.ts";
@@ -22,7 +23,6 @@ import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
 import { overcast } from "./water.ts";
 import { opticalDepth, throughWater, wetBed } from "./water-optics.ts";
-import { horizon } from "./world-tile.ts";
 
 // Inspired by Lake Lab's cat's paws study. Short ripples only affect shading.
 // Keep the surface level at the bank and apply haze once along each light path.
@@ -30,10 +30,11 @@ import { horizon } from "./world-tile.ts";
 /** Wind-ruffled sky reflection over dark water. One surface moves from lake to lake, so its shaders are built once. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, camera, terrain, settings, ground, addMirror, sceneCopy, reedCover, pads, conditions, fx, lakes, waterDepth, waterLevel }) =>
+    add: ({ scene, camera, terrain, settings, ground, addMirror, sceneCopy, reedCover, pads, conditions, fx, lakes, waterDepth, waterLevel, lakeShown }) =>
     {
         const options = settings.water;
         const clock = uniform(0);
+        const { sight } = lakeReach(terrain);
         const material = new MeshBasicNodeMaterial();
         const nothing = noWater(options);
         const mesh = new Mesh(nothing, material);
@@ -48,6 +49,8 @@ export const lakeLayer: Layer = {
         if (transmission)
         {
             material.transparent = true;
+            // Over the still water that stands for it in a long view.
+            if (terrain.lakeSight) {material.opacityNode = lakeShown;}
             if (ground) {ground.material.colorNode = wetBed(ground.material.colorNode, waterDepth.ground, options);}
         }
         const drops = options.disturbances === "rings" || options.disturbances === "wakes";
@@ -103,15 +106,17 @@ export const lakeLayer: Layer = {
                     geometry.dispose();
                     if (mirror) {mirror.regions = [];}
                     hide?.();
+                    lakeShown.value = 0;
                 },
                 update: ({ time, eye: [x, , z] }) =>
                 {
                     const bank = bankFrom(lake, { x, z });
                     const seen = bank < sight;
                     mesh.count = seen ? 1 : 0;
+                    lakeShown.value = smoothFrom(sight, sight - 40, bank);
                     mesh.visible = seen || unbuilt;
                     // The bank may lie a little nearer than its circle. Until it leaves the haze, reflect more every frame.
-                    if (mirror) {mirror.share = !seen ? 0 : bank < horizon + 15 ? 1 : Math.min(1, mirror.share + 0.04);}
+                    if (mirror) {mirror.share = !seen ? 0 : bank < sight - 13 ? 1 : Math.min(1, mirror.share + 0.04);}
                     if (!seen) {return;}
                     clock.value = time;
                     if (water.drawn && water.drawn.geometry !== mesh.geometry)
@@ -216,10 +221,10 @@ function waterColour(clock: Node<"float">, water: WaterConditions, basin: Basin,
     const wind = vec2(breeze.x, breeze.z);
     const drift = wind.mul(clock.mul(breeze.rate / (breeze.x ** 2 + breeze.z ** 2)));
     const moving = p.sub(drift);
-    const patches = mx_noise_float(moving.mul(0.14));
-    const lanes = moving.mul(vec2(0.38, 1.1));
-    const seen = smoothstep(0.45, 1.4, fwidth(lanes).length()).oneMinus();
-    const streaks = noiseWhere(lanes, seen);
+    // Both even out where a pixel spans several of them, or they would sparkle across a far lake.
+    const noise = (at: Node<"vec2">) => noiseWhere(at, smoothstep(0.45, 1.4, fwidth(at).length()).oneMinus());
+    const patches = noise(moving.mul(0.14));
+    const streaks = noise(moving.mul(vec2(0.38, 1.1)));
     const gust = smoothstep(-0.55, 0.55, patches.add(streaks.mul(0.62)));
     const bank = attribute("bankDistance", "float");
     const open = smoothstep(0, 6, bank);

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 
 import { stretchPoint } from "../src/dense-stretch.ts";
+import { distanceGrid } from "../src/distance-grid.ts";
 import { groundSamples } from "../src/ground-samples.ts";
 import { lakeWorkshop } from "../src/lake-stream.ts";
 import { surveyWorld } from "../src/map-survey.ts";
@@ -12,11 +13,12 @@ import { plantings } from "../src/roadside-planting.ts";
 import { sampleGround } from "../src/sample-ground.ts";
 import { readSettings } from "../src/settings.ts";
 import { streamWorld } from "../src/stream.ts";
+import { vistaFeed } from "../src/vista-feed.ts";
 import { chooseWorld, createWorld, keepWorld, worldKey } from "../src/world.ts";
 import { survey } from "../src/world-map.ts";
 import { buildTile } from "../src/world-tile.ts";
 
-// The page and its five workers build the same world. The real senders talk to the real worker
+// The page and its six workers build the same world. The real senders talk to the real worker
 // modules here, through a stand-in for `Worker` that clones every message as the browser does.
 
 // Nothing in this world is what `createTerrain` falls back to, so a field lost on the way shows.
@@ -183,5 +185,24 @@ for (const fails of [false, true])
         assert.equal(workshop.failed(), fails);
         assert.deepEqual(sentTo("lake-worker.ts")[0], world);
         same(data, workshop.now(lake));
+    });
+
+    test(`the ${source} samples the page's far land`, async () =>
+    {
+        broken = fails;
+        const feed = vistaFeed(terrain);
+        assert.deepEqual(feed.update(0, 0).middle, { x: 0, z: 0 });
+        let next;
+        await until(() =>
+        {
+            next = feed.update(20, 0);
+            return next;
+        });
+        const { steps, jumps, failed } = feed.stats();
+        assert.deepEqual({ steps, jumps, failed }, { steps: 1, jumps: fails ? 2 : 1, failed: fails });
+        for (const described of sentTo("vista-worker.ts")) {assert.deepEqual(described, world);}
+        same(next, distanceGrid(terrain).sample({ x: 32, z: 0 }));
+        // A jump cannot wait for an answer.
+        assert.deepEqual(feed.update(640, 0).middle, { x: 640, z: 0 });
     });
 }

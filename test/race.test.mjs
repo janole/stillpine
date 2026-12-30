@@ -4,8 +4,10 @@ import { test } from "node:test";
 import { chooseVehicle } from "../src/driving.ts";
 import { keyRows } from "../src/key-prompts.ts";
 import { createRace, raceCaption, raceGates, raceTable, raceTime, timeGates } from "../src/race.ts";
-import { createRaceCamera } from "../src/race-camera.ts";
+import { createRaceCamera, nextView } from "../src/race-camera.ts";
 import { surveyCourse } from "../src/race-course.ts";
+import { groomed } from "../src/race-ground.ts";
+import { trailLift } from "../src/race-trail.ts";
 import { drafts, fullSearch, opensCards, readScene, scenes, shortSearch } from "../src/scenes.ts";
 import { readSettings } from "../src/settings.ts";
 import { teamTable } from "../src/sled-team.ts";
@@ -13,6 +15,7 @@ import { createTerrain } from "../src/terrain.ts";
 
 const terrain = createTerrain(1, "shelf");
 const course = surveyCourse(terrain);
+const ground = { height: groomed(course, terrain.height) };
 const still = { calls: [], kick: false, mat: false, brake: false };
 const [, second] = course.junctions;
 
@@ -39,7 +42,7 @@ const clean = state => ({ ...settling(state), calls: calling(state), kick: cours
 const finished = ({ phase }) => phase === "results";
 const started = () =>
 {
-    const race = createRace(course, terrain);
+    const race = createRace(course, ground);
     race.begin();
     return race;
 };
@@ -64,7 +67,7 @@ test("the gates come in order and each counts once, forwards", () =>
 
 test("a clean run counts down, runs, glides out and keeps its time", () =>
 {
-    const race = createRace(course, terrain);
+    const race = createRace(course, ground);
     race.advance(5, still);
     assert.equal(race.state().phase, "ready");
     assert.equal(race.state().team.steps, 0);
@@ -191,7 +194,7 @@ test("captions tell what was heard, and the right call only once it is too late"
     assert.ok(said(state => ({ calls: state.team.lead.distance > second.distance - 40 && state.team.heard.junction === 1 ? ["right"] : [] })).includes("Not that way. The leaders check"));
 });
 
-test("both views keep the dogs in the picture, also in the turns", () =>
+test("the views keep the dogs in the picture, also in the turns", () =>
 {
     for (const steady of [false, true])
     {
@@ -201,8 +204,9 @@ test("both views keep the dogs in the picture, also in the turns", () =>
         play(race, clean, ({ team: { lead } }) => lead.distance > second.distance + 40, ({ team }) =>
         {
             const pose = race.pose();
-            const near = camera.follow("runners", pose, team.sled.distance, steady, 1 / 60);
-            const far = camera.follow("chase", pose, team.sled.distance, steady, 0);
+            const along = { sled: team.sled.distance, lead: team.lead.distance };
+            const near = camera.follow("runners", pose, along, steady, 1 / 60);
+            const far = camera.follow("chase", pose, along, steady, 0);
             for (const { eye, look } of [near, far])
             {
                 assert.ok([...eye, look.yaw, look.pitch].every(Number.isFinite));
@@ -214,11 +218,60 @@ test("both views keep the dogs in the picture, also in the turns", () =>
                     assert.ok(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.9, `a dog is ${off} rad aside at ${team.lead.distance} m`);
                 }
             }
+            const { eye, look } = camera.follow("front", pose, along, steady, 0);
+            assert.ok(eye[1] > terrain.height(eye[0], eye[2]) + 0.5);
+            for (const [i, dog] of pose.dogs.entries())
+            {
+                assert.ok(Math.hypot(eye[0] - dog.x, eye[2] - dog.z) > 1.5, `dog ${i} runs into the front view at ${along.lead} m`);
+                const off = Math.atan2(eye[0] - dog.x, eye[2] - dog.z) - look.yaw;
+                assert.ok(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.9, `dog ${i} is ${off} rad aside in the front view at ${along.lead} m`);
+            }
             if (steady) {assert.equal(near.roll, 0);}
             if (last) {assert.ok(Math.abs(Math.atan2(Math.sin(near.look.yaw - last), Math.cos(near.look.yaw - last))) < 0.05);}
             last = near.look.yaw;
         });
     }
+});
+
+test("a washboard road shakes neither the sled nor the views that fly along", () =>
+{
+    const race = started();
+    const camera = createRaceCamera(course, terrain);
+    // The course starts on a washboard road and ends on one.
+    const washboard = distance => distance > 5 && distance < 230 || distance > 1540 && distance < course.length;
+    let last;
+    play(race, clean, finished, ({ team }) =>
+    {
+        const pose = race.pose();
+        const along = { sled: team.sled.distance, lead: team.lead.distance };
+        const pitches = { sled: pose.sled.pitch };
+        for (const view of ["chase", "front"]) {pitches[view] = camera.follow(view, pose, along, false, 0).look.pitch;}
+        if (last && washboard(along.sled) && washboard(along.lead))
+        {
+            for (const [name, pitch] of Object.entries(pitches))
+            {
+                const rate = Math.abs(pitch - last[name]) * 60;
+                assert.ok(rate < 0.3, `the ${name} pitches at ${rate} rad/s at ${along.sled} m`);
+            }
+        }
+        last = pitches;
+    });
+});
+
+test("the groomed snow keeps the hills, clears the road and ends beside the course", () =>
+{
+    for (let distance = 0; distance < course.length; distance += 0.3)
+    {
+        const { x, z, yaw } = course.at(distance);
+        assert.ok(ground.height(x, z) + trailLift > terrain.height(x, z) + 0.01, `the road stands out of the snow at ${distance} m`);
+        const [ax, az] = [x + Math.cos(yaw) * 40, z - Math.sin(yaw) * 40];
+        if (course.spots.every(spot => Math.hypot(spot.x - ax, spot.z - az) > 6)) {assert.equal(ground.height(ax, az), terrain.height(ax, az));}
+    }
+});
+
+test("V goes round the three views and back into them from the side", () =>
+{
+    assert.deepEqual(["runners", "chase", "front", "side"].map(nextView), ["chase", "front", "runners", "runners"]);
 });
 
 test("the race has an address and keys of its own, but no card and no 4×4", () =>

@@ -37,7 +37,7 @@ export interface PlantSite
     road: RoadSample;
     /** Metres to the waterline. */
     shore: number;
-    /** As `moistureField` has it: up to one in the woods, and more on peat. */
+    /** As `moistureField` has it: up to one in the woods, more on peat, and the cover in open country. */
     moisture: number;
     /** The open sky left by the crowns, from zero to one. */
     light: number;
@@ -113,8 +113,6 @@ export function naturalPlanting(terrain: Terrain): PlantRule
     {
         // Left to the floor's own bilberry and grass.
         if (kind === "shrub" || kind === "sedge") {return { density: 0, size: 1 };}
-        // Neither fern grows on the open fells.
-        if (!terrain.wooded && (kind === "fern" || kind === "bracken")) {return { density: 0, size: 1 };}
         const { x, z, road, moisture, light, shore } = site;
         const edge = ragged(x / 1.6, z / 1.6);
         const bog = smoothstep(1.1, 1.6, moisture);

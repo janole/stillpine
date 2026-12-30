@@ -3,18 +3,25 @@ import { createNoise2, smoothstep } from "./noise.ts";
 import type { Growth, PlantKind, PlantRule, PlantSite } from "./plant-placement.ts";
 import { farReach, fernShade, naturalPlanting } from "./plant-placement.ts";
 import type { Terrain } from "./terrain.ts";
+import { tundraPlanting } from "./tundra-planting.ts";
 
 // The verge of `?fx=verge:bands`: three bands along every road, planted in communities a few metres
 // wide. Each stretch of road has a character that weights the communities of each band, as the
 // hand-written table in rallybench-film does for its one road (https://github.com/matthewthedude/rallybench-film,
 // assets/side_plan.py at 54c4b27, MIT License, Copyright (c) 2026 @matthewabides; the notice is in
-// index.html). Here the characters follow from the seed, the moisture, the crowns, the spruces and the lakes. Everything is
-// sampled in world space, so tiles, junctions and both sides of a road agree without knowing of
-// each other.
+// index.html). Here the characters follow from the seed, the moisture, the crowns, the spruces
+// and the lakes. Everything is sampled in world space, so tiles, junctions and both sides of a road
+// agree without knowing of each other.
 
 /** The plantings to choose from: the forest's own up to the gravel, or bands along the road. */
 export const plantings = { "001": naturalPlanting, bands: roadsidePlanting } as const;
 export type Verge = keyof typeof plantings;
+
+/** The planting of a terrain. Open country has one of its own, whichever is chosen for the forest. */
+export function plantingOf(terrain: Terrain, verge: Verge): PlantRule
+{
+    return terrain.wooded ? plantings[verge](terrain) : tundraPlanting(terrain);
+}
 
 type Community = "gravel" | "litter" | "turf" | "sedge" | "heather" | "berries" | "fern" | "bracken" | "moss";
 type Mix = Partial<Record<Community, number>>;
@@ -58,7 +65,7 @@ export function roadsidePlanting(terrain: Terrain): PlantRule
         const sunny = 0.4 * (light - 0.8);
         const field = open(x / 70, z / 70);
         return {
-            ferny: terrain.wooded ? Math.exp(7 * (0.02 + 0.25 * fernShade(site) + wet - sunny - bog)) : 0,
+            ferny: Math.exp(7 * (0.02 + 0.25 * fernShade(site) + wet - sunny - bog)),
             berried: Math.exp(7 * (0.02 - 0.8 * field - 0.5 * sunny - bog)),
             grassy: Math.exp(7 * (0.8 * field + sunny + 1.5 * bog)),
             heathy: Math.exp(7 * (sunny - wet - 0.05)),

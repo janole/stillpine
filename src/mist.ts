@@ -7,6 +7,7 @@ import type { Lake } from "./lakes.ts";
 import { mistLevel } from "./lakes.ts";
 import { tiledNoise } from "./noise.ts";
 import type { Air } from "./sky.ts";
+import { openHaze } from "./sky.ts";
 import type { Terrain } from "./terrain.ts";
 import { horizon } from "./world-tile.ts";
 
@@ -27,6 +28,9 @@ const stretches: readonly { end?: number; at: number }[] = [
     { at: 90 },
 ];
 
+// Metres of mist in front of the sky where no forest ends it.
+const openReach = 20_000;
+
 /** Where the shaft pass leaves the sunlit share of the mist up to each distance in metres, one per channel. */
 export const shaftSlices = [8, 20, 45, 95] as const;
 
@@ -39,9 +43,10 @@ export interface ShaftMist
     show: (map?: Texture) => void;
 }
 
-/** The air of a condition with mist, thickest at the surface of the lake near the walker. `camera` is the walker's; any other view is the lake's mirror. */
-export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }, { lakes, home, lakeAt }: Terrain, camera: Camera, beams: boolean): Air & { shafts: ShaftMist }
+/** The air of a condition with mist, thickest at the surface of the lake near the walker. `camera` is the walker's; any other view is the lake's mirror. In `open` country the mist goes on to the mountains, whose peaks stand above it. */
+export function mistyAir(conditions: Daylight & { mist: MistConditions }, { lakes, home, lakeAt }: Terrain, camera: Camera, beams: boolean, open = false): Air & { shafts: ShaftMist }
 {
+    const { mist, sky, sun } = conditions;
     const clock = uniform(0);
     // The nearest lake changes only where both are lost in the haze. The mist's level glides instead.
     const level = uniform(home.level);
@@ -141,7 +146,7 @@ export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }
 
     const skyColour = Fn(([direction]: [Node<"vec3">]) =>
     {
-        const distance = float(horizon);
+        const distance = float(open ? openReach : horizon);
         return mix(clear(direction), scattered(direction, lit(distance)), amount(direction, distance));
     });
 
@@ -152,8 +157,10 @@ export function mistyAir({ mist, sky, sun }: Daylight & { mist: MistConditions }
             const toSurface = positionWorld.sub(cameraPosition).toVar();
             const distance = toSurface.length().toVar();
             const ray = toSurface.div(distance).toVar();
-            const share = amount(ray, distance);
+            const mistShare = amount(ray, distance);
+            const share = open ? mistShare.oneMinus().mul(openHaze(conditions).oneMinus()).oneMinus() : mistShare;
             const haze = vec4(scattered(ray, lit(distance)), share).toVar();
+            if (open) {return haze;}
             // Only the far rim needs the sky's own colour behind the mist.
             If(distance.greaterThan(horizon - 35), () =>
             {

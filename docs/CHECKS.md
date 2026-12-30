@@ -156,21 +156,26 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   lists yet. Enter starts the countdown; it steps in real time, and a clean run takes
   about 4:55. `stillpine.race.state()` gives the phase, clock, gates passed, the
   team, the view and the caption; `begin()` and `restart()` do what Enter and R do,
-  and `view("chase")` or `view("runners")` sets the view. `?off=trail` or `?off=team`
+  and `view("runners")`, `view("chase")` or `view("front")` sets the view. `?off=trail` or `?off=team`
   leaves one of them out.
-- **Wheel dog.** The left wheel dog uses the local skinned model. Add `&huskies=0`
-  for the trial shapes or `&huskies=4` for four copies to time. Low and `&tufts=off`
-  omit the locks of fur. Check the actual count and detail with `stillpine.race.huskies()`.
-  For matching frames open the race with `&pause&dpr=1&hud=off`, then run
-  `const r = stillpine.race; r.begin(); r.step(1)` for the glance and
-  `r.step(4.5)` for the loaded trot. From there `r.step(36.7)` reaches the first
-  turn without a call. While paused, `step(seconds)` advances the race with no
-  input and cuts directly to the new camera pose. Inspect a stride with
-  `r.view("side")` and repeated `r.step(1/120)`. Use the same step sequence for
-  both renderers since the stride integrates distance at the speed of each frame.
-  The original rig, coat, harness and clips are under the repository licence.
-  Rebuild the GLB with `blender --background --factory-startup --python tools/husky.py`
-  in Blender 5.2 from the repository root.
+- **Race dogs.** `stillpine.race.huskies()` gives the strands of fur drawn: fewer for dogs
+  further away and on Low, and `&fur=0.5` halves them. While paused, `step(seconds)` advances
+  the race with no input and cuts to the new camera pose. For matching frames open the race with
+  `&pause&dpr=1&hud=off`, then run `const r = stillpine.race; r.begin(); r.step(7)` for the trot
+  or `r.step(12)` for the gallop. Inspect a stride with `r.view("side")` and repeated
+  `r.step(1/120)`. Use the same steps for both renderers, since the dogs' motion follows them.
+- **Thrown snow.** `stillpine.powder()` counts the grains and puffs in the air and all `thrown` in
+  this run. The counts hold in a pause and are 0 after a restart. `?off=powder` leaves the snow out.
+  For a gallop use `r.step(16)` and any view; for the brake call `stillpine.play()`, hold Space and
+  `stillpine.pause()` within a second.
+- **Husky study.** `husky.html` shows one furry husky alone: drag to turn, wheel to come closer,
+  buttons or the number keys for its movements, Space to pause. To repeat a frame:
+  `husky.html?move=sit&t=2&orbit=40,8,2.4&aim=0.4&ahead=0&pause&bare&dpr=1`, where `orbit` is degrees
+  round (0 faces the dog), degrees up and metres away. `fur=0.3` grows fewer, wider strands,
+  `coat=` takes `grey`, `black`, `red` or `silver`, and `harness` dresses the dog for the race. In the
+  page `husky.begin("trot")`, `husky.step(seconds)`, `husky.orbit` and `husky.state()` do the same;
+  `state().reach` near 1 is a straight leg. With `&time`, on WebGPU, `husky.gpuTime()` gives GPU
+  milliseconds since the last call.
 - **Condition.** `?light=sunny` swaps the overcast for a blue sky with cumulus,
   `?light=morning` for a low sun with mist,
   `?light=rainy` for a dark forest under heavy cloud (the light only; rain is separate).
@@ -211,23 +216,24 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
 - **Mixed plants.** The default, `plants:mixed`, has ferns, bracken, heather,
   lingonberry, moss cushions, stumps and logs; `?fx=plants:001` or
   `stillpine.setFx("plants:001")` is the floor without them. Ferns are lush near
-  spruces, lakes and ditches and sparse under the pines; the highlands have none. `stillpine.plants()` counts what is drawn near and
-  farther off, the tiles held and `waiting`, and the worker's `buildMs` for the
-  last tile. Wait for `waiting` to be 0 after a jump. `&band=plants:far24`
-  brings every plant's limit in.
-- **Roadside.** The default, `verge:bands`, plants the roadsides in clumps of ferns, shrubs, bracken, sedge, heather and
-  moss, drawn up to 56 m off; `verge:001` is the forest's own planting up to the
-  gravel, and `verge` does nothing without `plants:mixed`. On seed 1 the `bend`
-  is full of ferns, `stillpine.place({ x: 0.5, z: 440, yaw: 0.1, pitch: -0.12 })`
-  shows heather, `{ x: 300, z: 361, yaw: 1.4, pitch: -0.12 }` sedge and bracken
-  on the bog and `{ x: 64.5, z: -288, yaw: 0.15, pitch: -0.12 }` a junction.
+  spruces, lakes and ditches and sparse under the pines; the highlands have none.
+  `stillpine.plants()` counts what is drawn near and farther off, the tiles held
+  and `waiting`, and the worker's `buildMs` for the last tile. Wait for `waiting`
+  to be 0 after a jump. `&band=plants:far24` brings every plant's limit in.
+- **Roadside.** The default, `verge:bands`, plants the roadsides in clumps of
+  ferns, shrubs, bracken, sedge, heather and moss, drawn up to 56 m off;
+  `verge:001` is the forest's own planting up to the gravel, and `verge` does
+  nothing without `plants:mixed`. On seed 1 the `bend` is full of ferns,
+  `stillpine.place({ x: 0.5, z: 440, yaw: 0.1, pitch: -0.12 })` shows heather,
+  `{ x: 300, z: 361, yaw: 1.4, pitch: -0.12 }` sedge and bracken on the bog and
+  `{ x: 64.5, z: -288, yaw: 0.15, pitch: -0.12 }` a junction.
 - **Dense stretch.** `?view=spruces&fx=stretch:dense` stands on the north road
   between close spruces, boulders and ledges; without the switch the same view
   shows the plain forest, with every tree and edit id the same. The switch reloads
   the page. `&vehicle=offroad` parks the 4×4 behind the walker, facing the
   stretch. A log that cuts one of its spruces needs the switch on.
-- **World.** `stillpine.world` is the description that the page and its five
-  workers (ground, tiles, lakes, plants, map) build their terrain from: seed,
+- **World.** `stillpine.world` is the description that the page and its six
+  workers (ground, tiles, lakes, plants, map, vista) build their terrain from: seed,
   lakebed and dense stretch. It is fixed until the page reloads.
 - **Highlands.** `?world=highland` opens an experimental drive at the wheel of the 4×4, on
   9.6 km of gravel road. `&start=` picks the place: `highland-road` (the default),
@@ -242,7 +248,18 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   - Holding R at the wheel puts the 4×4 on the nearest clear stretch of road, facing
     the way it was driving, rather than back at the start.
 
-  There is no far landscape yet, so the ground ends in haze.
+  The land goes on to a ring of mountains, with a saddle 40° east of north. Look at it and at its
+  reflection from `stillpine.place({ x: 75, z: 850, yaw: -0.7, pitch: 0 })` on the shore and from
+  `{ x: -293, z: 1448, yaw: -0.7, pitch: 0 }` on the crest. `stillpine.vista()` counts the steps
+  the coarse land took with the eye and the jumps that were sampled on the page. `?off=vista`
+  leaves the far landscape out, with the same number of detailed tiles.
+
+  Heather, amber grass and granite cover the ground by default. `?fx=plants:001` leaves only the
+  short grass, `?off=plants` turns the planting off for good and `?off=boulders` removes the rocks
+  with their collisions. On seed 1 look at a grassy hollow from
+  `{ x: -1000, z: -764, yaw: -2, pitch: -0.12 }`, at bare granite from
+  `{ x: 1603, z: -1289, yaw: -2.5, pitch: -0.1 }` and at the scoured ridge by the lake from
+  `{ x: -8, z: 801, yaw: -0.4, pitch: -0.12 }`, each once `stillpine.plants().waiting` is 0.
 - **Lakes.** `stillpine.lake()` names the loaded lake and says how far off its
   bank is, whether it is `ready` and `visible`, and what loading it cost: the
   worker's `buildMs`, then `attachMs` over `attachFrames` with the worst step.

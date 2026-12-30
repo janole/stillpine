@@ -2,16 +2,16 @@ import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, Mesh, MeshStanda
 
 import type { Layer } from "./layer.ts";
 import type { RaceView } from "./race-camera.ts";
-import type { DogMotion } from "./race-dog.ts";
-import { createDog } from "./race-dog.ts";
+import { groomed } from "./race-ground.ts";
 import { createCord, sagOf } from "./race-lines.ts";
 import { trailLift } from "./race-trail.ts";
 import type { Heard, TeamState } from "./sled-team.ts";
 import { teamTable } from "./sled-team.ts";
+import type { Pawfall } from "./snow-spray.ts";
 import type { TeamPose } from "./team-clock.ts";
 import { drawnHeight } from "./world-tile.ts";
 
-// The sled team: a skinned wheel dog, trial dogs, the lines between them and the sled with its
+// The sled team: four huskies, the lines between them and the sled with its
 // driver. Where everything is comes from the simulation. What the team feels shows here: dogs lean
 // into a loaded line, the line hangs through when it is slack, the leaders look the way they were
 // called and lift their heads when they are unsure.
@@ -20,26 +20,25 @@ import { drawnHeight } from "./world-tile.ts";
 export interface RaceFrame
 {
     pose: TeamPose;
-    countdown: number;
+    /** The countdown has begun, so the dogs stand up. */
+    ready: boolean;
     team: TeamState;
+    /** The run, and its seconds since "Go", which go on after the finish. */
+    attempt: number;
+    clock: number;
     view: RaceView;
     /** The call at the next junction, to tell a doubt from an answer. */
     wanted?: Heard["call"];
 }
 
-const coats = [
-    { back: "#4b4f55", belly: "#dcdcd6" },
-    { back: "#2c2d30", belly: "#d8d5cb" },
-    { back: "#8a8d90", belly: "#eceae3" },
-    { back: "#7a5038", belly: "#e6ddcf" },
-] as const;
 /** Newtons on one pair at which its dogs lean all the way in. */
 const fullLoad = 70;
 /** Seconds for heads and the driver to change their posture. */
 const settle = 0.18;
-/** Metres above the ground: where the tug lines meet the harness and the line runs. */
-const harness = 0.5;
+/** Metres above the ground at which the line runs. */
 const low = 0.34;
+/** The share of the fur on the Low setting. */
+const sparse = 0.45;
 
 /** A sled facing -z with its runners on y = 0, and the parts of it that move. */
 function buildSled(): { group: Group; driver: Group; mat: Group; brake: Group }
@@ -115,23 +114,17 @@ export const raceTeamLayer: Layer = {
     name: "team",
     optIn: true,
     needsTrees: true,
-    add: ({ scene, course, terrain, ground, huskies, fx, trailHeight }) =>
+    add: context =>
     {
-        if (!course) {return undefined;}
+        const { scene, course, terrain, ground, huskies, fx, trailHeight } = context;
+        if (!course || !huskies) {return undefined;}
         const group = new Group();
         group.name = "Sled team";
         group.position.y = trailLift;
-        const height = drawnHeight(terrain, ground?.meshHeight);
+        const height = groomed(course, drawnHeight(terrain, ground?.meshHeight));
         let near = 0;
-        const dogs = coats.map((coat, i) =>
-        {
-            if (huskies && (i === 2 || huskies.four))
-            {
-                huskies.count++;
-                return huskies.make((x, z) => trailHeight ? trailHeight(x, z, near) - trailLift : height(x, z));
-            }
-            return createDog(coat, i * 0.37);
-        });
+        const under = (x: number, z: number): number => trailHeight ? trailHeight(x, z, near) - trailLift : height(x, z);
+        const dogs = huskies.make(under);
         const sled = buildSled();
         sled.group.rotation.order = "YXZ";
         const cord = new MeshStandardNodeMaterial({ color: "#d9a520", roughness: 0.8 });
@@ -142,12 +135,13 @@ export const raceTeamLayer: Layer = {
         let [glance, alert, crouch] = [0, 0, 0];
         let last = 0;
 
-        return ({ race, time }) =>
+        return ({ race, time, eye }) =>
         {
             group.visible = !!race;
             if (!race) {return;}
             const { pose, team, view, wanted } = race;
             const share = 1 - Math.exp(-Math.max(0, Math.min(0.1, time - last)) / settle);
+            const passed = Math.max(0, time - last);
             last = time;
             const { heard } = team;
             const unsure = heard.committed && heard.call !== wanted || team.regroup > 0;
@@ -156,23 +150,23 @@ export const raceTeamLayer: Layer = {
             alert += (Number(unsure) - alert) * share;
             crouch += (Math.max(team.brake, team.push > 0 ? 0.6 : 0) - crouch) * share;
 
-            if (huskies) {huskies.tufts = huskies.fur && fx.choice().preset !== "low";}
+            const quality = huskies.fur * (fx.choice().preset === "low" ? sparse : 1);
+            huskies.strands = 0;
+            const pawfalls: Pawfall[] = [];
+            context.pawfalls = pawfalls;
             for (const [i, dog] of dogs.entries())
             {
                 const place = pose.dogs[i];
                 if (!place) {continue;}
                 const leads = i < 2;
                 near = (leads ? team.lead : team.wheel).distance;
-                dog.group.position.set(place.x, place.y, place.z);
-                dog.group.rotation.y = place.yaw;
-                const motion: DogMotion = {
-                    travelled: place.travelled, speed: place.speed, time,
+                dog.move(place, {
                     effort: Math.min(1, (leads ? team.lead : team.wheel).load / fullLoad) * (team.regroup > 0 ? 0.4 : 1),
                     glance: leads ? glance : 0.25 * glance,
                     alert: leads ? alert : 0.5 * alert,
-                };
-                if ("tug" in dog) {dog.move(motion, place, race.countdown, !!huskies?.tufts);}
-                else {dog.move(motion);}
+                }, passed, race.ready);
+                for (const { lands, x, z, ago } of dog.contacts()) {pawfalls.push({ lands, x, y: under(x, z) + trailLift, z, ago, yaw: place.yaw, speed: place.speed });}
+                huskies.strands += dog.detail(Math.hypot(eye[0] - place.x, eye[1] - place.y - 0.4, eye[2] - place.z), quality);
             }
 
             const { x, y, z, yaw, pitch, roll } = pose.sled;
@@ -182,7 +176,7 @@ export const raceTeamLayer: Layer = {
             sled.mat.position.y = 0.2 - 0.02 * team.mat;
             sled.brake.position.y = 0.24 - 0.17 * team.brake;
             // From the runners the driver is where the eye is.
-            sled.driver.visible = view === "chase";
+            sled.driver.visible = view !== "runners";
             sled.driver.rotation.x = -0.16 * crouch;
 
             /** Between the dogs of a pair, `behind` metres behind their middles. */
@@ -201,11 +195,8 @@ export const raceTeamLayer: Layer = {
             gangline.lay(hitch, front, sagOf(pairGap, apart(hitch, front)), Math.min(hitch[1], front[1]) - 0.3);
             for (const [i, tug] of tugs.entries())
             {
-                const dog = pose.dogs[i];
-                if (!dog) {continue;}
-                const model = dogs[i];
-                const knot = model && "tug" in model ? model.tug : undefined;
-                tug.lay(i < 2 ? front : hitch, knot ? [knot.x, knot.y, knot.z] : [dog.x + Math.sin(dog.yaw) * 0.3, dog.y + harness, dog.z + Math.cos(dog.yaw) * 0.3]);
+                const knot = dogs[i]?.tug;
+                if (knot) {tug.lay(i < 2 ? front : hitch, [knot.x, knot.y, knot.z]);}
             }
         };
     },

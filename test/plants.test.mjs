@@ -3,7 +3,6 @@ import { test } from "node:test";
 
 import { deadwoodSolids, isDeadwood } from "../src/deadwood.ts";
 import { createFlattening } from "../src/flattening.ts";
-import { highlandTerrain } from "../src/highland-terrain.ts";
 import { groundGrid } from "../src/ground-grid.ts";
 import { farReach, habits, naturalPlanting, packPlants, placePlants, plantKinds, plantReach, plantVariants } from "../src/plant-placement.ts";
 import { deadwoodShape, plantShape } from "../src/plant-shape.ts";
@@ -130,14 +129,6 @@ test("ferns keep to the spruces, the shores and the ditches, and berries take th
     for (const changes of [{ spruce: 1 }, { shore: 10 }, { road: { edge: 1.5 } }]) {assert.ok(mean("fern", changes) > 2 * heath, JSON.stringify(changes));}
     assert.ok(mean("lingonberry", { moisture: 0.5 }) > 5 * mean("fern", { moisture: 0.5 }));
     assert.ok(mean("bracken", {}) > 0);
-});
-
-test("no fern grows on the open fells", () =>
-{
-    const fells = highlandTerrain(1, "shelf");
-    const tile = tileAt(fells, fells.walk.start, 300);
-    const kinds = new Set(placePlants(fells, tile, roadsidePlanting(fells)).map(({ kind }) => kind));
-    assert.ok(!kinds.has("fern") && !kinds.has("bracken"), [...kinds].join());
 });
 
 test("verge plants are seen from farther off, within what the beds hold", () =>

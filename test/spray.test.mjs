@@ -8,7 +8,8 @@ import { createForestPhysics } from "../src/forest-physics.ts";
 import { standingAt } from "../src/standing-spots.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { released, vehicles } from "../src/vehicle.ts";
-import { alive, cloudKinds, createWheelSpray, flow, footing, mostClouds, mostFlecks } from "../src/wheel-spray.ts";
+import { alive } from "../src/spray-ring.ts";
+import { cloudKinds, createWheelSpray, flow, footing, mostClouds, mostFlecks } from "../src/wheel-spray.ts";
 
 const terrain = createTerrain(1, "shelf");
 const jolt = await initJolt();

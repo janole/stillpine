@@ -16,7 +16,7 @@ import { courseSignsLayer } from "./course-signs.ts";
 import type { Daylight, DaylightName } from "./daylight.ts";
 import { changingBetween, daylights } from "./daylight.ts";
 import { isDeadwood } from "./deadwood.ts";
-import { stretchPoint } from "./dense-stretch.ts";
+import { boulderCircles, stretchPoint } from "./dense-stretch.ts";
 import { cameraLens, chooseVehicle, createDriving, driveDuration, driverCamera } from "./driving.ts";
 import type { Edit, EditRequest, Target } from "./edits.ts";
 import { createEdits, encodeEdits, placementVersion } from "./edits.ts";
@@ -80,9 +80,10 @@ import { createQualityChange } from "./quality-change.ts";
 import type { Race, RaceState } from "./race.ts";
 import { createRace } from "./race.ts";
 import type { RaceView } from "./race-camera.ts";
-import { createRaceCamera } from "./race-camera.ts";
+import { createRaceCamera, nextView } from "./race-camera.ts";
 import type { RaceCourse } from "./race-course.ts";
 import { surveyCourse } from "./race-course.ts";
+import { groomed } from "./race-ground.ts";
 import { createRacePanel } from "./race-panel.ts";
 import { raceTeamLayer } from "./race-team-layer.ts";
 import { raceTrailLayer } from "./race-trail.ts";
@@ -103,6 +104,7 @@ import type { ForestColour, Lens } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
 import type { Air } from "./sky.ts";
 import { blendedAir, plainAir } from "./sky.ts";
+import type { TeamState } from "./sled-team.ts";
 import { attachSound } from "./sound.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import { streamWorld } from "./stream.ts";
@@ -113,6 +115,7 @@ import { placeWalkTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
 import { createTrunkList } from "./trunk-list.ts";
 import { createVehicleLayer } from "./vehicle-layer.ts";
+import { vistaLayer } from "./vista.ts";
 import { walkGround } from "./walk-ground.ts";
 import type { Pose, Trunk, Walker } from "./walker.ts";
 import { eyeHeight, eyePosition, simpleWalker } from "./walker.ts";
@@ -125,6 +128,7 @@ import { createWetness, toWetness } from "./wetness.ts";
 import type { World } from "./world.ts";
 import { chooseWorld, createWorld } from "./world.ts";
 import type { WorldMap } from "./world-map.ts";
+import { walkRocks } from "./world-tile.ts";
 
 // Starts the renderer, builds the scene from one seeded terrain, and runs the frame loop that
 // moves the camera either from the keys and mouse or along the scripted walk. Every feature is a
@@ -248,7 +252,7 @@ interface CheckHandle
         state: () => RaceState & { view: RaceView; caption: string | null };
         view: (view: RaceView) => void;
         step: (seconds: number) => void;
-        huskies: () => { count: number; tufts: boolean };
+        huskies: () => { strands: number };
     };
     /** What the dashboard and full maps last drew, and the base map's build time. */
     map?: WorldMap["state"];
@@ -317,6 +321,10 @@ interface CheckHandle
     chips?: LayerContext["chips"];
     /** Drops, grit and clouds in the air that the wheels threw; absent without a vehicle or with `?off=spray`. */
     spray?: LayerContext["spray"];
+    /** Grains and puffs of snow in the air behind the sled dogs; absent outside the race or with `?off=powder`. */
+    powder?: LayerContext["powder"];
+    /** The coarse landscape's middle and how often a worker or, after a jump, the page moved it; absent in the forest or with `?off=vista`. */
+    vista?: LayerContext["vista"];
     /** Records a change and shows it: `{ kind: "cut", target: "t1234", height: 0.4, side: 90 }` or `{ kind: "clear", target: "f12" }`; `kind: "notch"` is one blow of the axe, and the last of them fells the tree. Throws if it cannot be made. */
     applyEdit: (edit: EditRequest) => Edit;
     /** Forgets every change, as the panel's Reset does. */
@@ -333,7 +341,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, probesLayer, courseSignsLayer, raceTrailLayer, raceTeamLayer, axeLayer, rainLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, vistaLayer, probesLayer, courseSignsLayer, raceTrailLayer, raceTeamLayer, axeLayer, rainLayer];
 
 declare global
 {
@@ -409,7 +417,7 @@ try
     const plan: LakePlan = { water: settings.water, layers: activeLayers(layers, settings, terrain).map(layer => layer.name) };
     const workshop = lakeWorkshop(terrain, plan);
     const views = namedViews(terrain, settings.start);
-    const race = racing && course ? createRace(course, terrain) : undefined;
+    const race = racing && course ? createRace(course, { height: groomed(course, terrain.height) }) : undefined;
     /** Behind the waiting team, where the race loads the forest first. */
     const raceStart = (): Pose | undefined =>
     {
@@ -422,12 +430,14 @@ try
     // Another view or a route in the address takes the scene's own start away.
     const atStart = !!scene && !settings.route && settings.view === readSettings(`?${scene.search}`).view;
     if (atStart && scene.pitch !== undefined) {opening.pitch = scene.pitch;}
+    // With the country out to the mountains drawn, the air lets it show.
+    const openView = activeLayers([vistaLayer], settings, terrain).length > 0;
     // The first lakeshore introduces a whole set of shaders. On a known route
     // let the opening cover absorb their first draw, before the clock starts.
     const firstBank = race && course?.spots.find(spot => wantedLake(terrain, spot));
     const firstLake = wantedLake(terrain, opening) ?? (firstBank && wantedLake(terrain, firstBank));
     const lakeLoading = firstLake && workshop.build(firstLake);
-    const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov });
+    const view = await startView(canvas, request, { timing: settings.gpuTiming, pixelRatio: settings.pixelRatio, fov: settings.fov, far: openView ? 30_000 : 2000 });
     view.setResolution(settings.pixels);
     const trees = placeWalkTrees(terrain);
     const query = new URLSearchParams(asked());
@@ -443,7 +453,9 @@ try
         console.warn("Driving without spray", error);
         return undefined;
     }) : undefined;
-    const active = activeLayers([...layers, ...vehicleLayer ? [vehicleLayer] : [], ...sprayLayer ? [sprayLayer] : []], settings, terrain);
+    const powderLayer = race ? await import("./race-powder.ts").then(module => module.racePowderLayer) : undefined;
+    if (powderLayer) {settings.on.push(powderLayer.name);}
+    const active = activeLayers([...layers, ...vehicleLayer ? [vehicleLayer] : [], ...sprayLayer ? [sprayLayer] : [], ...powderLayer ? [powderLayer] : []], settings, terrain);
     // A WebGL start never yields, so Jolt would only compile once the layers are built; start it first.
     await joltLoading.catch(() => undefined);
     const solids: ForestSolid[] = [];
@@ -476,6 +488,7 @@ try
         return blueAir ??= plainAir(daylight, {
             heaped: clouds && cumulus(clouds, daylight, terrain.seed, view.addScreenPass),
             forest: terrain.wooded && forest ? farForest(terrain.seed, forest.near, forest.far) : undefined,
+            open: openView,
         });
     };
     const makeAir = (daylight: Daylight, name?: DaylightName): Condition["air"] =>
@@ -484,10 +497,10 @@ try
         if (name === "changing")
         {
             const { grey, clear, blue } = changingBetween;
-            return blendedAir(plainAir(grey), mistyAir(clear, terrain, view.camera, settings.shafts), blueSky(blue));
+            return blendedAir(plainAir(grey, { open: openView }), mistyAir(clear, terrain, view.camera, settings.shafts, openView), blueSky(blue));
         }
         if (daylight.cumulus) {return blueSky(daylight);}
-        return mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts) : plainAir(daylight);
+        return mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts, openView) : plainAir(daylight, { open: openView });
     };
     const conditions = createConditions(settings.light, makeAir);
     const weather = createWeather(settings.precipitation);
@@ -495,19 +508,16 @@ try
     changing.update(opening.x, opening.z, settings.time);
     const wetness = createWetness(weather.soaking(), settings.wetness);
     const surfaces = wetSurfaces(wetness, fx);
-    const context: LayerContext = { cover, tiles, lakes, waterLevel, waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, release: view.release, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, course, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [] };
-    if (race && active.includes(raceTeamLayer) && query.get("huskies") !== "0")
+    const context: LayerContext = { cover, tiles, lakes, waterLevel, lakeShown: uniform(0), waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, release: view.release, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, course, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [], teamSteps: [] };
+    if (race && active.includes(raceTeamLayer))
     {
-        const make = await import("./husky.ts").then(module => module.loadHusky()).catch((error: unknown) =>
-        {
-            console.warn("Using the trial dogs", error);
-            return undefined;
-        });
-        if (make) {context.huskies = { make, four: query.get("huskies") === "4", fur: query.get("tufts") !== "off", count: 0, tufts: false };}
+        const { createTeamDogs } = await import("./race-husky.ts");
+        context.huskies = { make: createTeamDogs, fur: Math.max(0, Math.min(1, Number(query.get("fur") ?? 1) || 0)), strands: 0 };
     }
     const stand: Trunk[] = trees.map(tree => ({ id: tree.id, x: tree.x, z: tree.z, radius: tree.radius * 1.15 }));
     const trunkList = createTrunkList(edits);
     if (active.includes(treesLayer)) {trunkList.add(stand);}
+    if (active.includes(bouldersLayer)) {trunkList.add(walkRocks(terrain).flatMap(boulderCircles));}
     const trunks = trunkList.standing;
     const updates = active.map(layer => layer.add(context)).filter((update): update is LayerUpdate => update !== undefined);
     const waiting = performance.now();
@@ -566,12 +576,18 @@ try
     // Runs once, after the next frame the loop draws.
     let onDrawn: (() => void) | undefined;
 
+    const stepped = (team: TeamState, attempt: number): void => { for (const each of context.teamSteps) {each(team, attempt);} };
     const raceCamera = course && race ? createRaceCamera(course, terrain) : undefined;
     const racePanel = course && race ? createRacePanel(keysRoot, course, race.gates) : undefined;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     let raceView: RaceView = "runners";
     /** Moves the race's view on by `step` seconds. */
-    const seeRace = (step: number) => race && raceCamera?.follow(raceView, race.pose(), race.state().team.sled.distance, reducedMotion.matches, step);
+    const seeRace = (step: number) =>
+    {
+        if (!race || !raceCamera) {return undefined;}
+        const { sled, lead } = race.state().team;
+        return raceCamera.follow(raceView, race.pose(), { sled: sled.distance, lead: lead.distance }, reducedMotion.matches, step);
+    };
     let raceEye = seeRace(0);
     /** Back at the start of the course, or at the race after a check stood elsewhere. */
     const toRace = (): void =>
@@ -731,7 +747,7 @@ try
         }
         if (race)
         {
-            if (key === "KeyV") {raceView = raceView === "chase" ? "runners" : "chase";}
+            if (key === "KeyV") {raceView = nextView(raceView);}
             if (key === "KeyN") {openRaceMap();}
             return;
         }
@@ -943,9 +959,9 @@ try
     const raceFrame = (): LayerFrame["race"] =>
     {
         if (!race) {return undefined;}
-        const { team, countdown } = race.state();
+        const { team, phase, attempt, clock: gone } = race.state();
         // From anywhere else the driver shows, too.
-        return { pose: race.pose(), team, countdown, view: mode === "race" ? raceView : "chase", wanted: course?.junctions[team.heard.junction]?.call };
+        return { pose: race.pose(), team, attempt, clock: gone, ready: phase !== "ready", view: mode === "race" ? raceView : "chase", wanted: course?.junctions[team.heard.junction]?.call };
     };
     /** Poses everything for the next frame, `step` seconds after the last. */
     const placeFrame = (step = 0): void =>
@@ -1048,11 +1064,11 @@ try
             restart: () => { raceAgain(race.restart); },
             state: () => ({ ...race.state(), view: raceView, caption: racePanel?.caption() ?? null }),
             view: next => { raceView = next; },
-            huskies: () => ({ count: context.huskies?.count ?? 0, tufts: context.huskies?.tufts ?? false }),
+            huskies: () => ({ strands: context.huskies?.strands ?? 0 }),
             step: seconds =>
             {
                 if (!paused || !Number.isFinite(seconds) || seconds <= 0 || seconds > 360) {return;}
-                race.advance(seconds, { kick: false, mat: false, brake: false, calls: [] });
+                race.advance(seconds, { kick: false, mat: false, brake: false, calls: [] }, stepped);
                 clock += seconds;
                 raceCamera?.cut();
                 placeFrame();
@@ -1091,6 +1107,7 @@ try
         setLight,
         precipitation: weather.current,
         setPrecipitation,
+        vista: context.vista,
         quality: quality.level,
         setQuality,
         setPuddles,
@@ -1115,6 +1132,7 @@ try
         chips: context.chips,
         plants: context.plants,
         spray: context.spray,
+        powder: context.powder,
         applyEdit: request =>
         {
             if (!terrain.wooded) {throw new Error("Only the forest keeps changes.");}
@@ -1206,7 +1224,7 @@ try
             kick: throttle > 0 || pressed("KeyW", "ArrowUp"),
             mat: brake > 0 || pressed("KeyS", "ArrowDown"),
             brake: handbrake || pressed("Space"),
-        });
+        }, stepped);
     };
     const move = (step: number, seconds: number): void =>
     {

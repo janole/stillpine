@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import { highlandRidges } from "../src/highland-ridges.ts";
 import { highlandHalf, highlandPlaces, highlandRoad, landmarkBearing } from "../src/highland-road.ts";
+import { crestFirst } from "../src/mountains.ts";
 
 const { lake, basin } = highlandPlaces;
 const triangles = ({ near, far }) => (near.indices.length + far.indices.length) / 3;
@@ -130,4 +131,15 @@ test("the saddle stays put while the surrounding ridges and snow fields change",
         assert.notDeepEqual(first[name].positions, second[name].positions);
         assert.notDeepEqual(first[name].snow, second[name].snow);
     }
+});
+
+test("the mountains are drawn from the crest down, every slope once", () =>
+{
+    const { far } = highlandRidges(1, "low");
+    const ordered = crestFirst(far);
+    const row = 6 * far.columns;
+    const ring = start => Math.floor(Math.min(...ordered.subarray(start, start + row)) / far.columns);
+    const rings = Array.from({ length: ordered.length / row }, (_, i) => ring(i * row));
+    assert.deepEqual(rings, rings.map((_, i) => rings.length - 1 - i));
+    assert.deepEqual(ordered.subarray(0, row), far.indices.subarray(-row));
 });
