@@ -170,6 +170,13 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   The original rig, coat, harness and clips are under the repository licence.
   Rebuild the GLB with `blender --background --factory-startup --python tools/husky.py`
   in Blender 5.2 from the repository root.
+- **Husky study.** `husky.html` shows one furry husky alone: drag to turn, wheel to come closer,
+  buttons or the number keys for its movements, Space to pause. To repeat a frame:
+  `husky.html?move=sit&t=2&orbit=40,8,2.4&aim=0.4&ahead=0&pause&bare&dpr=1`, where `orbit` is degrees
+  round (0 faces the dog), degrees up and metres away. `fur=0.3` grows fewer, wider strands. In the
+  page `husky.begin("trot")`, `husky.step(seconds)`, `husky.orbit` and `husky.state()` do the same;
+  `state().reach` near 1 is a straight leg. With `&time`, on WebGPU, `husky.gpuTime()` gives GPU
+  milliseconds since the last call.
 - **Condition.** `?light=sunny` swaps the overcast for a blue sky with cumulus,
   `?light=morning` for a low sun with mist,
   `?light=rainy` for a dark forest under heavy cloud (the light only; rain is separate).
