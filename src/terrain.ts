@@ -96,6 +96,8 @@ export interface Terrain
     clearing: Circle;
     /** The high resolution walk and lake, kept resident inside the streamed world. */
     core: Circle;
+    /** How far from its bank a lake is drawn, in metres, where the view is open. Without it, as far as the haze lets it show. */
+    lakeSight?: number;
     /** Tree-free test sites and the bog's saturation from zero to one. */
     clearCut: (x: number, z: number) => boolean;
     bog: (x: number, z: number) => number;

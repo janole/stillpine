@@ -119,16 +119,17 @@ export interface DrawnPass
     dispose: () => void;
 }
 
-/** How the view is started: GPU timestamp queries throughout, a fixed pixel ratio instead of the screen's, and the vertical field of view in degrees. */
+/** How the view is started: GPU timestamp queries throughout, a fixed pixel ratio instead of the screen's, the vertical field of view in degrees, and how far it sees in metres. */
 export interface ViewOptions
 {
     timing: boolean;
     pixelRatio: number | undefined;
     fov: number;
+    far: number;
 }
 
 /** Starts a GPU backend on the canvas; rejects when neither WebGPU nor WebGL 2 is available. */
-export async function startView(canvas: HTMLCanvasElement, request: BackendRequest, { timing, pixelRatio, fov }: ViewOptions): Promise<View>
+export async function startView(canvas: HTMLCanvasElement, request: BackendRequest, { timing, pixelRatio, fov, far }: ViewOptions): Promise<View>
 {
     // Ask for timestamps on WebGPU too, so the switchboard can time frames while its panel is open;
     // three.js reads the flag on every pass. WebGL 2's timer is only kept when asked for.
@@ -145,8 +146,9 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
     const gl = backend === "webgl" ? renderer.getContext() as WebGL2RenderingContext : undefined;
     const supportsFloat = !gl || gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float");
     const scene = new Scene();
-    // Metres throughout; the near plane sits close enough to look at the ground at one's feet.
-    const camera = new PerspectiveCamera(fov, 1, 0.05, 2000);
+    // Metres throughout; the near plane sits close enough to look at the ground at one's feet. It alone
+    // sets the depth's precision, so a far view costs none.
+    const camera = new PerspectiveCamera(fov, 1, 0.05, far);
 
     camera.coordinateSystem = renderer.coordinateSystem;
     const mirrors = new Map<Object3D, (warm?: boolean) => void>();

@@ -48,9 +48,12 @@ export type LakeLayer = (site: LakeSite) => Generator<Mesh | undefined, LakePart
 /** Metres from the nominal bank at which a lake is drawn, a little before it leaves the haze. */
 export const sight = horizon + 28;
 
-// Nominal metres from the bank. Loading takes a few seconds, and then there must be nothing left to do at `sight`.
-const ahead = 330;
-const behind = 380;
+/** Nominal metres from the bank: where the water shows, where its stones and plants do, and where a lake is asked for and let go. Loading takes a few seconds and must be over at `sight`. */
+export function lakeReach({ lakeSight }: Pick<Terrain, "lakeSight">)
+{
+    return lakeSight ? { sight: lakeSight, dressed: 450, ahead: lakeSight + 200, behind: lakeSight + 260 } : { sight, dressed: sight, ahead: 330, behind: 380 };
+}
+
 // Milliseconds and bytes of buffers per frame while a lake is attached.
 const budget = 2;
 const upload = 600_000;
@@ -64,9 +67,10 @@ export function bankFrom({ x, z, radius }: Lake, at: Point)
 }
 
 /** The lake to have ready at a place. A loaded one stays a little longer, to avoid churn on reversals. */
-export function wantedLake(terrain: Pick<Terrain, "lakeAt">, at: Point, loaded?: Lake): Lake | undefined
+export function wantedLake(terrain: Pick<Terrain, "lakeAt" | "lakeSight">, at: Point, loaded?: Lake): Lake | undefined
 {
     const lake = terrain.lakeAt(at.x, at.z);
+    const { ahead, behind } = lakeReach(terrain);
     return bankFrom(lake, at) < (lake === loaded ? behind : ahead) ? lake : undefined;
 }
 
@@ -108,6 +112,7 @@ export function lakeWorkshop(terrain: WorldTerrain, plan: LakePlan)
 export function streamLakes(terrain: Terrain, workshop: ReturnType<typeof lakeWorkshop>, plan: LakePlan, layers: readonly LakeLayer[], scene: Scene, level: { value: number })
 {
     const conditions = plan.layers.includes("lake") ? plan.water : undefined;
+    const reach = lakeReach(terrain);
     const kept = new Set<Material | Material[]>();
     // Draws nothing for one frame while the buffers go to the GPU.
     const uploading = new Map<Mesh, () => void>();
@@ -248,7 +253,7 @@ export function streamLakes(terrain: Terrain, workshop: ReturnType<typeof lakeWo
     {
         const lake = wanted(at, live?.lake);
         if (live && live.lake !== lake) {release();}
-        if (!lake || live?.done || bankFrom(lake, at) > sight) {return;}
+        if (!lake || live?.done || bankFrom(lake, at) > reach.sight) {return;}
         for (const mesh of retired.splice(0)) {discard(mesh);}
         const data = coming?.lake === lake ? coming.data : undefined;
         live ??= attach(lake, data ?? workshop.now(lake), now);
@@ -265,8 +270,8 @@ export function streamLakes(terrain: Terrain, workshop: ReturnType<typeof lakeWo
         const bank = site.lake.shore(at.x, at.z);
         if (bank > 12) {return;}
         const [dx, dz] = site.lake.offshore(at.x, at.z);
-        const reach = (Math.max(0, bank) + 3) / Math.max(1e-6, Math.hypot(dx, dz));
-        const focus = { x: at.x + dx * reach, z: at.z + dz * reach };
+        const inward = (Math.max(0, bank) + 3) / Math.max(1e-6, Math.hypot(dx, dz));
+        const focus = { x: at.x + dx * inward, z: at.z + dz * inward };
         if (Math.hypot(focus.x - site.focus.x, focus.z - site.focus.z) < 3) {return;}
         site.focus = focus;
         site.reshaping = true;
@@ -298,7 +303,7 @@ export function streamLakes(terrain: Terrain, workshop: ReturnType<typeof lakeWo
         level.value = terrain.lakeAt(at.x, at.z).level;
         if (!live?.done) {return;}
         follow(at, step > 0 ? moved / step : 0);
-        live.group.visible = bankFrom(live.lake, at) < sight;
+        live.group.visible = bankFrom(live.lake, at) < reach.dressed;
         for (const part of live.parts) {part.update?.(frame);}
     }
 

@@ -80,9 +80,10 @@ export interface Daylight
      * How plain haze closes in: 1 − e^(−(d / distance)²), up to `max` at the world's edge. Near
      * haze takes the colour `shade`, if given, and reaches the sky's own only where it is thick.
      * Where forest stands on the horizon, `forest` replaces all that: the colours of its nearest and
-     * farthest ridge, and how far the last trees pale to the nearest.
+     * farthest ridge, and how far the last trees pale to the nearest. In open country, haze over `open`
+     * metres covers 63% of what lies behind it instead.
      */
-    haze: { distance: number; max: number; shade?: Rgb; forest?: { near: Rgb; far: Rgb; most: number } };
+    haze: { distance: number; max: number; open: number; shade?: Rgb; forest?: { near: Rgb; far: Rgb; most: number } };
     /** Heaped clouds in front of the sky's colours. */
     cumulus?: CumulusConditions;
     /** Replaces the plain haze. */
@@ -124,7 +125,7 @@ const overcast: Daylight = {
         glow: [0.7, 0.58, 0.42],
         texture: 0.2,
     },
-    haze: { distance: 180, max: 0.97 },
+    haze: { distance: 180, max: 0.97, open: 14_000 },
     sun: { direction: normalize([-0.45, 0.66, 0.6]), colour: [1, 0.9, 0.76], intensity: 3.5 },
     fill: { sky: [0.62, 0.68, 0.74], ground: [0.3, 0.29, 0.24], intensity: 3.3 },
     exposure: 0.82,
@@ -145,7 +146,7 @@ const morning: Daylight & Required<Pick<Daylight, "leaves" | "mist" | "paintHigh
         glow: [1, 0.76, 0.48],
         texture: 0.08,
     },
-    haze: { distance: 180, max: 0.97 },
+    haze: { distance: 180, max: 0.97, open: 28_000 },
     mist: {
         air: 0.0065,
         ground: 0.034,
@@ -184,7 +185,7 @@ const sunny: Daylight & Required<Pick<Daylight, "cumulus">> = {
         glow: [0.3, 0.27, 0.22],
         texture: 0,
     },
-    haze: { distance: 420, max: 0.97, shade: [0.2, 0.3, 0.36], forest: { near: [0.085, 0.15, 0.17], far: [0.24, 0.38, 0.52], most: 0.7 } },
+    haze: { distance: 420, max: 0.97, open: 20_000, shade: [0.2, 0.3, 0.36], forest: { near: [0.085, 0.15, 0.17], far: [0.24, 0.38, 0.52], most: 0.7 } },
     cumulus: { base: 1.1, depth: 1, cover: -0.17, light: [1, 0.97, 0.92], shade: [0.25, 0.3, 0.38] },
     sun: { direction: normalize([-0.45, 0.66, 0.6]), colour: [1, 0.93, 0.8], intensity: 7 },
     fill: { sky: [0.5, 0.68, 0.95], ground: [0.3, 0.3, 0.22], intensity: 2.3 },
@@ -208,7 +209,7 @@ const rainy: Daylight = {
         glow: [0, 0, 0],
         texture: 0.22,
     },
-    haze: { distance: 80, max: 0.98, shade: [0.09, 0.14, 0.15] },
+    haze: { distance: 80, max: 0.98, open: 2800, shade: [0.09, 0.14, 0.15] },
     sun: { direction: normalize([-0.3, 0.9, 0.35]), colour: [0.78, 0.95, 1], intensity: 0.9 },
     fill: { sky: [0.51, 0.67, 0.73], ground: [0.15, 0.19, 0.17], intensity: 1.7 },
     exposure: 0.85,
