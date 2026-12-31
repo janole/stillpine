@@ -76,7 +76,7 @@ export const waterTechniqueNames = Object.keys(waterTechniques) as WaterTechniqu
 const addressName = (name: WaterTechnique) => name === "preset" ? "tint" : name;
 
 /**
- * The recommended lake: foam and stone experiments stay off pending visual review.
+ * The recommended lake: foam stays off pending visual review.
  * Disturbances stay unset, so fish rings still reach the surface without the prescribed test drops.
  */
 export const recommended: Readonly<Partial<Record<WaterTechnique, string>>> = {
@@ -89,6 +89,7 @@ export const recommended: Readonly<Partial<Record<WaterTechnique, string>>> = {
     refraction: "screen",
     preset: "humic",
     bed: "shelf",
+    stones: "granite",
     reeds: "dense",
     aquatic: "full",
     fish: "on",

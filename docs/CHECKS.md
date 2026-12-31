@@ -308,6 +308,8 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   rain and no `puddles` has none, and `?fx=puddles:` wins over both until the
   menu changes one of them. A level replaces single options only of the
   techniques the levels decide, so `stretch`, `plants` and the like stay.
+- **Lake stones.** Granite by default; `?water=stones:001` has the plain ones. On seed 1 a group
+  of large boulders lies before `stillpine.place({ x: 61.2, z: 3.4, yaw: -0.9, pitch: -0.3 })`.
 - **Undergrowth.** Settings → Picture has Off (`?fx=undergrowth:off`), Simple
   (`plants:001`) and Full, which leaves both out. The choice holds through scenes
   and levels; Low draws no undergrowth and greys the row out.

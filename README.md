@@ -113,7 +113,7 @@ it rises and falls on a spring with each step, holds its gaze on a point ahead,
 nods, rolls, leans into turns and surges a little within each stride.
 The lake starts with every water technique on except foam: seeded wind waves on a moving
 mesh, drifting gusts, shelter and shoaling, a mirror of the scene, see-through brown water that
-bends the bed, a shelf of sand, stones and logs, reeds, underwater plants and fish. The
+bends the bed, a shelf of sand, granite stones and logs, reeds, underwater plants and fish. The
 **Lake** group behind Tab switches each one and reloads the page; the address writes only what differs, so
 `?view=shore&water=reflection:sky,reeds:off` compares the sky reflection without reeds, and
 `?water=wind:0.6,clarity:1.2` sets lighter wind and stronger light absorption.

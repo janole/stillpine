@@ -237,7 +237,8 @@ dense north road is part of the trees and their colliders.
 - `src/lilies.ts` - a local pad texture on the water mesh masks fine ripples and takes the lake reflection. Flowers track sampled surface height.
 - `src/cut-out.ts` - colours a card cut out by its alpha and stops the shader where the card is empty.
 - `src/reeds.ts` - `?water=reeds:cards` keeps crossed cards within 20 m, `reeds:dense` within 48 m. Distant clumps use one silhouette. Both darken the sky reflection around beds. Defaults to `reeds:off`.
-- `src/lake-stones.ts` - shared shore and shelf batches with `?water=stones:normals`, `stones:worn` and `stones:granite` comparisons.
+- `src/lake-stones.ts` - shared shore and shelf batches in six worn shapes of granite, the default. `?water=stones:001` is the plain dark ellipsoid, with `stones:normals` and `stones:worn` between the two.
+- `src/granite-texture.ts` - the granite's drawn tile of crystals, relief and weathering, read from three sides at two scales, with lichen on what faces the sky.
 - `src/shore-gravel.ts` - height-blended grit, sand and pine litter with `?water=gravel:material` or embedded stones with `gravel:pebbles`.
 - `src/lakebed.ts` - exposure and depth colour the sediment under the instanced rocks and logs with `?water=bed:shelf`.
 - `src/water.ts` - overcast water conditions and the wind and clarity controls in `?water=`.
