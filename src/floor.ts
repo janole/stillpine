@@ -14,7 +14,7 @@ import { drawNeedles, forestCover } from "./ground-cover.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom, smoothstep as fade } from "./noise.ts";
 import { soakedTints, wetMaterial } from "./wet-surfaces.ts";
-import { span as tileSpan, walkRocks } from "./world-tile.ts";
+import { span as tileSpan, walkRocks, walkShade } from "./world-tile.ts";
 
 // The road dresses the same surface last, breaking the moss up with its own gravel mask.
 // All detail is procedural. The scene clock drives a wave across otherwise fixed clumps.
@@ -205,25 +205,30 @@ function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number, rea
     if (mesh.instanceColor) {mesh.instanceColor.needsUpdate = true;}
 }
 
-function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext["terrain"], contact: DataTexture, { watch, swatch }: LayerContext["palette"], patches: boolean)
+function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext["terrain"], contact: DataTexture, palette: LayerContext["palette"], patches: boolean)
 {
+    const { watch, swatch } = palette;
     const { material, geometry } = ground;
     const moisture = moistureField(terrain);
     const positions = geometry.getAttribute("position");
     const surface = geometry.getAttribute("surface");
-    const damp = new Float32Array(positions.count);
-    for (let i = 0; i < damp.length; i++)
+    const shaded = walkShade(terrain);
+    // How damp the ground is, and how deep in a spruce's shade.
+    const damp = new Float32Array(positions.count * 2);
+    for (let i = 0; i < positions.count; i++)
     {
-        damp[i] = moisture(positions.getX(i), positions.getZ(i), surface.getW(i));
+        const [x, z] = [positions.getX(i), positions.getZ(i)];
+        damp.set([moisture(x, z, surface.getW(i)), shaded(x, z)], 2 * i);
     }
-    geometry.setAttribute("moisture", new Float32BufferAttribute(damp, 1));
+    geometry.setAttribute("moisture", new Float32BufferAttribute(damp, 2));
     const xz = positionWorld.xz;
-    const wet = attribute("moisture", "float");
+    const dampness = attribute("moisture", "vec2");
+    const wet = dampness.x;
     const land = smoothstep(0.6, 3, attribute("surface", "vec4").w);
     const shade = texture(contact, xz.sub(vec2(contactX, contactZ)).div(contactSpan).add(0.5)).r;
     if (terrain.wooded && patches)
     {
-        const { colour, normal, needles, grain } = forestCover(terrain.seed, wet, land, swatch);
+        const { colour, normal, needles, grain } = forestCover(terrain.seed, dampness, land, palette);
         ground.needles = needles;
         ground.grain = grain;
         material.normalNode = transformNormalToView(normal);

@@ -68,6 +68,7 @@ test("changes in a scene survive the short address", () =>
         page => { page.quality.choose("low"); },
         page => { page.quality.setUndergrowth("off"); },
         page => { page.quality.setUndergrowth("simple"); },
+        page => { page.quality.setForestFloor("001"); },
         page => { page.board.set("plants", "001"); },
         page => { page.board.set("spray", "on"); page.board.set("trunks", "simple"); },
         page => { page.board.set("puddles", "ssr"); },
@@ -119,6 +120,9 @@ test("picking a scene keeps the player's settings and leaves the old scene behin
         page.quality.setUndergrowth(amount);
         assert.equal(open(next(page.address())).quality.undergrowth.shown(), amount);
     }
+    const mossy = open("?scene=rain-drive");
+    mossy.quality.setForestFloor("001");
+    assert.equal(open(next(mossy.address())).quality.forestFloor(), "001");
     // The calm water belongs to the scene, a lake of the player's own does not.
     assert.equal(next("?scene=summer-lake"), "?scene=forest");
     assert.equal(next("?scene=summer-lake&water=wind:0.6"), "?scene=forest&water=wind:0.6");

@@ -114,7 +114,7 @@ function reading(map: DataTexture, { needles = float(0), grain = float(0.5) }: N
     const strewn = needles.mul(0.9);
     const tufts = grain.sub(0.5).mul(1.5).add(1);
     const litter = mix(mix(swatch("litter", 0x3f2f20, 0x3d3024), swatch("litter", 0x6b5236, 0x73593c), grain), swatch("litter", 0xaa7441), strewn);
-    const moss = mix(swatch("moss", 0x2f3d1d, 0x2c371f), swatch("moss", 0x5f6a33, 0x566034), grain);
+    const moss = mix(swatch("moss", 0x2f3d1d, 0x2b3220), swatch("moss", 0x5f6a33, 0x515639), grain);
     const cover = mix(litter, moss, smoothstep(-0.05, 0.35, rough.add(grain.sub(0.5).mul(0.7))).mul(0.8)).mul(tufts);
     // Wet soil with paler grains washed out of it, and needles left behind.
     const wetSoil = mix(swatch("litter", 0x241b13, 0x241d16), swatch("litter", 0x443627, 0x43382c), grain);

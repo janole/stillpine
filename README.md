@@ -77,7 +77,8 @@ goes back to where you were. It wears the HUD's look. While you change something
 you can see, the menu makes way for the picture.
 
 **Settings** has five tabs. **Picture** has the quality (Low, Medium or High), the undergrowth
-(Off, Simple or Full with ferns, heather and berries; Low draws none), the light,
+(Off, Simple or Full with ferns, heather and berries; Low draws none), the forest
+floor (Needles or Mossy), the light,
 the rain and its puddles, which Low leaves out, the lake's wind and clarity,
 the forest's colour, the resolution, which goes down by itself when frames are
 slow (Auto) or stays fixed, and ways to draw less (60 fps, 30 fps standing still). **Walking** has the field of view, eye height, each part of the
@@ -152,8 +153,9 @@ draws it the cheaper way for as long as the key is held. The address keeps up:
 `?preset=low` (or `medium`, `high`, `ultra`) sets many at once,
 `?fx=shadows:single,undergrowth:off` overrides single ones, and
 `?band=trunks:near30` moves a band's edge in metres. `?shadows=single` still works.
-`?fx=palette:001` restores the original green forest. Pick Forest palette and hold C
-to compare it with the default duff at the same pose.
+`?fx=palette:001` is the mossy, greener forest, which **Settings → Picture → Forest
+floor** also offers. Pick Forest palette and hold C to compare it with the default
+needle soil at the same pose.
 Under **Settings → Picture → Forest colour**, keep **Current** or pick spring, summer,
 autumn or winter. Adjust warmth and green intensity on top of any season
 (`?season=autumn&warmth=60&greens=65`). **Compare** shows the unchanged palette,

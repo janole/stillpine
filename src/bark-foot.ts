@@ -12,7 +12,7 @@ export function barkFoot(swatch: LayerContext["palette"]["swatch"]): Node<"vec3"
     const ragged = broad.mul(0.24).add(fine.mul(0.1));
     const soil = smoothstep(0.26, 0.04, height.add(ragged.mul(0.5)));
     const moss = smoothstep(0.75, 0.2, height.add(ragged.mul(1.5))).mul(0.8);
-    const green = mix(swatch("moss", 0x2c381c, 0x2a341d), swatch("moss", 0x59642f, 0x505a30), fine.add(0.5));
+    const green = mix(swatch("moss", 0x2c381c, 0x2a3020), swatch("moss", 0x59642f, 0x4c5136), fine.add(0.5));
     // The vertex tones, dark at the roots, are multiplied in afterwards.
     const tones = (vertexColor() as unknown as Node<"vec4">).rgb.max(0.04);
     const bark = materialColor as unknown as Node<"vec3">;

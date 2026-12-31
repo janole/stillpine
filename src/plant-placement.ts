@@ -1,9 +1,9 @@
-import { moistureField } from "./floor-placement.ts";
+import { barkDistance, flare, moistureField, spruceShade } from "./floor-placement.ts";
 import type { Batch } from "./instances.ts";
 import { pack } from "./instances.ts";
 import type { Noise2 } from "./noise.ts";
 import { createNoise2, createRandom, smoothstep } from "./noise.ts";
-import type { Circle, RoadSample, Terrain } from "./terrain.ts";
+import type { RoadSample, Terrain } from "./terrain.ts";
 import type { Tile } from "./world-tile.ts";
 import { drawnHeight, rocksNear, shelterAround, span, treesNear } from "./world-tile.ts";
 
@@ -98,10 +98,10 @@ export interface Plant
     age: number;
 }
 
-/** How much a place suits lush ferns, from zero to one: beneath spruces and by the water. The pine heath between has few. */
+/** How much a place suits lush ferns, from zero to one: beneath spruces and in a belt along the water. The pine heath between has only single ones and small groups. */
 export function fernShade({ spruce, shore }: Pick<PlantSite, "spruce" | "shore">): number
 {
-    return Math.max(smoothstep(3.6, 1.2, spruce), smoothstep(45, 12, shore));
+    return Math.max(spruceShade(spruce), smoothstep(16, 5, shore));
 }
 
 /** The noise behind the largest patches, by its salt and the metres its features measure. The ground is coloured by the same (ground-cover.ts). */
@@ -138,9 +138,11 @@ export function naturalPlanting(terrain: Terrain): PlantRule
             {
                 // The verge gets the water that runs off the road.
                 const ditch = smoothstep(5, 1, road.edge);
-                const damp = smoothstep(0.42, 0.92, moisture + 0.22 * ditch) * (0.3 + 0.7 * Math.max(fernShade(site), ditch));
+                const damp = smoothstep(0.42, 0.92, moisture + 0.22 * ditch);
                 const patch = smoothstep(-0.14, 0.26, ferns(x / 7.5, z / 7.5) + 0.28 * edge);
-                return { density: 2.5 * damp * patch * (1 - 0.45 * light) * (1 - bog) * verge * bank, size: (0.62 + 0.45 * patch) * (0.7 + 0.3 * verge) };
+                const lush = Math.max(fernShade(site), ditch) * patch;
+                const group = 0.3 * smoothstep(0.3, 0.55, ferns(x / 2.6 + 0.5, z / 2.6 + 0.5));
+                return { density: 2.5 * damp * Math.max(lush, group) * (1 - 0.45 * light) * (1 - bog) * verge * bank, size: (0.62 + 0.45 * patch) * (0.7 + 0.3 * verge) };
             }
             case "bracken":
             {
@@ -232,19 +234,6 @@ export function placePlants(terrain: Terrain, tile: Tile, rule: PlantRule = natu
         }
     }
     return plants;
-}
-
-const flare = 1.3;
-
-function barkDistance(trees: readonly Circle[], x: number, z: number): number
-{
-    let least = 4;
-    for (const tree of trees)
-    {
-        if (Math.abs(tree.x - x) > 4 || Math.abs(tree.z - z) > 4) {continue;}
-        least = Math.min(least, Math.hypot(tree.x - x, tree.z - z) - tree.radius * flare);
-    }
-    return least;
 }
 
 /** The plants of one shape in a tile, ready for the GPU. */

@@ -890,6 +890,7 @@ try
         setPuddles: on => { void setPuddles(on); },
         undergrowth: { shown: () => change.chosen().undergrowth.shown(), available: () => change.chosen().undergrowth.available() },
         setUndergrowth: amount => change.change(settled => { settled.setUndergrowth(amount); }),
+        forestFloor: terrain.wooded ? { shown: () => change.chosen().forestFloor(), set: floor => change.change(settled => { settled.setForestFloor(floor); }) } : undefined,
         resetQuality: () => { void change.change(settled => { settled.reset(); }); },
         muted: sound.muted,
         setMuted: next =>
