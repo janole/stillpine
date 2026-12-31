@@ -159,6 +159,20 @@ test("the undergrowth a player picks outlasts levels and a copied link", () =>
     }
 });
 
+test("the forest floor a player picks outlasts levels and a copied link", () =>
+{
+    const page = open("");
+    assert.equal(page.quality.forestFloor(), "duff");
+    page.quality.setForestFloor("001");
+    page.quality.choose("medium");
+    for (const { quality, drawn } of [page, open(page.address())]) {assert.deepEqual([quality.forestFloor(), drawn("palette"), quality.level()], ["001", "001", "medium"]);}
+    page.quality.setForestFloor("duff");
+    assert.equal(page.address(), "?preset=medium");
+    page.quality.setForestFloor("001");
+    page.quality.reset();
+    assert.equal(page.address(), "");
+});
+
 test("links with undergrowth of their own keep it and the setting takes over from there", () =>
 {
     assert.equal(open("?fx=plants:mixed,verge:001").quality.undergrowth.shown(), undefined);

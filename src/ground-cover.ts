@@ -1,4 +1,4 @@
-import { attribute, cameraPosition, mix, normalWorld, positionWorld, smoothstep, texture, vec2, vec3 } from "three/tsl";
+import { attribute, cameraPosition, mix, normalWorld, positionWorld, smoothstep, texture, uniform, vec2, vec3 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping } from "three/webgpu";
 
@@ -117,8 +117,8 @@ function tile(pixels: Uint8Array, size: number): DataTexture
     return map;
 }
 
-/** The forest floor by its moisture: its colour, the world normal, which flattens where `land` ends, the needles, and the light and dark of single sprigs. */
-export function forestCover(seed: number, moisture: Node<"float">, land: Node<"float">, swatch: LayerContext["palette"]["swatch"]): { colour: Node<"vec3">; normal: Node<"vec3">; needles: Node<"float">; grain: Node<"float"> }
+/** The forest floor by its moisture and the spruces' shade: its colour, the world normal, which flattens where `land` ends, the needles, and the light and dark of single sprigs. */
+export function forestCover(seed: number, { x: moisture, y: spruce }: Node<"vec2">, land: Node<"float">, { swatch, watch }: LayerContext["palette"]): { colour: Node<"vec3">; normal: Node<"vec3">; needles: Node<"float">; grain: Node<"float"> }
 {
     const relief = tile(reliefPixels(seed), reliefSize);
     const noise = tile(patchPixels(seed), patchSize);
@@ -144,22 +144,29 @@ export function forestCover(seed: number, moisture: Node<"float">, land: Node<"f
     // Like the plants, the patches keep off the gravel.
     const verge = smoothstep(0.1, 1.5, attribute<"vec4">("surface", "vec4").x);
     const damp = moisture.min(1);
-    // Near by, the plants themselves bring most of their colour.
-    const grown = smoothstep(5, 30, away).mul(0.45).add(0.5).mul(verge);
-    const mossy = smoothstep(0.44, 0.78, damp.mul(0.62).add(lean.mul(0.45)).add(ragged).add(0.12));
+    // One on needle soil, zero on the mossy floor.
+    const soil = uniform(0);
+    watch(active => { soil.value = active ? 1 : 0; });
+    // Near by, the plants themselves bring most of their colour, and needle soil shows between them.
+    const grown = mix(mix(0.5, 0.15, soil), mix(0.95, 0.8, soil), smoothstep(5, 30, away)).mul(verge);
+    // Needle soil leaves moss the damp hollows, the shore and the spruces' shade. The mossy floor has it nearly everywhere.
+    const everywhere = damp.mul(0.62).add(lean.mul(0.45)).add(0.12);
+    const pockets = damp.mul(1.35).add(lean.mul(0.15)).add(spruce.mul(0.45)).sub(0.6);
+    const mossy = smoothstep(0.44, 0.78, mix(everywhere, pockets, soil).add(ragged));
     const berried = smoothstep(-0.02, 0.2, berries.add(ragged.mul(0.7)).sub(lean.mul(0.35))).mul(smoothstep(1.05, 0.6, damp)).mul(grown);
     const heathery = smoothstep(0.06, 0.28, heathers.add(ragged.mul(0.6)).sub(lean.mul(0.55))).mul(smoothstep(0.9, 0.45, damp)).mul(grown);
     const ferny = smoothstep(0.14, 0.36, brackens.add(ragged.mul(0.6))).mul(grown).mul(0.7);
 
-    const humus = mix(swatch("litter", 0x453526, 0x40342c), swatch("litter", 0x665136, 0x796043), mid.r);
+    const humus = mix(swatch("litter", 0x453526, 0x423326), swatch("litter", 0x665136, 0x7a5d3e), mid.r);
     const needles = fine.a;
-    const strewn = mix(humus, swatch("litter", 0xaa7441), needles.mul(mid.r.add(0.35)));
+    const strewn = mix(humus, swatch("litter", 0xaa7441), needles.mul(mid.r.add(mix(0.35, 0.55, soil))));
     const tuft = low.add(0.5);
-    const moss = mix(swatch("moss", 0x33421f, 0x2f3a20), swatch("moss", 0x6c7238, 0x5c6437), tuft);
-    const berry = mix(swatch("lingonberry", 0x20301d, 0x22301e), swatch("lingonberry", 0x4c643a, 0x4b613b), tuft);
+    const moss = mix(swatch("moss", 0x33421f, 0x2c3320), swatch("moss", 0x6c7238, 0x4f5534), tuft);
+    const berry = mix(swatch("lingonberry", 0x20301d, 0x292c1e), swatch("lingonberry", 0x4c643a, 0x505539), tuft);
     const heather = mix(swatch("heather", 0x332c22, 0x342a26), swatch("heather", 0x705d4f, 0x6e5a4f), tuft);
-    const fern = mix(swatch("bracken", 0x3e4a20, 0x414720), swatch("bracken", 0x7d8440, 0x7f7f42), tuft);
-    const plants = mix(mix(mix(mix(strewn, moss, mossy.mul(0.85)), fern, ferny), berry, berried), heather, heathery);
+    // On needle soil last year's fronds lie rusty under the bracken.
+    const fern = mix(swatch("bracken", 0x3e4a20, 0x40331f), swatch("bracken", 0x7d8440, 0x7d6841), tuft);
+    const plants = mix(mix(mix(mix(strewn, moss, mossy.mul(mix(0.85, 0.72, soil))), fern, ferny), berry, berried), heather, heathery);
     // Hollows between the cushions lie in their own shade, which shows even under a grey sky.
     const hollow = low.mul(1.15).add(middle.mul(1.1)).add(high.mul(1.6)).add(0.98).max(0.3);
     const peat = swatch("litter", 0x33261a).mul(mid.r.add(0.65));

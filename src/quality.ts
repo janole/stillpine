@@ -3,11 +3,11 @@ import { createBoard, presetOption } from "./fx.ts";
 import type { ViewSettings } from "./settings.ts";
 
 // The player's settings for how much to draw: Quality, which is the switchboard's preset
-// (`?preset=`), Puddles (`?puddles=`) and Undergrowth, three choices made of the techniques
-// `undergrowth`, `plants` and `verge` (`?fx=`). They sit between the menu and the board (fx.ts) and
+// (`?preset=`), Puddles (`?puddles=`), Undergrowth, three choices made of the techniques
+// `undergrowth`, `plants` and `verge` (`?fx=`), and the forest floor, which is `palette`. They sit between the menu and the board (fx.ts) and
 // leave alone whatever describes the scene itself: light, rain, and techniques no preset decides,
 // such as the dense north road. So a change of scene sets those and calls `follow`,
-// a new address carries all three along, and the player's choices hold.
+// a new address carries them all along, and the player's choices hold.
 // A change can be drafted and rehearsed first, for quality-change.ts to compile what it needs.
 // Pure, for the Node tests.
 
@@ -18,6 +18,10 @@ export type Quality = typeof qualities[number];
 /** How much grows on the forest floor: nothing, grass and bilberry, or ferns, heather and more as well. */
 export const undergrowths = ["off", "simple", "full"] as const;
 export type Undergrowth = typeof undergrowths[number];
+
+/** What the forest floor is made of, as the options of the technique `palette`: brown needle soil with some moss, or moss nearly everywhere. */
+export const forestFloors = ["duff", "001"] as const;
+export type ForestFloor = typeof forestFloors[number];
 
 const puddles = "puddles";
 const undergrowth = "undergrowth";
@@ -45,7 +49,9 @@ export interface QualitySettings
     /** How much undergrowth shows, or none of these where a link mixes its own, and whether the level draws any. */
     undergrowth: { shown: () => Undergrowth | undefined; available: () => boolean };
     setUndergrowth: (amount: Undergrowth) => void;
-    /** Back to the best level, with all undergrowth, and puddles whenever it rains. */
+    forestFloor: () => ForestFloor;
+    setForestFloor: (floor: ForestFloor) => void;
+    /** Back to the best level, with all undergrowth on needle soil, and puddles whenever it rains. */
     reset: () => void;
     /** The same settings on a board nobody draws from, to try a change on. */
     draft: () => QualitySettings;
@@ -110,6 +116,11 @@ export function createQuality(board: Board, settings: Pick<ViewSettings, "puddle
         if (amount === "simple") {board.set("plants", "001");}
         else {board.clear("plants");}
     };
+    const setForestFloor = (floor: ForestFloor): void =>
+    {
+        if (floor === "duff") {board.clear("palette");}
+        else {board.set("palette", floor);}
+    };
     const adopt = (plan: Plan): void =>
     {
         settings.puddles = plan.puddles;
@@ -148,9 +159,12 @@ export function createQuality(board: Board, settings: Pick<ViewSettings, "puddle
             available: grows,
         },
         setUndergrowth,
+        forestFloor: () => forestFloors.find(name => name === board.option("palette")) ?? "duff",
+        setForestFloor,
         reset: () =>
         {
             setUndergrowth("full");
+            setForestFloor("duff");
             choose(undefined);
             settings.puddles = true;
             follow();

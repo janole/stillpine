@@ -4,6 +4,7 @@ import { test } from "node:test";
 import initJolt from "jolt-physics/wasm";
 
 import { physicsWalker } from "../src/character.ts";
+import { stretchPoint } from "../src/dense-stretch.ts";
 import { groundGrid } from "../src/ground-grid.ts";
 import { shoreRocks } from "../src/lakebed-placement.ts";
 import { createWaterSampler } from "../src/water-sampler.ts";
@@ -12,7 +13,7 @@ import { trunkSolids } from "../src/forest-solids.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { walkGround } from "../src/walk-ground.ts";
 import { eyeHeight } from "../src/walker.ts";
-import { buildTile, intervals, span, tileAt, tileHeight } from "../src/world-tile.ts";
+import { buildTile, intervals, span, tileAt, tileHeight, treesNear, walkShade } from "../src/world-tile.ts";
 
 const terrain = createTerrain(1, "shelf");
 const load = (x, z) => buildTile(terrain, tileAt(terrain, x, z));
@@ -101,7 +102,30 @@ test("tiles regenerate in any order and share every edge sample with their neigh
         const z = next.tile.z;
         assert.equal(tileHeight(first.tile, first.grid.positions, x, z), tileHeight(next.tile, next.grid.positions, x, z));
         assert.equal(next.grid.samples.heights[i], Math.fround(terrain.height(x, z)));
+        // Moisture and shade.
+        const row = intervals * (intervals + 1);
+        assert.deepEqual(first.grid.damp.slice(2 * (row + i), 2 * (row + i) + 2), next.grid.damp.slice(2 * i, 2 * i + 2));
     }
+});
+
+test("the ground beside a road lined with spruces knows their shade", () =>
+{
+    const dense = createTerrain(1, "shelf", undefined, true);
+    const { x, z } = stretchPoint(dense, 60, 8);
+    const tile = tileAt(dense, x, z);
+    const spruces = treesNear(dense, tile).filter(({ kind }) => kind === "spruce");
+    assert.ok(spruces.length > 5);
+    const { damp } = buildTile(dense, tile).grid;
+    for (let k = 0; k < damp.length / 2; k++)
+    {
+        const [at, down] = [tile.x + k % (intervals + 1) / 2, tile.z + Math.floor(k / (intervals + 1)) / 2];
+        const nearest = Math.min(...spruces.map(tree => Math.hypot(tree.x - at, tree.z - down) - 1.3 * tree.radius));
+        if (nearest < 1.2) {assert.equal(damp[2 * k + 1], 1);}
+        if (nearest > 3.6) {assert.equal(damp[2 * k + 1], 0);}
+    }
+    // Without the spruces there is none, on the walk as on the tiles.
+    assert.ok(load(0, 130).grid.damp.every((value, k) => k % 2 === 0 || value === 0));
+    assert.equal(walkShade(terrain)(0, 0), 0);
 });
 
 test("Jolt crosses the resident edge and a second seam, then releases the streamed bodies", async () =>

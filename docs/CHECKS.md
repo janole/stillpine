@@ -216,7 +216,8 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
 - **Mixed plants.** The default, `plants:mixed`, has ferns, bracken, heather,
   lingonberry, moss cushions, stumps and logs; `?fx=plants:001` or
   `stillpine.setFx("plants:001")` is the floor without them. Ferns are lush near
-  spruces, lakes and ditches and sparse under the pines; the highlands have none.
+  spruces, in ditches and within about 15 m of a lake, with only single ones and small groups
+  under the pines; the highlands have none.
   `stillpine.plants()` counts what is drawn near and farther off, the tiles held
   and `waiting`, and the worker's `buildMs` for the last tile. Wait for `waiting`
   to be 0 after a jump. `&band=plants:far24` brings every plant's limit in.
@@ -227,6 +228,11 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   bare ground with `?off=plants&fx=undergrowth:off` from
   `{ x: -14, z: -9, yaw: 1.2, pitch: -0.5 }`. The highlands and pages with
   the scanned ground don't change.
+- **Forest floor.** Settings → Picture has Needles, the default, and Mossy (`?fx=palette:001`),
+  live: `stillpine.setFx("palette:001")`. Needle soil keeps moss to damp hollows, shores, the feet
+  of trees and the shade of spruces; the plants stay the same. On seed 1 compare them on a pine and
+  birch slope from `{ x: -37, z: -13.5, yaw: 1.4, pitch: -0.45 }` and by Siikajärvi from
+  `{ x: 30, z: -1318, yaw: -1.45, pitch: -0.35 }`. The highlands have no such choice.
 - **Feet of trees and stones.** The default, `feet:settled`, shades and dresses the ground
   around trunks and shore stones; `?fx=feet:off` leaves it out and reloads the page. On seed 1
   look at the far bank from the pose above, at a pine from

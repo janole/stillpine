@@ -127,8 +127,24 @@ test("ferns keep to the spruces, the shores and the ditches, and berries take th
     };
     const heath = mean("fern", {});
     for (const changes of [{ spruce: 1 }, { shore: 10 }, { road: { edge: 1.5 } }]) {assert.ok(mean("fern", changes) > 2 * heath, JSON.stringify(changes));}
+    // The belt along the water is narrow, and the heath has single ferns and small groups with nothing between.
+    assert.equal(mean("fern", { shore: 25 }), heath);
+    assert.ok(heath > 0 && heath < 0.15 * mean("fern", { spruce: 1 }), `${heath} ferns per square metre`);
+    const { density } = rule("fern", { x: 0, z: 0, road: { edge: 20 }, shore: 200, moisture: 0.2, light: 0.5, trunk: 2, spruce: 4 });
+    assert.equal(density, 0);
     assert.ok(mean("lingonberry", { moisture: 0.5 }) > 5 * mean("fern", { moisture: 0.5 }));
     assert.ok(mean("bracken", {}) > 0);
+});
+
+test("past the ditch the roadside has far fewer ferns under pines than under spruces", () =>
+{
+    const ferns = spruce =>
+    {
+        let sum = 0;
+        for (let i = 0; i < 900; i++) {sum += banded("fern", { x: 3 * (i % 30), z: 3 * Math.floor(i / 30), road: { edge: 4.5 }, shore: 200, moisture: 0.75, light: 0.5, trunk: 2, spruce }).density;}
+        return sum;
+    };
+    assert.ok(ferns(4) > 0 && ferns(4) < 0.4 * ferns(1), `${ferns(4)} against ${ferns(1)}`);
 });
 
 test("verge plants are seen from farther off, within what the beds hold", () =>

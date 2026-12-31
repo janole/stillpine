@@ -15,6 +15,53 @@ export function moistureField(terrain: Terrain)
         smoothstep(-0.55, 0.48, noise(x * 0.28, z * 0.28) + 0.45 * noise(x, z) + 0.6 * smoothstep(12, 1, shore)) + terrain.bog(x, z) * 2;
 }
 
+/** A trunk widens this much towards the ground. */
+export const flare = 1.3;
+const bucket = 8;
+
+/** Metres from a point to the nearest bark or rock, up to four. A trunk's flare counts as part of it. */
+export function barkDistance(trees: readonly Circle[], x: number, z: number): number
+{
+    let least = 4;
+    for (const tree of trees)
+    {
+        if (Math.abs(tree.x - x) > 4 || Math.abs(tree.z - z) > 4) {continue;}
+        least = Math.min(least, Math.hypot(tree.x - x, tree.z - z) - tree.radius * flare);
+    }
+    return least;
+}
+
+/** How deep a place lies in a spruce's shade, from zero to one, by the metres to its bark. */
+export function spruceShade(distance: number): number
+{
+    return smoothstep(3.6, 1.2, distance);
+}
+
+/** The spruces' shade over any point of a stand, however large. */
+export function spruceShadeField(trees: readonly TreeSpot[]): (x: number, z: number) => number
+{
+    const cells = new Map<string, TreeSpot[]>();
+    for (const tree of trees)
+    {
+        if (tree.kind !== "spruce") {continue;}
+        for (let i = Math.floor((tree.x - 4) / bucket); i <= (tree.x + 4) / bucket; i++)
+        {
+            for (let j = Math.floor((tree.z - 4) / bucket); j <= (tree.z + 4) / bucket; j++)
+            {
+                const key = i + "," + j;
+                const known = cells.get(key);
+                if (known) {known.push(tree);}
+                else {cells.set(key, [tree]);}
+            }
+        }
+    }
+    return (x, z) =>
+    {
+        const near = cells.get(Math.floor(x / bucket) + "," + Math.floor(z / bucket));
+        return near ? spruceShade(barkDistance(near, x, z)) : 0;
+    };
+}
+
 /** The share of the seeded grass that grows on a cover of open country. */
 export function grassShare(cover: number): number
 {

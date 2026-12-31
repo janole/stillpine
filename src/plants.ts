@@ -256,7 +256,7 @@ function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, sh
 
     const grain = noiseMap(terrain.seed + 611);
     // Open country has pale lichen for cushions.
-    const [deep, tip] = terrain.wooded ? [palette.swatch("moss", 0x2c3a1a, 0x2a3218), palette.swatch("moss", 0x66742f, 0x5c6330)] : [palette.swatch("moss", 0x57553f), palette.swatch("moss", 0x9a957c)];
+    const [deep, tip] = terrain.wooded ? [palette.swatch("moss", 0x2c3a1a, 0x292f1c), palette.swatch("moss", 0x66742f, 0x575c36)] : [palette.swatch("moss", 0x57553f), palette.swatch("moss", 0x9a957c)];
     const green = (tone: Node<"float">) => mix(deep, tip, tone);
     const fuzz = (at: Node<"vec2">) => texture(grain, at.mul(13)).r.mul(0.55).add(texture(grain, at.yx.mul(1.7)).r.mul(0.45));
     const moss = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 1 });

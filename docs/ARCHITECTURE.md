@@ -28,7 +28,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/settings.ts` - world and start, seed, view, route, time, layers, lighting condition, HUD look and mode, shadow-map size and pixel ratio from the address.
 - `src/query.ts` - writes address parameters readably, for every module that changes the address.
 - `src/fx.ts` - the technique switchboard: options, presets, distance bands, WebGL 2 fallbacks, hold to compare, and the `?preset=` / `?fx=` / `?band=` address.
-- `src/palette.ts` - live seasonal colours and slider gains shared by the terrain, ground cover, crowns and lake plants.
+- `src/palette.ts` - the needle soil and mossy colours (`?fx=palette:`), live seasonal colours and slider gains shared by the terrain, ground cover, crowns and lake plants.
 - `src/techniques.ts` - every technique on the switchboard, listed once.
 - `src/fx-panel.ts` - the switchboard's panel behind Tab, with live GPU time and the hold-to-compare key.
 - `src/edits.ts` - the changes made to the seeded forest: an ordered log of cuts, clears, breaks, bends and felled trees by placement id, a break and a felled tree with the resting pose of the stem, its code for the address, and `placementVersion`. A tree's notches are one record that a later cut, break or the tree's fall joins rather than replaces. Placement never reads it, so a change can't move its neighbours. Layers ask `edits.of(id)` when they build and redraw what `edits.watch` names. Lake stones have no ids, because their places depend on `?water=`.
@@ -135,7 +135,7 @@ only for a moment after a change. A row that changes the picture dispatches
 - `src/menu.ts` - the shell: entries, panels, keys, focus, opening and closing, and the button that keeps out of posed pictures. It knows nothing about Stillpine and can be copied to another game.
 - `src/menu-rows.ts` - slider, choice, switch and action rows.
 - `src/menu-settings.ts` - the settings in five tabs, applied live and written back to the address. A player's setting goes here; a technique to compare goes on the switchboard.
-- `src/quality.ts` - the player's Quality (`?preset=`), Undergrowth (`?fx=undergrowth:,plants:,verge:`) and Puddles (`?puddles=`) between the menu and the switchboard. They decide how things are drawn and leave alone what describes the scene (light, rain, roads); a change of scene sets those and calls `follow`.
+- `src/quality.ts` - the player's Quality (`?preset=`), Undergrowth (`?fx=undergrowth:,plants:,verge:`), Forest floor (`?fx=palette:`) and Puddles (`?puddles=`) between the menu and the switchboard. They decide how things are drawn and leave alone what describes the scene (light, rain, roads); a change of scene sets those and calls `follow`.
 - `src/quality-change.ts` - changes either of them without a stall: it shows the scene the new way for a moment between two frames, has every view prepared, and switches once all are ready. What a level decides must therefore keep the old way's materials until then (`mode-materials.ts`).
 - `src/menu-map.ts` - the world's roads and lakes as bright lines, and the way to the full map.
 - `src/menu-pages.ts` - the controls and the credits.
@@ -192,10 +192,10 @@ dense north road is part of the trees and their colliders.
 - `src/ground.ts` - the shared ground mesh and base material for surface layers.
 - `src/ground-grid.ts` - refines the road corridor and samples the triangles for stones and plant roots.
 - `src/breeze.ts` - shared direction and timing for gusts over grass and water, and the air that carries whatever falls, in closed form.
-- `src/floor-placement.ts` - seeded clumps and litter shaped by the stand, road, slope and moisture.
+- `src/floor-placement.ts` - seeded clumps and litter shaped by the stand, road, slope and moisture, and the moisture and spruce shade that ground and plants share.
 - `src/floor-shape.ts` - curved grass blades, leafy shoots, forked twigs and stones in metres.
 - `src/floor.ts` - moss, needles, contact shading and instanced cover in a shared breeze. Toggle with `?off=floor`.
-- `src/ground-cover.ts` - what the forest ground looks like: needle litter with moss, lingonberry, heather and bracken in patches, and relief at three sizes, from two drawn tiles. The patches follow the noise that places the plants, so the ground keeps their colour where they are too far off to be drawn. `?fx=ground:001` is the plain ground before it. The highlands have their own.
+- `src/ground-cover.ts` - what the forest ground looks like: needle litter with moss, lingonberry, heather and bracken in patches, and relief at three sizes, from two drawn tiles. The patches follow the noise that places the plants, so the ground keeps their colour where they are too far off to be drawn. On needle soil moss keeps to damp places and the shade of spruces; `?fx=palette:001` has it nearly everywhere. `?fx=ground:001` is the plain ground before it. The highlands have their own.
 - `src/feet.ts` - settles trunks and shore stones into the ground, on the walk and the streamed tiles: shade, a mound of needle litter and moss around a trunk, a damp margin with grit around a stone. `?fx=feet:off` is the plain ground. Pages with the scanned ground have only the bark's part.
 - `src/feet-map.ts` - which trunks and stones stand near a place, as a small texture around the eye that the ground's shader looks up. Runs in Node.
 - `src/mounds.ts` - the raised litter around the trunks within 40 m of the eye, only drawn: nothing collides with it.

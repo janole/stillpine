@@ -58,6 +58,15 @@ function createFirstMenu(page: HTMLElement)
             apply();
             return Promise.resolve();
         },
+        forestFloor: {
+            shown: quality.forestFloor,
+            set: floor =>
+            {
+                quality.setForestFloor(floor);
+                apply();
+                return Promise.resolve();
+            },
+        },
         resetQuality: quality.reset,
         muted: readMuted,
         setMuted: keepMuted,

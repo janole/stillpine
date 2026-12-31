@@ -7,8 +7,8 @@ import type { Row, SliderSpec } from "./menu-rows.ts";
 import { actionRow, button, choiceRow, element, sliderRow, switchRow } from "./menu-rows.ts";
 import type { Precipitation, PrecipitationKind } from "./precipitation.ts";
 import { intensityRange, toIntensity } from "./precipitation.ts";
-import type { Quality, Undergrowth } from "./quality.ts";
-import { qualities, undergrowths } from "./quality.ts";
+import type { ForestFloor, Quality, Undergrowth } from "./quality.ts";
+import { forestFloors, qualities, undergrowths } from "./quality.ts";
 import type { ForestColour, Lens, Pixels, ViewSettings } from "./settings.ts";
 import { defaultFov, defaultHudSize, eyeRange, forestColour, fovRange, hudSizeRange, limitedFps, seasons } from "./settings.ts";
 import { eyeHeight } from "./walker.ts";
@@ -49,7 +49,9 @@ export interface SettingsPage
     undergrowth: { shown: () => Undergrowth | undefined; available: () => boolean };
     /** Changes it; resolves once a frame shows it. */
     setUndergrowth: (amount: Undergrowth) => Promise<void>;
-    /** Puts quality, undergrowth and puddles back. */
+    /** What the forest floor is made of, on a page with a forest. */
+    forestFloor?: { shown: () => ForestFloor; set: (floor: ForestFloor) => Promise<void> };
+    /** Puts quality, undergrowth, forest floor and puddles back. */
     resetQuality: () => void;
     muted: () => boolean;
     setMuted: (muted: boolean) => void;
@@ -62,6 +64,7 @@ const feelTitles: Record<FeelScale, string> = {
 const resolutions = { auto: "auto", full: "full", medium: 1.5, low: 1 } as const satisfies Record<string, Pixels>;
 type ResolutionName = keyof typeof resolutions;
 const resolutionNames = Object.keys(resolutions) as ResolutionName[];
+const floorTitles: Record<ForestFloor, string> = { duff: "Needles", "001": "Mossy" };
 const waterTitles = { wind: "Lake wind", clarity: "Lake darkness" };
 
 /** Builds the panel. `refresh` shows the settings again after something else changed them. */
@@ -70,7 +73,7 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
     /** The forest's colour while Compare shows the plain one. */
     let saved: ForestColour | undefined;
     const always = (): boolean => true;
-    const { weather } = page;
+    const { weather, forestFloor } = page;
     const setForest = (next: ForestColour, restore?: ForestColour): void =>
     {
         saved = restore;
@@ -170,6 +173,12 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
             }),
             lensRow("fov", "Field of view", page.lens),
             "Forest",
+            ...forestFloor ? [choiceRow({
+                name: "forestFloor", title: "Forest floor", options: forestFloors.map(name => [name, floorTitles[name]] as const),
+                get: forestFloor.shown,
+                set: value => forestFloor.set(value as ForestFloor),
+                picture: always,
+            })] : [],
             choiceRow({
                 name: "season", title: "Season", options: [["", "Current"], ...seasons.map(name => [name, name.charAt(0).toUpperCase() + name.slice(1)] as const)],
                 get: () => settings.forest.season ?? "",

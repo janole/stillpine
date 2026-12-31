@@ -39,6 +39,8 @@ const communities: Record<Community, Partial<Record<PlantKind, readonly [number,
     moss: { moss: [3.4, 1.1], lingonberry: [2.2, 1], shrub: [0.2, 0.8], fern: [0.15, 0.85] },
 };
 const names = Object.keys(communities) as Community[];
+/** The odds of bare litter under the pines, beside those of the characters. */
+const needles = 3;
 
 /** The odds of each community on the shoulder, at the foot of the bank and up to the trees. */
 const characters: Record<"ferny" | "berried" | "grassy" | "heathy", readonly [Mix, Mix, Mix]> = {
@@ -76,12 +78,16 @@ export function roadsidePlanting(terrain: Terrain): PlantRule
     {
         const layer = edge < 0.75 ? 0 : edge < 2.6 ? 1 : 2;
         const shares = character(site, x, z);
+        // Past the ditch the pines have needles where the spruces and the lakes have ferns.
+        const pines = layer === 2 ? 1 - fernShade(site) : 0;
         let best = -Infinity;
         let chosen: Community = "litter";
         for (const [i, name] of names.entries())
         {
             let odds = 0;
             for (const kind of Object.keys(shares) as (keyof typeof shares)[]) {odds += shares[kind] * (characters[kind][layer][name] ?? 0);}
+            if (name === "fern") {odds *= 1 - 0.88 * pines;}
+            if (name === "litter") {odds += pines * (shares.ferny + shares.berried + shares.grassy + shares.heathy) * needles;}
             if (!odds) {continue;}
             // Noise bent into a Gumbel variable: the largest sum wins as often as its odds say.
             const n = patches[i]?.(x / 4.6 + 0.37 * i, z / 4.6 + 0.61 * i) ?? 0;

@@ -1,7 +1,7 @@
 import { placeDeadwood } from "./deadwood.ts";
 import type { Boulder } from "./dense-stretch.ts";
 import { boulderCircles, planStretch, stretchLength, stretchPoint, stretchReach } from "./dense-stretch.ts";
-import { grassShare, moistureField } from "./floor-placement.ts";
+import { grassShare, moistureField, spruceShadeField } from "./floor-placement.ts";
 import type { GroundPoint } from "./ground-grid.ts";
 import { groundGrid } from "./ground-grid.ts";
 import { bankExposure } from "./lakebed-placement.ts";
@@ -68,7 +68,7 @@ function ground(terrain: Terrain, tile: Tile, gravel: boolean)
     const heights = new Float32Array(count * count);
     const positions = new Float32Array(side * side * 3);
     const surface = new Float32Array(side * side * 4);
-    const damp = new Float32Array(side * side);
+    const damp = new Float32Array(side * side * 2);
     const exposure = new Float32Array(side * side);
     const lake = terrain.lakeAt(tile.x + span / 2, tile.z + span / 2);
     const exposed = sedimentExposure(lake, windAt(lake), gravel);
@@ -76,6 +76,7 @@ function ground(terrain: Terrain, tile: Tile, gravel: boolean)
     const shelter = shelterAround(terrain);
     const normals = new Float32Array(positions.length);
     const moisture = moistureField(terrain);
+    const shade = spruceShadeField(treesNear(terrain, tile));
     for (let j = 0; j < side; j++)
     {
         for (let i = 0; i < side; i++)
@@ -88,7 +89,7 @@ function ground(terrain: Terrain, tile: Tile, gravel: boolean)
             positions.set([x, height, z], k * 3);
             surface.set([road.edge, road.track, road.damp, shore], k * 4);
             lanes.set([road.lane, road.along, shelter(x, z)], k * 3);
-            damp[k] = moisture(x, z, shore);
+            damp.set([moisture(x, z, shore), shade(x, z)], k * 2);
             if (shore < 5) {exposure[k] = exposed(x, height, z, shore);}
         }
     }
@@ -292,6 +293,15 @@ export function treesNear(terrain: Terrain, tile: Tile): TreeSpot[]
         }
     }
     return [...core ? placeWalkTrees(terrain) : [], ...trees].filter(near);
+}
+
+/** The spruces' shade on the resident walk, with those that reach over its edge from the tiles around. */
+export function walkShade(terrain: Terrain): (x: number, z: number) => number
+{
+    const { x, z, radius } = terrain.core;
+    const count = 2 * radius / span + 2;
+    const around = Array.from({ length: count * count }, (_, i) => tileAt(terrain, x - radius + (i % count - 0.5) * span, z - radius + (Math.floor(i / count) - 0.5) * span));
+    return spruceShadeField([...placeWalkTrees(terrain), ...around.filter(({ core }) => !core).flatMap(tile => tileTrees(terrain, tile))]);
 }
 
 /** The stumps and logs all over the resident walk, clear of the places in `clear`. */
