@@ -1,8 +1,9 @@
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import { attribute, fwidth, mx_noise_float, positionWorld, smoothstep, vec3 } from "three/tsl";
+import { attribute, transformNormalToView } from "three/tsl";
 import type { BufferGeometry, Node } from "three/webgpu";
 import { IcosahedronGeometry, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
+import { graniteSurface, withLichen } from "./granite-texture.ts";
 import { instanced } from "./instances.ts";
 import type { StoneBatch } from "./lake-instances.ts";
 import { shapedStones } from "./lake-instances.ts";
@@ -85,18 +86,6 @@ function originalShape(normals: boolean)
     return geometry;
 }
 
-// World-space grain crosses every face without UV seams. Fade the flecks
-// before they become smaller than a pixel on the far bank.
-function graniteColour()
-{
-    const footprint = fwidth(positionWorld).length();
-    const grain = (frequency: number) => mx_noise_float(positionWorld.mul(frequency))
-        .mul(smoothstep(0.5, 1.65, footprint.mul(frequency)).oneMinus());
-    const patch = grain(3.2);
-    const minerals = grain(13).mul(0.48).add(grain(57).mul(0.85));
-    return vec3(1).add(patch.mul(vec3(0.45, 0.35, 0.25))).add(minerals.clamp(-0.65, 0.65));
-}
-
 /** Draws the batches of any lake in shared shapes and materials, wetted below `depth` metres of water. */
 export function lakeStones(seed: number, water: WaterConditions, depth?: Node<"float">)
 {
@@ -111,16 +100,18 @@ export function lakeStones(seed: number, water: WaterConditions, depth?: Node<"f
         // The tint lives in the geometry, so every batch needs its own.
         return geometry.clone();
     };
-    const tinted = depth !== undefined || mode === "granite";
+    const granite = mode === "granite" ? graniteSurface(seed) : undefined;
+    const tinted = depth !== undefined || granite !== undefined;
     const material = (shelf: boolean) =>
     {
         const made = new MeshStandardNodeMaterial({ roughness: shelf ? 0.94 : 1, flatShading: shelf && !shaped && mode !== "normals" });
         if (tinted)
         {
             const tint = attribute("stoneColour", "vec3");
-            const dry = mode === "granite" ? tint.mul(graniteColour()) : tint;
+            const dry = granite ? withLichen(tint.mul(granite.colour), granite.lichen) : tint;
             made.colorNode = depth ? wetBed(dry, depth, water) : dry;
         }
+        if (granite) {made.normalNode = transformNormalToView(granite.normal);}
         return made;
     };
     const materials = { shelf: material(true), shore: material(false) };

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { float } from "three/tsl";
 import { Matrix4, Vector3 } from "three/webgpu";
 
+import { granitePixels, graniteSize } from "../src/granite-texture.ts";
 import { packStones } from "../src/lake-instances.ts";
 import { lakeStones } from "../src/lake-stones.ts";
 import { placeLakebed, shoreRocks } from "../src/lakebed-placement.ts";
@@ -44,7 +45,8 @@ test("stone trials preserve placement and the normals trial preserves every vert
         const original = stones("water:001");
         const normals = stones("stones:normals");
         assert.equal(original.length, 1);
-        assert.equal(stones(null).length, 1);
+        assert.equal(stones("stones:001").length, 1);
+        assert.equal(stones(null).length, 7);
         assert.equal(original[0].material.flatShading, rocks === shelf);
         assert.equal(normals[0].material.flatShading, false);
         assert.deepEqual(original[0].geometry.attributes.position.array, normals[0].geometry.attributes.position.array);
@@ -79,4 +81,26 @@ test("six repeatable worn profiles fit the shared radius even when tilted", () =
             }
         }
     }
+});
+
+test("the granite tile repeats, keeps its mean and has no seam", () =>
+{
+    const pixels = granitePixels(1);
+    assert.deepEqual(pixels, granitePixels(1));
+    assert.notDeepEqual(pixels, granitePixels(2));
+    const texels = pixels.length / 4;
+    // The stones' tint is the colour far away, so brightness and slopes must average out.
+    for (const channel of [0, 1, 2])
+    {
+        let sum = 0;
+        for (let k = 0; k < texels; k++) {sum += pixels[4 * k + channel];}
+        assert.ok(Math.abs(sum / texels - 127.5) < 2.5, `channel ${channel}`);
+    }
+    const step = (from, to) =>
+    {
+        let sum = 0;
+        for (let j = 0; j < graniteSize; j++) {sum += Math.abs(pixels[4 * (from + j * graniteSize)] - pixels[4 * (to + j * graniteSize)]);}
+        return sum / graniteSize;
+    };
+    assert.ok(step(graniteSize - 1, 0) < 2 * step(200, 201));
 });

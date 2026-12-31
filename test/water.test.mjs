@@ -7,7 +7,7 @@ import { overcast, readWater, recommended, setWaterTechnique, waterSearch, water
 
 const original = readWater("water:001");
 
-test("the recommended lake leaves stone trials, foam and test drops off", () =>
+test("the recommended lake has granite stones and leaves foam and test drops off", () =>
 {
     const water = readWater(null);
     assert.equal(water.sky, daylights.overcast.sky);
@@ -17,7 +17,7 @@ test("the recommended lake leaves stone trials, foam and test drops off", () =>
     assert.equal(water.clarity, 1);
     assert.deepEqual(
         Object.fromEntries(waterTechniqueNames.map(name => [name, water[name]])),
-        { waves: "spectrum", displacement: "mesh", ripples: "gusts", shore: "shoal", reflection: "planar", shallows: "alpha", refraction: "screen", preset: "humic", bed: "shelf", stones: undefined, gravel: undefined, reeds: "dense", aquatic: "full", fish: "on", disturbances: undefined, foam: "off" },
+        { waves: "spectrum", displacement: "mesh", ripples: "gusts", shore: "shoal", reflection: "planar", shallows: "alpha", refraction: "screen", preset: "humic", bed: "shelf", stones: "granite", gravel: undefined, reeds: "dense", aquatic: "full", fish: "on", disturbances: undefined, foam: "off" },
     );
     const [red, green, blue] = water.tint;
     assert.ok(blue > green && green > red, "humic water absorbs blue most");
