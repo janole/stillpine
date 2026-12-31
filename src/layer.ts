@@ -81,6 +81,8 @@ export interface LayerContext
         roadCover?: Node<"float">;
         /** Filtered litter strokes for sheltered deposits along the bank. */
         needles?: Node<"float">;
+        /** How much of the ground a lake's bank covers. The colour works it out first. */
+        bank?: Node<"float">;
         /** The light and dark of the smallest tufts, about one half. */
         grain?: Node<"float">;
         /** Extend the resident ground, supplying zeros on the coarser streamed tiles. */

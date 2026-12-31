@@ -48,6 +48,10 @@ export interface Dressing
     stones: number;
     /** Width of the shallow shelf before the bed drops. */
     shelf: number;
+    /** How much of the bank is dark peat, from zero, where only sheltered bays have some, to one. */
+    peat: number;
+    /** Number of sandy beaches. */
+    beaches: number;
 }
 
 /** A gap in the trees towards the lake's middle: where it starts, half its width there and how much that grows per metre. */
@@ -98,27 +102,27 @@ export interface Lake extends Circle
 /** The lakes besides the one at the end of the walk. */
 export const furtherLakes: readonly LakeSpec[] = [
     // Straight ahead at the foot of the hill road, beyond its junction with the marsh road.
-    { name: "Kuikkajärvi", x: -455, z: 478, radius: 60, seed: 947, below: 2.4, openings: [{ x: -460, z: 360, width: 6, spread: 0.3 }] },
+    { name: "Kuikkajärvi", x: -455, z: 478, radius: 60, seed: 947, below: 2.4, openings: [{ x: -460, z: 360, width: 6, spread: 0.3 }], dressing: { beaches: 1 } },
     // A clear forest lake over a wide sandy shelf. From the south it shows ahead through a gap, elsewhere between the trunks.
     {
         name: "Siikajärvi", x: 126, z: -1330, radius: 95, seed: 934, local: true, below: 3,
         openings: [{ x: -14, z: -1300, width: 12, spread: 0.3, low: 25 }],
-        dressing: { reeds: 0.6, stones: 0.6, shelf: 1.5 },
+        dressing: { reeds: 0.6, stones: 0.6, shelf: 1.5, beaches: 2 },
     },
     // A pond behind the trees where the road up Korkeavaara begins, ringed by sedge.
-    { name: "Kaakkurilampi", x: -1105, z: -1395, radius: 25, seed: 934, local: true, below: 2.2, dressing: { reeds: 2, tall: false, stones: 0.5, shelf: 0.8 } },
+    { name: "Kaakkurilampi", x: -1105, z: -1395, radius: 25, seed: 934, local: true, below: 2.2, dressing: { reeds: 2, tall: false, stones: 0.5, shelf: 0.8, peat: 1 } },
     // Shallow and overgrown, seen from a road that bends round it on the slope above.
-    { name: "Haukijärvi", x: -1390, z: 420, radius: 72, seed: 924, local: true, basin: 50, dressing: { reeds: 3, stones: 0.3, shelf: 1.4 } },
+    { name: "Haukijärvi", x: -1390, z: 420, radius: 72, seed: 924, local: true, basin: 50, dressing: { reeds: 3, stones: 0.3, shelf: 1.4, peat: 1 } },
     // Open water without a far bank, between boulders. It appears all at once where the road leaves the forest.
     {
         name: "Suurselkä", x: 1425, z: 120, radius: 150, seed: 912, local: true, below: 1.8, basin: 50,
         // Near enough to the road to tell how far the water goes on behind them.
         islands: [{ x: 1345, z: 95, radius: 17 }, { x: 1322, z: 182, radius: 11 }, { x: 1474, z: 14, radius: 13 }],
         openings: [{ x: 1224, z: 232, width: 14, spread: 0.35 }, { x: 1239, z: 82, width: 10, spread: 0.3 }, { x: 1440, z: -88, width: 12, spread: 0.3, low: 20 }],
-        dressing: { reeds: 0.35, stones: 1.6, shelf: 1.2 },
+        dressing: { reeds: 0.35, stones: 1.6, shelf: 1.2, beaches: 1 },
     },
     // Black water in the open bog, a step below the peat and deep right from its edge.
-    { name: "Mustalampi", x: 985, z: 1300, radius: 25, seed: 935, local: true, basin: 45, rise: 0.5, dressing: { reeds: 3, tall: false, stones: 0, shelf: 0.35 } },
+    { name: "Mustalampi", x: 985, z: 1300, radius: 25, seed: 935, local: true, basin: 45, rise: 0.5, dressing: { reeds: 3, tall: false, stones: 0, shelf: 0.35, peat: 1 } },
 ];
 
 /** The farthest the bank wanders from its circle. */
@@ -157,7 +161,7 @@ export function createLake(spec: LakeSpec & { level: number }, seed: number, bed
     const depth = Math.min(1, radius / drawnRadius);
     const count = Math.max(1, radius / drawnRadius);
     const profile = spec.bed ?? bed;
-    const dressing = { reeds: 1, tall: true, stones: 1, shelf: 1, ...spec.dressing };
+    const dressing = { reeds: 1, tall: true, stones: 1, shelf: 1, peat: 0, beaches: 0, ...spec.dressing };
 
     const toBank = (x: number, z: number): number =>
     {

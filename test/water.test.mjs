@@ -17,7 +17,7 @@ test("the recommended lake has granite stones and leaves foam and test drops off
     assert.equal(water.clarity, 1);
     assert.deepEqual(
         Object.fromEntries(waterTechniqueNames.map(name => [name, water[name]])),
-        { waves: "spectrum", displacement: "mesh", ripples: "gusts", shore: "shoal", reflection: "planar", shallows: "alpha", refraction: "screen", preset: "humic", bed: "shelf", stones: "granite", gravel: undefined, reeds: "dense", aquatic: "full", fish: "on", disturbances: undefined, foam: "off" },
+        { waves: "spectrum", displacement: "mesh", ripples: "gusts", shore: "shoal", reflection: "planar", shallows: "alpha", refraction: "screen", preset: "humic", bed: "shelf", stones: "granite", gravel: "shores", reeds: "dense", aquatic: "full", fish: "on", disturbances: undefined, foam: "off" },
     );
     const [red, green, blue] = water.tint;
     assert.ok(blue > green && green > red, "humic water absorbs blue most");

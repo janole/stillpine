@@ -26,7 +26,8 @@ export const floorLayer: Layer = {
     {
         if (!ground) {return undefined;}
         const patches = placeFloor(terrain, trees, ground.meshHeight, walkRocks(terrain).flatMap(boulderCircles));
-        const remain = (spots: readonly Patch[]) => spots.filter(({ id }) => !edits.of(id));
+        const sandy = ({ kind, x, z }: Patch) => (kind === "grass" || kind === "bilberry") && (terrain.sand?.(x, z, terrain.shore(x, z)) ?? 0) > 0.35;
+        const remain = (spots: readonly Patch[]) => spots.filter(patch => !edits.of(patch.id) && !sandy(patch));
         const contact = contactMap(remain(patches));
         // The scans bring a cover of their own and leave no room for another texture.
         moss(ground, terrain, contact.map, palette, !scans && fx.option("ground") === "patches");
@@ -224,7 +225,9 @@ function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext
     const xz = positionWorld.xz;
     const dampness = attribute("moisture", "vec2");
     const wet = dampness.x;
-    const land = smoothstep(0.6, 3, attribute("surface", "vec4").w);
+    const shore = attribute("surface", "vec4").w;
+    // A dressed bank lies on top and brings its own edge.
+    const land = terrain.sand ? smoothstep(0.2, 1.3, shore) : smoothstep(0.6, 3, shore);
     const shade = texture(contact, xz.sub(vec2(contactX, contactZ)).div(contactSpan).add(0.5)).r;
     if (terrain.wooded && patches)
     {

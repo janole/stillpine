@@ -53,6 +53,19 @@ export function sedimentExposure(lake: Lake, fetch: ReturnType<typeof windFetch>
     };
 }
 
+/** What covers a lake's bank and shallows at a point: how exposed it is, how much of it is peat and how much sand, each from zero to one. */
+export function bankCover(terrain: Terrain, lake: Lake, fetch: ReturnType<typeof windFetch>, bank: boolean)
+{
+    const exposed = sedimentExposure(lake, fetch, bank);
+    return (x: number, y: number, z: number, shore: number): [number, number, number] =>
+    {
+        const open = exposed(x, y, z, shore);
+        if (!terrain.sand) {return [open, 0, 0];}
+        const peat = Math.max(0.85 * lake.dressing.peat, smoothstep(0.24, 0.06, open), Math.min(1, terrain.bog(x, z)));
+        return [open, peat, terrain.sand(x, z, shore)];
+    };
+}
+
 // Metre rows are fine enough for the sediment and quick enough not to hold up the next tiles.
 const winds = new WeakMap<Lake, ReturnType<typeof windFetch>>();
 function windAt(lake: Lake)
@@ -69,9 +82,10 @@ function ground(terrain: Terrain, tile: Tile, gravel: boolean)
     const positions = new Float32Array(side * side * 3);
     const surface = new Float32Array(side * side * 4);
     const damp = new Float32Array(side * side * 2);
-    const exposure = new Float32Array(side * side);
+    const exposure = new Float32Array(side * side * 3);
     const lake = terrain.lakeAt(tile.x + span / 2, tile.z + span / 2);
-    const exposed = sedimentExposure(lake, windAt(lake), gravel);
+    const cover = bankCover(terrain, lake, windAt(lake), gravel);
+    const banks = terrain.sand ? 9 : 5;
     const lanes = new Float32Array(side * side * 3);
     const shelter = shelterAround(terrain);
     const normals = new Float32Array(positions.length);
@@ -90,7 +104,7 @@ function ground(terrain: Terrain, tile: Tile, gravel: boolean)
             surface.set([road.edge, road.track, road.damp, shore], k * 4);
             lanes.set([road.lane, road.along, shelter(x, z)], k * 3);
             damp.set([moisture(x, z, shore), shade(x, z)], k * 2);
-            if (shore < 5) {exposure[k] = exposed(x, height, z, shore);}
+            if (shore < banks) {exposure.set(cover(x, height, z, shore), k * 3);}
         }
     }
     // Central differences on both sides of each seam, using a half-step halo.
@@ -335,13 +349,14 @@ export function buildTile(terrain: Terrain, tile: Tile, gravel = false)
         const x = tile.x + random() * span;
         const z = tile.z + random() * span;
         const road = terrain.roadAt(x, z);
-        if (road.edge < 0 || terrain.shore(x, z) < 1) {continue;}
+        const shore = terrain.shore(x, z);
+        if (road.edge < 0 || shore < 1) {continue;}
         const walk = Math.hypot(road.distance, Math.max(0, -road.along, road.along - terrain.walk.end));
         if (tile.core && road.link === "bend" && random() > smoothstep(19, 30, walk)) {continue;}
-        if (!terrain.wooded && random() > grassShare(cover(x, z, terrain.shore(x, z)))) {continue;}
+        if (!terrain.wooded && random() > grassShare(cover(x, z, shore))) {continue;}
         if (seeded.some(tree => (tree.x - x) ** 2 + (tree.z - z) ** 2 < (tree.radius + 0.17) ** 2)) {continue;}
         const y = grid ? tileHeight(tile, grid.positions, x, z) : 0;
-        const covered = added.some(circle => (circle.x - x) ** 2 + (circle.z - z) ** 2 < (circle.radius + 0.05) ** 2);
+        const covered = (terrain.sand?.(x, z, shore) ?? 0) > 0.35 || added.some(circle => (circle.x - x) ** 2 + (circle.z - z) ** 2 < (circle.radius + 0.05) ** 2);
         roots.push(x, y, z, random() * Math.PI * 2, (0.6 + random() * 0.7) * (covered ? 0 : 1), 8 + random() ** 2 * 14, random() < 0.22 ? 1 : 0);
     }
     const deadwood = grid ? placeDeadwood(terrain, tile, span, [...seeded, ...added], (x, z) => tileHeight(tile, grid.positions, x, z)) : [];

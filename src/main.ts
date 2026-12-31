@@ -103,6 +103,7 @@ import { createScenePanel } from "./scene-panel.ts";
 import { directSearch, fullSearch, readScene, shortSearch } from "./scenes.ts";
 import type { ForestColour, Lens } from "./settings.ts";
 import { readSettings, viewSearch } from "./settings.ts";
+import { bankOf } from "./shore-gravel.ts";
 import type { Air } from "./sky.ts";
 import { blendedAir, plainAir } from "./sky.ts";
 import type { TeamState } from "./sled-team.ts";
@@ -534,7 +535,7 @@ try
         fx.watch("plants", () => { physics.refresh(new Set(physics.find((solid): solid is ForestSolid => isDeadwood(solid)).map(({ id }) => id ?? ""))); });
     }
 
-    const gravel = !settings.off.includes("lakebed") && (settings.water.gravel ?? "off") !== "off";
+    const gravel = !settings.off.includes("lakebed") && bankOf(terrain, settings.water) !== "off";
     const stream = streamWorld(terrain, gravel, tiles, cover, physics, trunkList, { trees: active.includes(treesLayer), deadwood: active.includes(plantsLayer), boulders: active.includes(bouldersLayer) });
     // The first frame stands on solid ground, also where that is streamed.
     stream.ensure(opening.x, opening.z);

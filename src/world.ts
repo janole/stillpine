@@ -1,6 +1,8 @@
+import { beachField } from "./beaches.ts";
 import type { FxChoice } from "./fx.ts";
 import { highlandTerrain } from "./highland-terrain.ts";
 import type { Settings } from "./settings.ts";
+import { needsScans } from "./techniques.ts";
 import type { BedProfile, Terrain } from "./terrain.ts";
 import { createTerrain } from "./terrain.ts";
 
@@ -16,6 +18,8 @@ export interface World
     bed: BedProfile;
     /** Whether spruces and rocks close in one stretch of road. */
     dense: boolean;
+    /** Whether gravel, peat and sandy beaches cover the lakes' banks (`?water=gravel:shores`). The ground is the same either way. */
+    shores: boolean;
 }
 
 /** A terrain together with the description it was built from. */
@@ -32,19 +36,24 @@ const terrains: Record<World["name"], (world: World) => Terrain> = {
 /** The world that the address settings and techniques ask for. */
 export function chooseWorld({ world: name, seed, off, water }: Pick<Settings, "world" | "seed" | "off" | "water">, { options }: Pick<FxChoice, "options">): World
 {
-    return { name, seed, bed: off.includes("lakebed") ? "001" : water.bed ?? "001", dense: name === "forest" && options.stretch === "dense" };
+    const forest = name === "forest";
+    const bare = off.includes("lakebed");
+    // The scanned ground has no texture left for the banks.
+    const shores = forest && !bare && water.gravel === "shores" && !needsScans({ options });
+    return { name, seed, bed: bare ? "001" : water.bed ?? "001", dense: forest && options.stretch === "dense", shores };
 }
 
 /** Builds the terrain of a world, the same on the page and in every worker. */
 export function createWorld(world: World): WorldTerrain
 {
-    return { ...terrains[world.name](world), world };
+    const terrain = terrains[world.name](world);
+    return { ...terrain, world, sand: world.shores ? beachField(terrain) : undefined };
 }
 
 /** Names a world, the same for equal descriptions. */
-export function worldKey({ name, seed, bed, dense }: World): string
+export function worldKey({ name, seed, bed, dense, shores }: World): string
 {
-    return [name, seed, bed, dense ? "dense" : "plain"].join("/");
+    return [name, seed, bed, dense ? "dense" : "plain", ...shores ? ["shores"] : []].join("/");
 }
 
 /** Builds a worker's terrain on the first request and keeps it. Throws for another world, so that the page's fallback takes over instead of the wrong ground. */

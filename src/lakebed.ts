@@ -1,35 +1,42 @@
-import { attribute, color, mix, positionWorld, smoothstep, texture } from "three/tsl";
+import { attribute, color, mix, positionWorld, smoothstep, texture, uniform } from "three/tsl";
 import type { BufferGeometry, Node } from "three/webgpu";
-import { BufferAttribute, CylinderGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, RepeatWrapping } from "three/webgpu";
+import { BufferAttribute, Color, CylinderGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, RepeatWrapping } from "three/webgpu";
 
 import { gravelPixels } from "./gravel.ts";
 import { instanced } from "./instances.ts";
 import { lakeStones } from "./lake-stones.ts";
-import type { Lake } from "./lakes.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createNoise2 } from "./noise.ts";
 import { windFetch } from "./shoaling.ts";
-import { dressBank } from "./shore-gravel.ts";
+import { bankOf, dressBank, dressShores } from "./shore-gravel.ts";
 import { wetBed } from "./water-optics.ts";
-import { sedimentExposure } from "./world-tile.ts";
+import type { WorldTerrain } from "./world.ts";
+import { bankCover } from "./world-tile.ts";
 
 // Sediment reflects prevailing exposure. Bake it once, independent of the live wave strength.
 
 /** Dress the bank and shelf with sediment, erratics and fallen timber. */
 export const lakebedLayer: Layer = {
     name: "lakebed",
-    add: ({ settings, terrain, ground, lakes, waterDepth }) =>
+    add: ({ settings, terrain, ground, lakes, waterDepth, conditions }) =>
     {
         const shelf = settings.water.bed === "shelf";
-        const gravel = settings.water.gravel ?? "off";
+        const gravel = bankOf(terrain, settings.water);
         if (!ground || (!shelf && gravel === "off")) {return undefined;}
         const { geometry, material } = ground;
-        bakeExposure(geometry, terrain.home, gravel !== "off");
+        bakeExposure(geometry, terrain, gravel !== "off");
         if (shelf) {dressShelf(material, terrain.seed, waterDepth.ground);}
         if (gravel !== "off")
         {
             const size = 256;
-            dressBank(ground, waterDepth.ground, filteredTile(gravelPixels(terrain.seed, size, "height"), size));
+            const tile = filteredTile(gravelPixels(terrain.seed, size, "height"), size);
+            if (gravel === "shores")
+            {
+                const sky = uniform(new Color());
+                conditions.follow(({ daylight }) => { sky.value.setRGB(...daylight.sky.horizon); });
+                dressShores(ground, waterDepth.any, tile, sky.rgb);
+            }
+            else {dressBank(ground, waterDepth.ground, tile);}
         }
         const wet = settings.water.shallows === "alpha" && !settings.off.includes("lake");
         const stone = lakeStones(terrain.seed, settings.water, wet ? waterDepth.any : undefined);
@@ -49,13 +56,14 @@ export const lakebedLayer: Layer = {
     },
 };
 
-function bakeExposure(geometry: BufferGeometry, lake: Lake, bank: boolean)
+function bakeExposure(geometry: BufferGeometry, terrain: WorldTerrain, bank: boolean)
 {
     const positions = geometry.getAttribute("position");
     const surface = geometry.getAttribute("surface");
-    const exposed = sedimentExposure(lake, windFetch(lake), bank);
-    const exposure = Float32Array.from({ length: positions.count }, (_, i) => exposed(positions.getX(i), positions.getY(i), positions.getZ(i), surface.getW(i)));
-    geometry.setAttribute("exposure", new BufferAttribute(exposure, 1));
+    const cover = bankCover(terrain, terrain.home, windFetch(terrain.home), bank);
+    const exposure = new Float32Array(positions.count * 3);
+    for (let i = 0; i < positions.count; i++) {exposure.set(cover(positions.getX(i), positions.getY(i), positions.getZ(i), surface.getW(i)), 3 * i);}
+    geometry.setAttribute("exposure", new BufferAttribute(exposure, 3));
 }
 
 function dressShelf(material: NonNullable<LayerContext["ground"]>["material"], seed: number, depth: Node<"float">)
@@ -63,7 +71,7 @@ function dressShelf(material: NonNullable<LayerContext["ground"]>["material"], s
     const tile = sediment(seed);
     const fine = texture(tile, positionWorld.xz.mul(0.35));
     const patches = texture(tile, positionWorld.zx.mul(0.047)).b.sub(0.5);
-    const open = attribute("exposure", "float").add(patches.mul(0.8));
+    const open = attribute<"vec3">("exposure", "vec3").x.add(patches.mul(0.8));
     const sand = mix(color(0x756147), color(0xd0b98b), smoothstep(0, 0.9, open));
     const shoal = smoothstep(1.05, 2.8, depth.add(patches)).oneMinus();
     const bed = mix(color(0x30271f), sand, shoal);

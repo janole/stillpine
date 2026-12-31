@@ -45,7 +45,7 @@ test("the address picks a world and a start, and anything unknown falls back", (
         assert.deepEqual(read(`?world=highland&view=${view}&route`), ["highland", "highland-road", kept ? view : undefined, undefined]);
     }
     const choose = (search, stretch) => chooseWorld(readSettings(search), { options: { stretch } });
-    assert.deepEqual(choose("?world=highland&seed=2", "dense"), { name: "highland", seed: 2, bed: choose("?seed=2").bed, dense: false });
+    assert.deepEqual(choose("?world=highland&seed=2", "dense"), { name: "highland", seed: 2, bed: choose("?seed=2").bed, dense: false, shores: false });
     assert.equal(choose("?world=mars", "dense").name, "forest");
     assert.equal(choose("?world=mars", "dense").dense, true);
 });
