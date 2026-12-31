@@ -63,7 +63,7 @@ export interface LayerContext
     release: View["release"];
     /** The lighting condition with its sky and haze or mist. What depends on it belongs in `watch`. */
     conditions: Conditions;
-    /** What falls from the sky and how hard, whatever the light. `weather.rain()` is 0 while it is dry. */
+    /** What falls from the sky and how hard, whatever the light. `weather.rain()` and `weather.snow()` are 0 while none falls. */
     weather: Weather;
     /** How wet the open ground is, whether or not it rains now. */
     wetness: WetSurfaces;

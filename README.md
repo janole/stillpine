@@ -77,7 +77,7 @@ you can see, the menu makes way for the picture.
 **Settings** has five tabs. **Picture** has the quality (Low, Medium or High), the undergrowth
 (Off, Simple or Full with ferns, heather and berries; Low draws none), the forest
 floor (Needles or Mossy), the light,
-the rain and its puddles, which Low leaves out, the lake's wind and clarity,
+rain or snow, the rain's puddles, which Low leaves out, the lake's wind and clarity,
 the forest's colour, the resolution, which goes down by itself when frames are
 slow (Auto) or stays fixed, and ways to draw less (60 fps, 30 fps standing still). **Walking** has the field of view, eye height, each part of the
 head's motion and the feel switches. **Driving** has the fields of view in the
@@ -126,7 +126,8 @@ foot or at the wheel; `?light=sunny`, `?light=morning` and `?light=rainy` open i
 **Changing** (`?light=changing`) lets it vary from place to place: with rain chosen, the north
 road leads out of a dark downpour into low sun on wet gravel and back into the grey, and both
 roads from the junction beyond lead on under a blue sky. **Precipitation** below it lets it rain in any light, from
-a sparse drizzle to a downpour (`?precipitation=rain`, or `rain:0.2` for less).
+a sparse drizzle to a downpour (`?precipitation=rain`, or `rain:0.2` for less), or snow, from a few
+flakes to a thick fall (`?precipitation=snow`). The snow does not settle yet.
 The rain soaks the road, forest floor and bark within a minute, less so under the crowns, and
 they dry over about five once it stops. With **Road puddles** on (`?fx=puddles:planar`),
 water also stands in the wheel tracks and mirrors the trees.

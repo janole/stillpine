@@ -107,6 +107,7 @@ import { bankOf } from "./shore-gravel.ts";
 import type { Air } from "./sky.ts";
 import { blendedAir, plainAir } from "./sky.ts";
 import type { TeamState } from "./sled-team.ts";
+import { snowLayer } from "./snow.ts";
 import { attachSound } from "./sound.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import { streamWorld } from "./stream.ts";
@@ -345,7 +346,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, feetLayer, tilingLayer, wetGroundLayer, puddlesLayer, vistaLayer, probesLayer, courseSignsLayer, raceTrailLayer, raceTeamLayer, axeLayer, rainLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, feetLayer, tilingLayer, wetGroundLayer, puddlesLayer, vistaLayer, probesLayer, courseSignsLayer, raceTrailLayer, raceTeamLayer, axeLayer, rainLayer, snowLayer];
 
 declare global
 {
