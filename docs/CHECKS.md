@@ -66,7 +66,7 @@ For timings leave the first two off and fix the resolution with `?dpr=`.
 
 `?benchmark` ([live](https://janole.github.io/stillpine/?benchmark)) times the scripted walk on the device
 itself, without a console. It starts nothing until a button is pressed. Every case has the plain
-planting and ground (`plants:001,verge:001,ground:001`), so results compare with older ones.
+planting and ground (`plants:001,verge:001,ground:001,feet:off`), so results compare with older ones.
 
 1. Turn the phone the way you want to test it, switch Low Power Mode off and close other
    game tabs. Name the device, its system and the browser under **For the report**: Safari's user
@@ -227,6 +227,11 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   bare ground with `?off=plants&fx=undergrowth:off` from
   `{ x: -14, z: -9, yaw: 1.2, pitch: -0.5 }`. The highlands and pages with
   the scanned ground don't change.
+- **Feet of trees and stones.** The default, `feet:settled`, shades and dresses the ground
+  around trunks and shore stones; `?fx=feet:off` leaves it out and reloads the page. On seed 1
+  look at the far bank from the pose above, at a pine from
+  `{ x: -12.2, z: -9.5, yaw: -0.927, pitch: -0.4 }` and at shore stones from
+  `{ x: 153.5, z: -31, yaw: 1.57, pitch: -0.5 }`. The highlands don't change.
 - **Roadside.** The default, `verge:bands`, plants the roadsides in clumps of
   ferns, shrubs, bracken, sedge, heather and moss, drawn up to 56 m off;
   `verge:001` is the forest's own planting up to the gravel, and `verge` does

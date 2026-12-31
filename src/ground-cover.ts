@@ -117,8 +117,8 @@ function tile(pixels: Uint8Array, size: number): DataTexture
     return map;
 }
 
-/** The forest floor by its moisture: its colour, the world normal, which flattens where `land` ends, and the needles. */
-export function forestCover(seed: number, moisture: Node<"float">, land: Node<"float">, swatch: LayerContext["palette"]["swatch"]): { colour: Node<"vec3">; normal: Node<"vec3">; needles: Node<"float"> }
+/** The forest floor by its moisture: its colour, the world normal, which flattens where `land` ends, the needles, and the light and dark of single sprigs. */
+export function forestCover(seed: number, moisture: Node<"float">, land: Node<"float">, swatch: LayerContext["palette"]["swatch"]): { colour: Node<"vec3">; normal: Node<"vec3">; needles: Node<"float">; grain: Node<"float"> }
 {
     const relief = tile(reliefPixels(seed), reliefSize);
     const noise = tile(patchPixels(seed), patchSize);
@@ -168,5 +168,5 @@ export function forestCover(seed: number, moisture: Node<"float">, land: Node<"f
     // Needles lie flat; what grows stands up.
     const stand = mossy.max(berried).max(heathery).mul(0.5).add(0.5);
     const slope = fine.gb.sub(0.5).mul(0.9).add(mid.bg.sub(0.5).mul(1.1)).mul(stand).add(swellSlope.mul(1.4)).mul(land);
-    return { colour, normal: normalWorld.sub(vec3(slope.x, 0, slope.y)).normalize(), needles };
+    return { colour, normal: normalWorld.sub(vec3(slope.x, 0, slope.y)).normalize(), needles, grain: fine.r };
 }

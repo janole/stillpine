@@ -24,6 +24,7 @@ import type { EditsPlace } from "./edits-address.ts";
 import { editsKeeper } from "./edits-address.ts";
 import { attachEditsPanel } from "./edits-panel.ts";
 import { farForest } from "./far-forest.ts";
+import { feetLayer } from "./feet.ts";
 import { createFelling } from "./felling.ts";
 import { fishLayer } from "./fish.ts";
 import { floorLayer } from "./floor.ts";
@@ -341,7 +342,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, tilingLayer, wetGroundLayer, puddlesLayer, vistaLayer, probesLayer, courseSignsLayer, raceTrailLayer, raceTeamLayer, axeLayer, rainLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, feetLayer, tilingLayer, wetGroundLayer, puddlesLayer, vistaLayer, probesLayer, courseSignsLayer, raceTrailLayer, raceTeamLayer, axeLayer, rainLayer];
 
 declare global
 {

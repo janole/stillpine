@@ -41,7 +41,9 @@ interface Dress
 type Shape = ReturnType<typeof treeShape>;
 type Lean = { lean: number; dx: number; dz: number };
 
-const one = { matrices: Float32Array.from(new Matrix4().elements), colours: new Float32Array([1, 1, 1]) };
+// Joined stems have no origin of their own on the ground. This far up, the moss that grows by height keeps off them.
+const afloat = 1000;
+const lowered = { matrices: Float32Array.from(new Matrix4().makeTranslation(0, -afloat, 0).elements), colours: new Float32Array([1, 1, 1]) };
 
 /** A geometry's vertices bent over, in the tree's own frame. */
 function bend(rest: BufferGeometry, bent: BufferGeometry, tall: number, turn: number, { lean, dx, dz }: Lean): void
@@ -67,7 +69,7 @@ function pliable(rest: BufferGeometry): BufferGeometry
     return copy;
 }
 
-/** Joins bent copies of one shape in world space, their tints worked into the vertex colours. */
+/** Joins bent copies of one shape in world space, raised by `afloat`, their tints worked into the vertex colours. */
 function merged(rest: BufferGeometry, trees: readonly { tree: Tree; lean: Lean; tint: Color }[], tall: number): BufferGeometry
 {
     const count = rest.getAttribute("position").count;
@@ -82,6 +84,7 @@ function merged(rest: BufferGeometry, trees: readonly { tree: Tree; lean: Lean; 
     {
         bend(rest, bent, tall, tree.turn, lean);
         const placed = bent.clone().applyMatrix4(tree.matrix);
+        placed.translate(0, afloat, 0);
         for (const name of ["position", "normal"] as const) {arrays[name].set(placed.getAttribute(name).array, 3 * count * i);}
         for (let j = 0; j < count; j++) {arrays.color.set([colour.getX(j) * tint.r, colour.getY(j) * tint.g, colour.getZ(j) * tint.b], 3 * (count * i + j));}
         coords.set(uv, 2 * count * i);
@@ -185,8 +188,8 @@ export function createWreckage({ scene, edits, height }: { scene: Scene; edits: 
         if (laid.length)
         {
             rest.push(
-                add(instanced(merged(full.wood, laid.map(entry => ({ ...entry, tint: entry.tree.tint })), tall), wood, one)),
-                crown(instanced(merged(full.foliage, laid.map(entry => ({ ...entry, tint: leafTint(entry.tree, new Color()) })), tall), foliage.current(), one)));
+                add(instanced(merged(full.wood, laid.map(entry => ({ ...entry, tint: entry.tree.tint })), tall), wood, lowered)),
+                crown(instanced(merged(full.foliage, laid.map(entry => ({ ...entry, tint: leafTint(entry.tree, new Color()) })), tall), foliage.current(), lowered)));
         }
     };
     rebuild();

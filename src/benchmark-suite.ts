@@ -55,7 +55,7 @@ export function estimateMinutes(count: number): number
 }
 
 // The plain planting, so results stay comparable with those from before the fuller one was the default.
-const planting = "plants:001,verge:001,ground:001";
+const planting = "plants:001,verge:001,ground:001,feet:off";
 
 /** The address of a case. */
 export function caseSearch(id: CaseId): string

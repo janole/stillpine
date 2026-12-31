@@ -81,6 +81,8 @@ export interface LayerContext
         roadCover?: Node<"float">;
         /** Filtered litter strokes for sheltered deposits along the bank. */
         needles?: Node<"float">;
+        /** The light and dark of the smallest tufts, about one half. */
+        grain?: Node<"float">;
         /** Extend the resident ground, supplying zeros on the coarser streamed tiles. */
         addField: (name: string, values: Float32Array, size: number) => void;
         /** The gravel's own brightness from 0 to 1, whose dark gaps lie lowest; absent with the road disabled. */
