@@ -294,7 +294,7 @@ test("the driver sees the road over plain dials whose needles follow the drive",
     }
     for (const across of [0.35, 0.6, 0.9]) {assert.notEqual(hits(new Vector3(across, -0.27, -1))[0]?.object.name, "Cabin trim");}
     drive(-wagon.lock, 6000, 40);
-    assert.equal(steering.rotation.z, -3 * Math.PI);
+    assert.ok(steering.rotation.z < -Math.PI / 2 && steering.rotation.z > -Math.PI, "it never goes round, however fast the keys steer");
     assert.equal(tach.rotation.z, -2 * Math.PI / 3);
     assert.equal(speed.rotation.z, tach.rotation.z);
     drive(0, 1000, 0);
