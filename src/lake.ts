@@ -341,8 +341,13 @@ function reflectedScene(mirror: Mirror, incident: Node<"vec3">, ray: Node<"vec3"
     const uv = ndc.mul(vec2(0.5, -0.5)).add(0.5);
     const edge = smoothstep(0.9, 1, ndc.abs().x.max(ndc.abs().y)).oneMinus();
     const map = texture(mirror.texture);
-    const blur = variance.sqrt().mul(uniform(1).onFrameUpdate(() => mirror.texture.height)).mul(0.6);
-    const sample = map.sample(uv.clamp()).level(blur.add(1).log2());
+    const size = uniform(new Vector2()).onFrameUpdate((_, node) => { node.value.set(mirror.texture.width, mirror.texture.height); });
+    const blur = variance.sqrt().mul(size.y).mul(0.6);
+    // Waves can throw neighbouring pixels far apart in the mirror. Without the texels between them, bright
+    // sky and dark trees take turns in a pixel and the water flickers as one walks.
+    const at = uv.mul(size);
+    const spread = at.dFdx().length().max(at.dFdy().length());
+    const sample = map.sample(uv.clamp()).level(blur.add(1).max(spread).log2());
     return mix(sky, sample.rgb, edge.mul(smoothstep(0, 0.1, clip.w)));
 }
 
