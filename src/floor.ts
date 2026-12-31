@@ -223,8 +223,9 @@ function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext
     const shade = texture(contact, xz.sub(vec2(contactX, contactZ)).div(contactSpan).add(0.5)).r;
     if (terrain.wooded && patches)
     {
-        const { colour, normal, needles } = forestCover(terrain.seed, wet, land, swatch);
+        const { colour, normal, needles, grain } = forestCover(terrain.seed, wet, land, swatch);
         ground.needles = needles;
+        ground.grain = grain;
         material.normalNode = transformNormalToView(normal);
         material.colorNode = mix(material.colorNode, colour.mul(shade), land);
         return;
@@ -249,6 +250,7 @@ function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext
         return;
     }
     ground.needles = fine.a;
+    ground.grain = fine.r;
     const needles = fine.a.mul(coarse.g.add(0.35)).mul(cover.mul(-0.55).add(1));
     const litter = mix(floor, swatch("litter", 0xaa7441), needles).mul(shade);
     const peat = swatch("litter", 0x33261a).mul(coarse.g.add(0.65));

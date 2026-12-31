@@ -2,6 +2,7 @@ import { uniform, vec3 } from "three/tsl";
 import type { BufferGeometry, Material } from "three/webgpu";
 import { Color, DoubleSide, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
+import { barkFoot } from "./bark-foot.ts";
 import { bowAt } from "./bow.ts";
 import type { Condition } from "./conditions.ts";
 import { createFelled } from "./felled.ts";
@@ -51,6 +52,7 @@ export const treesLayer: Layer = {
         {
             const map = barkTexture(kind);
             const wood = new MeshStandardNodeMaterial({ map, bumpMap: map, bumpScale: { pine: 0.012, birch: 0.002, spruce: 0.006 }[kind], vertexColors: true, roughness: 0.94 });
+            if (context.fx.option("feet") === "settled") {wood.colorNode = barkFoot(context.palette.swatch);}
             wetMaterial(context.wetness, wood, soakedTints[kind], 0.5, trunkExposure());
             const foliage = crownLeaves(context, kind);
             for (const { variants, ...group } of kinds[kind])

@@ -39,6 +39,15 @@ export const techniques: readonly Technique[] = [
         live: false,
     },
     {
+        name: "feet",
+        label: "Feet of trees and stones",
+        options: ["off", "settled"],
+        labels: { off: "straight out of the ground", settled: "shade, litter, moss, damp grit" },
+        default: "settled",
+        // It dresses the same material after the road and the lakes.
+        live: false,
+    },
+    {
         name: "undergrowth",
         label: "Undergrowth",
         options: ["off", "procedural"],
