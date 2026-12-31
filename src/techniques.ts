@@ -178,6 +178,15 @@ export const techniques: readonly Technique[] = [
         live: true,
     },
     {
+        name: "windscreen",
+        label: "Rain on the 4×4's glass",
+        options: ["off", "treeline", "scene"],
+        labels: { off: "none, fixed wipers", treeline: "drops show a treeline", scene: "drops show the view" },
+        default: "scene",
+        presets: { low: "treeline" },
+        live: true,
+    },
+    {
         name: "nearSoil",
         label: "Near soil",
         options: ["normal", "parallax", "displaced"],

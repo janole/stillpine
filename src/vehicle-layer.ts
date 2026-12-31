@@ -89,8 +89,9 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
     const wantsTelemetry = !settings.off.includes("telemetry") && (!opening || settings.on.includes("telemetry"));
     return {
         name: "vehicle",
-        add: ({ scene, ground, conditions }) =>
+        add: context =>
         {
+            const { scene, ground, conditions } = context;
             const frame = new Group();
             const hubs = Array.from({ length: 4 }, () => new Group());
             frame.visible = false;
@@ -103,6 +104,8 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
                 conditions.follow(({ daylight }) => { model.reflect(daylight); });
                 for (const hub of hubs) {hub.add(model.wheel.clone());}
             }
+            const glass = model?.glass(context);
+            context.glass = glass?.state;
             // A failed physics start must leave the ground untouched too.
             let shade: ((frame: Group, state: DrivingFrame) => void) | undefined;
             scene.add(frame);
@@ -113,7 +116,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
                 display.hidden = true;
                 document.body.append(display);
             }
-            return ({ vehicle }) =>
+            return ({ vehicle, time }) =>
             {
                 if (!vehicle) {return;}
                 if (model && ground) {shade ??= model.contacts(ground.material);}
@@ -129,6 +132,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
                     hub.rotation.set(-spin, steer, 0, "YXZ");
                 });
                 model?.update?.(vehicle);
+                glass?.update(vehicle, time);
                 lines?.update(!vehicle.occupied || vehicle.camera === "chase");
                 shade?.(frame, vehicle);
                 if (!display) {return;}

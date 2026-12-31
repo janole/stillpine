@@ -325,6 +325,8 @@ interface CheckHandle
     spray?: LayerContext["spray"];
     /** Grains and puffs of snow in the air behind the sled dogs; absent outside the race or with `?off=powder`. */
     powder?: LayerContext["powder"];
+    /** Drops on the 4×4's windscreen, left and right window, how many of them run, and the wipers' angle in radians, speed and sweeps; absent without its model. */
+    glass?: LayerContext["glass"];
     /** The coarse landscape's middle and how often a worker or, after a jump, the page moved it; absent in the forest or with `?off=vista`. */
     vista?: LayerContext["vista"];
     /** Records a change and shows it: `{ kind: "cut", target: "t1234", height: 0.4, side: 90 }` or `{ kind: "clear", target: "f12" }`; `kind: "notch"` is one blow of the axe, and the last of them fells the tree. Throws if it cannot be made. */
@@ -973,7 +975,7 @@ try
         const near = !!driving && !vehicle?.occupied && driving.nearby(mode === "route" ? pose : walker.pose());
         if (vehicle)
         {
-            sound.vehicle(vehicle, held);
+            sound.vehicle(vehicle, held, { rain: weather.rain(), wipers: context.glass?.().wiper.speed ?? 0 });
             if (vehicle.occupied || near) {worldMap?.prepare();}
         }
         const lens = cameraLens(vehicle);
@@ -1135,6 +1137,7 @@ try
         plants: context.plants,
         spray: context.spray,
         powder: context.powder,
+        glass: context.glass,
         applyEdit: request =>
         {
             if (!terrain.wooded) {throw new Error("Only the forest keeps changes.");}

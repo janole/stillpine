@@ -86,6 +86,13 @@ function continuous({ speed, gear, shifting, rpm, throttle }: DrivingFrame, grit
     };
 }
 
+/** The rain on the car, from 0 to 1, and how fast the wipers move, as a share of their fastest. */
+export interface CabinWeather
+{
+    rain: number;
+    wipers: number;
+}
+
 const sampleRate = 24_000;
 
 // A four-stroke V8 fires eight times in two turns. Unequal bank accents,
@@ -190,7 +197,25 @@ export function wagonSound(context: AudioContext, master: GainNode, trunks: read
         const scrub = voice(road, skid);
         const gravel = loop(stones);
         const crunch = voice(gravel, filter(4200));
-        const sources = [engine, gears, road, gravel];
+        // Rain on the roof and the glass, and the wipers, all heard from inside only and past the cabin's own filter.
+        const shell = context.createGain();
+        shell.gain.value = 0;
+        shell.connect(master);
+        const near = (source: AudioNode, ...tones: BiquadFilterNode[]) =>
+        {
+            const level = context.createGain();
+            level.gain.value = 0;
+            tones.reduce((from, tone) => from.connect(tone), source).connect(level).connect(shell);
+            return level.gain;
+        };
+        const patter = loop(stones);
+        patter.playbackRate.value = 0.8;
+        const roof = near(patter, filter(420, "bandpass"));
+        const panes = near(patter, filter(1500, "highpass"), filter(5200));
+        const wash = near(road, filter(700, "bandpass"));
+        const rubber = filter(900, "bandpass");
+        const stroke = near(road, rubber);
+        const sources = [engine, gears, road, gravel, patter];
         for (const source of sources) {source.start();}
         return {
             run,
@@ -198,9 +223,10 @@ export function wagonSound(context: AudioContext, master: GainNode, trunks: read
             {
                 const now = context.currentTime;
                 output.gain.setTargetAtTime(0, now, 0.009);
+                shell.gain.setTargetAtTime(0, now, 0.009);
                 for (const source of sources) {source.stop(now + 0.09);}
             },
-            update: (frame: DrivingFrame) =>
+            update: (frame: DrivingFrame, { rain, wipers }: CabinWeather) =>
             {
                 const now = context.currentTime;
                 const sound = cues(frame);
@@ -208,6 +234,12 @@ export function wagonSound(context: AudioContext, master: GainNode, trunks: read
                 const ease = (param: AudioParam, value: number) => param.setTargetAtTime(value, now, 0.032);
                 ease(cabin.frequency, inside ? 950 : 12000);
                 ease(output.gain, inside ? 0.74 : 1);
+                ease(shell.gain, inside ? 1 : 0);
+                ease(roof, 0.5 * rain ** 0.7);
+                ease(panes, 0.16 * rain ** 0.8);
+                ease(wash, 0.05 * rain ** 1.4);
+                ease(rubber.frequency, 500 + 700 * wipers);
+                ease(stroke, 0.055 * wipers ** 1.5);
                 ease(engine.playbackRate, sound.rate);
                 ease(exhaust.frequency, sound.cutoff);
                 ease(pull, sound.engine);
@@ -231,7 +263,7 @@ export function wagonSound(context: AudioContext, master: GainNode, trunks: read
         };
     }
     let active: ReturnType<typeof start> | undefined;
-    return (frame?: DrivingFrame) =>
+    return (frame: DrivingFrame | undefined, weather: CabinWeather) =>
     {
         if (active && active.run !== frame?.run)
         {
@@ -240,6 +272,6 @@ export function wagonSound(context: AudioContext, master: GainNode, trunks: read
         }
         if (!frame) {return;}
         active ??= start(frame.run);
-        active.update(frame);
+        active.update(frame, weather);
     };
 }

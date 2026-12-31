@@ -61,7 +61,10 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/map-paint.ts` - the drawing the maps share: base, lakes, roads by condition, names of the world it draws, arrow, scale and north, and the lakes and roads as bright lines for the HUD.
 - `src/map-survey.ts` - samples the terrain into a 2048² shaded base map, coloured by height where no trees grow, and each lake's outlines, in `src/map-worker.ts`.
 - `src/map-view.ts` - canvas to world positions, label spacing and the scale bar.
-- `src/wagon-sound.ts` - seeded diesel pulses, gear whine, tyre noise, suspension thumps and a trunk strike inferred from sudden speed loss near the chassis. Loaded on the first click in a 4×4 scene unless `&off=vehicle-audio` is set.
+- `src/wagon-sound.ts` - seeded diesel pulses, gear whine, tyre noise, suspension thumps, a trunk strike inferred from sudden speed loss near the chassis and, from the seat, rain on the car and the wipers. Loaded on the first click in a 4×4 scene unless `&off=vehicle-audio` is set.
+- `src/wipers.ts` - pure: when the 4×4's wipers sweep, how far, and what a blade passes. It takes any load from 0 to 1 and knows nothing of rain, so snow can drive it too.
+- `src/glass-drops.ts` - pure: the seeded drops on one pane, which land, stick, merge, run with gravity and the air stream, leave a trail, dry and are wiped.
+- `src/wagon-glass.ts` - draws those drops as small lenses on the windscreen and front side windows, with the wiper arms and the film they leave. The glass is worked out from the seat only; the wipers move in every view. `?fx=windscreen:off` brings back the dry glass and its fixed wipers.
 - `src/wagon.ts` - on-demand utility 4×4 body, cabin and glass. See [the fit and reference](UTILITY-4X4.md).
 
 ## Axe

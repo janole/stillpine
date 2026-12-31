@@ -380,6 +380,12 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   to zero, the resting pose is in the log and the address. An address copied
   mid-fall lays the tree out straight. `test/felling.test.mjs` fells trees on
   the ground, against another tree and onto the 4×4.
+- **Windscreen.** `stillpine.glass()` counts the drops on the windscreen, the
+  left and the right window and how many of them run, and gives the wipers'
+  angle, speed and sweeps. Look from the seat with `?precipitation=rain:1` and
+  switch with `?fx=windscreen:off`, `treeline` or `scene`. The drops copy the
+  picture in the middle of a frame, and `gpuTime()` then reads too low: time
+  batches of `stillpine.draw()` until the GPU has finished instead.
 - **Chips.** `stillpine.chips()` counts the wood chips lying and flying in the
   last frame drawn. A blow by `swing()` or `applyEdit` throws them on the scene
   clock, so they hang in the air on a paused page; those of a replayed log lie

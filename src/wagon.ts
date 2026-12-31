@@ -2,6 +2,7 @@ import { attribute, cameraPosition, color, float, mix, mx_noise_float, normalWor
 import { BoxGeometry, Group, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry } from "three/webgpu";
 
 import { wagon } from "./car.ts";
+import type { Daylight } from "./daylight.ts";
 import { daylights } from "./daylight.ts";
 import type { ReflectedLight } from "./reflected-light.ts";
 import { reflectedLight, treesAway } from "./reflected-light.ts";
@@ -9,6 +10,7 @@ import { contactShade, roadWheel } from "./running-gear.ts";
 import { parts } from "./vehicle-parts.ts";
 import { frontHeight, wagonPanels } from "./wagon-body.ts";
 import { wagonCockpit } from "./wagon-cockpit.ts";
+import { wagonGlass } from "./wagon-glass.ts";
 import { clearCoat } from "./wagon-paint.ts";
 
 // Original forestry wagon. Dimensions in docs/UTILITY-4X4.md use the collision box centre.
@@ -193,7 +195,7 @@ function doors(box: Parts["box"], side: number)
     }
 }
 
-function cabin({ box, add }: Parts, panes: Parts, sculpted: boolean)
+function cabin({ box }: Parts, panes: Parts, sculpted: boolean)
 {
     box(spruce, 0, 0.698, 0.747, 2.04, 0.104, 3.08, 0.049, paint);
     for (let i = -3; i <= 3; i++)
@@ -250,7 +252,6 @@ function cabin({ box, add }: Parts, panes: Parts, sculpted: boolean)
             box(steel, seat, 0.393, z + 0.29, 0.21, 0.11, 0.043);
             box(0x706a60, seat, 0.482, z + 0.3, 0.33, 0.19, 0.17, 0.048);
         }
-        add(new BoxGeometry(0.66, 0.018, 0.015).rotateZ(-0.09).rotateX(0.35).translate(side * 0.444, 0.233, -0.939), seal);
     }
 }
 
@@ -299,11 +300,18 @@ export function createWagon(seed: number, cockpit: boolean, { sculpted = false, 
     const cabinDetail = cockpit ? wagonCockpit(light) : undefined;
     const windows = panes.mesh(glazing(light));
     windows.castShadow = false;
-    body.add(panels.mesh(shellMaterial(seed, coated, light)), windows);
+    const finish = shellMaterial(seed, coated, light);
+    const glass = wagonGlass(finish, light, seed, { black: seal, steel });
+    body.add(panels.mesh(finish), windows, glass.group);
     if (cabinDetail) {body.add(cabinDetail.interior);}
     return {
         body,
-        reflect: light.set,
+        reflect: (next: Daylight) =>
+        {
+            light.set(next);
+            glass.setLight(next);
+        },
+        glass: glass.attach,
         update: cabinDetail?.update,
         wheel: roadWheel(wagon.radius, wagon.tyreWidth),
         contacts: (material: MeshStandardNodeMaterial) => contactShade(material, wagon.radius, wagon.width, wagon.length),
