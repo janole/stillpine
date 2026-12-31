@@ -26,7 +26,7 @@ export const feetLayer: Layer = {
         const map = new DataTexture(feet.pixels, slots * cellCount, cellCount);
         map.magFilter = map.minFilter = NearestFilter;
         const look = reading(map, ground, palette.swatch);
-        dress(ground.material, look);
+        dress(ground, look);
         const mounds = createMounds(terrain.seed, moundMaterial(look));
         wetMaterial(wetness, mounds.mesh.material, soakedTints.ground, 0.42);
         scene.add(mounds.mesh);
@@ -125,7 +125,7 @@ function reading(map: DataTexture, { needles = float(0), grain = float(0.5) }: N
 
 type Reading = ReturnType<typeof reading>;
 
-function dress(material: NonNullable<LayerContext["ground"]>["material"], { prepare, light, mound, damp, tilt, cover, wash }: Reading): void
+function dress({ material, bank }: NonNullable<LayerContext["ground"]>, { prepare, light, mound, damp, tilt, cover, wash }: Reading): void
 {
     const base = material.colorNode;
     // The material works out its colour first, so its other channels find the reading ready.
@@ -134,7 +134,9 @@ function dress(material: NonNullable<LayerContext["ground"]>["material"], { prep
         // First, or what the two share would be worked out inside a branch of the reading.
         const bare = base.toVar();
         prepare();
-        return mix(mix(bare, cover, mound.mul(0.85)), wash, damp.mul(0.85)).mul(light);
+        // On a bank the margin is its own gravel, sand or peat, soaked.
+        const margin = bank ? mix(wash, bare.mul(0.6), bank) : wash;
+        return mix(mix(bare, cover, mound.mul(0.85)), margin, damp.mul(0.85)).mul(light);
     })();
     const normal = material.normalNode ?? transformNormalToView(normalWorld);
     material.normalNode = normal.add(cameraViewMatrix.mul(vec4(tilt.x, 0, tilt.y, 0)).xyz).normalize();

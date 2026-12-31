@@ -84,6 +84,8 @@ export interface Terrain
     road: { start: number; end: number };
     /** The places on the road where drives start, the default one first. None in the forest, where everything starts at the walk. */
     stations: readonly Station[];
+    /** The share of sand from a beach, `shore` metres from the water. Left out where the lakes keep their old banks. */
+    sand?: (x: number, z: number, shore: number) => number;
     /** Every lake, starting with `home`. */
     lakes: readonly Lake[];
     /** The lake at the end of the walk. */
@@ -223,6 +225,7 @@ export function createTerrain(seed: number, bed: BedProfile = "001", further: re
         level: roadHeight(50) - 4.5,
         seed: homeSeed,
         ford: true,
+        dressing: { beaches: 1 },
     }, seed, bed, relief);
 
     const fordZ = home.z + 47.25;

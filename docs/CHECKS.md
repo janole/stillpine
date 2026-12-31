@@ -66,7 +66,8 @@ For timings leave the first two off and fix the resolution with `?dpr=`.
 
 `?benchmark` ([live](https://janole.github.io/stillpine/?benchmark)) times the scripted walk on the device
 itself, without a console. It starts nothing until a button is pressed. Every case has the plain
-planting and ground (`plants:001,verge:001,ground:001,feet:off`), so results compare with older ones.
+planting, ground and bank (`plants:001,verge:001,ground:001,feet:off` and `water=gravel:off`), so results compare
+with older ones.
 
 1. Turn the phone the way you want to test it, switch Low Power Mode off and close other
    game tabs. Name the device, its system and the browser under **For the report**: Safari's user
@@ -239,6 +240,14 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   look at the far bank from the pose above, at a pine from
   `{ x: -12.2, z: -9.5, yaw: -0.927, pitch: -0.4 }` and at shore stones from
   `{ x: 153.5, z: -31, yaw: 1.57, pitch: -0.5 }`. The highlands don't change.
+- **Shores.** The default, `?water=gravel:shores`, lays gravel and cobbles on the forest's banks, dark peat in
+  sheltered and boggy bays and a few sandy beaches, which reeds and forest plants keep off; `gravel:off` is the
+  plain bank. `gravel` reloads the page. The highlands and the scanned ground keep the bank they have. On seed 1
+  look at the shore stones above, at the beaches from `{ x: 144, z: -2, yaw: 1.6, pitch: -0.35 }` at Hopealampi and
+  `{ x: -436.3, z: 416.4, yaw: -2.44, pitch: -0.3 }` at Kuikkajärvi, at the peat of Haukijärvi from
+  `{ x: -1431.6, z: 362, yaw: -1.2, pitch: -0.3 }` and at Suurselkä from
+  `{ x: 1269.9, z: 125.5, yaw: -0.47, pitch: -0.3 }` (beach) and
+  `{ x: 1278.1, z: 92.3, yaw: -2.4, pitch: -0.3 }` (peat among boulders).
 - **Roadside.** The default, `verge:bands`, plants the roadsides in clumps of
   ferns, shrubs, bracken, sedge, heather and moss, drawn up to 56 m off;
   `verge:001` is the forest's own planting up to the gravel, and `verge` does

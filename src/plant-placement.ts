@@ -203,6 +203,8 @@ export function placePlants(terrain: Terrain, tile: Tile, rule: PlantRule = natu
             if (road.edge < 0.1 || road.track > 0) {continue;}
             const shore = terrain.shore(x, z);
             if (shore < 0.8) {continue;}
+            const bare = smoothstep(0.15, 0.45, terrain.sand?.(x, z, shore) ?? 0);
+            if (bare === 1) {continue;}
             // Looked up only by the rules that ask.
             const site: PlantSite = {
                 x, z, road, shore,
@@ -211,7 +213,8 @@ export function placePlants(terrain: Terrain, tile: Tile, rule: PlantRule = natu
                 get trunk() { return barkDistance(trees, x, z); },
                 get spruce() { return barkDistance(spruces, x, z); },
             };
-            const { density, size, reach: stretch = 1 } = rule(kind, site);
+            const { density: wild, size, reach: stretch = 1 } = rule(kind, site);
+            const density = wild * (1 - bare);
             if (needed >= density || site.trunk < 0.06) {continue;}
             const y = height(x, z);
             const dx = (height(x + 0.15, z) - y) / 0.15;

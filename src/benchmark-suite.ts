@@ -54,13 +54,14 @@ export function estimateMinutes(count: number): number
     return Math.ceil(count * (loadingSeconds + warmUpSeconds + timedSeconds) / 60);
 }
 
-// The plain planting, so results stay comparable with those from before the fuller one was the default.
+// The plain planting, ground and bank, so results stay comparable with those from before the fuller one was the default.
 const planting = "plants:001,verge:001,ground:001,feet:off";
+const bank = "gravel:off";
 
 /** The address of a case. */
 export function caseSearch(id: CaseId): string
 {
-    return `?benchmark=${id}&seed=1&route&${cases[id].search}&fx=${planting}&idle=off`;
+    return `?benchmark=${id}&seed=1&route&${cases[id].search}&fx=${planting}&water=${bank}&idle=off`;
 }
 
 /** What a case asks for: its backend, and device pixels per CSS pixel. */

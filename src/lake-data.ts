@@ -48,6 +48,8 @@ export function bedDepths(lake: Lake, height: Terrain["height"])
 export function buildLake(terrain: Terrain, lake: Lake, { water, layers }: LakePlan)
 {
     const start = performance.now();
+    // Nothing roots in the sand that people walk and wade on.
+    const offSand = <T extends Point>(spots: T[]) => spots.filter(({ x, z }) => !terrain.sand || terrain.sand(x, z, terrain.shore(x, z)) < 0.3);
     const has = (layer: string) => layers.includes(layer);
     const height = has("ground") ? drawnHeight(terrain) : terrain.height;
     const sampler = createWaterSampler(terrain, has("lake") ? water : undefined, lake);
@@ -60,11 +62,12 @@ export function buildLake(terrain: Terrain, lake: Lake, { water, layers }: LakeP
     const pebbles = dressed && water.gravel === "pebbles" ? shorePebbles(terrain, sampler, height) : [];
     const obstacles = [...rocks, ...bed?.stones ?? []];
 
-    const reeds = has("reeds") && water.reeds && water.reeds !== "off" ? placeReeds(terrain, sampler, height, approach, obstacles) : [];
+    const reeds = has("reeds") && water.reeds && water.reeds !== "off" ? offSand(placeReeds(terrain, sampler, height, approach, obstacles)) : [];
     const planted = has("aquatic") && water.aquatic && water.aquatic !== "off";
     const sparse = water.aquatic === "sparse";
-    const roots = planted && (alpha || !has("lake")) ? rootedPlants(terrain, sampler, height, obstacles, sparse) : [];
+    const roots = planted && (alpha || !has("lake")) ? offSand(rootedPlants(terrain, sampler, height, obstacles, sparse)) : [];
     const rafts = planted && has("lake") ? lilyPads(sampler, approach, obstacles, sparse) : undefined;
+    const pads = rafts && offSand(rafts.pads);
     const foam = has("lake") && water.foam && water.foam !== "off";
     return {
         name: lake.name,
@@ -77,7 +80,7 @@ export function buildLake(terrain: Terrain, lake: Lake, { water, layers }: LakeP
         reeds: packReeds(reeds, lake),
         reedDensity: has("lake") && water.reflection !== "planar" ? reedDensity(lake, reeds) : undefined,
         stands: packStands(roots),
-        pads: rafts && { ...rafts, pixels: padPixels(rafts.centre, rafts.pads) },
+        pads: rafts && pads && { centre: rafts.centre, pads, pixels: padPixels(rafts.centre, pads) },
         bed: has("lake") && alpha && water.refraction !== "screen" ? bedDepths(lake, height) : undefined,
         /** Only the foam asks for these again while the lake is drawn. */
         foam: foam ? { rocks, fetch: sampler.fetch.map() } : undefined,

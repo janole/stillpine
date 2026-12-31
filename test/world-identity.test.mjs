@@ -22,7 +22,7 @@ import { buildTile } from "../src/world-tile.ts";
 // modules here, through a stand-in for `Worker` that clones every message as the browser does.
 
 // Nothing in this world is what `createTerrain` falls back to, so a field lost on the way shows.
-const world = { name: "forest", seed: 2, bed: "shelf", dense: true };
+const world = { name: "forest", seed: 2, bed: "shelf", dense: true, shores: true };
 const terrain = createWorld(world);
 const onRoad = stretchPoint(terrain, 20, 0);
 
@@ -108,10 +108,14 @@ test("the address decides the world, and a description survives a clone", () =>
 {
     const asked = (search, options = {}) => chooseWorld(readSettings(search), { options });
     assert.deepEqual(asked("?seed=2", { stretch: "dense" }), world);
-    assert.deepEqual(asked("?seed=2&off=lakebed", { stretch: "open" }), { ...world, bed: "001", dense: false });
+    assert.deepEqual(asked("?seed=2&off=lakebed", { stretch: "open" }), { ...world, bed: "001", dense: false, shores: false });
+    for (const [search, options] of [["?seed=2&water=gravel:material", {}], ["?seed=2&water=water:001", {}], ["?seed=2&world=highland", {}], ["?seed=2", { tiling: "stochastic" }]])
+    {
+        assert.equal(asked(search, options).shores, false, search);
+    }
     assert.deepEqual(structuredClone(world), world);
     assert.deepEqual(JSON.parse(JSON.stringify(terrain.world)), world);
-    const others = [world, { ...world, seed: 1 }, { ...world, bed: "001" }, { ...world, dense: false }];
+    const others = [world, { ...world, seed: 1 }, { ...world, bed: "001" }, { ...world, dense: false }, { ...world, shores: false }];
     assert.equal(new Set(others.map(worldKey)).size, others.length);
 });
 
@@ -119,7 +123,7 @@ test("a worker keeps its terrain and refuses another world", () =>
 {
     const terrainOf = keepWorld();
     assert.equal(terrainOf(world), terrainOf(structuredClone(world)));
-    assert.throws(() => terrainOf({ ...world, dense: false }), /holds forest\/2\/shelf\/dense, not forest\/2\/shelf\/plain/);
+    assert.throws(() => terrainOf({ ...world, dense: false }), /holds forest\/2\/shelf\/dense\/shores, not forest\/2\/shelf\/plain\/shores/);
 });
 
 test("the ground worker samples the page's ground", async () =>

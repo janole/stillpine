@@ -112,7 +112,7 @@ export const groundLayer: Layer = {
             buffer.setAttribute("surface", new BufferAttribute(grid.surface, 4));
             buffer.setAttribute("lane", new BufferAttribute(grid.lanes, 3));
             buffer.setAttribute("moisture", new BufferAttribute(grid.damp, 2));
-            buffer.setAttribute("exposure", new BufferAttribute(grid.exposure, 1));
+            buffer.setAttribute("exposure", new BufferAttribute(grid.exposure, 3));
             buffer.setIndex(new BufferAttribute(triangles.slice(), 1));
             buffer.setAttribute("normal", new BufferAttribute(grid.normals, 3));
             for (const [name, size] of fields) {empty(buffer, name, size);}

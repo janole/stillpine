@@ -231,7 +231,7 @@ export function groundTechniques(loaded: boolean, floatTargets = true): readonly
 }
 
 /** All presets stay procedural unless a scan treatment or an explicit preload is requested. */
-export function needsScans({ options }: FxChoice): boolean
+export function needsScans({ options }: Pick<FxChoice, "options">): boolean
 {
     return options.scans === "preload" || options.tiling === "plain" || options.tiling === "stochastic";
 }

@@ -165,7 +165,8 @@ dense north road is part of the trees and their colliders.
 - `src/noise.ts` - seeded PRNG, 2D gradient noise and a tiling noise image.
 - `src/world.ts` - which world this page shows, as plain data (seed, lakebed, stretch), and the one factory that builds its terrain on the page and in the workers. A worker refuses a second world. Runs in Node.
 - `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance, answered for the nearest lake. Its `wooded` says whether trees, deadwood, felling and the change log belong to the world.
-- `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, the openings in the trees towards it, how many reeds and stones its banks get, and the level the mist takes between them.
+- `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, the openings in the trees towards it, how many reeds and stones its banks get, how much peat and how many beaches, and the level the mist takes between them.
+- `src/beaches.ts` - where a lake's sandy beaches lie: the flattest open stretches of its bank near a road, the same for a seed. Plants, reeds and the ground's colour ask it for the sand at a place; heights and trees don't change.
 - `src/outer-ring.ts` - the country beyond the inner two kilometres: its roads as smooth curves, hills, bogs and clear-cuts.
 - `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and the nearest segment index, which takes any set of links.
 - `src/highland-road.ts` - the road through the highlands, the second world, which `?scene=mountains` and `?world=highland` open: five links end to end, the six places where a drive starts, and the room kept for water and a camp.
@@ -246,7 +247,7 @@ dense north road is part of the trees and their colliders.
 - `src/reeds.ts` - `?water=reeds:cards` keeps crossed cards within 20 m, `reeds:dense` within 48 m. Distant clumps use one silhouette. Both darken the sky reflection around beds. Defaults to `reeds:off`.
 - `src/lake-stones.ts` - shared shore and shelf batches in six worn shapes of granite, the default. `?water=stones:001` is the plain dark ellipsoid, with `stones:normals` and `stones:worn` between the two.
 - `src/granite-texture.ts` - the granite's drawn tile of crystals, relief and weathering, read from three sides at two scales, with lichen on what faces the sky.
-- `src/shore-gravel.ts` - height-blended grit, sand and pine litter with `?water=gravel:material` or embedded stones with `gravel:pebbles`.
+- `src/shore-gravel.ts` - the banks. The default, `?water=gravel:shores`, blends gravel, peat and sand by the shares each ground vertex carries, in the forest only. Also height-blended grit, sand and pine litter with `?water=gravel:material` or embedded stones with `gravel:pebbles`.
 - `src/lakebed.ts` - exposure and depth colour the sediment under the instanced rocks and logs with `?water=bed:shelf`.
 - `src/water.ts` - overcast water conditions and the wind and clarity controls in `?water=`.
 - `src/water-optics.ts` - `?water=shallows:alpha` samples the bed under the moving surface, filters skylight and blends Fresnel reflection over wet terrain. Add `,tint:clear` for clear water. Defaults are humic for alpha and opaque for the original lake.

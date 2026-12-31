@@ -1,3 +1,4 @@
+import type { Lake } from "./lakes.ts";
 import { drawnRadius, radiusAlong, shorelines } from "./lakes.ts";
 import { createNoise2, createRandom, smoothstep } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
@@ -60,7 +61,7 @@ export function placeLakebed(terrain: Terrain, trees: readonly TreeSpot[], heigh
 }
 
 /** Share the original shoreline erratics and their random sequence with plant placement. */
-export function shoreRocks({ roadAt }: Terrain, water: WaterSampler)
+export function shoreRocks({ roadAt }: Terrain, water: { lake: Lake; sample: (x: number, z: number) => { bed: number } })
 {
     const { lake } = water;
     const rocks = [];
