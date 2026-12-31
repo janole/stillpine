@@ -152,7 +152,7 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
             }),
             ...weather ? [choiceRow({ name: "light", title: "Light", options: [["sunny", "Sunny"], ["morning", "Misty morning"], ["overcast", "Overcast"], ["rainy", "Rainy"], ["changing", "Changing"]], get: () => settings.light, set: value => weather.setLight(value as DaylightName), picture: always }),
                 choiceRow({
-                    name: "precipitation", title: "Precipitation", options: [["off", "Off"], ["rain", "Rain"]],
+                    name: "precipitation", title: "Precipitation", options: [["off", "Off"], ["rain", "Rain"], ["snow", "Snow"]],
                     get: () => settings.precipitation.kind,
                     set: value => { setPrecipitation({ kind: value as PrecipitationKind }); },
                     picture: always,
@@ -168,7 +168,7 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
                 name: "puddles", title: "Puddles in rain",
                 get: page.puddles.shown,
                 set: page.setPuddles,
-                picture: () => settings.precipitation.kind !== "off",
+                picture: () => settings.precipitation.kind === "rain",
                 unavailable: () => page.puddles.available() ? undefined : "Not drawn at Low quality",
             }),
             lensRow("fov", "Field of view", page.lens),

@@ -199,6 +199,11 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   scene time and the place, so `?precipitation=rain:1&view=bend&t=8&pause`
   always shows the same ones. A frame paused at the wheel keeps the streaks of
   its speed; `?vehicle=offroad&drive&t=6&pause` opens with them.
+- **Snow.** `stillpine.setPrecipitation("snow", 0.3)` or `?precipitation=snow:0.3` lets it snow
+  instead, repeatable in the same way. It wets nothing and brings no puddles. Look at
+  `?precipitation=snow&view=bend&t=8&pause`: flakes stand out against the trunks and nearly vanish
+  before the sky. Going through rain, snow and `off` gives each picture back, pixel for pixel, once
+  the ground is dry again.
 - **Wet surfaces.** `stillpine.wetness()` says how wet the open ground is, from
   0 to 1, and `stillpine.setWetness(0.5)` (or `?wetness=0.5`) holds it there;
   without a level it follows the rain again. An address with rain opens soaked,

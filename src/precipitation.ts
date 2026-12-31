@@ -1,13 +1,13 @@
 // What falls from the sky and how hard, apart from the light, the season and the graphics quality.
-// The address (`?precipitation=rain:0.3`) and the menu choose it. Layers read it in `watch`: the rain
-// draws it, and whatever gets wet can follow the same number. Pure, for the Node tests.
+// The address (`?precipitation=rain:0.3`, `snow`) and the menu choose it. Layers read it in `watch`: the rain
+// and the snow draw it, and whatever gets wet can follow the same number. Pure, for the Node tests.
 
 /** What can fall. */
-export const precipitationKinds = ["off", "rain"] as const;
+export const precipitationKinds = ["off", "rain", "snow"] as const;
 
 export type PrecipitationKind = typeof precipitationKinds[number];
 
-/** A kind and its intensity: 0.05 is a sparse drizzle, 1 a steady downpour. The intensity outlasts `off`. */
+/** A kind and its intensity: 0.05 is a sparse drizzle or a few flakes, 1 a steady downpour or thick snow. The intensity outlasts `off`. */
 export interface Precipitation
 {
     kind: PrecipitationKind;
@@ -25,7 +25,7 @@ export function toIntensity(value: number): number
     return Math.round(100 * Math.min(intensityRange.max, Math.max(intensityRange.min, value))) / 100;
 }
 
-/** Reads `rain` or `rain:0.3`; anything unknown stays dry. */
+/** Reads `rain`, `snow` or `rain:0.3`; anything unknown stays dry. */
 export function readPrecipitation(value: string | null): Precipitation
 {
     const [name, amount] = (value ?? "").split(":");
@@ -49,6 +49,8 @@ export interface Weather
     current: () => Precipitation;
     /** How hard it rains here from 0 to 1; 0 while anything else or nothing falls. */
     rain: () => number;
+    /** How hard it snows here from 0 to 1; 0 while anything else or nothing falls. */
+    snow: () => number;
     /** The rain that keeps the ground wet: a gap between showers does not dry it. */
     soaking: () => number;
     /** Lets only a share of what was chosen fall here, from 0 to 1. */
@@ -64,12 +66,13 @@ export function createWeather(initial: Precipitation): Weather
     const watchers: ((precipitation: Precipitation) => void)[] = [];
     let current = { ...initial };
     let share = 1;
-    const falling = (part: number): number => current.kind === "rain" ? current.intensity * part : 0;
+    const falling = (kind: PrecipitationKind, part: number): number => current.kind === kind ? current.intensity * part : 0;
     const tell = (): void => { for (const apply of watchers) {apply({ ...current });} };
     return {
         current: () => ({ ...current }),
-        rain: () => falling(share),
-        soaking: () => falling(Math.max(share, betweenShowers)),
+        rain: () => falling("rain", share),
+        snow: () => falling("snow", share),
+        soaking: () => falling("rain", Math.max(share, betweenShowers)),
         vary: next =>
         {
             if (next === share) {return;}

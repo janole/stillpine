@@ -76,7 +76,7 @@ export function createQuality(board: Board, settings: Pick<ViewSettings, "puddle
     };
     const follow = (): void =>
     {
-        const raining = settings.precipitation.kind !== "off";
+        const raining = settings.precipitation.kind === "rain";
         // Without rain a link has said nothing against puddles, so they come with the next rain.
         if (!raining) {settings.puddles ??= true;}
         board.ask(puddles, raining && settings.puddles === true);

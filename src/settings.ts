@@ -39,7 +39,7 @@ import type { World } from "./world.ts";
 // menu has these three). `?vehicle=` names what to drive (driving.ts reads it);
 // without it the 4×4 stands beside the road, except at a named view or on the scripted walk.
 // `?light=sunny` swaps the overcast for a blue sky with heaped clouds, `morning` for a low sun and mist, `rainy` for a dark sky and thick haze,
-// and `changing` lets rain and low sun take turns from place to place (daylight.ts, weather-state.ts). `?precipitation=rain` lets it rain in any of them, `rain:0.3` more lightly (precipitation.ts), `?puddles=on` or `off` says whether that rain brings puddles (without it a rainy link has none, see `Settings.puddles`), `?wetness=0.7` holds the ground at a wetness instead of following the rain (wetness.ts), and `?shafts=off` leaves out the morning's beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
+// and `changing` lets rain and low sun take turns from place to place (daylight.ts, weather-state.ts). `?precipitation=rain` lets it rain in any of them, `rain:0.3` more lightly, and `snow` lets it snow (precipitation.ts), `?puddles=on` or `off` says whether that rain brings puddles (without it a rainy link has none, see `Settings.puddles`), `?wetness=0.7` holds the ground at a wetness instead of following the rain (wetness.ts), and `?shafts=off` leaves out the morning's beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
 // or `off` how much of it shows; the H key writes that one. `?hudmap=off` leaves its map out and
 // `?hudsize=90` scales it in percent. The menu (menu-settings.ts) changes all of these. Pure, for the Node tests.
 
@@ -216,8 +216,8 @@ export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, wal
     if (light !== "overcast") {query.set("light", light);}
     const falling = writePrecipitation(precipitation);
     if (falling) {query.set("precipitation", falling);}
-    // While it is dry, puddles with the next rain are the default.
-    if (puddles === false || puddles && falling) {query.set("puddles", puddles ? "on" : "off");}
+    // While no rain falls, puddles with the next rain are the default.
+    if (puddles === false || puddles && precipitation.kind === "rain") {query.set("puddles", puddles ? "on" : "off");}
     if (look !== defaultLook) {query.set("look", look);}
     if (hud !== "full") {query.set("hud", hud);}
     if (!hudMap) {query.set("hudmap", "off");}
@@ -249,7 +249,7 @@ export function viewSearch(search: string, { fov, chaseFov, cockpitFov, eye, wal
 function readPuddles(value: string | null, { kind }: Precipitation): boolean | undefined
 {
     if (value === "on" || value === "off") {return value === "on";}
-    return kind === "off" ? true : undefined;
+    return kind === "rain" ? undefined : true;
 }
 
 /** The ways to draw less, each left out while off. */

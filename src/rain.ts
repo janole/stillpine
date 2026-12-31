@@ -1,10 +1,10 @@
-import { attribute, float, Fn, fract, length, max, mix, positionGeometry, screenSize, smoothstep, step, uniform, varyingProperty, vec3, vec4 } from "three/tsl";
-import { BufferAttribute, Color, DoubleSide, Euler, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, Vector3 } from "three/webgpu";
+import { attribute, float, Fn, fract, length, max, mix, positionGeometry, screenSize, smoothstep, step, uniform, varyingProperty, vec3 } from "three/tsl";
+import { BufferAttribute, Color, DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, Vector3 } from "three/webgpu";
 
 import { airflow } from "./breeze.ts";
-import { wagon } from "./car.ts";
+import { dryCabin } from "./dry-cabin.ts";
 import type { Layer } from "./layer.ts";
-import { box, boxesPerCycle, cycle, dropCount, exposure, eyeMotion,mostDrops, rainDrops } from "./rain-motion.ts";
+import { box, boxesPerCycle, cycle, dropCount, exposure, eyeMotion, mostDrops, rainDrops } from "./rain-motion.ts";
 
 // Falling rain. A box of drops repeats through the world around the eye (rain-motion.ts), and each is
 // drawn as the streak it leaves on a short exposure, seen from the moving camera: nearly upright when
@@ -19,8 +19,6 @@ const near = { none: 0.6, full: 2 };
 const width = { fine: 0.0016, coarse: 0.0034 };
 const hairline = 0.9;
 const opacity = 0.43;
-/** The dry room in and under the 4×4, in its own frame: below the roof, from the raked windscreen's foot to the tailgate. */
-const cabin = { side: wagon.width / 2 - 0.04, roof: wagon.height / 2 + 0.03, front: -0.99, sill: 0.15, rake: 0.365, back: wagon.length / 2 };
 
 /** One quad per drop: x is the side of the streak, y runs from its tail to the drop. */
 function streaks(seed: number): InstancedBufferGeometry
@@ -47,8 +45,7 @@ export const rainLayer: Layer = {
         const light = uniform(new Color());
         /** The view's height at one metre. */
         const spread = uniform(1);
-        const toCabin = uniform(new Matrix4());
-        const sheltered = uniform(0);
+        const cabin = dryCabin();
 
         const drop = attribute("drop", "vec4");
         const size = drop.w.sub(boxesPerCycle.slow).div(boxesPerCycle.fast - boxesPerCycle.slow).clamp();
@@ -72,12 +69,7 @@ export const rainLayer: Layer = {
             const wide = mix(float(width.fine), float(width.coarse), size).toVar();
             const drawn = max(wide, pixel.mul(hairline)).toVar();
 
-            const inside = (end: typeof at) =>
-            {
-                const local = toCabin.mul(vec4(end.add(eye), 1)).xyz;
-                return step(local.x.abs(), cabin.side).mul(step(local.y, cabin.roof)).mul(step(max(local.y.sub(cabin.sill), 0).mul(cabin.rake).add(cabin.front), local.z)).mul(step(local.z, cabin.back));
-            };
-            const dry = max(inside(at), inside(tail)).mul(sheltered);
+            const dry = max(cabin.inside(at.add(eye)), cabin.inside(tail.add(eye)));
             const seen = smoothstep(near.none, near.full, length(at)).mul(smoothstep(near.none, near.full, length(tail)))
                 .mul(smoothstep(box.width * 0.3, box.width * 0.49, length(at.xz)).oneMinus())
                 .mul(smoothstep(box.height / 2 - 1.5, box.height / 2, at.y.sub(box.lift).abs()).oneMinus())
@@ -117,8 +109,6 @@ export const rainLayer: Layer = {
         });
 
         const motionOf = eyeMotion();
-        const pose = new Matrix4();
-        const turn = new Euler();
         return ({ eye: at, time, vehicle }) =>
         {
             const ahead = vehicle?.occupied ? vehicle.speed : 0;
@@ -130,8 +120,7 @@ export const rainLayer: Layer = {
             drift.value.set(air.drift.x % box.width, 0, air.drift.z % box.width);
             wind.value.set(air.velocity.x - velocity[0], -velocity[1], air.velocity.z - velocity[2]);
             phase.value = (time % cycle + cycle) % cycle / cycle;
-            sheltered.value = vehicle?.kind === "offroad" ? 1 : 0;
-            if (vehicle) {toCabin.value.copy(pose.makeRotationFromEuler(turn.set(vehicle.pitch, vehicle.yaw, vehicle.roll, "YXZ")).setPosition(vehicle.x, vehicle.y, vehicle.z)).invert();}
+            cabin.follow(vehicle);
         };
     },
 };
