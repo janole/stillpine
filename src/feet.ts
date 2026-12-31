@@ -7,6 +7,8 @@ import { cellCount, cellSize, createFeetMap, offsetSpan, slots, widest } from ".
 import type { LakeData } from "./lake-data.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createMounds } from "./mounds.ts";
+import { snowMaterial } from "./snow-cover.ts";
+import { forestSnow } from "./snow-ground.ts";
 import { soakedTints, wetMaterial } from "./wet-surfaces.ts";
 import { tileHeight } from "./world-tile.ts";
 
@@ -18,7 +20,7 @@ import { tileHeight } from "./world-tile.ts";
 export const feetLayer: Layer = {
     name: "feet",
     needsTrees: true,
-    add: ({ ground, terrain, scene, trees, tiles, lakes, fx, palette, scans, settings, wetness }) =>
+    add: ({ ground, terrain, scene, trees, tiles, lakes, fx, palette, scans, settings, wetness, snowCover }) =>
     {
         // The scanned ground leaves no room for another texture.
         if (!ground || scans || fx.option("feet") === "off") {return undefined;}
@@ -29,6 +31,7 @@ export const feetLayer: Layer = {
         dress(ground, look);
         const mounds = createMounds(terrain.seed, moundMaterial(look));
         wetMaterial(wetness, mounds.mesh.material, soakedTints.ground, 0.42);
+        snowMaterial(snowCover, mounds.mesh.material, forestSnow(snowCover.node, float(0.85)));
         scene.add(mounds.mesh);
 
         const plant = (spots: LayerContext["trees"], height: (x: number, z: number) => number) =>

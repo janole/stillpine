@@ -7,8 +7,9 @@ import type { Boulder } from "./dense-stretch.ts";
 import { boulderSizes } from "./dense-stretch.ts";
 import { pack } from "./instances.ts";
 import type { Layer, LayerContext } from "./layer.ts";
+import { bumps, noiseMap } from "./noise-map.ts";
 import { plantPool } from "./plant-pool.ts";
-import { bumps, noiseMap } from "./plants.ts";
+import { snowHold, snowLies, snowMaterial, snowPatches } from "./snow-cover.ts";
 import { soakedTints, wetMaterial } from "./wet-surfaces.ts";
 import { walkRocks } from "./world-tile.ts";
 
@@ -95,7 +96,7 @@ function laid(rocks: readonly Boulder[], height: LayerContext["terrain"]["height
     };
 }
 
-function rock({ palette, wetness, terrain }: LayerContext, eye: Node<"vec2">): MeshStandardNodeMaterial
+function rock({ palette, wetness, snowCover, terrain }: LayerContext, eye: Node<"vec2">): MeshStandardNodeMaterial
 {
     const grain = noiseMap(terrain.seed + 677);
     // Taken from the three sides by how squarely each faces the surface.
@@ -126,5 +127,6 @@ function rock({ palette, wetness, terrain }: LayerContext, eye: Node<"vec2">): M
     const wrapped = positionWorld.xz.add(normalWorld.xz.mul(positionWorld.y).mul(1.2));
     material.normalNode = transformNormalToView(normalWorld.add(bumps(grain, wrapped.mul(5.5)).mul(moss.mul(0.6).add(0.4))).normalize());
     wetMaterial(wetness, material, soakedTints.stone, 0.38, moss.oneMinus().mul(0.6).add(0.4));
+    snowMaterial(snowCover, material, snowLies(snowCover.node, snowHold(), snowPatches(0.3)));
     return material;
 }

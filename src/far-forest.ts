@@ -56,14 +56,22 @@ export function ridgeTops(seed: number): Float32Array
     return tops;
 }
 
-/** Puts the ridges in front of a sky's `light` along a unit direction. `near` and `far` are the colours of the nearest and the farthest. */
-export function farForest(seed: number, near: Rgb, far: Rgb): (direction: Node<"vec3">, light: Node<"vec3">) => Node<"vec3">
+/** The colour of distant forest with snow on its crowns, whose shaded sides still show. */
+export function frosted(colour: Rgb, snow: Node<"float">): Node<"vec3">
+{
+    return mix(vec3(...colour), vec3(0.4, 0.48, 0.56), snow.mul(0.45));
+}
+
+/** Puts the ridges in front of a sky's `light` along a unit direction. `near` and `far` are the colours of the nearest and the farthest, `snow` how much lies on them. */
+export function farForest(seed: number, near: Rgb, far: Rgb, snow: Node<"float">): (direction: Node<"vec3">, light: Node<"vec3">) => Node<"vec3">
 {
     const map = new DataTexture(Uint16Array.from(ridgeTops(seed), top => DataUtils.toHalfFloat(top)), headings, 1);
     map.type = HalfFloatType;
     map.wrapS = RepeatWrapping;
     map.magFilter = map.minFilter = LinearFilter;
     map.needsUpdate = true;
+    const nearest = frosted(near, snow);
+    const farthest = frosted(far, snow);
     return (direction, light) =>
     {
         const across = atan(direction.z, direction.x).div(2 * Math.PI).add(0.5).toVar();
@@ -81,8 +89,8 @@ export function farForest(seed: number, near: Rgb, far: Rgb): (direction: Node<"
             const hazy = smoothstep(0.07, 0, rise).mul(0.3).toVar();
             for (const [share, nearness] of [[covered.w, 0], [covered.z, 0.28], [covered.y, 0.6], [covered.x, 1]] as const)
             {
-                const stand = mix(vec3(...far), vec3(...near), nearness).mul(crowns.mul(0.16 * nearness).add(1));
-                colour.assign(mix(colour, mix(stand, vec3(...far), hazy), share));
+                const stand = mix(farthest, nearest, nearness).mul(crowns.mul(0.16 * nearness).add(1));
+                colour.assign(mix(colour, mix(stand, farthest, hazy), share));
             }
         });
         return colour;

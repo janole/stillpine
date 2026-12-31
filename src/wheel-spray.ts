@@ -50,6 +50,8 @@ export interface Moisture
 {
     /** How wet the open ground is, from 0 to 1. */
     level: number;
+    /** How much snow lies on it, from 0 to 1: none by default. */
+    snow?: number;
     /** Whether water stands on the road, and how full its resident hollows are. */
     pools: boolean;
     hollow: (x: number, z: number) => number;
@@ -57,7 +59,7 @@ export interface Moisture
 }
 
 /** Reads the ground under a wheel: the one place that decides what a surface throws. */
-export function footing(terrain: Terrain, x: number, z: number, { level, pools, hollow, shelter }: Moisture): Footing
+export function footing(terrain: Terrain, x: number, z: number, { level, snow = 0, pools, hollow, shelter }: Moisture): Footing
 {
     const { material, damp } = wheelSurface(terrain, x, z);
     const { loose, dust, holds } = surfaces[material === "water" || material === "mud" || material === "moss" ? material : "gravel"];
@@ -74,8 +76,8 @@ export function footing(terrain: Terrain, x: number, z: number, { level, pools, 
         pool = Math.max(smoothstep(0.75, 1, at.hollow), level > 0 ? standingAt(at, level) : 0);
     }
     return {
-        dust: dust * (1 - smoothstep(0.1, 0.42, moisture)),
-        grit: loose,
+        dust: dust * (1 - smoothstep(0.1, 0.42, moisture)) * (1 - snow),
+        grit: loose * (1 - snow),
         film: holds * smoothstep(0.28, 0.85, moisture),
         pool, ford, waterline,
         light: 1 - 0.45 * spot.shelter,

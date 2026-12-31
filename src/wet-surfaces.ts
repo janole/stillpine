@@ -9,33 +9,33 @@ import type { Wetness } from "./wetness.ts";
 // materials: the wet ones replace them, compiling once, when the first rain falls. After that they
 // stay, since a level of zero draws the dry surface. `?fx=wetness:off` puts the dry materials back.
 
-/** What layers read to get wet. */
-export interface WetSurfaces
+/** A level of the weather on every surface: how wet they are, or how much snow lies on them. */
+export interface SurfaceLevel
 {
     /** The level from 0 to 1 as drawn: 0 while the technique is off. */
     level: () => number;
     /** The same for shaders. */
     node: Node<"float">;
-    /** Calls `apply` now and whenever surfaces start or stop needing their wet materials. */
-    watch: (apply: (wet: boolean) => void) => void;
+    /** Calls `apply` now and whenever surfaces start or stop needing the materials for it. */
+    watch: (apply: (on: boolean) => void) => void;
     /** Takes the current level into the next frame. */
     update: () => void;
 }
 
-/** Follows a wetness behind the `wetness` technique. */
-export function wetSurfaces(wetness: Pick<Wetness, "level">, fx: Pick<Board, "option">): WetSurfaces
+/** Follows a level behind the technique that can switch it off. */
+export function surfaceLevel(source: Pick<Wetness, "level">, fx: Pick<Board, "option">, technique: "wetness" | "snowCover"): SurfaceLevel
 {
     const node = uniform(0);
-    const watchers: ((wet: boolean) => void)[] = [];
-    let wet = false;
+    const watchers: ((on: boolean) => void)[] = [];
+    let shown = false;
     const update = (): void =>
     {
-        const on = fx.option("wetness") === "on";
-        node.value = on ? wetness.level() : 0;
-        const next = on && (wet || node.value > 0);
-        if (next === wet) {return;}
-        wet = next;
-        for (const apply of watchers) {apply(wet);}
+        const on = fx.option(technique) === "on";
+        node.value = on ? source.level() : 0;
+        const next = on && (shown || node.value > 0);
+        if (next === shown) {return;}
+        shown = next;
+        for (const apply of watchers) {apply(shown);}
     };
     update();
     return {
@@ -45,7 +45,7 @@ export function wetSurfaces(wetness: Pick<Wetness, "level">, fx: Pick<Board, "op
         watch: apply =>
         {
             watchers.push(apply);
-            apply(wet);
+            apply(shown);
         },
     };
 }
@@ -76,7 +76,7 @@ export function smoothed(wet: Node<"float">, dry: Node<"float">, least: number):
 }
 
 /** Swaps a material between its dry nodes and their wet version. `exposure` is the share of the rain that reaches it. */
-export function wetMaterial({ node, watch }: WetSurfaces, material: MeshStandardNodeMaterial, tint: Rgb, least: number, exposure: Node<"float"> = float(1)): void
+export function wetMaterial({ node, watch }: SurfaceLevel, material: MeshStandardNodeMaterial, tint: Rgb, least: number, exposure: Node<"float"> = float(1)): void
 {
     const { colorNode, roughnessNode } = material;
     const wet = node.mul(exposure);

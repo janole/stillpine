@@ -86,8 +86,8 @@ function originalShape(normals: boolean)
     return geometry;
 }
 
-/** Draws the batches of any lake in shared shapes and materials, wetted below `depth` metres of water. */
-export function lakeStones(seed: number, water: WaterConditions, depth?: Node<"float">)
+/** Draws the batches of any lake in shared shapes and materials, wetted below `depth` metres of water. `dress` finishes each material. */
+export function lakeStones(seed: number, water: WaterConditions, depth?: Node<"float">, dress?: (material: MeshStandardNodeMaterial) => void)
 {
     const mode = water.stones;
     const shaped = shapedStones(water);
@@ -112,6 +112,7 @@ export function lakeStones(seed: number, water: WaterConditions, depth?: Node<"f
             made.colorNode = depth ? wetBed(dry, depth, water) : dry;
         }
         if (granite) {made.normalNode = transformNormalToView(granite.normal);}
+        dress?.(made);
         return made;
     };
     const materials = { shelf: material(true), shore: material(false) };

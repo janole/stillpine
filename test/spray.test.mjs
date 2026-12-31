@@ -55,6 +55,8 @@ test("dry gravel gives dust, a wet road water and dark grit, a pool a fan", () =
     const dusty = flow(rolling, footing(terrain, at.x, at.z, dry));
     assert.ok(dusty.dust > 0 && dusty.grit > 0);
     assert.equal(dusty.sheets, 0);
+    const covered = flow(rolling, footing(terrain, at.x, at.z, { ...dry, snow: 1 }));
+    assert.ok(covered.dust === 0 && covered.grit === 0, "snow keeps the gravel down");
     const soaked = [...road(0.8)].map(({ x, z }) => footing(terrain, x, z, wet));
     assert.ok(soaked.every(ground => ground.dust === 0 && ground.film > 0.5));
     // The water in the tracks is broken, not one long strip.

@@ -1,4 +1,4 @@
-import { uniform, vec3 } from "three/tsl";
+import { smoothstep, uniform, uv, vec3 } from "three/tsl";
 import type { BufferGeometry, Material } from "three/webgpu";
 import { Color, DoubleSide, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
@@ -14,6 +14,7 @@ import { discard, instanced } from "./instances.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom } from "./noise.ts";
 import { createNotched } from "./notched.ts";
+import { snowHold, snowLies, snowMaterial, snowPatches, upperSide } from "./snow-cover.ts";
 import { createSplinters } from "./splinters.ts";
 import type { Stock, TreeSpot } from "./tree-placement.ts";
 import { dimensions, stemBow, stumpShape, treeShape } from "./tree-shape.ts";
@@ -47,6 +48,8 @@ export const treesLayer: Layer = {
         const stands = new Set<ReturnType<typeof stand>>();
         const spare = new Map<BufferGeometry, InstancedMesh[]>();
         const cutWood = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.88 });
+        const settled = snowLies(context.snowCover.node, snowHold(), snowPatches(0.15));
+        snowMaterial(context.snowCover, cutWood, settled);
         const splinters = createSplinters(context.scene, cutWood, context.terrain.height);
         for (const kind of ["pine", "birch", ...context.terrain.dense ? ["spruce"] as const : []] as const)
         {
@@ -54,6 +57,7 @@ export const treesLayer: Layer = {
             const wood = new MeshStandardNodeMaterial({ map, bumpMap: map, bumpScale: { pine: 0.012, birch: 0.002, spruce: 0.006 }[kind], vertexColors: true, roughness: 0.94 });
             if (context.fx.option("feet") === "settled") {wood.colorNode = barkFoot(context.palette.swatch);}
             wetMaterial(context.wetness, wood, soakedTints[kind], 0.5, trunkExposure());
+            snowMaterial(context.snowCover, wood, settled);
             const foliage = crownLeaves(context, kind);
             for (const { variants, ...group } of kinds[kind])
             {
@@ -118,13 +122,15 @@ export const treesLayer: Layer = {
 type Leaves = ReturnType<typeof leafMaterial>;
 
 /** Keeps the crowns in the leaves of the lighting condition. Undress a crown before disposing it. */
-function crownLeaves({ conditions, palette }: LayerContext, kind: Stock["kind"])
+function crownLeaves({ conditions, palette, snowCover }: LayerContext, kind: Stock["kind"])
 {
     const spruce = kind === "spruce";
     const look = { map: spruce ? spruceTexture() : sprayTexture(kind === "birch"), vertexColors: true, side: DoubleSide, alphaTest: 0.32 };
     // Linear multipliers on the seeded sprays. Retain the lighter birch tips.
     const tint = { pine: new Color(0.52, 0.61, 1.39), birch: new Color(0.58, 0.62, 1.65), spruce: new Color(1.7, 1.45, 1.2) }[kind];
     const made = new Map<string, Leaves>();
+    // Snow loads the boughs from above, broken up by the twigs. Seen from below they stay dark.
+    const laden = snowLies(snowCover.node, smoothstep(-0.4, 0.5, upperSide()).mul(0.32).add(0.13), snowPatches(0.07, uv().mul(1.3))).mul(0.92);
     const lean = uniform(new Vector3());
     conditions.follow(({ daylight: { leaves, sun } }) => { lean.value.set(...sun.direction).multiplyScalar(leaves?.lean ?? 0); });
     const leavesFor = ({ name, daylight }: Condition): Leaves =>
@@ -133,6 +139,7 @@ function crownLeaves({ conditions, palette }: LayerContext, kind: Stock["kind"])
         if (known) {return known;}
         const leaves = leafMaterial(look, daylight.leaves && { ...daylight.leaves, lean: name === "changing" ? lean : vec3(...daylight.sun.direction).mul(daylight.leaves.lean) }, spruce);
         palette.tint(leaves.color, kind, new Color(), tint);
+        snowMaterial(snowCover, leaves, laden);
         made.set(name, leaves);
         return leaves;
     };

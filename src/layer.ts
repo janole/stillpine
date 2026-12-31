@@ -27,7 +27,7 @@ import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import type { GlassState } from "./wagon-glass.ts";
 import type { Pose } from "./walker.ts";
-import type { WetSurfaces } from "./wet-surfaces.ts";
+import type { SurfaceLevel } from "./wet-surfaces.ts";
 import type { WorldTerrain } from "./world.ts";
 
 // The one seam every feature enters the scene through. A feature module exports a `Layer`; main.ts
@@ -46,7 +46,7 @@ export interface GroundChannels
 export type GroundFinish = (base: GroundChannels, position?: Node<"vec3">) => GroundChannels & { positionNode: Node<"vec3"> };
 
 /** The treatments of the finished ground, in the order they apply. */
-export const groundFinishes = ["wetness", "puddles", "distance"] as const;
+export const groundFinishes = ["wetness", "puddles", "distance", "snow"] as const;
 
 /** What a layer is built from: the scene, the shared world data and the address settings. */
 export interface LayerContext
@@ -66,7 +66,9 @@ export interface LayerContext
     /** What falls from the sky and how hard, whatever the light. `weather.rain()` and `weather.snow()` are 0 while none falls. */
     weather: Weather;
     /** How wet the open ground is, whether or not it rains now. */
-    wetness: WetSurfaces;
+    wetness: SurfaceLevel;
+    /** How much snow lies on open ground, whether or not it snows now. */
+    snowCover: SurfaceLevel;
     sceneCopy: View["sceneCopy"];
     scans?: Scans["sets"];
     terrain: WorldTerrain;

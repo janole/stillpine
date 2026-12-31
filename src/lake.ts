@@ -18,6 +18,7 @@ import type { Mirror, SceneCopy } from "./renderer.ts";
 import { fineRipples, noiseWhere } from "./ripples.ts";
 import { bendWeight } from "./shoaling.ts";
 import type { Air } from "./sky.ts";
+import { shoreSnow } from "./snow-ground.ts";
 import { originalWaves, waveAmplitudes, waveModes, windHeading } from "./spectrum.ts";
 import type { Terrain } from "./terrain.ts";
 import type { WaterConditions } from "./water.ts";
@@ -30,7 +31,7 @@ import { opticalDepth, throughWater, wetBed } from "./water-optics.ts";
 /** Wind-ruffled sky reflection over dark water. One surface moves from lake to lake, so its shaders are built once. */
 export const lakeLayer: Layer = {
     name: "lake",
-    add: ({ scene, camera, terrain, settings, ground, addMirror, sceneCopy, reedCover, pads, conditions, fx, lakes, waterDepth, waterLevel, lakeShown }) =>
+    add: ({ scene, camera, terrain, settings, ground, addMirror, sceneCopy, reedCover, pads, conditions, fx, lakes, waterDepth, waterLevel, lakeShown, snowCover }) =>
     {
         const options = settings.water;
         const clock = uniform(0);
@@ -77,7 +78,7 @@ export const lakeLayer: Layer = {
         mesh.count = 0;
         mesh.onAfterRender = () => { unbuilt = false; };
         scene.add(mesh);
-        const stone = lakeStones(terrain.seed, options, transmission && waterDepth.any);
+        const stone = lakeStones(terrain.seed, options, transmission && waterDepth.any, shoreSnow(snowCover, waterDepth.any));
         const marker = settings.on.includes("float") ? new Mesh(new IcosahedronGeometry(0.06, 2),
             new MeshBasicNodeMaterial({ color: 0xff7518 })) : undefined;
         if (marker) {scene.add(marker);}

@@ -108,6 +108,8 @@ import type { Air } from "./sky.ts";
 import { blendedAir, plainAir } from "./sky.ts";
 import type { TeamState } from "./sled-team.ts";
 import { snowLayer } from "./snow.ts";
+import { createSnowDepth, toSnowDepth } from "./snow-depth.ts";
+import { snowGroundLayer } from "./snow-ground.ts";
 import { attachSound } from "./sound.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import { streamWorld } from "./stream.ts";
@@ -126,7 +128,7 @@ import { depthBelow } from "./water-optics.ts";
 import type { WeatherState } from "./weather-state.ts";
 import { driveWeather, weatherByPlace } from "./weather-state.ts";
 import { wetGroundLayer } from "./wet-ground.ts";
-import { wetSurfaces } from "./wet-surfaces.ts";
+import { surfaceLevel } from "./wet-surfaces.ts";
 import { createWetness, toWetness } from "./wetness.ts";
 import type { World } from "./world.ts";
 import { chooseWorld, createWorld } from "./world.ts";
@@ -306,6 +308,10 @@ interface CheckHandle
     wetness: () => number;
     /** Holds a wetness from 0 to 1, or follows the rain again without one. */
     setWetness: (level?: number) => void;
+    /** How much snow lies on open ground, from 0 to 1. */
+    snowCover: () => number;
+    /** Holds a level of lying snow from 0 to 1, or follows the weather again without one. */
+    setSnowCover: (level?: number) => void;
     /** The technique switchboard: the preset, and each technique's option and band edges. */
     fx: () => FxState;
     /** What the mixed plants draw now, near and farther off, and the time spent placing a tile of them; absent with `?off=plants`. */
@@ -346,7 +352,7 @@ interface CheckHandle
 }
 
 /** The scene's features, in the order they are built. */
-const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, feetLayer, tilingLayer, wetGroundLayer, puddlesLayer, vistaLayer, probesLayer, courseSignsLayer, raceTrailLayer, raceTeamLayer, axeLayer, rainLayer, snowLayer];
+const layers: readonly Layer[] = [lightLayer, groundLayer, floorLayer, plantsLayer, roadLayer, lakebedLayer, treesLayer, bouldersLayer, chipsLayer, reedsLayer, aquaticLayer, fishLayer, lakeLayer, feetLayer, tilingLayer, wetGroundLayer, puddlesLayer, vistaLayer, snowGroundLayer, probesLayer, courseSignsLayer, raceTrailLayer, raceTeamLayer, axeLayer, rainLayer, snowLayer];
 
 declare global
 {
@@ -485,6 +491,15 @@ try
     const cover: TileCover[] = [];
     const lakes: LakeLayer[] = [];
     const waterLevel = uniform(terrain.home.level);
+    const weather = createWeather(settings.precipitation);
+    // One level lies everywhere, so a clear spell in the changing light does not hold up the snow.
+    const falling = () =>
+    {
+        const { kind, intensity } = weather.current();
+        return { snow: kind === "snow" ? intensity : 0, rain: weather.rain() };
+    };
+    const snowDepth = createSnowDepth(falling(), settings.snowCover);
+    const snowCover = surfaceLevel(snowDepth, fx, "snowCover");
     // The sunny day and the changing light share one sky, so its clouds are painted once.
     let blueAir: Air | undefined;
     const blueSky = (daylight: Daylight): Air =>
@@ -492,7 +507,8 @@ try
         const { cumulus: clouds, haze: { forest } } = daylight;
         return blueAir ??= plainAir(daylight, {
             heaped: clouds && cumulus(clouds, daylight, terrain.seed, view.addScreenPass),
-            forest: terrain.wooded && forest ? farForest(terrain.seed, forest.near, forest.far) : undefined,
+            forest: terrain.wooded && forest ? farForest(terrain.seed, forest.near, forest.far, snowCover.node) : undefined,
+            snow: snowCover.node,
             open: openView,
         });
     };
@@ -508,12 +524,12 @@ try
         return mist ? mistyAir({ ...daylight, mist }, terrain, view.camera, settings.shafts, openView) : plainAir(daylight, { open: openView });
     };
     const conditions = createConditions(settings.light, makeAir);
-    const weather = createWeather(settings.precipitation);
     const changing = driveWeather(conditions, weather, weatherByPlace(terrain));
     changing.update(opening.x, opening.z, settings.time);
     const wetness = createWetness(weather.soaking(), settings.wetness);
-    const surfaces = wetSurfaces(wetness, fx);
-    const context: LayerContext = { cover, tiles, lakes, waterLevel, lakeShown: uniform(0), waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, release: view.release, conditions, weather, wetness: surfaces, sceneCopy: view.sceneCopy, terrain, views, course, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [], teamSteps: [] };
+    // Snow hides the wet ground, and gives the puddles back as it melts.
+    const surfaces = surfaceLevel({ level: () => wetness.level() * (1 - snowCover.level()) }, fx, "wetness");
+    const context: LayerContext = { cover, tiles, lakes, waterLevel, lakeShown: uniform(0), waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, release: view.release, conditions, weather, wetness: surfaces, snowCover, sceneCopy: view.sceneCopy, terrain, views, course, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [], teamSteps: [] };
     if (race && active.includes(raceTeamLayer))
     {
         const { createTeamDogs } = await import("./race-husky.ts");
@@ -716,10 +732,11 @@ try
         if (driving?.occupied()) {driving.right(road);}
         else
         {
-            // A fresh scene, unlike a rain that stops, is as wet as its weather keeps it.
+            // A fresh scene, unlike a rain that stops, is as wet and as white as its weather keeps it.
             const start = scene ? opening : startPose(terrain, settings.start);
             changing.update(start.x, start.z, clock);
             wetness.settle(weather.soaking());
+            snowDepth.settle(falling());
             free(start);
         }
     };
@@ -992,6 +1009,7 @@ try
         // The vehicle's place, so both of its cameras see the same weather.
         const here = vehicle?.occupied ? vehicle : { x, z };
         changing.update(here.x, here.z, clock);
+        snowCover.update();
         surfaces.update();
         for (const update of updates) {update(frame);}
         water.update(frame, step);
@@ -1128,6 +1146,12 @@ try
             wetness.hold(level === undefined ? undefined : toWetness(level));
             redraw();
         },
+        snowCover: snowCover.level,
+        setSnowCover: level =>
+        {
+            snowDepth.hold(level === undefined ? undefined : toSnowDepth(level));
+            redraw();
+        },
         fx: fx.state,
         edits: () => ({ version: placementVersion, changes: edits.list(), code: encodeEdits(terrain.seed, edits.list()), place, refused }),
         impacts: impacts?.state,
@@ -1241,6 +1265,7 @@ try
         {
             clock += step;
             wetness.advance(step, weather.soaking());
+            snowDepth.advance(step, falling());
         }
         if (mode === "race")
         {

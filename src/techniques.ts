@@ -170,6 +170,14 @@ export const techniques: readonly Technique[] = [
         live: true,
     },
     {
+        name: "snowCover",
+        label: "Lying snow",
+        options: ["off", "on"],
+        labels: { off: "never", on: "from snowfall" },
+        default: "on",
+        live: true,
+    },
+    {
         name: "spray",
         label: "Wheel spray",
         options: ["off", "on"],
