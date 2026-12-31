@@ -11,7 +11,7 @@ import { keepMuted, readMuted } from "./mute.ts";
 import type { Random } from "./noise.ts";
 import { createRandom } from "./noise.ts";
 import type { Terrain } from "./terrain.ts";
-import type { wagonSound } from "./wagon-sound.ts";
+import type { CabinWeather, wagonSound } from "./wagon-sound.ts";
 import type { Pose, Trunk } from "./walker.ts";
 
 // Original procedural audio. The first click unlocks sound, and a missing audio device
@@ -71,7 +71,8 @@ export function attachSound(terrain: Terrain, feel: GaitFeel, trunks?: readonly 
 
     return {
         update,
-        vehicle: (frame: DrivingFrame, paused: boolean) =>
+        /** The 4×4's own noises, and those of the weather on it. */
+        vehicle: (frame: DrivingFrame, paused: boolean, weather: CabinWeather = { rain: 0, wipers: 0 }) =>
         {
             if (!mix || !drive) {return;}
             const cabin = frame.occupied && frame.camera === "cockpit";
@@ -82,12 +83,12 @@ export function attachSound(terrain: Terrain, feel: GaitFeel, trunks?: readonly 
             }
             try
             {
-                drive(frame.running && !paused && !away && !muted && mix.context.state === "running" ? frame : undefined);
+                drive(frame.running && !paused && !away && !muted && mix.context.state === "running" ? frame : undefined, weather);
             }
             catch
             {
                 // A failed source must leave both the driver and the forest running.
-                drive(undefined);
+                drive(undefined, weather);
                 drive = undefined;
             }
         },

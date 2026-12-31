@@ -25,6 +25,7 @@ import type { Pawfall } from "./snow-spray.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
+import type { GlassState } from "./wagon-glass.ts";
 import type { Pose } from "./walker.ts";
 import type { WetSurfaces } from "./wet-surfaces.ts";
 import type { WorldTerrain } from "./world.ts";
@@ -111,6 +112,8 @@ export interface LayerContext
     plants?: () => { near: number; far: number; deadwood: number; tiles: number; waiting: number; buildMs: number };
     /** The pieces in the air that the wheels threw and all those thrown since the last reset, for the checks. */
     spray?: () => { flecks: number; clouds: number; thrown: number };
+    /** The drops on the 4×4's windscreen, left and right window, how many of them run, and the wipers, for the sound and the checks. */
+    glass?: () => GlassState;
     /** Where the coarse landscape of a long view is, and how often it moved, for the checks. */
     vista?: () => { steps: number; jumps: number; failed: boolean; middle?: { x: number; z: number } };
     /** Called at every physics step while driving. Add to it while the layers are built. */

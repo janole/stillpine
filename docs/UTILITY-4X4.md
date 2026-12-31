@@ -151,6 +151,12 @@ The closer view crops the lower dials. Set
 them. Zooming in to 30° frames the
 road above the dash. The glass reflects the sky from outside only.
 
+In rain, drops gather on the windscreen and the front side windows. The
+wipers start by themselves: now and then in drizzle, steadily in rain, fast in a
+downpour. They park when the rain stops, and the rest dries off. Parked, the
+drops run down; with speed the air pushes them up and outwards. **R** clears the
+glass. Compare with `&precipitation=rain:0.2` and `rain:1`.
+
 The cabin is lit through its windows. When it is built, rays from each part
 find how much of the windscreen and the side windows it sees past the seats,
 dash and visors, so recesses and the footwell come out dark. The light from each window
