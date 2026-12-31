@@ -144,7 +144,8 @@ to the road, with the bend ahead to the right.
 Speed, gear, revs and the map are on the HUD, as in the chase view
 (add `&on=hud` to this link). The two dials behind the wheel dress the
 cabin: marks and live needles without figures, revs left and speed right. The steering wheel
-makes three turns lock to lock, following the interpolated front hub.
+follows the interpolated front hub, 150° each way at full lock. A real one turns
+further, but would spin at the speed the keys steer.
 The closer view crops the lower dials. Set
 **Field of view** to 75° in the seat or add `&cockpitFov=75` to see all of
 them. Zooming in to 30° frames the

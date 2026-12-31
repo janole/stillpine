@@ -16,6 +16,9 @@ const { vinyl, darkVinyl, rubber, leather, plastic, lining, carpet, painted, ste
 const driver = wagon.eye[0];
 const dials = new Vector3(driver, 0.194, -0.692);
 const columnTilt = -0.46;
+// How far the steering wheel turns each way. A real wagon's goes round one and a half times, but the
+// keys steer faster than hands could, and at that gearing a short tap would spin it.
+const wheelLock = 150 * Math.PI / 180;
 const screenTilt = 0.35;
 const up = new Vector3(0, 1, 0);
 const back = new Vector3(0, 0, 1);
@@ -250,8 +253,8 @@ export function wagonCockpit(light: ReflectedLight)
         interior,
         update: (state: DrivingFrame) =>
         {
-            // Three turns lock to lock. Jolt's right turn is negative about Y.
-            wheel.rotation.z = (state.wheels[0]?.steer ?? 0) * 3 * Math.PI / wagon.lock;
+            // Jolt's right turn is negative about Y.
+            wheel.rotation.z = (state.wheels[0]?.steer ?? 0) * wheelLock / wagon.lock;
             update(state);
         },
     };
