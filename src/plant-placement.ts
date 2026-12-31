@@ -104,11 +104,24 @@ export function fernShade({ spruce, shore }: Pick<PlantSite, "spruce" | "shore">
     return Math.max(smoothstep(3.6, 1.2, spruce), smoothstep(45, 12, shore));
 }
 
+/** The noise behind the largest patches, by its salt and the metres its features measure. The ground is coloured by the same (ground-cover.ts). */
+export const patchNoise = {
+    bracken: { salt: 1423, size: 15 },
+    heather: { salt: 1427, size: 6 },
+    lingonberry: { salt: 1429, size: 4.5 },
+} as const;
+
 /** The forest's own planting: each kind in patches where it finds its moisture and light. */
 export function naturalPlanting(terrain: Terrain): PlantRule
 {
     const noise = (salt: number): Noise2 => createNoise2(terrain.seed + salt);
-    const [ferns, brackens, heathers, berries, ragged] = [noise(1409), noise(1423), noise(1427), noise(1429), noise(1433)];
+    const patches = (kind: keyof typeof patchNoise): Noise2 =>
+    {
+        const { salt, size } = patchNoise[kind];
+        const field = noise(salt);
+        return (x, z) => field(x / size, z / size);
+    };
+    const [ferns, brackens, heathers, berries, ragged] = [noise(1409), patches("bracken"), patches("heather"), patches("lingonberry"), noise(1433)];
     return (kind, site) =>
     {
         // Left to the floor's own bilberry and grass.
@@ -131,19 +144,19 @@ export function naturalPlanting(terrain: Terrain): PlantRule
             }
             case "bracken":
             {
-                const patch = smoothstep(0.06, 0.4, brackens(x / 15, z / 15) + 0.2 * edge);
+                const patch = smoothstep(0.06, 0.4, brackens(x, z) + 0.2 * edge);
                 return { density: 1.25 * patch * (0.3 + 0.7 * light) * smoothstep(0, 0.4, moisture) * (1 - bog) * verge * bank, size: 0.7 + 0.35 * patch };
             }
             case "heather":
             {
                 const dry = Math.max(smoothstep(0.8, 0.35, moisture), 0.7 * bog);
-                const patch = smoothstep(0.02, 0.36, heathers(x / 6, z / 6) + 0.3 * edge);
+                const patch = smoothstep(0.02, 0.36, heathers(x, z) + 0.3 * edge);
                 return { density: 3.4 * dry * patch * smoothstep(0.25, 0.85, light) * verge * bank, size: 0.72 + 0.4 * patch };
             }
             case "lingonberry":
             {
                 const dry = smoothstep(1, 0.5, moisture);
-                const patch = smoothstep(-0.1, 0.24, berries(x / 4.5, z / 4.5) + 0.3 * edge);
+                const patch = smoothstep(-0.1, 0.24, berries(x, z) + 0.3 * edge);
                 return { density: 6.5 * dry * patch * (0.45 + 0.55 * smoothstep(0, 0.5, light)) * verge * bank, size: 0.8 + 0.35 * patch };
             }
             default:

@@ -30,6 +30,15 @@ export const techniques: readonly Technique[] = [
         live: true,
     },
     {
+        name: "ground",
+        label: "Forest ground",
+        options: ["001", "patches"],
+        labels: { "001": "soft noise", patches: "moss, berries, heather, needles" },
+        default: "patches",
+        // The road and the lakes dress the same material after it.
+        live: false,
+    },
+    {
         name: "undergrowth",
         label: "Undergrowth",
         options: ["off", "procedural"],
