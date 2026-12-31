@@ -9,6 +9,7 @@ import type { Layer, LayerContext } from "./layer.ts";
 import { createNoise2 } from "./noise.ts";
 import { windFetch } from "./shoaling.ts";
 import { bankOf, dressBank, dressShores } from "./shore-gravel.ts";
+import { shoreSnow } from "./snow-ground.ts";
 import { wetBed } from "./water-optics.ts";
 import type { WorldTerrain } from "./world.ts";
 import { bankCover } from "./world-tile.ts";
@@ -18,7 +19,7 @@ import { bankCover } from "./world-tile.ts";
 /** Dress the bank and shelf with sediment, erratics and fallen timber. */
 export const lakebedLayer: Layer = {
     name: "lakebed",
-    add: ({ settings, terrain, ground, lakes, waterDepth, conditions }) =>
+    add: ({ settings, terrain, ground, lakes, waterDepth, conditions, snowCover }) =>
     {
         const shelf = settings.water.bed === "shelf";
         const gravel = bankOf(terrain, settings.water);
@@ -39,10 +40,12 @@ export const lakebedLayer: Layer = {
             else {dressBank(ground, waterDepth.ground, tile);}
         }
         const wet = settings.water.shallows === "alpha" && !settings.off.includes("lake");
-        const stone = lakeStones(terrain.seed, settings.water, wet ? waterDepth.any : undefined);
+        const snowy = shoreSnow(snowCover, waterDepth.any);
+        const stone = lakeStones(terrain.seed, settings.water, wet ? waterDepth.any : undefined, snowy);
         const limb = new CylinderGeometry(0.62, 1, 1, 8);
         const wood = new MeshStandardNodeMaterial({ color: 0x493326, roughness: 1 });
         if (wet) {wood.colorNode = wetBed(color(wood.color).rgb, waterDepth.any, settings.water);}
+        snowy(wood);
         lakes.push(function* ({ data })
         {
             for (const batch of [...data.pebbles, ...data.stones]) {yield stone(batch);}

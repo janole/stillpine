@@ -6,6 +6,7 @@ import { countryPaint } from "./country-paint.ts";
 import type { Ridge } from "./highland-ridges.ts";
 import { highlandRidges } from "./highland-ridges.ts";
 import type { LayerContext } from "./layer.ts";
+import { snowColour, snowLies, snowMaterial } from "./snow-cover.ts";
 
 // The mountains around the highlands. They keep their places in the world, so their bearing, their
 // parallax and their reflection are right without a word about the camera.
@@ -19,9 +20,9 @@ import type { LayerContext } from "./layer.ts";
 // before it is finer than a pixel. Heath climbs the foothills and gives way to scree, then rock.
 
 /** Both fronts, with fewer slopes or all of them. */
-export function mountains(seed: number, palette: LayerContext["palette"])
+export function mountains(seed: number, palette: LayerContext["palette"], snowCover: LayerContext["snowCover"])
 {
-    const material = rock(palette);
+    const material = rock(palette, snowCover);
     const group = new Group();
     const built = new Map<boolean, Group>();
     const build = (detailed: boolean) =>
@@ -69,7 +70,7 @@ function front(ridge: Ridge, material: MeshStandardNodeMaterial, order: number):
     return mesh;
 }
 
-function rock(palette: LayerContext["palette"]): MeshStandardNodeMaterial
+function rock(palette: LayerContext["palette"], snowCover: LayerContext["snowCover"]): MeshStandardNodeMaterial
 {
     const material = new MeshStandardNodeMaterial({ roughness: 0.96 });
     material.depthFunc = AlwaysDepth;
@@ -144,5 +145,8 @@ function rock(palette: LayerContext["palette"]): MeshStandardNodeMaterial
     const hold = smoothstep(0.5, 0.88, normal.y).mul(0.85).add(shelter.mul(0.4)).sub(grain.mul(0.18));
     const snow = smoothstep(0.36, 0.66, cold.mul(0.85).add(hold.mul(0.55)).sub(0.28)).mul(smoothstep(0, 0.12, cold));
     material.colorNode = mix(land, color(0xb4c1d1), snow);
+    // Fresh snow reaches the foothills, as white as on the land before them.
+    const fresh = snowLies(snowCover.node, smoothstep(0.5, 0.85, normal.y), patches.mul(0.4).add(grain.mul(0.3)).add(0.45));
+    snowMaterial(snowCover, material, fresh, mix(snowColour, color(0xb4c1d1), smoothstep(150, 800, height)));
     return material;
 }

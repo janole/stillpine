@@ -13,6 +13,7 @@ import { floorStoneSolids } from "./forest-solids.ts";
 import { drawNeedles, forestCover } from "./ground-cover.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom, smoothstep as fade } from "./noise.ts";
+import { snowHold, snowLies, snowMaterial, snowPatches } from "./snow-cover.ts";
 import { soakedTints, wetMaterial } from "./wet-surfaces.ts";
 import { span as tileSpan, walkRocks, walkShade } from "./world-tile.ts";
 
@@ -22,7 +23,7 @@ import { span as tileSpan, walkRocks, walkShade } from "./world-tile.ts";
 /** Moss and duff on the terrain, with instanced undergrowth and fallen litter. */
 export const floorLayer: Layer = {
     name: "floor",
-    add: ({ scene, terrain, trees, ground, solids, fx, palette, cover, edits, wetness, scans }) =>
+    add: ({ scene, terrain, trees, ground, solids, fx, palette, cover, edits, wetness, snowCover, scans }) =>
     {
         if (!ground) {return undefined;}
         const patches = placeFloor(terrain, trees, ground.meshHeight, walkRocks(terrain).flatMap(boulderCircles));
@@ -51,6 +52,9 @@ export const floorLayer: Layer = {
             if (kind === "grass" || kind === "bilberry") {palette.tint(material.color, kind, terrain.wooded ? new Color() : tint, tint);}
             else {palette.watch(duff => duff ? material.color.copy(tint) : material.color.setScalar(1));}
             wetMaterial(wetness, material, soakedTints[wetTints[kind]], 0.5);
+            // Blades stand in the snow and carry little of it.
+            const buried = smoothstep(0.09, 0.02, positionGeometry.y).mul(0.75).add(0.35);
+            snowMaterial(snowCover, material, snowLies(snowCover.node, kind === "grass" || kind === "bilberry" ? buried : snowHold(), snowPatches(0.1)));
             const shape = floorShape(kind, terrain.seed + 426);
             if (kind === "grass" || kind === "bilberry")
             {

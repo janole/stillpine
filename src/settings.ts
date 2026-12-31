@@ -13,6 +13,7 @@ import { readPrecipitation, writePrecipitation } from "./precipitation.ts";
 import { searchText } from "./query.ts";
 import type { RouteDirection, ViewName } from "./route.ts";
 import { isViewName, viewsIn } from "./route.ts";
+import { readSnowDepth } from "./snow-depth.ts";
 import { eyeHeight } from "./walker.ts";
 import type { WaterConditions } from "./water.ts";
 import { readWater, waterSearch } from "./water.ts";
@@ -39,7 +40,7 @@ import type { World } from "./world.ts";
 // menu has these three). `?vehicle=` names what to drive (driving.ts reads it);
 // without it the 4×4 stands beside the road, except at a named view or on the scripted walk.
 // `?light=sunny` swaps the overcast for a blue sky with heaped clouds, `morning` for a low sun and mist, `rainy` for a dark sky and thick haze,
-// and `changing` lets rain and low sun take turns from place to place (daylight.ts, weather-state.ts). `?precipitation=rain` lets it rain in any of them, `rain:0.3` more lightly, and `snow` lets it snow (precipitation.ts), `?puddles=on` or `off` says whether that rain brings puddles (without it a rainy link has none, see `Settings.puddles`), `?wetness=0.7` holds the ground at a wetness instead of following the rain (wetness.ts), and `?shafts=off` leaves out the morning's beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
+// and `changing` lets rain and low sun take turns from place to place (daylight.ts, weather-state.ts). `?precipitation=rain` lets it rain in any of them, `rain:0.3` more lightly, and `snow` lets it snow (precipitation.ts), `?puddles=on` or `off` says whether that rain brings puddles (without it a rainy link has none, see `Settings.puddles`), `?wetness=0.7` holds the ground at a wetness instead of following the rain (wetness.ts), `?snowcover=1` the snow on it (snow-depth.ts), and `?shafts=off` leaves out the morning's beams. `?look=rally` or `hologram` changes how the HUD looks (looks.ts) and `?hud=minimal`
 // or `off` how much of it shows; the H key writes that one. `?hudmap=off` leaves its map out and
 // `?hudsize=90` scales it in percent. The menu (menu-settings.ts) changes all of these. Pure, for the Node tests.
 
@@ -113,6 +114,8 @@ export interface Settings
     puddles: boolean | undefined;
     /** A level the ground's wetness is held at; undefined follows the rain. */
     wetness: number | undefined;
+    /** A level the lying snow is held at; undefined follows the weather. */
+    snowCover: number | undefined;
     /** Whether beams of sunlight show in the mist. */
     shafts: boolean;
     /** How the HUD looks and how much of it shows. */
@@ -176,6 +179,7 @@ export function readSettings(search: string): Settings
         precipitation,
         puddles: readPuddles(query.get("puddles"), precipitation),
         wetness: readWetness(query.get("wetness")),
+        snowCover: readSnowDepth(query.get("snowcover")),
         shafts: query.get("shafts") !== "off",
         look: readLook(query.get("look")),
         hud: readMode(query.get("hud")),

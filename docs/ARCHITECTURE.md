@@ -166,6 +166,7 @@ dense north road is part of the trees and their colliders.
 ## World
 
 - `src/noise.ts` - seeded PRNG, 2D gradient noise and a tiling noise image.
+- `src/noise-map.ts` - that image as a texture with mipmaps, and the tilt it gives a surface.
 - `src/world.ts` - which world this page shows, as plain data (seed, lakebed, stretch), and the one factory that builds its terrain on the page and in the workers. A worker refuses a second world. Runs in Node.
 - `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance, answered for the nearest lake. Its `wooded` says whether trees, deadwood, felling and the change log belong to the world.
 - `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, the openings in the trees towards it, how many reeds and stones its banks get, how much peat and how many beaches, and the level the mist takes between them.
@@ -225,7 +226,7 @@ dense north road is part of the trees and their colliders.
 - `src/puddles.ts` - muddy gravel, breeze ripples and live sky, screen-space or nearest-pool planar reflections.
 - `src/wetness.ts` - pure: how wet the open ground is, apart from the rain that soaks it. `?wetness=` holds a level.
 - `src/shelter.ts` - pure: how much rain the crowns keep off any point, the same on both sides of a tile seam.
-- `src/wet-surfaces.ts` - what other layers read, `context.wetness`: the level, and `wetMaterial`, which darkens and smooths a material. Dry nodes stay in place until the ground first gets wet. `?fx=wetness:off` keeps them.
+- `src/wet-surfaces.ts` - `surfaceLevel`, a level of the weather that other layers read as `context.wetness` and `context.snowCover`, and `wetMaterial`, which darkens and smooths a material. Dry nodes stay in place until the ground first gets wet. `?fx=wetness:off` keeps them.
 - `src/wet-ground.ts` - the ground's own wet look, for the walk and streamed tiles.
 - `src/standing-water.ts` - where water stands in the wheel tracks at a wetness, and the rings of drops in it.
 - `src/standing-spots.ts` - the same water and wetness for one point off the GPU, so tyres splash in the strips that are drawn. Keep its numbers in step with `standing-water.ts` and `wet-ground.ts`.
@@ -280,6 +281,9 @@ dense north road is part of the trees and their colliders.
 - `src/rain.ts` - the rain layer: one streak per drop, as a short exposure from the moving camera would show it, and none inside or under the 4×4. `?off=rain` leaves it out.
 - `src/snow-motion.ts` - pure: where the flakes sit in their repeating box, their sizes, how fast each falls, how closely it follows the breeze and how often it flutters.
 - `src/snow.ts` - the snow layer: one soft tuft per flake, carried by the breeze and its eddies, drawn out at speed and lit as a white thing under the sky. `?off=snow` leaves it out.
+- `src/snow-depth.ts` - pure: how much snow lies on open ground, from what falls. It builds up, stays and melts in rain. `?snowcover=` holds a level.
+- `src/snow-cover.ts` - how lying snow changes a surface: `snowLies` turns level, slope and patches into coverage and `snowMaterial` lays it over a material's finished colour. It has no thickness. Every surface that snow can lie on uses these. `?fx=snowCover:off` keeps the bare materials.
+- `src/snow-ground.ts` - lying snow on the shared ground, the last of its treatments, thinner under crowns and bare at the water's edge, and on the stones of a shore. `?off=snowcover` leaves the ground out.
 - `src/dry-cabin.ts` - the room in and under the 4×4 that rain and snow keep out of.
 - `src/wheel-spray.ts` - what the tyres throw up, at each physics step: the one lookup from ground to dust, grit and water, the rates, and two rings of at most 8,192 flecks and 512 clouds. Pure, for the tests.
 - `src/spray-ring.ts` - pure: the ring that holds what is thrown up, by the tyres or on the race's snow, each piece written once.

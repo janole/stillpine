@@ -4,7 +4,8 @@ import { Color, DataTexture, IcosahedronGeometry, InstancedMesh, LinearFilter, L
 import { roadStoneSolids } from "./forest-solids.ts";
 import { gravelPixels, placeStones, stoneRotation } from "./gravel.ts";
 import type { Layer } from "./layer.ts";
-import type { WetSurfaces } from "./wet-surfaces.ts";
+import { snowHold, snowLies, snowMaterial, snowPatches } from "./snow-cover.ts";
+import type { SurfaceLevel } from "./wet-surfaces.ts";
 import { soakedTints, wetMaterial } from "./wet-surfaces.ts";
 
 // Dress the terrain itself so tyre wear and wetness follow the depressions under the walker.
@@ -12,7 +13,7 @@ import { soakedTints, wetMaterial } from "./wet-surfaces.ts";
 /** Gravel, wheel tracks and loose stones on the shared ground. */
 export const roadLayer: Layer = {
     name: "road",
-    add: ({ scene, terrain, ground, solids, conditions, edits, wetness }) =>
+    add: ({ scene, terrain, ground, solids, conditions, edits, wetness, snowCover }) =>
     {
         if (!ground) {return undefined;}
         const surface = attribute("surface", "vec4");
@@ -51,7 +52,7 @@ export const roadLayer: Layer = {
         conditions.follow(({ daylight }) => { sky.value.setRGB(...daylight.sky.horizon); });
         ground.material.emissiveNode = sky.rgb.mul(grazing).mul(wet.pow(2)).mul(0.13);
         const stones = placeStones(terrain, ground.meshHeight);
-        const batch = stoneMesh(stones, map, wetness);
+        const batch = stoneMesh(stones, map, wetness, snowCover);
         const lay = () => { batch.lay(stones.filter(({ id }) => !edits.of(id))); };
         lay();
         scene.add(batch.mesh);
@@ -75,13 +76,14 @@ function gravelMap(seed: number): DataTexture
     return map;
 }
 
-function stoneMesh(stones: ReturnType<typeof placeStones>, map: DataTexture, wetness: WetSurfaces)
+function stoneMesh(stones: ReturnType<typeof placeStones>, map: DataTexture, wetness: SurfaceLevel, snowCover: SurfaceLevel)
 {
     const material = new MeshStandardNodeMaterial({ roughness: 0.83, flatShading: true });
     const mineral = texture(map, positionWorld.xz.mul(2.4));
     const contact = smoothstep(0.1, 0.64, positionGeometry.y).mul(0.64).add(0.36);
     material.colorNode = mix(color(0x897664), color(0x807e7b), mineral.a).mul(contact).mul(mineral.r.mul(0.6).add(0.72));
     wetMaterial(wetness, material, soakedTints.stone, 0.4);
+    snowMaterial(snowCover, material, snowLies(snowCover.node, snowHold(), snowPatches(0.12).add(0.2)));
     const mesh = new InstancedMesh(new IcosahedronGeometry(1), material, stones.length);
     const transform = new Object3D();
     const tint = new Color();

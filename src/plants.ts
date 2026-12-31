@@ -1,6 +1,6 @@
-import { attribute, mix, normalWorld, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, transformNormalToView, uniform, uv, vec3 } from "three/tsl";
+import { attribute, mix, normalWorld, normalWorldGeometry, positionGeometry, positionLocal, positionWorld, sin, smoothstep, texture, transformNormalToView, uniform, uv, vec3 } from "three/tsl";
 import type { Node } from "three/webgpu";
-import { Color, DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, MeshStandardNodeMaterial, RepeatWrapping, Vector2 } from "three/webgpu";
+import { Color, DoubleSide, MeshStandardNodeMaterial, Vector2 } from "three/webgpu";
 
 import { breeze } from "./breeze.ts";
 import type { Deadwood } from "./deadwood.ts";
@@ -8,7 +8,7 @@ import { deadwoodSolids, deadwoodVariants } from "./deadwood.ts";
 import { createFlattening } from "./flattening.ts";
 import { pack } from "./instances.ts";
 import type { Layer, LayerContext } from "./layer.ts";
-import { tiledNoise } from "./noise.ts";
+import { bumps, noiseMap } from "./noise-map.ts";
 import { clumpId, plantBeds } from "./plant-beds.ts";
 import type { PlantKind } from "./plant-placement.ts";
 import { farReach, packPlants, placePlants, plantKinds, plantReach, plantVariants } from "./plant-placement.ts";
@@ -16,6 +16,7 @@ import { plantPool } from "./plant-pool.ts";
 import { deadwoodShape, plantShape } from "./plant-shape.ts";
 import { plantSheet } from "./plant-textures.ts";
 import { plantingOf } from "./roadside-planting.ts";
+import { snowHold, snowLies, snowMaterial, snowPatches } from "./snow-cover.ts";
 import { barkTexture } from "./tree-textures.ts";
 import { soakedTints, wetMaterial } from "./wet-surfaces.ts";
 import { walkDeadwood } from "./world-tile.ts";
@@ -217,7 +218,7 @@ function laid(group: readonly Deadwood[])
     };
 }
 
-function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, share }: { clock: Node<"float">; eye: Node<"vec2">; share: Node<"float"> })
+function materials({ palette, wetness, snowCover, terrain }: LayerContext, { clock, eye, share }: { clock: Node<"float">; eye: Node<"vec2">; share: Node<"float"> })
 {
     const root = attribute("root", "vec4");
     const shrunk = (limit: Node<"float">) => mix(root.xyz, positionLocal, smoothstep(limit.mul(0.68), limit, root.xz.sub(eye).length()).oneMinus());
@@ -227,6 +228,14 @@ function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, sh
     const sway = (strength: number) => vec3(0.18, 0, 0.07).mul(positionGeometry.y.clamp(0, 0.7).pow(2).mul(wave).mul(strength));
     const upward = (lean: number) => transformNormalToView(normalWorld.add(vec3(0, lean, 0)).normalize());
 
+    // Level leaves and cushions are covered, upright stalks only at their foot.
+    const settle = (material: MeshStandardNodeMaterial, carried: number) =>
+    {
+        const level = normalWorldGeometry.y.abs().mul(0.7).add(0.3).mul(carried);
+        const buried = smoothstep(0.12, 0.02, positionWorld.y.sub(root.y));
+        snowMaterial(snowCover, material, snowLies(snowCover.node, mix(level, 1, buried), snowPatches(0.12)));
+    };
+
     const leafy = (kind: "fern" | "bracken" | "heather", stiffness: number) =>
     {
         const material = new MeshStandardNodeMaterial({ map: plantSheet(kind), vertexColors: true, side: DoubleSide, alphaTest: 0.36, roughness: 0.92 });
@@ -235,6 +244,7 @@ function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, sh
         material.normalNode = upward(0.8);
         // Heather's scales are too fine to shine as one.
         wetMaterial(wetness, material, soakedTints.undergrowth, kind === "heather" ? 0.72 : 0.5);
+        settle(material, 0.75);
         return material;
     };
     const lingonberry = new MeshStandardNodeMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.55 });
@@ -242,17 +252,20 @@ function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, sh
     lingonberry.positionNode = shrunk(root.w.mul(share));
     lingonberry.normalNode = upward(0.4);
     wetMaterial(wetness, lingonberry, soakedTints.undergrowth, 0.3);
+    settle(lingonberry, 0.9);
 
     const shrub = new MeshStandardNodeMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.8 });
     palette.tint(shrub.color, "bilberry", terrain.wooded ? white : tundra.shrub, terrain.wooded ? browned.shrub : tundra.shrub);
     shrub.positionNode = shrunk(root.w.mul(share)).add(sway(0.5));
     shrub.normalNode = upward(0.6);
     wetMaterial(wetness, shrub, soakedTints.undergrowth, 0.4);
+    settle(shrub, 0.7);
     const sedge = new MeshStandardNodeMaterial({ vertexColors: true, side: DoubleSide, roughness: 0.94 });
     palette.tint(sedge.color, "grass", terrain.wooded ? white : tundra.sedge, terrain.wooded ? browned.sedge : tundra.sedge);
     sedge.positionNode = shrunk(root.w.mul(share)).add(sway(1));
     sedge.normalNode = upward(0.8);
     wetMaterial(wetness, sedge, soakedTints.undergrowth, 0.5);
+    settle(sedge, 0.5);
 
     const grain = noiseMap(terrain.seed + 611);
     // Open country has pale lichen for cushions.
@@ -267,6 +280,7 @@ function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, sh
     moss.positionNode = shrunk(root.w.mul(share));
     moss.normalNode = transformNormalToView(normalWorld.add(bumps(grain, wrapped.mul(9)).mul(1.1)).normalize());
     wetMaterial(wetness, moss, soakedTints.ground, 0.6);
+    settle(moss, 1);
 
     const dead = new MeshStandardNodeMaterial({ roughness: 0.95 });
     const bare = attribute("bare", "float");
@@ -279,6 +293,7 @@ function materials({ palette, wetness, terrain }: LayerContext, { clock, eye, sh
     dead.positionNode = shrunk(root.w);
     dead.normalNode = transformNormalToView(normalWorld.add(bumps(grain, wrapped.mul(5)).mul(0.8)).normalize());
     wetMaterial(wetness, dead, soakedTints.pine, 0.45);
+    snowMaterial(snowCover, dead, snowLies(snowCover.node, snowHold(), snowPatches(0.2)));
 
     const kinds: Record<PlantKind, MeshStandardNodeMaterial> = { fern: leafy("fern", 0.75), bracken: leafy("bracken", 0.6), heather: leafy("heather", 0.6), lingonberry, moss, shrub, sedge };
     return { kinds, dead };
@@ -300,23 +315,3 @@ const tundra = {
     shrub: new Color(2.3, 0.62, 0.5),
     sedge: new Color(1.08, 0.6, 0.85),
 };
-
-/** How a height map tilts the ground, for a normal in world space. */
-export function bumps(map: DataTexture, at: Node<"vec2">)
-{
-    const here = texture(map, at).r;
-    return vec3(here.sub(texture(map, at.add(vec3(0.012, 0, 0).xy)).r), 0, here.sub(texture(map, at.add(vec3(0, 0.012, 0).xy)).r)).mul(4);
-}
-
-/** Grey noise that repeats without a seam. */
-export function noiseMap(seed: number): DataTexture
-{
-    const size = 256;
-    const map = new DataTexture(tiledNoise(seed, size), size, size);
-    map.wrapS = map.wrapT = RepeatWrapping;
-    map.magFilter = LinearFilter;
-    map.minFilter = LinearMipmapLinearFilter;
-    map.generateMipmaps = true;
-    map.needsUpdate = true;
-    return map;
-}

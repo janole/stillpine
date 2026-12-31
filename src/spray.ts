@@ -57,7 +57,7 @@ export function createSprayLayer(kind: VehicleKind): Layer
         name: "spray",
         add: context =>
         {
-            const { scene, camera, conditions, terrain, fx, settings, ground, wetness, vehicleSteps } = context;
+            const { scene, camera, conditions, terrain, fx, settings, ground, wetness, snowCover, vehicleSteps } = context;
             const spray = createWheelSpray(settings.seed, terrain, vehicles[kind]);
             const on = (): boolean => fx.option("spray") === "on";
             const sheltered = shelterAround(terrain);
@@ -72,7 +72,7 @@ export function createSprayLayer(kind: VehicleKind): Layer
             {
                 if (!on()) {return;}
                 spray.follow(run, seconds);
-                const moisture: Moisture = { level: wetness.level(), pools: fx.option("puddles") !== "off", hollow, shelter: sheltered };
+                const moisture: Moisture = { level: wetness.level(), snow: snowCover.level(), pools: fx.option("puddles") !== "off", hollow, shelter: sheltered };
                 spray.step(read(), seconds, stepSeconds, moisture);
             };
             vehicleSteps.push(throwSpray);

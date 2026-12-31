@@ -203,7 +203,15 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   instead, repeatable in the same way. It wets nothing and brings no puddles. Look at
   `?precipitation=snow&view=bend&t=8&pause`: flakes stand out against the trunks and nearly vanish
   before the sky. Going through rain, snow and `off` gives each picture back, pixel for pixel, once
-  the ground is dry again.
+  the ground is dry again and `setFx("snowCover:off")` hides the snow that stays.
+- **Lying snow.** `stillpine.snowCover()` says how much lies on open ground, from 0 to 1, and
+  `stillpine.setSnowCover(0.5)` (or `?snowcover=0.5`) holds it there, also while paused; without a
+  level it follows the weather again. An address with snow opens covered, `setPrecipitation` builds it
+  up in 80 seconds to six minutes, `off` leaves it, rain melts it, and R skips to what the
+  chosen weather leads to. `stillpine.setFx("snowCover:off")` gives the bare picture, pixel for pixel.
+  Look at `?snowcover=1&pause`, `0.6` and `0.35` at `bend`, `grove` and `shore`, in every light, and at
+  `?world=highland&start=highland-road&t=8&pause&snowcover=0.6`, where near and far ground meet.
+  Trunks and open water stay clear, and the far shore's reflection turns white with it.
 - **Wet surfaces.** `stillpine.wetness()` says how wet the open ground is, from
   0 to 1, and `stillpine.setWetness(0.5)` (or `?wetness=0.5`) holds it there;
   without a level it follows the rain again. An address with rain opens soaked,

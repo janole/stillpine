@@ -37,7 +37,7 @@ export const lightLayer: Layer = {
 
 function illuminate(context: LayerContext, { daylight, air }: Condition)
 {
-    const { scene, setLook, fx } = context;
+    const { scene, setLook, fx, snowCover } = context;
     scene.backgroundNode = air.skyColour(positionWorldDirection);
     const { colour, amount } = air.surfaceHaze();
     scene.fogNode = fog(colour, amount);
@@ -59,13 +59,21 @@ function illuminate(context: LayerContext, { daylight, air }: Condition)
         next.enter();
         sun = next;
     };
+    /** Lying snow throws the sky's light back up under the boughs. */
+    const bounce = (): void =>
+    {
+        const { ground, sky: above } = now.fill;
+        const white = 0.6 * snowCover.level();
+        const lit = (channel: 0 | 1 | 2): number => ground[channel] + (0.8 * above[channel] - ground[channel]) * white;
+        sky.groundColor.setRGB(lit(0), lit(1), lit(2));
+    };
     const adjust = (next: Daylight): void =>
     {
         now = next;
         const { fill, exposure, cleared = 1, blue = false } = next;
         setLook({ toneMapping: NeutralToneMapping, exposure });
         sky.color.setRGB(...fill.sky);
-        sky.groundColor.setRGB(...fill.ground);
+        bounce();
         sky.intensity = fill.intensity;
         sun?.adjust(next);
         air.clear?.(cleared, blue);
@@ -86,6 +94,7 @@ function illuminate(context: LayerContext, { daylight, air }: Condition)
         },
         update: ({ eye, time }: LayerFrame) =>
         {
+            bounce();
             sun?.follow(eye);
             air.update?.(time, eye);
         },

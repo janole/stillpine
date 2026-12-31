@@ -1,4 +1,4 @@
-import { attribute, cameraPosition, float, max, mix, normalWorld, positionLocal, positionWorld, reflect, smoothstep, transformNormalToView, uniform, vec3 } from "three/tsl";
+import { attribute, cameraPosition, float, max, mix, normalWorld, normalWorldGeometry, positionLocal, positionWorld, reflect, smoothstep, transformNormalToView, uniform, vec3 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Mesh, MeshStandardNodeMaterial, Vector2 } from "three/webgpu";
 
@@ -8,6 +8,7 @@ import { gridReach, outerCountry } from "./distance-grid.ts";
 import { ridgeFoot } from "./highland-ridges.ts";
 import type { GroundFinish, Layer, LayerContext } from "./layer.ts";
 import { mountains } from "./mountains.ts";
+import { snowLies, snowMaterial, snowPatches } from "./snow-cover.ts";
 import { vistaFeed } from "./vista-feed.ts";
 import { horizon } from "./world-tile.ts";
 
@@ -56,7 +57,7 @@ export const vistaLayer: Layer = {
         const off = positionWorld.xz.sub(middle).abs();
         beyond.maskNode = off.x.max(off.y).greaterThan(gridReach - 64);
         const outer = new Mesh(gridGeometry(rim.positions.length / 3, rim.indices, rim), beyond);
-        const peaks = mountains(terrain.seed, context.palette);
+        const peaks = mountains(terrain.seed, context.palette, context.snowCover);
         fx.watch("mountains", () => { peaks.show(fx.option("mountains") !== "simple"); });
         peaks.show(fx.option("mountains") !== "simple");
         scene.add(grid, outer, peaks.group);
@@ -98,7 +99,7 @@ function handOver(away: Node<"float">, paint: Paint): GroundFinish
     };
 }
 
-function coarseGround({ conditions, lakeShown }: LayerContext, away: Node<"float">, paint: Paint): () => MeshStandardNodeMaterial
+function coarseGround({ conditions, lakeShown, snowCover }: LayerContext, away: Node<"float">, paint: Paint): () => MeshStandardNodeMaterial
 {
     const country = attribute<"vec3">("country", "vec3");
     const shore = country.y;
@@ -123,13 +124,20 @@ function coarseGround({ conditions, lakeShown }: LayerContext, away: Node<"float
     const fresnel = ray.y.clamp().oneMinus().pow(5).mul(0.98).add(0.02);
     const water = mix(vec3(0.012, 0.018, 0.02), reflected, fresnel);
     const still = wet.mul(lakeShown.oneMinus());
-    return () => Object.assign(new MeshStandardNodeMaterial({ roughness: 1 }), {
-        positionNode: positionLocal.sub(vec3(0, near.add(bed).sub(apart), 0)),
-        colorNode: paint(country.x, shore, normalWorld.y).mul(still.oneMinus()),
-        // Its own light, since the water's is all reflected.
-        emissiveNode: water.mul(still),
-        roughnessNode: countryRoughness,
-    });
+    // As on the detailed ground, whose shelter and stones are too small to tell from here.
+    const settled = snowLies(snowCover.node, smoothstep(0.55, 0.88, normalWorldGeometry.y), snowPatches(4)).mul(smoothstep(0.25, 1.1, shore));
+    return () =>
+    {
+        const material = Object.assign(new MeshStandardNodeMaterial({ roughness: 1 }), {
+            positionNode: positionLocal.sub(vec3(0, near.add(bed).sub(apart), 0)),
+            colorNode: paint(country.x, shore, normalWorld.y).mul(still.oneMinus()),
+            // Its own light, since the water's is all reflected.
+            emissiveNode: water.mul(still),
+            roughnessNode: countryRoughness,
+        });
+        snowMaterial(snowCover, material, settled);
+        return material;
+    };
 }
 
 function channels({ positions, normals, surface }: Pick<GridSamples, "positions" | "normals" | "surface">)

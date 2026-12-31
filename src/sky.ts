@@ -2,6 +2,7 @@ import { cameraPosition, color, dot, exp, float, Fn, If, max, mix, mx_fractal_no
 import type { Node } from "three/webgpu";
 
 import type { Daylight } from "./daylight.ts";
+import { frosted } from "./far-forest.ts";
 import { horizon } from "./world-tile.ts";
 
 // The air: the sky and the haze that fades the world into it, shared by every layer that draws
@@ -35,6 +36,8 @@ export interface Backdrop
     forest?: (direction: Node<"vec3">, light: Node<"vec3">) => Node<"vec3">;
     /** Whether the land goes on to the mountains. Then nothing fades into the sky at the edge of the detailed ground. */
     open?: boolean;
+    /** How much snow lies on that forest. */
+    snow?: Node<"float">;
 }
 
 // Metres of height over which the haze of open country thins to a third, so peaks stand out above it.
@@ -52,7 +55,7 @@ export function openHaze({ haze }: Daylight): Node<"float">
 }
 
 /** The air of a condition without mist. */
-export function plainAir(daylight: Daylight, { heaped, forest, open = false }: Backdrop = {}): Air
+export function plainAir(daylight: Daylight, { heaped, forest, open = false, snow = float(0) }: Backdrop = {}): Air
 {
     const sun = vec3(...daylight.sun.direction);
     const { sky } = daylight;
@@ -108,7 +111,7 @@ export function plainAir(daylight: Daylight, { heaped, forest, open = false }: B
             const edge = smoothstep(horizon - 8, horizon, distance);
             const colour = Fn(() =>
             {
-                const seen = vec3(...silhouette.near).toVar();
+                const seen = frosted(silhouette.near, snow).toVar();
                 If(edge.greaterThan(0), () => { seen.assign(mix(seen, skyColour(toSurface.normalize()), edge)); });
                 return seen;
             })();
