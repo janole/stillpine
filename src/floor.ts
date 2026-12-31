@@ -10,6 +10,7 @@ import type { Patch } from "./floor-placement.ts";
 import { moistureField, placeFloor } from "./floor-placement.ts";
 import { floorShape } from "./floor-shape.ts";
 import { floorStoneSolids } from "./forest-solids.ts";
+import { drawNeedles, forestCover } from "./ground-cover.ts";
 import type { Layer, LayerContext } from "./layer.ts";
 import { createRandom, smoothstep as fade } from "./noise.ts";
 import { soakedTints, wetMaterial } from "./wet-surfaces.ts";
@@ -21,13 +22,14 @@ import { span as tileSpan, walkRocks } from "./world-tile.ts";
 /** Moss and duff on the terrain, with instanced undergrowth and fallen litter. */
 export const floorLayer: Layer = {
     name: "floor",
-    add: ({ scene, terrain, trees, ground, solids, fx, palette, cover, edits, wetness }) =>
+    add: ({ scene, terrain, trees, ground, solids, fx, palette, cover, edits, wetness, scans }) =>
     {
         if (!ground) {return undefined;}
         const patches = placeFloor(terrain, trees, ground.meshHeight, walkRocks(terrain).flatMap(boulderCircles));
         const remain = (spots: readonly Patch[]) => spots.filter(({ id }) => !edits.of(id));
         const contact = contactMap(remain(patches));
-        moss(ground, terrain, contact.map, palette);
+        // The scans bring a cover of their own and leave no room for another texture.
+        moss(ground, terrain, contact.map, palette, !scans && fx.option("ground") === "patches");
         solids.push(...floorStoneSolids(patches));
         const clock = uniform(0);
         const foliage = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.94, side: DoubleSide });
@@ -203,7 +205,7 @@ function populate(mesh: InstancedMesh, spots: Patch[], x: number, z: number, rea
     if (mesh.instanceColor) {mesh.instanceColor.needsUpdate = true;}
 }
 
-function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext["terrain"], contact: DataTexture, { watch, swatch }: LayerContext["palette"])
+function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext["terrain"], contact: DataTexture, { watch, swatch }: LayerContext["palette"], patches: boolean)
 {
     const { material, geometry } = ground;
     const moisture = moistureField(terrain);
@@ -215,13 +217,23 @@ function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext
         damp[i] = moisture(positions.getX(i), positions.getZ(i), surface.getW(i));
     }
     geometry.setAttribute("moisture", new Float32BufferAttribute(damp, 1));
-    const map = duff(terrain.seed);
     const xz = positionWorld.xz;
+    const wet = attribute("moisture", "float");
+    const land = smoothstep(0.6, 3, attribute("surface", "vec4").w);
+    const shade = texture(contact, xz.sub(vec2(contactX, contactZ)).div(contactSpan).add(0.5)).r;
+    if (terrain.wooded && patches)
+    {
+        const { colour, normal, needles } = forestCover(terrain.seed, wet, land, swatch);
+        ground.needles = needles;
+        material.normalNode = transformNormalToView(normal);
+        material.colorNode = mix(material.colorNode, colour.mul(shade), land);
+        return;
+    }
+    const map = duff(terrain.seed);
     const fine = texture(map, xz.mul(0.56));
     const coarse = texture(map, xz.yx.mul(0.113));
     const cushion = texture(map, xz.mul(0.031));
     const tuft = coarse.r.sub(0.5).add(cushion.r.sub(0.5)).add(fine.r.sub(0.5));
-    const wet = attribute("moisture", "float");
     // Reserve green cushions for the dampest pockets in the duff.
     const threshold = uniform(0);
     watch(active => { threshold.value = active ? 0.57 : 0; });
@@ -229,7 +241,6 @@ function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext
     const humus = mix(swatch("litter", 0x453526, 0x40342c), swatch("litter", 0x665136, 0x796043), coarse.g);
     const green = mix(swatch("moss", 0x43532b, 0x303b2b), swatch("moss", 0x74783b, 0x505638), cushion.b);
     const floor = mix(humus, green, cover).mul(tuft.mul(0.76).add(0.94).max(0.28));
-    const land = smoothstep(0.6, 3, attribute("surface", "vec4").w);
     const slope = fine.gb.add(coarse.bg).sub(1).mul(land).mul(0.39);
     material.normalNode = transformNormalToView(normalWorld.add(vec3(slope.x, 0, slope.y)).normalize());
     if (!terrain.wooded)
@@ -238,7 +249,6 @@ function moss(ground: NonNullable<LayerContext["ground"]>, terrain: LayerContext
         return;
     }
     ground.needles = fine.a;
-    const shade = texture(contact, xz.sub(vec2(contactX, contactZ)).div(contactSpan).add(0.5)).r;
     const needles = fine.a.mul(coarse.g.add(0.35)).mul(cover.mul(-0.55).add(1));
     const litter = mix(floor, swatch("litter", 0xaa7441), needles).mul(shade);
     const peat = swatch("litter", 0x33261a).mul(coarse.g.add(0.65));
@@ -275,20 +285,7 @@ function duff(seed: number)
         pixels[i + 1] = random() * 255;
         pixels[i + 2] = random() * 255;
     }
-    for (let i = 0; i < 1450; i++)
-    {
-        const x = random() * size;
-        const y = random() * size;
-        const angle = random() * Math.PI * 2;
-        const length = 7 + random() * 15;
-        const tone = 105 + random() * 145;
-        for (let j = 0; j < length; j += 0.5)
-        {
-            const u = Math.floor(x + j * Math.cos(angle) + size) % size;
-            const v = Math.floor(y + j * Math.sin(angle) + size) % size;
-            pixels[4 * (u + v * size) + 3] = tone;
-        }
-    }
+    drawNeedles(pixels, size, random);
     const map = new DataTexture(pixels, size, size);
     map.wrapS = map.wrapT = RepeatWrapping;
     return filtered(map);

@@ -66,7 +66,7 @@ For timings leave the first two off and fix the resolution with `?dpr=`.
 
 `?benchmark` ([live](https://janole.github.io/stillpine/?benchmark)) times the scripted walk on the device
 itself, without a console. It starts nothing until a button is pressed. Every case has the plain
-planting (`plants:001,verge:001`), so results compare with older ones.
+planting and ground (`plants:001,verge:001,ground:001`), so results compare with older ones.
 
 1. Turn the phone the way you want to test it, switch Low Power Mode off and close other
    game tabs. Name the device, its system and the browser under **For the report**: Safari's user
@@ -220,6 +220,13 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   `stillpine.plants()` counts what is drawn near and farther off, the tiles held
   and `waiting`, and the worker's `buildMs` for the last tile. Wait for `waiting`
   to be 0 after a jump. `&band=plants:far24` brings every plant's limit in.
+- **Forest ground.** The default, `ground:patches`, colours the ground in patches of moss,
+  lingonberry, heather, bracken and needles, with relief; `?fx=ground:001` is the soft noise
+  before it and reloads the page. On seed 1 look across the lake with
+  `stillpine.place({ x: 53.7, z: -37.08, yaw: -1.5, pitch: 0.06 })` in every light, and at the
+  bare ground with `?off=plants&fx=undergrowth:off` from
+  `{ x: -14, z: -9, yaw: 1.2, pitch: -0.5 }`. The highlands and pages with
+  the scanned ground don't change.
 - **Roadside.** The default, `verge:bands`, plants the roadsides in clumps of
   ferns, shrubs, bracken, sedge, heather and moss, drawn up to 56 m off;
   `verge:001` is the forest's own planting up to the gravel, and `verge` does
