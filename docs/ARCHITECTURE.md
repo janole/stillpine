@@ -151,7 +151,7 @@ module needs to know about scenes. A scene picked on the first screen starts in 
 already loaded; from the menu it is a new page load under the scene's picture, because the
 dense north road is part of the trees and their colliders.
 
-- `src/scenes.ts` - the scenes, their groups, and the short and full address.
+- `src/scenes.ts` - the scenes, those without a card whose links still work, their groups, and the short and full address.
 - `src/scene-cards.ts` - the cards in rows, with arrow keys, pointer and wheel. Knows nothing about what a scene is made of.
 - `src/first-screen.ts` - the cards on opening the page, with the menu's Settings, Controls and Credits.
 - `src/scene-panel.ts` - the same cards in the pause menu.
@@ -166,7 +166,7 @@ dense north road is part of the trees and their colliders.
 - `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, the openings in the trees towards it, how many reeds and stones its banks get, and the level the mist takes between them.
 - `src/outer-ring.ts` - the country beyond the inner two kilometres: its roads as smooth curves, hills, bogs and clear-cuts.
 - `src/roads.ts` - the gravel network, per-link width and condition, the links as laid out, and the nearest segment index, which takes any set of links.
-- `src/highland-road.ts` - the road through the highlands, the second world, which `?world=highland` opens: five links end to end, the six places where a drive starts, and the room kept for water and a camp.
+- `src/highland-road.ts` - the road through the highlands, the second world, which `?scene=mountains` and `?world=highland` open: five links end to end, the six places where a drive starts, and the room kept for water and a camp.
 - `src/highland-terrain.ts` - the grade of the highland road, the slopes between its bends and the open bank of its first lake. Gravel spills unevenly over the road's graded edge. It has no trees.
 - `src/tundra.ts` - what covers open country, as one number from the lie of the land: scoured ridge, heath or grassy hollow. The ground's colour, the plants and the rocks all follow it.
 - `src/tundra-rocks.ts` - the highlands' granite: ledges and broken blocks on the ridges, single boulders elsewhere, in the shapes of the dense stretch. Each rock belongs to the tile its middle lies in, and none lies near the gravel, a start, or the room kept for the ford, the basin and the camp.

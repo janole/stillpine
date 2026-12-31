@@ -136,8 +136,9 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
 
 ## Feature hooks
 
-- **Scenes.** `?scene=rain-drive` (`rain-and-sun`, `forest`, `misty-morning`,
-  `lake`, `summer-lake`) opens a scene directly; other parameters win over it. Only the plain
+- **Scenes.** `?scene=rain-and-sun` (`mountains`, `forest`, `misty-morning`,
+  `summer-lake`) opens a scene directly; other parameters win over it. `rain-drive` and
+  `lake` have no card any more, but their links still work. Only the plain
   address, `?scene` without a known name and links with nothing but `utm_*`,
   `fbclid` or `gclid` open the cards, where `stillpine` is undefined until one
   is picked. Any other parameter skips them. The scene's picture covers the page
@@ -253,10 +254,10 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
 - **World.** `stillpine.world` is the description that the page and its six
   workers (ground, tiles, lakes, plants, map, vista) build their terrain from: seed,
   lakebed and dense stretch. It is fixed until the page reloads.
-- **Highlands.** `?world=highland` opens an experimental drive at the wheel of the 4×4, on
+- **Highlands.** `?world=highland` opens a drive at the wheel of the 4×4, on
   9.6 km of gravel road. `&start=` picks the place: `highland-road` (the default),
   `golden-peaks`, `river-gorge`, `mountain-pass`, `mirror-lake` or `midnight-camp`;
-  `stillpine.start` names it. A fixed frame is
+  `stillpine.start` names it. The card is `?scene=mountains`: `golden-peaks` in sunny light. A fixed frame is
   `?world=highland&start=highland-road&seed=1&t=8&pause&dpr=1`. What doesn't fit falls back:
   - An unknown world is the forest, and an unknown start `highland-road`. The forest ignores `start`.
   - `?view=lake` and `shore` show the first lake, without the 4×4. The other views, `?route` and

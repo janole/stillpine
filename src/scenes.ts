@@ -57,14 +57,14 @@ const northRoad = "view=spruces&precipitation=rain:0.8&puddles=on&fx=stretch:den
 /** Every scene, in the order of the cards. The first is chosen until one has been played. */
 export const scenes: readonly Scene[] = [
     {
-        id: "rain-drive", name: "Drive in the rain", about: "Dark spruces, puddles and spray", group: "driving",
-        picture: new URL("./scenes/rain-drive.webp", import.meta.url).href,
-        search: `light=rainy&${northRoad}`, seated: true,
-    },
-    {
-        id: "rain-and-sun", name: "Rain and sun", about: "The same road, until the sun breaks through", group: "driving",
+        id: "rain-and-sun", name: "Drive in rain and sun", about: "Puddles and spray, until the sun breaks through", group: "driving",
         picture: new URL("./scenes/rain-and-sun.webp", import.meta.url).href,
         search: `light=changing&${northRoad}`, seated: true,
+    },
+    {
+        id: "mountains", name: "Drive in the mountains", about: "Open tundra under snowy peaks", group: "driving",
+        picture: new URL("./scenes/mountains.webp", import.meta.url).href,
+        search: "world=highland&start=golden-peaks&light=sunny", seated: true,
     },
     {
         id: "forest", name: "Explore the forest", about: "A quiet walk under grey skies", group: "walking",
@@ -77,14 +77,23 @@ export const scenes: readonly Scene[] = [
         search: "view=bend&light=morning",
     },
     {
-        id: "lake", name: "By the lake", about: "Reeds and lilies at the shore", group: "walking",
-        picture: new URL("./scenes/lake.webp", import.meta.url).href,
-        search: "view=shore", pitch: -0.12,
-    },
-    {
         id: "summer-lake", name: "Summer day by the lake", about: "White clouds over calm water", group: "walking",
         picture: new URL("./scenes/summer-lake.webp", import.meta.url).href,
         search: "view=shore&light=sunny&water=wind:0.2", pitch: 0.06,
+    },
+];
+
+/** Scenes that gave up their card. Their addresses are in links people have, so they keep working. */
+export const retired: readonly Scene[] = [
+    {
+        id: "rain-drive", name: "Drive in the rain", about: "Dark spruces, puddles and spray", group: "driving",
+        picture: new URL("./scenes/rain-drive.webp", import.meta.url).href,
+        search: `light=rainy&${northRoad}`, seated: true,
+    },
+    {
+        id: "lake", name: "By the lake", about: "Reeds and lilies at the shore", group: "walking",
+        picture: new URL("./scenes/lake.webp", import.meta.url).href,
+        search: "view=shore", pitch: -0.12,
     },
 ];
 
@@ -109,7 +118,7 @@ const foreign = /^(utm_\w+|fbclid|gclid)$/;
 export function readScene(search: string): Scene | undefined
 {
     const name = new URLSearchParams(search).get("scene");
-    return [...scenes, ...drafts].find(({ id }) => id === name);
+    return [...scenes, ...retired, ...drafts].find(({ id }) => id === name);
 }
 
 /** Whether an address opens the cards: the plain one, or one that asks for a scene without naming a known one, as `?scene&preset=low` does. Any other link opens directly, as it did before there were scenes. */
@@ -201,7 +210,7 @@ export function sceneSearch(search: string, id: string): string
     // Scenes have puddles with their rain unless the player wants none; quality says how they are drawn.
     if (query.get("puddles") === "on" || puddles) {query.delete("puddles");}
     if (puddles === "off") {query.set("puddles", "off");}
-    for (const name of ["puddles", ...scenes.flatMap(scene => [...readOptions(new URLSearchParams(scene.search).get("fx")).keys()])]) {options.delete(name);}
+    for (const name of ["puddles", ...[...scenes, ...retired].flatMap(scene => [...readOptions(new URLSearchParams(scene.search).get("fx")).keys()])]) {options.delete(name);}
     writeOptions(query, options);
     // A link that left the 4×4 out would leave nothing to drive.
     const off = (query.get("off") ?? "").split(",").filter(name => name && name !== "vehicle");

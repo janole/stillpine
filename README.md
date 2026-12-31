@@ -23,16 +23,15 @@ break in the cloud.
 
 ## Scenes
 
-The plain address opens with six scenes to choose from: two drives in the rain and
-four walks. Pick one with the mouse, or with the arrow keys and **Enter**. **Settings**
+The plain address opens with five scenes to choose from: a drive in rain and sun,
+a drive in the mountains and three walks. Pick one with the mouse, or with the arrow keys and **Enter**. **Settings**
 in the corner is the menu's own, so a slower machine can lower the quality before
 anything is drawn. The next visit starts on the scene you played last.
 
 A scene brings its place, light and rain; everything else stays as you set
 it. The menu's **Scenes** changes to another one. Each has a short address:
-`?scene=rain-drive`, `rain-and-sun`, `forest`, `misty-morning`, `lake` or
-`summer-lake`. Anything else in
-the address wins over the scene, so `?scene=lake&light=morning` is the lake in the mist.
+`?scene=rain-and-sun`, `mountains`, `forest`, `misty-morning` or `summer-lake`. Anything else in
+the address wins over the scene, so `?scene=summer-lake&light=morning` is the lake in the mist.
 Every other link, such as `?view=bend` or `?seed=2`, opens directly without the cards.
 
 ## Drive
@@ -141,7 +140,7 @@ The address reproduces a frame: `?view=bend` (or `verge`, `grove`, `lake`, `shor
 stands at a named view, `?route` plays the scripted walk down the road and back
 (`?route=back` walks it from the lake to the start),
 `?t=12` sets the scene time in seconds, `?pause` freezes it, `?seed=2` builds
-another forest, `?world=highland` opens an experimental drive through open highlands (see
+another forest, `?world=highland` opens the drive through the mountains at the start of its road (see
 [docs/CHECKS.md](docs/CHECKS.md)), `?off=trees,lake` leaves layers out and `?on=probes` adds a
 stone, bark and soil calibration set in sun and shade ahead of the bend.
 `?shadowmap=1024` changes the sun's shadow maps.
