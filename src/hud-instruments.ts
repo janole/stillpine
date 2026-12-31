@@ -1,15 +1,12 @@
 import type { HudPart } from "./hud-part.ts";
 import type { Pen, Role } from "./hud-pen.ts";
 import type { Look } from "./looks.ts";
-import { gearLabel } from "./vehicle.ts";
+import { dialScale, gearLabel } from "./vehicle.ts";
 
-// Revs, speed and gear at the lower right of the chase view. The cockpit has its own dials
-// (instruments.ts), so nothing shows there. The rev scale and its red zone match those dials.
+// Revs, speed and gear at the lower right while driving, from the seat too: the dials in the
+// cockpit (instruments.ts) have no figures. Their sweep and red zone match the scale here.
 
-const topRpm = 6000;
-const redRpm = 5500;
-/** The end of the fine arc's inner speed line, in km/h. */
-const topSpeed = 120;
+const { topRpm, redRpm, topSpeed } = dialScale;
 /** Tyre sliding in m/s, eased over about a tenth of a second, that lights the slip mark, and puts it out again. */
 const slipOn = 1.6;
 const slipOff = 0.8;
@@ -161,7 +158,7 @@ export const instrumentsPart: HudPart = {
             box: [-250, -275, 212, 245],
             read: ({ vehicle, look, minimal, sweep, step }) =>
             {
-                if (!vehicle?.occupied || vehicle.camera !== "chase") {return undefined;}
+                if (!vehicle?.occupied) {return undefined;}
                 const kmh = vehicle.speed * 3.6;
                 const now = Math.max(...vehicle.wheels.map(wheel => wheel.scrub));
                 sliding += (now - sliding) * (step > 0 ? 1 - Math.exp(-step * 9) : 1);

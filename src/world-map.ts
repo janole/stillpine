@@ -1,4 +1,3 @@
-import { createDashMap } from "./dash-map.ts";
 import { conditions, mapPainter, paintNorth, paintScale, strokeRoad } from "./map-paint.ts";
 import type { Survey } from "./map-survey.ts";
 import type { MapView } from "./map-view.ts";
@@ -8,8 +7,7 @@ import type { Terrain } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
 import type { World, WorldTerrain } from "./world.ts";
 
-// The 4×4's maps: one survey from a worker, the dashboard screen, and a dialog with the whole
-// world to pan and zoom. The page holds the drive while the dialog is open. Loaded only with the
+// The 4×4's full map: a survey from a worker and a dialog with the whole world to pan and zoom. The page holds the drive while the dialog is open. Loaded only with the
 // 4×4 or the race and left out by `?off=map`.
 
 const maxScale = 8;
@@ -58,8 +56,8 @@ export function survey(world: World): Promise<Survey>
     });
 }
 
-/** The full map's dialog. `follow` reports and sets the dashboard's orientation, where there is one. */
-function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, { marked, trip }: MapWords, follow?: { northUp: () => boolean; setNorthUp: (value: boolean) => void })
+/** The full map's dialog. */
+function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, { marked, trip }: MapWords)
 {
     const { bounds } = terrain;
     const dialog = document.createElement("dialog");
@@ -131,13 +129,6 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, { mar
         element.addEventListener("click", act);
         return element;
     };
-    const orient = button("", "Orientation of the dashboard screen (H)", () => { flip(); });
-    const orientation = () => { orient.textContent = follow?.northUp() ? "Dash: north up" : "Dash: heading up"; };
-    const flip = () =>
-    {
-        follow?.setNorthUp(!follow.northUp());
-        orientation();
-    };
     const bar = document.createElement("div");
     bar.className = "bar";
     const zoomIn = button("+", "Zoom in (+)", () => { zoom(1.5); });
@@ -145,7 +136,7 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, { mar
     zoomIn.ariaLabel = "Zoom in";
     zoomOut.ariaLabel = "Zoom out";
     bar.append(zoomIn, zoomOut, button("Whole world", "Show everything (0)", fit),
-        button(`My ${marked}`, `Centre on the ${marked} (C)`, centre), ...follow ? [orient] : [], button("Close", `Back to the ${trip} (N or Esc)`, close));
+        button(`My ${marked}`, `Centre on the ${marked} (C)`, centre), button("Close", `Back to the ${trip} (N or Esc)`, close));
 
     const key = document.createElement("div");
     key.className = "key";
@@ -201,7 +192,7 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, { mar
     }, { passive: false });
     const stride = 90;
     const actions: Record<string, () => void> = {
-        KeyN: close, KeyC: centre, KeyH: flip, Digit0: fit, Numpad0: fit,
+        KeyN: close, KeyC: centre, Digit0: fit, Numpad0: fit,
         ArrowLeft: () => { pan(-stride, 0); }, KeyA: () => { pan(-stride, 0); },
         ArrowRight: () => { pan(stride, 0); }, KeyD: () => { pan(stride, 0); },
         ArrowUp: () => { pan(0, -stride); }, KeyW: () => { pan(0, -stride); },
@@ -213,7 +204,7 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, { mar
         // Plus and minus sit on different keys around the world.
         if (event.key === "+" || event.key === "=") {zoom(1.5);}
         else if (event.key === "-") {zoom(1 / 1.5);}
-        else if (!event.repeat || event.code !== "KeyN" && event.code !== "KeyH") {actions[event.code]?.();}
+        else if (!event.repeat || event.code !== "KeyN") {actions[event.code]?.();}
         if (event.code.startsWith("Arrow")) {event.preventDefault();}
     });
     new ResizeObserver(() => { if (dialog.open) {look(view.x, view.z, view.scale);} }).observe(canvas);
@@ -225,7 +216,6 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, { mar
         open: (place: Place) =>
         {
             wagon = place;
-            orientation();
             // The map needs the pointer that walking had locked.
             if (document.pointerLockElement) {document.exitPointerLock();}
             dialog.showModal();
@@ -238,16 +228,14 @@ function fullMap(terrain: Terrain, painter: ReturnType<typeof mapPainter>, { mar
     };
 }
 
-/** Both maps of this world. `words` are for a page without the 4×4 and its dashboard. The survey waits for `prepare`, so opening the page never competes with it. */
-export function createWorldMap(terrain: WorldTerrain, course?: RaceCourse, words?: MapWords)
+/** The full map of this world, and the painter it shares with the menu's. `words` say what it marks. The survey waits for `prepare`, so opening the page never competes with it. */
+export function createWorldMap(terrain: WorldTerrain, course?: RaceCourse, words: MapWords = { marked: "4×4", trip: "drive" })
 {
     const painter = mapPainter(terrain, course);
-    const dash = createDashMap(painter);
     let full: ReturnType<typeof fullMap> | undefined;
     let buildMs: number | undefined;
     let preparing = false;
     return {
-        dash,
         painter,
         /** Survey the world once, when the driver comes near. */
         prepare: () =>
@@ -258,7 +246,6 @@ export function createWorldMap(terrain: WorldTerrain, course?: RaceCourse, words
             {
                 painter.survey(result);
                 buildMs = result.buildMs;
-                dash.invalidate();
                 full?.redraw();
             }).catch((error: unknown) => { console.warn("Showing the roads without a base map", error); });
         },
@@ -266,13 +253,13 @@ export function createWorldMap(terrain: WorldTerrain, course?: RaceCourse, words
         /** Open the full map with the wagon marked, or close it. */
         toggle: (place: Place) =>
         {
-            full ??= fullMap(terrain, painter, words ?? { marked: "4×4", trip: "drive" }, words ? undefined : dash);
+            full ??= fullMap(terrain, painter, words);
             if (full.isOpen()) {full.close();}
             else {full.open(place);}
         },
-        state: () => ({ open: full?.isOpen() ?? false, buildMs, dash: dash.state(), view: full?.state() }),
+        state: () => ({ open: full?.isOpen() ?? false, buildMs, view: full?.state() }),
     };
 }
 
-/** Both maps, as the page holds them. */
+/** The full map, as the page holds it. */
 export type WorldMap = ReturnType<typeof createWorldMap>;

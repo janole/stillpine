@@ -255,7 +255,7 @@ interface CheckHandle
         step: (seconds: number) => void;
         huskies: () => { strands: number };
     };
-    /** What the dashboard and full maps last drew, and the base map's build time. */
+    /** What the full map last drew, and the base map's build time. */
     map?: WorldMap["state"];
     driveDuration: number;
     /** How the loop draws now: every refresh, slowed while the window is away, or stopped. */
@@ -447,7 +447,7 @@ try
         console.warn("Driving without the map", error);
         return undefined;
     }) : undefined;
-    const vehicleLayer = chosen ? await createVehicleLayer(chosen.kind, settings, chosen.opening, worldMap?.dash) : undefined;
+    const vehicleLayer = chosen ? await createVehicleLayer(chosen.kind, settings, chosen.opening) : undefined;
     // Only a page with a vehicle needs the code for what its wheels throw up.
     const sprayLayer = chosen && vehicleLayer ? await import("./spray.ts").then(module => module.createSprayLayer(chosen.kind)).catch((error: unknown) =>
     {
@@ -862,8 +862,7 @@ try
         lens: lensNow,
         hudInView: () =>
         {
-            const vehicle = driving?.frame();
-            return !!hud && !!vehicle?.occupied && vehicle.camera === "chase";
+            return !!hud && !!driving?.occupied();
         },
         apply: () =>
         {

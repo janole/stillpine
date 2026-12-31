@@ -3,13 +3,14 @@ import type { Material } from "three/webgpu";
 import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial } from "three/webgpu";
 
 // Batch original parts by moving pivot. RoundedBoxGeometry is from Three.js (MIT).
-/** Assemble one rigid piece with a colour and surface finish per vertex. */
-export function parts()
+/** Assemble one rigid piece with a colour and surface finish per vertex. `extras` names further attributes every geometry brings, with their sizes. */
+export function parts(extras: Readonly<Record<string, number>> = {})
 {
     const positions: number[] = [];
     const normals: number[] = [];
     const colours: number[] = [];
     const finish: number[] = [];
+    const kept = Object.entries(extras).map(([name, size]) => ({ name, size, values: [] as number[] }));
     const add = (geometry: BufferGeometry, tint: number, roughness = 0.76) =>
     {
         const colour = new Color(tint);
@@ -23,6 +24,11 @@ export function parts()
             normals.push(normal.getX(j), normal.getY(j), normal.getZ(j));
             colours.push(colour.r, colour.g, colour.b);
             finish.push(roughness);
+            for (const { name, size, values } of kept)
+            {
+                const extra = geometry.getAttribute(name);
+                for (let part = 0; part < size; part++) {values.push(extra.getComponent(j, part));}
+            }
         }
         geometry.dispose();
     };
@@ -38,6 +44,7 @@ export function parts()
         geometry.setAttribute("normal", new Float32BufferAttribute(normals, 3));
         geometry.setAttribute("color", new Float32BufferAttribute(colours, 3));
         geometry.setAttribute("finish", new Float32BufferAttribute(finish, 1));
+        for (const { name, size, values } of kept) {geometry.setAttribute(name, new Float32BufferAttribute(values, size));}
         const result = new Mesh(geometry, material);
         result.castShadow = true;
         result.receiveShadow = true;

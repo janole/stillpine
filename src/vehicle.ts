@@ -48,6 +48,9 @@ export interface TreadContact
 
 export const released: DriverInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 
+/** Where the rev scale ends and turns red, and where the speed scale ends in km/h. The HUD and the cockpit share them. */
+export const dialScale = { topRpm: 6000, redRpm: 5500, topSpeed: 120 } as const;
+
 /** The automatic transmission display shared by the instruments and telemetry. */
 export function gearLabel(gear: number)
 {

@@ -382,9 +382,7 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   made before are then refused with a message instead of replayed wrongly.
 - **Map.** With the 4×4 in the scene, `stillpine.map()` reports whether the full
   map is open, the base map's `buildMs` in its worker (built once someone comes
-  within reach of the 4×4), how often the dashboard
-  screen has painted, and the position, `yaw` and view it last drew, to compare
-  with `stillpine.vehicle()`. No frames are drawn while the full map is open.
+  within reach of the 4×4) and the view it last drew. No frames are drawn while the full map is open.
 - **HUD.** `stillpine.hud.state()` reports the look, the mode, what each part
   shows, how often it was drawn, and `meanMs`, the mean main-thread time per
   frame since `resetCounts()`, with `p95Ms`, `p99Ms` and `worstMs` over the last
