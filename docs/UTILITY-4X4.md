@@ -141,29 +141,28 @@ wheel stripe at neutral steering marks straight ahead. The driver sits
 At the opening stop the wagon also sits on the verge, parallel
 to the road, with the bend ahead to the right.
 
-The closer view crops the lower dials and can hide the gear display. Set
-**Field of view** to 75° in the seat or add `&cockpitFov=75` to see the full
-cluster. The left dial reads about 2,029 rpm, the right reads 24 km/h and
-the amber display beside the wheel shows first gear. The steering wheel
+Speed, gear, revs and the map are on the HUD, as in the chase view
+(add `&on=hud` to this link). The two dials behind the wheel dress the
+cabin: marks and live needles without figures, revs left and speed right. The steering wheel
 makes three turns lock to lock, following the interpolated front hub.
-The fixed seat and physical dials mean zooming in to 30° frames the
-road above the gauges. The glass reflects the sky from outside only.
+The closer view crops the lower dials. Set
+**Field of view** to 75° in the seat or add `&cockpitFov=75` to see all of
+them. Zooming in to 30° frames the
+road above the dash. The glass reflects the sky from outside only.
+
+The cabin is lit through its windows. When it is built, rays from each part
+find how much of the windscreen and the side windows it sees past the seats,
+dash and visors, so recesses and the footwell come out dark. The light from each window
+wavers a little as the wagon moves, like trees passing.
 
 The eye moves with the seat. The driver takes half of a sudden change
 in pitch or roll immediately and follows the rest over time, with at most
 2° of correction per axis. Sustained slopes and the direction of travel
 remain visible. Use `&off=stabilization` for a rigid view of the same drive.
 
-The map screen stands on the dash between the wheel rim and the gear window,
-0.168 m wide and turned about 26° to the driver. Its top stays below the far
-edge of the bonnet. The whole map fits at 55° in a 16:9 window. At 4:3
-the right edge is cropped at 55° and visible at 75°. The face is
-dimmed to sit with the printed dials rather than glow. The other vehicles have
-no map. Use `&off=map` to compare the dash without it.
-
 Use `&off=cockpit` for the basic cabin with the same eye and exterior.
 Use `&off=telemetry` to check the instruments alone. Compare two seconds
-at the crest with the stop at twelve seconds, when the display reads N.
+at the crest with the stop at twelve seconds.
 
 ## Asset choice
 

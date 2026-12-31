@@ -3,15 +3,16 @@ import { test } from "node:test";
 
 import { Box3, DoubleSide, Mesh, MeshBasicNodeMaterial, Raycaster, Scene, Triangle, Vector3 } from "three/webgpu";
 
+import { windowLight } from "../src/cabin-light.ts";
 import { wagon } from "../src/car.ts";
 import { createConditions } from "../src/conditions.ts";
-import { defaultFov, readSettings } from "../src/settings.ts";
+import { readSettings } from "../src/settings.ts";
 import { createVehicleLayer } from "../src/vehicle-layer.ts";
 import { createWagon } from "../src/wagon.ts";
 import { wagonPanels } from "../src/wagon-body.ts";
 
 const { body, wheel } = createWagon(1, false);
-const sculpted = createWagon(1, false, undefined, { sculpted: true }).body;
+const sculpted = createWagon(1, false, { sculpted: true }).body;
 const { bonnet, quarters } = wagonPanels();
 const axles = [-1, 1].map(end => wagon.axleMidpoint + end * wagon.wheelbase / 2);
 
@@ -215,7 +216,7 @@ test("the 4×4 comes with curved bodywork and coated paint unless the address le
 
 test("the paint changes the material alone", () =>
 {
-    const [plain, coated] = [body, createWagon(1, false, undefined, { coated: true }).body].map(({ children }) => children[0]);
+    const [plain, coated] = [body, createWagon(1, false, { coated: true }).body].map(({ children }) => children[0]);
     assert.ok(coated.material.isMeshPhysicalNodeMaterial && !plain.material.isMeshPhysicalNodeMaterial);
     assert.deepEqual(coated.geometry.getAttribute("position").array, plain.geometry.getAttribute("position").array);
 });
@@ -266,71 +267,54 @@ test("each wheel liner faces its tyre", () =>
     }
 });
 
-test("the driver's sightlines and instruments follow steering, a shift and reset", t =>
+test("the driver sees the road over plain dials whose needles follow the drive", () =>
 {
-    // Record the lettering without needing a browser or rasterising the dial textures.
-    const labels = [];
-    const pen = {
-        save() {}, restore() {}, translate() {}, rotate() {}, beginPath() {}, arc() {}, fill() {}, fillRect() {},
-        fillText(text) {labels.push(text);},
-    };
-    globalThis.document = { createElement: () => ({ getContext: () => pen }) };
-    t.after(() => { delete globalThis.document; });
-    let refreshes = 0;
-    const map = { canvas: { width: 512, height: 336 }, refresh: () => ++refreshes === 1 };
-    const model = createWagon(1, true, map);
-    const screen = model.body.getObjectByName("Map");
-    const tach = model.body.getObjectByName("Tachometer");
-    const speed = model.body.getObjectByName("Speedometer");
-    const steering = model.body.getObjectByName("Steering wheel");
-    const gear = model.body.getObjectByName("Gear");
+    const model = createWagon(1, true);
+    const named = name => model.body.getObjectByName(name);
+    const [tach, speed, steering] = ["Tachometer", "Speedometer", "Steering wheel"].map(named);
+    assert.equal(named("Map"), undefined);
+    assert.equal(named("Gear"), undefined);
     const eye = new Vector3(...wagon.eye);
-    const firstHit = direction => new Raycaster(eye, direction.normalize()).intersectObject(model.body)[0]?.object;
-    const visible = part => firstHit(part.getWorldPosition(new Vector3()).sub(eye)) === part;
-    const drive = (steer, rpm, speed, gear) =>
+    const drive = (steer, rpm, metres) =>
     {
-        model.update({ wheels: [{ steer }], rpm, speed, gear });
+        model.update({ wheels: [{ steer }], rpm, speed: metres, gear: 1 });
         model.body.updateMatrixWorld();
     };
-    drive(0, 3000, 60 / 3.6, 1);
-    assert.ok(visible(tach) && visible(speed) && visible(gear));
-    // The full map fits at 16:9 from the seat, or at 4:3 with the wider lens.
-    const half = Math.tan(defaultFov.cockpitFov * Math.PI / 360);
-    const wide = Math.tan(75 * Math.PI / 360);
-    for (const u of [-0.5, 0, 0.5])
-    {
-        for (const v of [-0.5, 0, 0.5])
-        {
-            const { width, height } = screen.geometry.parameters;
-            const direction = new Vector3(u * width * 0.99, v * height * 0.99, 0).applyMatrix4(screen.matrixWorld).sub(eye);
-            assert.equal(firstHit(direction.clone())?.name, "Map", `${u} ${v}`);
-            direction.applyAxisAngle(new Vector3(1, 0, 0), 0.06);
-            assert.ok(direction.x / -direction.z < Math.min(half * 16 / 9, wide * 4 / 3) && -direction.y / -direction.z < half);
-        }
-    }
-    // The full pitch correction still looks through the windscreen. Roll
-    // turns about the sightline and the eye never leaves the seat.
-    for (const pitch of [-0.095, -0.06, -0.025])
-    {
-        assert.equal(firstHit(new Vector3(0, Math.tan(pitch), -1)), undefined);
-    }
+    const hits = direction => new Raycaster(eye, direction.normalize()).intersectObject(model.body).filter(({ object }) => object.name !== "Dial glass");
+    const visible = part => hits(part.getWorldPosition(new Vector3()).sub(eye))[0]?.object === part;
+    drive(0, 3000, 60 / 3.6);
+    assert.ok(visible(tach) && visible(speed));
     assert.equal(tach.rotation.z, 0);
     assert.ok(Math.abs(speed.rotation.z) < 1e-10);
-    assert.equal(labels.at(-1), "1");
-    const { version } = screen.material.map;
-    const count = labels.length;
-    drive(-wagon.lock, 6000, 40, 1);
-    assert.equal(labels.length, count);
-    assert.equal(refreshes, 2);
-    assert.equal(screen.material.map.version, version);
+    // The full pitch correction still looks through the windscreen, straight ahead and to both sides,
+    // and the padded dash stays below the bonnet's far edge.
+    for (const pitch of [-0.095, -0.06, -0.025])
+    {
+        for (const across of [-0.3, 0, 0.6]) {assert.deepEqual(hits(new Vector3(across, Math.tan(pitch), -1)), [], `${pitch} ${across}`);}
+    }
+    for (const across of [0.35, 0.6, 0.9]) {assert.notEqual(hits(new Vector3(across, -0.27, -1))[0]?.object.name, "Cabin trim");}
+    drive(-wagon.lock, 6000, 40);
     assert.equal(steering.rotation.z, -3 * Math.PI);
     assert.equal(tach.rotation.z, -2 * Math.PI / 3);
     assert.equal(speed.rotation.z, tach.rotation.z);
-    drive(-0.102, 2044, 6.66, 2);
-    assert.ok(visible(gear));
-    assert.equal(labels.at(-1), "2");
-    drive(0, 1000, 0, 0);
+    drive(0, 1000, 0);
     assert.equal(steering.rotation.z, 0);
     assert.equal(speed.rotation.z, 2 * Math.PI / 3);
-    assert.equal(labels.at(-1), "N");
+});
+
+test("the cabin is lit through its windows and shaded by its own parts", () =>
+{
+    const sum = shares => shares.reduce((total, share) => total + share, 0);
+    const open = windowLight([]);
+    const [front, left, right] = open([0, 0.3, -0.5], [0, 0, -1]);
+    assert.ok(front > left && Math.abs(left - right) < 0.1);
+    const door = open([0.5, 0.4, -0.3], [1, 0, 0]);
+    assert.ok(door[2] > 0.3 && door[1] === 0, "a surface facing right sees nothing on the left");
+    const lid = { centre: [0, 0.3, -0.6], size: [0.6, 0.02, 0.4] };
+    assert.ok(sum(windowLight([lid])([0, 0.25, -0.6], [0, 1, 0])) < 0.3 * sum(open([0, 0.25, -0.6], [0, 1, 0])));
+    // A lid leaning up at the front lets in light from behind only.
+    const leaning = windowLight([{ ...lid, tilt: 0.6 }])([0, 0.25, -0.6], [0, 1, 0]);
+    assert.ok(leaning[0] < open([0, 0.25, -0.6], [0, 1, 0])[0]);
+    const shares = createWagon(1, true).body.getObjectByName("Cabin trim").geometry.getAttribute("windows");
+    assert.ok(shares.array.every(share => share >= 0 && share <= 1));
 });

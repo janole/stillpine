@@ -53,9 +53,11 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/reflected-light.ts` - the procedural forest and sky that paint, glass and the axe's steel mirror, misty in the morning.
 - `src/running-gear.ts` - tread, steel wheels and moving contact shade on the terrain.
 - `src/instruments.ts` - printed dial textures, pivoting needles and a gear display updated on shifts.
-- `src/wagon-cockpit.ts` - utility cabin trim, instrument placement and steering column driven by the front wheel angle.
-- `src/world-map.ts` - the 4×4's maps, loaded only with it: starts the survey when someone comes near, and the full map's dialog behind **N** with pan, zoom, road key and the dashboard's orientation. `?off=map` leaves both maps out.
-- `src/dash-map.ts` - the dashboard screen's canvas, heading up or north up, repainted at most 15 times a second while the wagon moves and the cockpit is in view.
+- `src/wagon-cockpit.ts` - the 4×4's cabin from the seat: dash, tunnel, roof, pillars, doors and the steering wheel, which follows the front wheels.
+- `src/cabin-parts.ts` - the cabin's finishes and the helpers its parts are built with: padded boxes, tubes, bent sheets, screws and stitching.
+- `src/cabin-light.ts` - pure: how much light each point in the cabin gets through each window, by rays past a few simplified shapes.
+- `src/cabin-material.ts` - the cabin's one material, with grain, weave, wear and gloss per vertex, lit by those shares, and the glass over the dials.
+- `src/world-map.ts` - the 4×4's full map, loaded only with it: starts the survey when someone comes near, and the dialog behind **N** with pan, zoom and road key. `?off=map` leaves it out, and the HUD's map too.
 - `src/map-paint.ts` - the drawing the maps share: base, lakes, roads by condition, names of the world it draws, arrow, scale and north, and the lakes and roads as bright lines for the HUD.
 - `src/map-survey.ts` - samples the terrain into a 2048² shaded base map, coloured by height where no trees grow, and each lake's outlines, in `src/map-worker.ts`.
 - `src/map-view.ts` - canvas to world positions, label spacing and the scale bar.
@@ -112,8 +114,8 @@ to another game.
 
 - `src/hud.ts` - lists the parts, decides which pages have a HUD, and redraws what changed.
 - `src/hud-part.ts` - the contract for a part.
-- `src/hud-instruments.ts` - revs, speed, gear and the handbrake, reverse and slip marks in the chase view.
-- `src/hud-map.ts` - the round map in the chase view: roads and lakes on a sheet that is repainted seldom and turned under the vehicle each frame.
+- `src/hud-instruments.ts` - revs, speed, gear and the handbrake, reverse and slip marks while driving.
+- `src/hud-map.ts` - the round map while driving: roads and lakes on a sheet that is repainted seldom and turned under the vehicle each frame.
 - `src/hud-road-ahead.ts` - the shape of the next 210 m of road, its side roads and the next bend's number, direction and distance at the top centre of the chase view.
 - `src/road-ahead.ts` - follows the road under the vehicle in the direction it points: through links that join, straight on at junctions unless it turns towards another road, held against flicker.
 - `src/road-graph.ts` - the links split where they meet, as ways between junctions.

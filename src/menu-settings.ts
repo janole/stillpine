@@ -330,7 +330,7 @@ export function createSettingsPanel(settings: ViewSettings, page: SettingsPage)
     for (const { tab } of sheets) {tab.addEventListener("click", () => { pick(tab); });}
     if (sheets[0]) {pick(sheets[0].tab);}
     // Shown only where the rows above it have nothing to change on screen.
-    const note = element("p", "note", ["The HUD shows while driving in the chase view."]);
+    const note = element("p", "note", ["The HUD shows while driving."]);
     if (page.hud) {sheets.at(-1)?.sheet.append(note);}
 
     const refresh = (): void =>

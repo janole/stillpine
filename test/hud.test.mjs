@@ -94,7 +94,7 @@ test("the speed and the slip mark hold steady around a threshold", () =>
     assert.ok(slipping(true, 1.2));
 });
 
-test("the instruments show only while driving in the chase view", () =>
+test("the instruments show while driving, from the seat too", () =>
 {
     const drawing = instrumentsPart.create({});
     const wheels = [{ scrub: 0.1 }];
@@ -102,7 +102,7 @@ test("the instruments show only while driving in the chase view", () =>
     const read = (changes, frame = {}) => drawing.read({ vehicle: { ...vehicle, ...changes }, look: looks.blend, minimal: false, sweep: 1, step: 0, ...frame });
     assert.equal(drawing.read({ look: looks.blend, minimal: false, sweep: 1, step: 0 }), undefined);
     assert.equal(read({ occupied: false }), undefined);
-    assert.equal(read({ camera: "cockpit" }), undefined);
+    assert.equal(read({ camera: "cockpit" }), read({}));
     assert.deepEqual(JSON.parse(read({})), { speed: 36, gear: "2", revs: 0.5, pace: 0, lamps: [] });
     assert.equal(read({ gear: 0, shifting: true }), read({}), "neutral between two gears is not shown");
     assert.equal(JSON.parse(read({ gear: 0 })).gear, "N");
@@ -113,13 +113,13 @@ test("the instruments show only while driving in the chase view", () =>
     assert.deepEqual(marks.lamps.map(([word]) => word), ["Handbrake", "Reverse", "Wheels slipping"]);
 });
 
-test("the map shows only while driving in the chase view, and zooms out with speed", () =>
+test("the map shows while driving, from the seat too, and zooms out with speed", () =>
 {
     const drawing = mapPart.create({ terrain: createTerrain(1, "shelf") });
     const vehicle = { occupied: true, camera: "chase", speed: 0, x: 0, z: 500, yaw: 0 };
     const read = (changes, frame = {}) => drawing.read({ vehicle: { ...vehicle, ...changes }, look: looks.blend, minimal: false, sweep: 1, step: 0, ...frame });
     assert.equal(read({ occupied: false }), undefined);
-    assert.equal(read({ camera: "cockpit" }), undefined);
+    assert.equal(read({ camera: "cockpit" }), read({}));
     assert.equal(read({}, { minimal: true }), undefined);
     assert.match(read({}), / 150 straight/);
     assert.equal(read({}), read({ x: 0.01, yaw: 0.0001 }), "a change nobody can see redraws nothing");

@@ -2,7 +2,6 @@ import { attribute, cameraPosition, color, float, mix, mx_noise_float, normalWor
 import { BoxGeometry, Group, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry } from "three/webgpu";
 
 import { wagon } from "./car.ts";
-import type { DashMap } from "./dash-map.ts";
 import { daylights } from "./daylight.ts";
 import type { ReflectedLight } from "./reflected-light.ts";
 import { reflectedLight, treesAway } from "./reflected-light.ts";
@@ -286,7 +285,7 @@ function tail({ box }: Parts, panes: Parts)
 }
 
 /** Build the optional cockpit, shell and shared road wheel for the four hub pivots. `sculpted` swaps in the curved panels, `coated` the clear-coated paint, and the paint and glass mirror `daylight` until `reflect` changes it. */
-export function createWagon(seed: number, cockpit: boolean, map?: DashMap, { sculpted = false, coated = false, daylight = daylights.overcast } = {})
+export function createWagon(seed: number, cockpit: boolean, { sculpted = false, coated = false, daylight = daylights.overcast } = {})
 {
     const light = reflectedLight(daylight);
     const body = new Group();
@@ -297,7 +296,7 @@ export function createWagon(seed: number, cockpit: boolean, map?: DashMap, { scu
     cabin(panels, panes, sculpted);
     if (!cockpit) {panels.box(seal, 0, 0.12, -0.83, 1.92, 0.086, 0.32, 0.036);}
     tail(panels, panes);
-    const cabinDetail = cockpit ? wagonCockpit(map) : undefined;
+    const cabinDetail = cockpit ? wagonCockpit(light) : undefined;
     const windows = panes.mesh(glazing(light));
     windows.castShadow = false;
     body.add(panels.mesh(shellMaterial(seed, coated, light)), windows);

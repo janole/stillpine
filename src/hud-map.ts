@@ -7,7 +7,7 @@ import { labelSpots, toCanvas } from "./map-view.ts";
 import type { RaceCourse } from "./race-course.ts";
 import type { Terrain } from "./terrain.ts";
 
-// A round map at the lower left of the chase view, heading up and lying back as far as the look
+// A round map at the lower left of the screen while driving, heading up and lying back as far as the look
 // tilts it. It turns with the vehicle, so it changes nearly every frame. To keep that cheap the
 // roads and the lake are drawn seldom, north up, on a sheet larger than the circle; each frame only
 // turns and moves that sheet and writes the few names upright over it.
@@ -257,7 +257,7 @@ export const mapPart: HudPart = {
 
         const read = ({ vehicle, minimal, step }: HudFrame): string | undefined =>
         {
-            if (!vehicle?.occupied || vehicle.camera !== "chase" || minimal) {return undefined;}
+            if (!vehicle?.occupied || minimal) {return undefined;}
             const wanted = reachAt(vehicle.speed);
             reach = reach === undefined || step === 0 ? wanted : reach + (wanted - reach) * (1 - Math.exp(-1.8 * step));
             view = { ...view, x: vehicle.x, z: vehicle.z, scale: radius / reach, turn: vehicle.yaw };

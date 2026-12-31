@@ -7,9 +7,8 @@ import { signColours } from "./race-course.ts";
 import type { Condition, RoadLink } from "./roads.ts";
 import type { Landmark, Terrain } from "./terrain.ts";
 
-// An original map drawing with two themes. The dashboard screen and the full map share the paper
-// one: the surveyed base, the lake, the gravel links by condition, invented names and the wagon's
-// arrow. The HUD's map (hud-map.ts) has the same lake and links as bright lines on nothing.
+// An original map drawing with two themes. The full maps use the paper one: the surveyed base, the
+// lake, the gravel links by condition, invented names and the wagon's arrow. The HUD's map (hud-map.ts) has the same lake and links as bright lines on nothing.
 
 // Finnish for how each road in the forest feels: the washboard road is named after its corrugations,
 // "nimismiehenkiharat". Norwegian for where each stretch of the highland road leads.

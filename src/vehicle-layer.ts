@@ -1,6 +1,5 @@
 import { BoxGeometry, BufferGeometry, EdgesGeometry, Group, Line, LineBasicNodeMaterial, LineSegments, Vector3 } from "three/webgpu";
 
-import type { DashMap } from "./dash-map.ts";
 import type { DrivingFrame } from "./driving.ts";
 import type { Layer } from "./layer.ts";
 import type { Settings } from "./settings.ts";
@@ -76,12 +75,12 @@ function telemetry(state: DrivingFrame)
  * Load only the requested model. A missing chunk leaves the tuning rig usable for a named vehicle.
  * The opening walk goes without one instead, and shows telemetry only with `?on=telemetry`.
  */
-export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings, opening: boolean, map?: DashMap): Promise<Layer | undefined>
+export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings, opening: boolean): Promise<Layer | undefined>
 {
     const wantsModel = kind === "offroad" && !settings.off.includes("model");
     const finish = { sculpted: !settings.off.includes("bodywork"), coated: !settings.off.includes("paint") };
     const model = wantsModel
-        ? await import("./wagon.ts").then(module => module.createWagon(settings.seed, !settings.off.includes("cockpit"), map, finish)).catch((error: unknown) =>
+        ? await import("./wagon.ts").then(module => module.createWagon(settings.seed, !settings.off.includes("cockpit"), finish)).catch((error: unknown) =>
         {
             console.warn(opening ? "Walking without the 4×4" : "Using vehicle outline", error);
             return undefined;
