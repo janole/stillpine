@@ -1,4 +1,4 @@
-import { attribute, cameraPosition, color, float, mix, modelWorldMatrix, mx_noise_float, normalLocal, normalWorld, normalWorldGeometry, positionLocal, positionWorld, reflect, screenSize, smoothstep, texture, transformNormalToView, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, cameraPosition, color, float, mix, modelWorldMatrix, mx_noise_float, normalLocal, normalWorld, normalWorldGeometry, positionLocal, positionWorld, reflect, screenSize, smoothstep, step, texture, transformNormalToView, vec2, vec3, vec4 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from "three/webgpu";
 
@@ -53,7 +53,7 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
 {
     const worn = wornValues();
     const p = positionLocal;
-    const [paint, lamp, rubber, metal, trim] = (["paint", "lamp", "rubber", "metal", "trim"] as const).map(isSurface) as [Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">];
+    const [paint, lamp, rubber, metal, trim, chrome, cloth] = (["paint", "lamp", "rubber", "metal", "trim", "chrome", "cloth"] as const).map(isSurface) as [Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">];
     const enamel = paint.add(lamp);
     const sky = lifelike ? openness(p).mul(closeness()).toVar() : openness(p);
     const form = lifelike ? bowedNormal().toVar() : normalLocal;
@@ -79,8 +79,12 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
     const steel = tint.mul(broad.mul(0.3).add(1.25)).add(rubbed.mul(0.2).add(scratches.mul(0.09)));
     const perished = tint.mul(1.25).add(vec3(0.016, 0.014, 0.012).mul(broad.mul(0.5).add(1))).add(rubbed.mul(0.012));
     const grained = tint.mul(fine.mul(0.25).add(1.1)).add(rubbed.mul(0.02));
+    // Threads two millimetres apart, which blur to an even cloth a few steps away.
+    const threads = p.mul(Math.PI * 1000).sin();
+    const weave = threads.x.mul(threads.y.add(threads.z)).mul(smoothstep(0.0011, 0.0004, pixel));
+    const woven = tint.mul(weave.mul(0.17).add(fine.mul(0.1)).add(broad.mul(0.12)).add(0.95));
     let surface: Node<"vec3"> = tint;
-    for (const [share, look] of [[paint, painted], [metal, steel], [rubber, perished], [trim, grained]] as const) {surface = mix(surface, look, share);}
+    for (const [share, look] of [[chrome, tint.mul(0.3)], [cloth, woven], [paint, painted], [metal, steel], [rubber, perished], [trim, grained]] as const) {surface = mix(surface, look, share);}
 
     // Joints are thinner than a pixel from a few metres on. There they blend into the paint instead of breaking into dashes.
     surface = mix(surface, tint.add(worn.paint.mul(0.22).mul(smoothstep(0.003, 0.008, cameraPosition.sub(positionWorld).length().div(screenSize.y)))), isSurface("seam"));
@@ -117,8 +121,10 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
         // A smoother coat burns the bonnet's fold to a white stripe.
         material.clearcoatRoughnessNode = mix(mix(float(0.52), float(0.7), dull), float(0.22), wet);
     }
+    // The lamps' fluted glass breaks what their bowls mirror into upright bands.
+    const flutes = vec3(p.x.mul(270).sin(), 0, 0).mul(chrome).mul(step(2, p.z.abs())).mul(smoothstep(0.008, 0.002, pixel)).mul(0.34);
     // Pressed sheet is never quite flat, which shows in what it mirrors and nowhere else.
-    const normal = normalWorld.add(vec3(broad, broad.mul(-0.6), broad.negate()).mul(paint).mul(0.022)).normalize();
+    const normal = normalWorld.add(vec3(broad, broad.mul(-0.6), broad.negate()).mul(paint).mul(0.022)).add(flutes).normalize();
     // Water runs off doors and tail, so they never shine like the roof.
     const upright = lifelike ? smoothstep(0.75, 0.35, normalLocal.y.abs()).mul(paint) : float(0);
     const soften = mix(mix(mix(float(lifelike ? 0.09 : 0.18), float(0.4), dull), float(0.09), wet).add(upright.mul(0.13)), float(0.34), metal.add(rubber).add(trim).min(1));
@@ -136,7 +142,8 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
     const steady = smoothstep(0.25, 0.9, normalWorldGeometry.fwidth().length()).mul(0.8).oneMinus();
     const sheen = light.zenith.mul(coat).mul(0.015);
     // Undersides mirror the dark ground, not the country beyond it.
-    const gleam = view(clearing).mul(share).mul(steady).mul(smoothstep(-0.9, -0.2, ray.y).mul(0.7).add(0.3)).add(sheen);
+    const silver = mix(vec3(1), tint, chrome);
+    const gleam = view(clearing).mul(share.add(chrome.mul(0.72))).mul(silver).mul(steady).mul(smoothstep(-0.9, -0.2, ray.y).mul(0.7).add(0.3)).add(sheen);
     material.emissiveNode = (lifelike ? gleam.add(seen.mul(thrownLight(light))) : gleam).mul(sky);
     if (lifelike) {keepDarkTones(material, light);}
     return material;
@@ -148,7 +155,9 @@ export function glazing({ muddy, lifelike }: { muddy: boolean; lifelike: boolean
     const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
     const { view } = mirrored(normalWorld, float(0.05), light);
     // Both faces of a pane mirror.
-    const share = mirroredShare(normalWorld, 0.085, 0.9);
+    // Fluted glass narrower than a pixel would sparkle.
+    const steady = smoothstep(0.2, 0.8, normalWorldGeometry.fwidth().length()).mul(0.7).oneMinus();
+    const share = mirroredShare(normalWorld, 0.11, 0.95).mul(steady);
     const tint = attribute("finish", "float").mul(1.1);
     const opacity = tint.add(share.mul(tint.oneMinus()));
     // Divided by the opacity, which the blending multiplies back in.
@@ -180,7 +189,9 @@ export function wheelMaterial({ muddy, lifelike }: { muddy: boolean; lifelike: b
     const broad = mx_noise_float(p.mul(7));
     const tint = attribute("color", "vec3");
     const sidewall = mix(color(0x45423e).rgb, color(0x57534c).rgb, broad.mul(0.5).add(0.5)).add(fine.mul(0.006));
-    const rubber = mix(sidewall, color(0x2c2a28).rgb.add(fine.mul(0.004)), tread);
+    // The name is scuffed paler than the wall it stands on.
+    const name = smoothstep(0.15, 0.2, tint.r).mul(smoothstep(0.64, 0.68, radius));
+    const rubber = mix(sidewall.mul(name.mul(broad.mul(0.5).add(0.85)).add(1)), color(0x2c2a28).rgb.add(fine.mul(0.004)), tread);
     // Without the curve's loss the same rubber needs a darker colour.
     const black = lifelike ? vec3(0.4, 0.42, 0.43) : vec3(1);
     const rim = tint.mul(lifelike ? 0.8 : 1).mul(broad.mul(0.12).add(0.95));

@@ -44,7 +44,7 @@ export function wagonSnow(material: MeshStandardNodeMaterial)
         // Deep snow fills the grooves between the roof's ribs.
         const filled = step(0.745, p.y).mul(smoothstep(0.55, 0.95, snowCover.node));
         // It hangs over rounded edges a little further than on stones. It slides off the lamps.
-        const hold = smoothstep(0.2, 0.68, normalGeometry.y).max(filled).mul(openToSky(p)).mul(isSurface("lamp").oneMinus());
+        const hold = smoothstep(0.2, 0.68, normalGeometry.y).max(filled).mul(openToSky(p)).mul(isSurface("lamp").add(isSurface("chrome")).oneMinus());
         const lies = snowLies(snowCover.node, hold.mul(swept.oneMinus()), patches).toVar();
 
         snowMaterial(snowCover, material, lies);

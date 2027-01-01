@@ -6,6 +6,8 @@ import type { Corner, Placing } from "./pressed-plate.ts";
 import { pressedPlate, rectangle } from "./pressed-plate.ts";
 import type { ShellParts } from "./shell-parts.ts";
 import { shell } from "./shell-parts.ts";
+import type { parts } from "./vehicle-parts.ts";
+import { frontLamps } from "./wagon-fittings.ts";
 
 // The 4×4's doors, window frames, nose and bumpers, left out by `?off=shape`. Like the curved panels
 // beside them in wagon-body.ts, they keep the box-centre frame of docs/UTILITY-4X4.md and every
@@ -168,8 +170,8 @@ function bumper({ add }: ShellParts, { y, height, end, back }: { y: number; heig
 /** Where the headlamps and the grille sit behind the nose. */
 const nose = { front: -2.31, grille: { reach: 0.598, bottom: -0.35, top: 0.008 }, lamp: { from: 0.655, to: 0.94, bottom: -0.262, top: -0.038 } } as const;
 
-/** The front sheet with a recessed grille and lamp bowls, and both bumpers. */
-export function shapedEnds(panels: ShellParts): void
+/** The front sheet with a recessed grille and lamps, and both bumpers. `panes` takes the glass of `fitted` lamps. */
+export function shapedEnds(panels: ShellParts, panes: ReturnType<typeof parts>, fitted: boolean): void
 {
     const { add, box } = panels;
     const { grille, lamp } = nose;
@@ -186,7 +188,7 @@ export function shapedEnds(panels: ShellParts): void
     }
     for (const x of [-0.3, 0, 0.3]) {box(shell.plastic, x, (grille.bottom + grille.top) / 2, -2.262, 0.018, grille.top - grille.bottom + 0.02, 0.03, 0.004);}
     box(shell.dark, 0, (grille.bottom + grille.top) / 2, -2.236, 2 * grille.reach + 0.06, grille.top - grille.bottom + 0.05, 0.01);
-    for (const side of [-1, 1])
+    for (const side of fitted ? [] : [-1, 1])
     {
         const [x, y] = [side * (lamp.from + lamp.to) / 2, (lamp.bottom + lamp.top) / 2];
         box(shell.plastic, x, y, -2.25, lamp.to - lamp.from + 0.03, lamp.top - lamp.bottom + 0.03, 0.012);
@@ -195,6 +197,7 @@ export function shapedEnds(panels: ShellParts): void
         box(shell.plastic, side * 0.998, y, -2.309, 0.066, 0.196, 0.016, 0.007);
         box(shell.indicator, side * 0.998, y, -2.32, 0.048, 0.178, 0.02, 0.008);
     }
+    if (fitted) {frontLamps(panels, panes, lamp, nose.front);}
     bumper(panels, { y: -0.525, height: 0.18, end: -2.35, back: -2.222 });
     bumper(panels, { y: -0.529, height: 0.146, end: 2.35, back: 2.144 });
 }

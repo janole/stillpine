@@ -1,8 +1,37 @@
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Material } from "three/webgpu";
-import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial } from "three/webgpu";
+import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial, Vector3 } from "three/webgpu";
 
 // Batch original parts by moving pivot. RoundedBoxGeometry is from Three.js (MIT).
+/** A sheet through `at`, which takes 0 to 1 both ways. It faces the side from which the second way runs anticlockwise of the first. */
+export function curvedSheet(columns: number, rows: number, at: (s: number, t: number) => readonly [number, number, number]): BufferGeometry
+{
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const index: number[] = [];
+    const point = (s: number, t: number) => new Vector3(...at(s, t));
+    const step = 1e-4;
+    for (let j = 0; j <= rows; j++)
+    {
+        for (let i = 0; i <= columns; i++)
+        {
+            const [s, t] = [i / columns, j / rows];
+            positions.push(...at(s, t));
+            const across = point(s + step, t).sub(point(s - step, t));
+            const along = point(s, Math.min(1, t + step)).sub(point(s, Math.max(0, t - step)));
+            normals.push(...across.cross(along).normalize().toArray());
+            if (i === columns || j === rows) {continue;}
+            const a = j * (columns + 1) + i;
+            index.push(a, a + 1, a + columns + 1, a + 1, a + columns + 2, a + columns + 1);
+        }
+    }
+    const sheet = new BufferGeometry();
+    sheet.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    sheet.setAttribute("normal", new Float32BufferAttribute(normals, 3));
+    sheet.setIndex(index);
+    return sheet;
+}
+
 /** Assemble one rigid piece with a colour and surface finish per vertex. `extras` names further attributes every geometry brings, with their sizes. */
 export function parts(extras: Readonly<Record<string, number>> = {})
 {
