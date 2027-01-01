@@ -79,7 +79,7 @@ function telemetry(state: DrivingFrame)
 export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings, opening: boolean): Promise<Layer | undefined>
 {
     const wantsModel = kind === "offroad" && !settings.off.includes("model");
-    const finish = { sculpted: !settings.off.includes("bodywork"), coated: !settings.off.includes("paint") };
+    const finish = { sculpted: !settings.off.includes("bodywork"), coated: !settings.off.includes("paint"), detailed: !settings.off.includes("materials") };
     const model = wantsModel
         ? await import("./wagon.ts").then(module => module.createWagon({ paint: spruce, seed: settings.seed }, !settings.off.includes("cockpit"), finish)).catch((error: unknown) =>
         {
@@ -92,7 +92,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
         name: "vehicle",
         add: context =>
         {
-            const { scene, ground, conditions } = context;
+            const { scene, ground, conditions, terrain } = context;
             const frame = new Group();
             const hubs = Array.from({ length: 4 }, () => new Group());
             frame.visible = false;
@@ -102,7 +102,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
             if (model)
             {
                 frame.add(model.body);
-                conditions.follow(({ daylight }) => { model.reflect(daylight); });
+                conditions.follow(({ daylight }) => { model.reflect(daylight, !terrain.wooded); });
                 for (const hub of hubs) {hub.add(model.wheel.clone());}
             }
             const glass = model?.glass(context);

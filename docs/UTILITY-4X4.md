@@ -103,16 +103,24 @@ and travel. Dark or painted backing closes every joint. The panels add about
 they hide at most 0.18° more than the plain body, in a strip less than 1° wide
 beside the driver's pillar, and at most 0.02° in every other direction.
 
-## Clear-coated paint
+## Paint, rubber, metal and glass
 
-A worn clear coat covers the spruce on every painted panel. Use `&off=paint` for
-the plain finish, with either bodywork. `src/wagon-paint.ts` mirrors a
-procedural treeline under the overcast sky, lower ahead and behind where the
-road opens the forest. It works in the shader alone: no texture, no reflection
-pass, and one code path for WebGPU and WebGL 2. Dust dulls and blurs it. The
-coat's roughness spreads the sun's highlight and leaves the mirrored forest as
-it is. The treeline is invented, so individual trees beside the car do not
-appear in it.
+`src/wagon-materials.ts` gives each part of the car its own finish. The spruce
+carries a worn clear coat, uneven by a few percent, and is rubbed lighter along
+folds and edges. Bumpers and steps are scuffed steel with fine scratches, lamp
+surrounds and mirror housings grained plastic. Tyres are grey at the sidewall,
+darker in the tread, on satin rims. Panes are clear with a light tint. Less sky
+reaches the belly and the insides of the arches.
+
+Everything that shines mirrors a procedural country under the current sky: a
+treeline in the forest, lower ahead and behind where the road opens it, and
+heath, slopes and cloud in open country. It works in the shader, with no
+reflection pass and one code path for WebGPU and WebGL 2. Dust dulls and blurs
+it. That country is invented, so individual trees beside the car do not appear
+in it.
+
+`&off=materials` goes back to `src/plain-finish.ts`, where only paint and glass
+differ from the rest. `&off=paint` leaves out the clear coat with either.
 
 ## Ride
 

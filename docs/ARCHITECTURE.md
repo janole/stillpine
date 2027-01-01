@@ -49,7 +49,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/vehicle-parts.ts` - batches the rigid parts of a body or wheel into one coloured mesh.
 - `src/panel-mesh.ts` - trims body panels out of one implicit surface, with normals from that surface and rolled edges.
 - `src/wagon-body.ts` - curved bonnet and the panels around all four wheels of the 4×4, drawn unless `?off=bodywork` is set.
-- `src/wagon-paint.ts` - clear coat for the 4×4 that mirrors forest and sky, drawn unless `?off=paint` is set.
+- `src/wagon-materials.ts` - the 4×4's paint, rubber, metal, plastic and glass, each with its own finish, and what they mirror of forest or open country. `?off=materials` draws the simpler `src/plain-finish.ts`.
+- `src/wagon-paint.ts` - the plain finish's clear coat, mirroring forest and sky. `?off=paint` leaves the coat out of either finish.
 - `src/reflected-light.ts` - the procedural forest and sky that paint, glass and the axe's steel mirror, misty in the morning.
 - `src/running-gear.ts` - tread, steel wheels and moving contact shade on the terrain.
 - `src/instruments.ts` - printed dial textures, pivoting needles and a gear display updated on shifts.

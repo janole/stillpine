@@ -1,5 +1,5 @@
 import { positionWorld, smoothstep, uniform, vec2, vec3, vec4 } from "three/tsl";
-import type { Group, MeshStandardNodeMaterial } from "three/webgpu";
+import type { Group, Material, MeshStandardNodeMaterial } from "three/webgpu";
 import { BoxGeometry, CylinderGeometry, LatheGeometry, Matrix4, Vector2, Vector3 } from "three/webgpu";
 
 import type { DrivingFrame } from "./driving.ts";
@@ -7,7 +7,7 @@ import { parts } from "./vehicle-parts.ts";
 
 // The mesh rolls about local X. Each lug sits just inside the rolling cylinder.
 /** Make a shared tyre and pressed steel rim with staggered tread and recessed vents. */
-export function roadWheel(radius: number, width: number)
+export function roadWheel(radius: number, width: number, material?: Material)
 {
     const { add, mesh } = parts();
     const half = width / 2;
@@ -53,7 +53,7 @@ export function roadWheel(radius: number, width: number)
             disc(rim * 0.052, 0.022, lip * 0.92, 0x494941, y * 0.41, z * 0.41);
         }
     }
-    return mesh();
+    return mesh(material);
 }
 
 /** Attenuate ground fill around the belly and contact patches in the moving body frame. */
