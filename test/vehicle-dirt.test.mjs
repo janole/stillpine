@@ -53,6 +53,24 @@ test("a puddle under the left wheels dirties only that side and the back", () =>
     assert.deepEqual([mud[1], mud[3], wet[1], wet[3]], [0, 0, 0, 0]);
 });
 
+test("mud reaches the bonnet from a fast puddle, mostly on that side, and never from a slow drive", () =>
+{
+    const through = (speed, ground) =>
+    {
+        const dirt = createVehicleDirt(0);
+        dirt.throwUp(0, 4 / speed, flow({ road: speed, speed, drift: 0 }, ground), ground);
+        return [...dirt.state().splash];
+    };
+    const [left, right] = through(12, puddle);
+    assert.ok(left > 0.08 && right > 0 && right < left / 4, `${left} ${right}`);
+    for (const ground of [puddle, { ...still, film: 1 }, still]) {assert.deepEqual(through(3.5, ground), [0, 0]);}
+    assert.deepEqual(through(12, still), [0, 0], "dry gravel");
+    assert.ok(through(12, ford)[0] < left, "lake water is cleaner");
+    // Rain clears it before the sides.
+    const { splash, mud } = weather(createVehicleDirt(1), 600, 0.5);
+    assert.ok(splash[0] < 0.25 && splash[0] / 0.7 < mud[0], `${splash} ${mud}`);
+});
+
 test("mud dries while parked, rain washes dust before mud, and a ford rinses both", () =>
 {
     const dirt = createVehicleDirt(0);

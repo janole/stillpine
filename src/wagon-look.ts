@@ -39,6 +39,8 @@ export interface CarValues
     wet: Vector4;
     /** The same three at the back, and the film higher up. */
     rest: Vector4;
+    /** Mud fallen on the left and right of the bonnet, in x and y. */
+    splash: Vector4;
 }
 
 const wearers = new WeakMap<Object3D, CarValues>();
@@ -46,18 +48,19 @@ const wearers = new WeakMap<Object3D, CarValues>();
 /** A car's values as it leaves the yard. */
 export function carValues({ paint, seed, dirt }: WagonLook): CarValues
 {
-    const values = { paint: new Color(paint), grain: seed % 251, bonnet: 1, roof: 1, mud: new Vector4(), dust: new Vector4(), wet: new Vector4(), rest: new Vector4() };
+    const values = { paint: new Color(paint), grain: seed % 251, bonnet: 1, roof: 1, mud: new Vector4(), dust: new Vector4(), wet: new Vector4(), rest: new Vector4(), splash: new Vector4() };
     soil(values, dirtOf(dirt));
     return values;
 }
 
 /** Hands a car's dirt to what it is drawn with. */
-export function soil({ mud, dust, wet, rest }: Pick<CarValues, "mud" | "dust" | "wet" | "rest">, dirt: Readonly<Dirt>): void
+export function soil({ mud, dust, wet, rest, splash }: Pick<CarValues, "mud" | "dust" | "wet" | "rest" | "splash">, dirt: Readonly<Dirt>): void
 {
     mud.fromArray(dirt.mud);
     dust.fromArray(dirt.dust);
     wet.fromArray(dirt.wet);
     rest.set(dirt.mud[back] ?? 0, dirt.dust[back] ?? 0, dirt.wet[back] ?? 0, dirt.film);
+    splash.set(...dirt.splash, 0, 0);
 }
 
 /** Gives `values` to everything under `root`. Meshes drawn with the shell's material need them. */
@@ -78,13 +81,13 @@ export function wornValues()
     };
 }
 
-const four = (name: "mud" | "dust" | "wet" | "rest") =>
+const four = (name: "mud" | "dust" | "wet" | "rest" | "splash") =>
     uniform(new Vector4()).onObjectUpdate(({ object }, self) => (object && wearers.get(object)?.[name]) ?? self.value);
 
 /** Nodes that read the dirt of whichever car is being drawn. */
 export function wornDirt()
 {
-    return { mud: four("mud"), dust: four("dust"), wet: four("wet"), rest: four("rest") };
+    return { mud: four("mud"), dust: four("dust"), wet: four("wet"), rest: four("rest"), splash: four("splash") };
 }
 
 const places = new WeakMap<Object3D, number>();

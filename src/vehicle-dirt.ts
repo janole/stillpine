@@ -15,12 +15,16 @@ export interface Dirt
     wet: number[];
     /** The thin film of dust higher up and on the glass. */
     film: number;
+    /** Mud that came down on the left and right of the bonnet. */
+    splash: [left: number, right: number];
 }
 
 /** What one piece or second of each does. */
-const rates = { soil: 0.00042, puddle: 0.0016, dust: 0.0013, water: 0.002, ford: 1.5 } as const;
+const rates = { soil: 0.00042, puddle: 0.0016, dust: 0.0013, water: 0.002, ford: 1.5, splash: 0.013, flung: 0.0003 } as const;
+/** Sheets of water and pieces of wet soil a second that a wheel throws before any fly as high as the bonnet. At walking pace none do. */
+const low = { sheets: 5, soil: 25 } as const;
 /** Seconds of steady downpour that take most of it off. */
-const washing = { mud: 500, dust: 150, film: 60 } as const;
+const washing = { mud: 500, dust: 150, film: 60, splash: 210 } as const;
 /** Seconds until a downpour has soaked it, and until it has mostly dried while parked. */
 const soaking = 15;
 const drying = 200;
@@ -32,7 +36,7 @@ const fill = (value: number, by: number): number => 1 - (1 - value) * Math.exp(-
 export function dirtOf(amount: number): Dirt
 {
     const all = (value: number): number[] => Array.from({ length: 5 }, () => value);
-    return { mud: all(amount ** 1.3), dust: all(Math.min(1, amount * 1.5)), wet: all(0), film: amount * 0.7 };
+    return { mud: all(amount ** 1.3), dust: all(Math.min(1, amount * 1.5)), wet: all(0), film: amount * 0.7, splash: [0.7 * amount ** 1.3, 0.7 * amount ** 1.3] };
 }
 
 /** One vehicle's dirt, starting at `amount`. */
@@ -50,6 +54,7 @@ export function createVehicleDirt(amount: number)
             const fresh = dirtOf(from);
             for (const kind of ["mud", "dust", "wet"] as const) {dirt[kind].splice(0, 5, ...fresh[kind]);}
             dirt.film = fresh.film;
+            dirt.splash = fresh.splash;
         },
         /** What a wheel throws in some seconds lands behind it, and some of it on the back. */
         throwUp: (wheel: number, seconds: number, { grit, dust: dusty, drops, sheets }: Flow, { film, ford }: Footing): void =>
@@ -66,6 +71,14 @@ export function createVehicleDirt(amount: number)
             add(dust, wheel, powder * (rear ? 1 : 0.6));
             add(dust, back, powder * 0.8);
             dirt.film = fill(dirt.film, powder * 0.15);
+            if (!rear)
+            {
+                // A ford stirs up little mud, a puddle a lot.
+                const high = seconds * (rates.splash * Math.max(0, sheets - low.sheets) * (ford ? 0.12 : 1) + rates.flung * Math.max(0, grit * film - low.soil));
+                add(dirt.splash, wheel, high);
+                // The wheel's own side catches most of it.
+                add(dirt.splash, 1 - wheel, high * 0.15);
+            }
             // Lake water is clean, and the deeper the better it rinses.
             const rinse = seconds * rates.ford * Math.min(1, ford / 0.12);
             add(wet, wheel, rinse);
@@ -87,6 +100,7 @@ export function createVehicleDirt(amount: number)
                 keep(dust, place, Math.exp(-seconds * rain / washing.dust));
             }
             dirt.film *= Math.exp(-seconds * rain / washing.film);
+            for (const side of [0, 1]) {keep(dirt.splash, side, Math.exp(-seconds * rain / washing.splash));}
         },
     };
 }
