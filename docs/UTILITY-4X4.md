@@ -131,8 +131,11 @@ in it.
 `src/wagon-surroundings.ts` sets the car into its surroundings. The ground throws
 light at its sides and belly: warm off gravel in the sun, white off snow, little
 among trees or on the side in the car's own shadow. Roof edge, window ledge, door
-joints and arches shade what is close to them. The paint has faded in broad
-patches. The page's tone curve turns dark grey-green into a near-black teal, so
+joints and arches shade what is close to them. Doors, roof and tail are built
+flat but take the light as if bowed like pressed sheet, so they run from light to
+dark. The paint is deep, mirrors more of the sky and has faded a little in broad
+patches. Rain on the whole car makes it darker and glossy until it dries; a puddle
+on one side does not. The page's tone curve turns dark grey-green into a near-black teal, so
 the car makes up for most of that. `&off=lifelike` leaves all of this out.
 
 `&off=materials` goes back to `src/plain-finish.ts`, where only paint and glass

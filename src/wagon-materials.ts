@@ -1,4 +1,4 @@
-import { attribute, cameraPosition, color, float, mix, modelWorldMatrix, mx_noise_float, normalLocal, normalWorld, normalWorldGeometry, positionLocal, positionWorld, reflect, screenSize, smoothstep, texture, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, cameraPosition, color, float, mix, modelWorldMatrix, mx_noise_float, normalLocal, normalWorld, normalWorldGeometry, positionLocal, positionWorld, reflect, screenSize, smoothstep, texture, transformNormalToView, vec2, vec3, vec4 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from "three/webgpu";
 
@@ -9,7 +9,7 @@ import { horizonLine } from "./reflected-light.ts";
 import { isSurface } from "./shell-parts.ts";
 import { glassDust, shellDirt, tyreDirt } from "./wagon-dirt.ts";
 import { wornValues } from "./wagon-look.ts";
-import { closeness, fadedPaint, keepDarkTones, thrownLight } from "./wagon-surroundings.ts";
+import { bowedNormal, closeness, fadedPaint, keepDarkTones, thrownLight } from "./wagon-surroundings.ts";
 
 // What the 4×4 is made of, as light tells it apart: satin paint, dull rubber, scuffed bare metal,
 // grained plastic and clear glass. Everything that shines mirrors the sky and the country around it,
@@ -56,6 +56,7 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
     const [paint, lamp, rubber, metal, trim] = (["paint", "lamp", "rubber", "metal", "trim"] as const).map(isSurface) as [Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">];
     const enamel = paint.add(lamp);
     const sky = lifelike ? openness(p).mul(closeness()).toVar() : openness(p);
+    const form = lifelike ? bowedNormal().toVar() : normalLocal;
     const scuffs = noiseMap(83);
 
     const fine = mx_noise_float(p.mul(95).add(worn.grain)).toVar();
@@ -85,7 +86,9 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
     surface = mix(surface, tint.add(worn.paint.mul(0.22).mul(smoothstep(0.003, 0.008, cameraPosition.sub(positionWorld).length().div(screenSize.y)))), isSurface("seam"));
 
     const outside = paint.add(lamp).add(rubber).add(metal).add(trim).min(1);
-    const dirt = muddy ? shellDirt() : undefined;
+    const dirt = muddy ? shellDirt(form) : undefined;
+    /** Water standing on the paint. */
+    const wet = lifelike && dirt ? dirt.rain.mul(paint).toVar() : float(0);
     const mud = dirt ? dirt.mud.mul(outside).mul(lamp.mul(0.6).oneMinus()).toVar() : float(0);
     const powder = dirt ? dirt.dust.mul(outside).toVar() : dust.mul(enamel);
     const clean = mud.oneMinus();
@@ -96,13 +99,14 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
         .add(rubber.mul(0.14)).sub(trim.mul(fine.mul(0.1).add(0.16)));
 
     const material = new MeshPhysicalNodeMaterial();
-    const dusted = mix(surface, dirt ? dirt.colour.dust : color(0xa08c72), powder);
+    const dusted = mix(surface.mul(wet.mul(0.5).oneMinus()), dirt ? dirt.colour.dust : color(0xa08c72), powder);
     const seen = (dirt ? mix(dusted, dirt.colour.mud, mud) : dusted).toVar();
     material.colorNode = seen;
     const grip = roughness.add(powder).clamp(0.05, 1);
     material.roughnessNode = dirt ? mix(grip, mix(float(0.96), float(0.4), dirt.wet), mud) : grip;
     material.metalnessNode = metal.mul(0.45).mul(clean);
     if (dirt) {material.normalNode = dirt.normal;}
+    else if (lifelike) {material.normalNode = transformNormalToView(form);}
     material.aoNode = sky;
 
     const coat = paint.mul(coated ? 1 : 0).mul(clean).mul(dull.mul(0.85).oneMinus()).mul(rubbed.mul(0.7).oneMinus());
@@ -111,15 +115,16 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
         material.clearcoatNode = coat.mul(light.highlight);
         material.specularIntensityNode = paint.mul(light.highlight.oneMinus()).oneMinus();
         // A smoother coat burns the bonnet's fold to a white stripe.
-        material.clearcoatRoughnessNode = mix(float(0.52), float(0.7), dull);
+        material.clearcoatRoughnessNode = mix(mix(float(0.52), float(0.7), dull), float(0.22), wet);
     }
     // Pressed sheet is never quite flat, which shows in what it mirrors and nowhere else.
     const normal = normalWorld.add(vec3(broad, broad.mul(-0.6), broad.negate()).mul(paint).mul(0.022)).normalize();
-    const soften = mix(mix(float(0.18), float(0.4), dull), float(0.34), metal.add(rubber).add(trim).min(1));
+    const soften = mix(mix(mix(float(lifelike ? 0.09 : 0.18), float(0.4), dull), float(0.09), wet), float(0.34), metal.add(rubber).add(trim).min(1));
     const { ray, heading, view } = mirrored(normal, soften, light);
     // Trees stand back where the road opens the forest ahead and behind.
     const clearing = smoothstep(0.7, 1, heading.dot(modelWorldMatrix.mul(vec4(0, 0, -1, 0)).xz).abs());
-    const share = mirroredShare(normal, 0.045, 0.4).mul(coat)
+    const gloss = lifelike ? mix(mirroredShare(normal, 0.11, 0.75), mirroredShare(normal, 0.2, 1), wet) : mirroredShare(normal, 0.045, 0.4);
+    const share = gloss.mul(coat)
         .add(mirroredShare(normal, 0.04, 0.5).mul(lamp))
         .add(mirroredShare(normal, 0.02, 0.1).mul(rubber))
         .add(mirroredShare(normal, 0.03, 0.2).mul(trim))

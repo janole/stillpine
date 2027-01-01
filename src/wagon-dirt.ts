@@ -32,6 +32,8 @@ export interface DirtNodes
     dust: Node<"float">;
     wet: Node<"float">;
     colour: { mud: Node<"vec3">; dust: Node<"vec3"> };
+    /** Rain on the whole car, from 0 to 1. Puddles wet only the sides they splash. */
+    rain: Node<"float">;
     /** The surface with the mud's lumps in it, in view space. */
     normal: Node<"vec3">;
 }
@@ -44,8 +46,8 @@ function colours(wet: Node<"float">, lumps: Node<"float">)
     };
 }
 
-/** The dirt on the shell: a fan behind each wheel, low sills, the tail, and a thin film above them. */
-export function shellDirt(): DirtNodes
+/** The dirt on the shell: a fan behind each wheel, low sills, the tail, and a thin film above them. `surface` is the normal under it, in the car's space. */
+export function shellDirt(surface: Node<"vec3"> = normalLocal): DirtNodes
 {
     const { mud, dust, wet, rest } = wornDirt();
     const p = positionLocal;
@@ -109,12 +111,13 @@ export function shellDirt(): DirtNodes
     const slope = vec2(speck.sub(beyond), speck.sub(above)).mul(covered).mul(1.6);
     return {
         mud: covered, dust: film.mul(wetness.mul(0.45).oneMinus()), wet: wetness, colour: colours(wetness, speck),
-        normal: transformNormalToView(normalLocal.add(vec3(slope.x.mul(tail), slope.y, slope.x.mul(tail.oneMinus()))).normalize()),
+        rain: wet.x.min(wet.y).min(wet.z).min(wet.w).min(rest.z),
+        normal: transformNormalToView(surface.add(vec3(slope.x.mul(tail), slope.y, slope.x.mul(tail.oneMinus()))).normalize()),
     };
 }
 
 /** The dirt on a road wheel, in its own turning space: between the lugs, over the sidewall and in the rim's dish. */
-export function tyreDirt(radius: Node<"float">): Omit<DirtNodes, "normal">
+export function tyreDirt(radius: Node<"float">): Omit<DirtNodes, "normal" | "rain">
 {
     const { x: mud, y: dust, z: wet } = wheelDirt();
     const p = positionLocal;

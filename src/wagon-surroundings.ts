@@ -6,7 +6,26 @@ import type { ReflectedLight } from "./reflected-light.ts";
 import { doorSpans } from "./wagon-shape.ts";
 
 // How the 4×4 sits in its surroundings: light thrown up by the road, shade where its own parts stand
-// close together, and paint that years outdoors have faded. `?off=lifelike` leaves all three out.
+// close together, panels bowed like pressed sheet, and paint that years outdoors have faded.
+// `?off=lifelike` leaves them all out.
+
+/**
+ * The shell's normal, in its own space, bowed like pressed sheet. Doors, roof and tail are built flat,
+ * and a flat panel takes the same light all over.
+ */
+export function bowedNormal(): Node<"vec3">
+{
+    const p = positionLocal;
+    const n = normalLocal;
+    const across = n.x.abs().max(n.z.abs().mul(smoothstep(2.1, 2.2, p.z)));
+    const upright = smoothstep(0.9, 0.99, across);
+    // Below the windows a door swells towards its middle; above them the sides lean in to the roof.
+    const rise = p.y.add(0.16).div(0.34).clamp(-1.3, 1);
+    const swell = rise.mul(0.24).add(rise.pow(3).mul(0.2));
+    const lean = mix(swell, smoothstep(0.17, 0.64, p.y).mul(0.14).add(0.06), smoothstep(0.155, 0.17, p.y));
+    const roof = smoothstep(0.95, 0.995, n.y).mul(smoothstep(0.6, 0.64, p.y));
+    return n.add(vec3(roof.mul(p.x).mul(0.3), upright.mul(lean), roof.mul(p.z.sub(0.5)).mul(0.07))).normalize();
+}
 
 /** Light on the shell beyond the scene's own fill, before the surface's colour: what the ground throws back and the clouds add to a blue sky. */
 export function thrownLight({ sunlitGround, shadedGround, cloudLight, sun, open }: ReflectedLight): Node<"vec3">
@@ -25,7 +44,7 @@ export function thrownLight({ sunlitGround, shadedGround, cloudLight, sun, open 
  * mirror less, so dark grey-green would turn black and teal. `kept` is how much of that loss is made
  * good; the rest keeps the car in step with the darks around it.
  */
-export function keepDarkTones(material: NodeMaterial, { exposure }: ReflectedLight, kept = 0.72): void
+export function keepDarkTones(material: NodeMaterial, { exposure }: ReflectedLight, kept = 0.5): void
 {
     const seen = output.rgb.mul(exposure);
     const least = seen.r.min(seen.g).min(seen.b).max(0);
@@ -40,7 +59,7 @@ export function closeness(): Node<"float">
     const band = (from: number, to: number, open: number) => smoothstep(from, to, p.y).mul(smoothstep(open, to, p.y));
     const roof = band(0.44, 0.645, 0.66).mul(0.55);
     const ledge = smoothstep(0.25, 0.17, p.y).mul(smoothstep(0.158, 0.166, p.y)).mul(0.5);
-    const foot = smoothstep(0.1, -0.62, p.y).mul(0.5);
+    const foot = smoothstep(0.17, -0.62, p.y).mul(0.66);
     const near = (distance: Node<"float">, reach: number): Node<"float"> => distance.max(0).div(reach).negate().exp().mul(0.35);
     const [[start, middle], [, end]] = doorSpans;
     const joints = [start, middle, end].map(z => near(p.z.sub(z).abs(), 0.045)).reduce((most, each) => most.max(each));
@@ -54,6 +73,7 @@ export function fadedPaint(paint: Node<"vec3">, grain: Node<"float">): Node<"vec
 {
     const p = positionLocal;
     const patches = mx_noise_float(p.mul(vec3(1.1, 2.6, 1.1)).add(grain)).add(mx_noise_float(p.mul(5.5)).mul(0.5)).toVar();
-    const chalk = vec3(1.08, 1.13, 0.66).mul(paint.dot(vec3(0.3, 0.59, 0.11)));
-    return mix(paint, chalk, smoothstep(-0.7, 0.7, patches).mul(0.8)).mul(patches.mul(0.24).add(1));
+    const chalk = vec3(0.94, 0.97, 0.6).mul(paint.dot(vec3(0.3, 0.59, 0.11)));
+    // Deeper than it looks, as the sky it mirrors comes on top, and warmer, as that sky is blue.
+    return mix(paint.mul(vec3(0.66, 0.74, 0.5)), chalk, smoothstep(-0.7, 0.7, patches).mul(0.42)).mul(patches.mul(0.18).add(1));
 }
