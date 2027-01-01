@@ -18,6 +18,7 @@ import { wagonGlass } from "./wagon-glass.ts";
 import type { WagonLook } from "./wagon-look.ts";
 import { carValues, dress, dressWheel } from "./wagon-look.ts";
 import { glazing, shellMaterial, wheelMaterial } from "./wagon-materials.ts";
+import { doorSpans, doorWidth, shapedEnds, shapedSides } from "./wagon-shape.ts";
 import { wagonSnow } from "./wagon-snow.ts";
 
 // Original forestry wagon. Dimensions in docs/UTILITY-4X4.md use the collision box centre.
@@ -32,7 +33,7 @@ function sculptedPanels({ box, add }: ShellParts)
     for (const { skin, recess } of [bonnet, ...quarters.map(({ wing }) => wing)])
     {
         add(skin, shell.paint);
-        add(recess, shell.dark);
+        add(recess, shell.seam);
     }
     for (const { liner } of quarters) {add(liner, shell.dark);}
     box(shell.rubber, 0, 0.123, -1.0125, 1.94, 0.09, 0.008);
@@ -98,7 +99,8 @@ function chassis(panels: ShellParts, sculpted: boolean)
     }
 }
 
-function nose({ box }: ShellParts, sculpted: boolean)
+/** The plain face of the nose with its bumper. */
+function plainNose({ box }: ShellParts)
 {
     box(shell.paint, 0, -0.19, -2.265, 2.12, 0.53, 0.09, 0.019);
     box(shell.steel, 0, -0.525, -2.285, 2.18, 0.18, 0.13, 0.02);
@@ -114,6 +116,14 @@ function nose({ box }: ShellParts, sculpted: boolean)
         box(shell.alloy, side * 0.798, -0.15, -2.324, 0.29, 0.2, 0.022, 0.012);
         box(shell.headlamp, side * 0.798, -0.15, -2.334, 0.25, 0.16, 0.019, 0.009);
         box(shell.indicator, side * 0.978, -0.15, -2.33, 0.051, 0.17, 0.025, 0.008);
+    }
+}
+
+/** What stands on the bonnet. */
+function latches({ box }: ShellParts, sculpted: boolean)
+{
+    for (const side of [-1, 1])
+    {
         const lift = sculpted ? frontHeight(0.874, -1.989) - 0.0845 : 0;
         box(shell.rubber, side * 0.874, 0.086 + lift, -1.989, 0.047, 0.039, 0.135, 0.008);
         // The plain bonnet covers these vents. The curved one dips below them.
@@ -135,25 +145,31 @@ function doorSeal(box: ShellParts["box"], side: number, sculpted: boolean)
     box(shell.rubber, side * 0.9885, -0.228, -1.08, 0.107, 0.746, 0.16);
 }
 
-function doors(box: ShellParts["box"], side: number)
+function doors(box: ShellParts["box"], side: number, shaped: boolean)
 {
-    for (const [start, end] of [[-1.124, 0.025], [0.039, 1.023]] as const)
+    for (const [start, end] of shaped ? doorSpans : [[-1.124, 0.025], [0.039, 1.023]] as const)
     {
         const z = (start + end) / 2;
         const size = end - start;
-        box(shell.paint, side * 1.029, -0.209, z, 0.079, 0.739, size, 0.019);
-        box(shell.edge, side * 1.069, -0.365, z, 0.009, 0.027, size - 0.065, 0.004);
-        box(shell.plastic, side * 1.069, 0.001, end - 0.163, 0.022, 0.079, 0.217, 0.011);
-        box(shell.steel, side * 1.086, 0.014, end - 0.163, 0.026, 0.032, 0.161, 0.007);
+        if (!shaped)
+        {
+            box(shell.paint, side * 1.029, -0.209, z, 0.079, 0.739, size, 0.019);
+            box(shell.edge, side * 1.069, -0.365, z, 0.009, 0.027, size - 0.065, 0.004);
+        }
+        /** How far a curved door stands out beyond the flat one. */
+        const out = (y: number, at: number): number => shaped ? doorWidth(y, at) - 1.0685 : 0;
+        const handle = end - 0.163;
+        box(shell.plastic, side * (1.069 + out(0.001, handle)), 0.001, handle, 0.022, 0.079, 0.217, 0.011);
+        box(shell.steel, side * (1.086 + out(0.001, handle)), 0.014, handle, 0.026, 0.032, 0.161, 0.007);
         for (const y of [-0.424, 0.009])
         {
-            box(shell.edge, side * 1.073, y, start + 0.04, 0.016, 0.062, 0.116, 0.005);
-            box(shell.steel, side * 1.081, y, start, 0.021, 0.084, 0.023, 0.006);
+            box(shell.edge, side * (1.073 + out(y, start + 0.04)), y, start + 0.04, 0.016, 0.062, 0.116, 0.005);
+            box(shell.steel, side * (1.081 + out(y, start)), y, start, 0.021, 0.084, 0.023, 0.006);
         }
     }
 }
 
-function cabin({ box }: ShellParts, panes: Panes, sculpted: boolean)
+function cabin({ box }: ShellParts, panes: Panes, sculpted: boolean, shaped: boolean)
 {
     box(shell.paint, 0, 0.698, 0.747, 2.04, 0.104, 3.08, 0.049);
     for (let i = -3; i <= 3; i++)
@@ -176,7 +192,9 @@ function cabin({ box }: ShellParts, panes: Panes, sculpted: boolean)
         box(shell.paint, side * 1.006, 0.112, 0.653, 0.107, 0.109, 3.19, 0.018);
         for (const z of [0.029, 1.06, 2.164])
         {
-            box(shell.paint, x, 0.394, z, 0.119, 0.545, 0.134, 0.014);
+            // Behind the shaped frames only the inner half of the pillar is left, but for the corner post.
+            if (shaped && z < 2) {box(shell.paint, side * 0.948, 0.394, z, 0.089, 0.545, 0.134, 0.014);}
+            else {box(shell.paint, x, 0.394, z, 0.119, 0.545, 0.134, 0.014);}
         }
         // Recessed side panes and the forward rake of the windscreen pillar.
         for (const [start, end] of [[-0.905, -0.031], [0.09, 1], [1.12, 2.105]] as const)
@@ -197,7 +215,7 @@ function cabin({ box }: ShellParts, panes: Panes, sculpted: boolean)
                 box(shell.rubber, x, 0.4, at + (slope ? 0.086 : 0), 0.087, 0.47, 0.033, 0, slope ? 0.35 : 0);
             }
         }
-        doors(box, side);
+        doors(box, side, shaped);
         if (!sculpted) {box(shell.paint, side * 1.01, 0.115, 1.638, 0.12, 0.121, 1.18, 0.017);}
         box(shell.steel, side * 1.13, 0.204, -0.802, 0.27, 0.042, 0.054, 0.01);
         box(shell.plastic, side * 1.26, 0.307, -0.802, 0.188, 0.27, 0.078, 0.032);
@@ -213,9 +231,9 @@ function cabin({ box }: ShellParts, panes: Panes, sculpted: boolean)
     }
 }
 
-function tail({ box }: ShellParts, panes: Panes)
+function tail({ box }: ShellParts, panes: Panes, shaped: boolean)
 {
-    box(shell.steel, 0, -0.529, 2.246, 2.18, 0.146, 0.208, 0.019);
+    if (!shaped) {box(shell.steel, 0, -0.529, 2.246, 2.18, 0.146, 0.208, 0.019);}
     box(shell.rubber, 0, -0.45, 2.292, 1.55, 0.024, 0.113, 0.008);
     box(shell.rubber, 0, 0.407, 2.204, 0.03, 0.53, 0.079);
     box(shell.rubber, 0, -0.13, 2.179, 1.79, 0.59, 0.079);
@@ -247,6 +265,8 @@ function tail({ box }: ShellParts, panes: Panes)
 interface Build
 {
     sculpted?: boolean;
+    /** Curved doors, rounded windows, a deep nose and folded bumpers. Needs `sculpted`. */
+    shaped?: boolean;
     coated?: boolean;
     /** A finish of its own for every surface. */
     detailed?: boolean;
@@ -256,16 +276,23 @@ interface Build
 }
 
 /** What all 4×4s share: one geometry and one material per part. `car` adds another that differs only in its look. */
-export function wagonModel(cockpit: boolean, { sculpted = false, coated = false, detailed = false, muddy = false, daylight = daylights.overcast }: Build = {})
+export function wagonModel(cockpit: boolean, { sculpted = false, shaped: shapely = false, coated = false, detailed = false, muddy = false, daylight = daylights.overcast }: Build = {})
 {
     const light = reflectedLight(daylight);
     const panels = shellParts();
     const panes = parts();
     chassis(panels, sculpted);
-    nose(panels, sculpted);
-    cabin(panels, panes, sculpted);
+    const shaped = sculpted && shapely;
+    if (shaped)
+    {
+        shapedSides(panels);
+        shapedEnds(panels);
+    }
+    else {plainNose(panels);}
+    latches(panels, sculpted);
+    cabin(panels, panes, sculpted, shaped);
     if (!cockpit) {panels.box(shell.rubber, 0, 0.12, -0.83, 1.92, 0.086, 0.32, 0.036);}
-    tail(panels, panes);
+    tail(panels, panes, shaped);
     const finish = detailed ? shellMaterial(coated, muddy, light) : plainShell(coated, light);
     const body = panels.mesh(finish);
     const windows = panes.mesh(detailed ? glazing(muddy, light) : plainGlazing(light));

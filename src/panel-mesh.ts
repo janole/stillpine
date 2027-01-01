@@ -33,6 +33,13 @@ function gradient(surface: Surface, { x, y, z }: Vector3)
     ).normalize();
 }
 
+/** The same indexed geometry on the other side of the car. */
+export function mirrored(geometry: BufferGeometry): BufferGeometry
+{
+    // Reading the corners backwards turns every face outwards again.
+    return geometry.clone().scale(-1, 1, 1).setIndex(Array.from(geometry.index?.array ?? []).reverse());
+}
+
 /** Collect the grids of one panel, then close it with rolled edges. */
 export function panelMesh(surface: Surface)
 {

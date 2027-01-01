@@ -2,7 +2,7 @@ import { BufferGeometry, Float32BufferAttribute, MathUtils, Vector3 } from "thre
 
 import { wagon } from "./car.ts";
 import type { Surface } from "./panel-mesh.ts";
-import { panelMesh } from "./panel-mesh.ts";
+import { mirrored, panelMesh } from "./panel-mesh.ts";
 
 // Curved bodywork, left out by `?off=bodywork`: the bonnet and both front wings are cut from one surface, the panels
 // over the rear wheels from another. The numbers describe this wagon in the box-centre frame of
@@ -161,14 +161,14 @@ function archCurve(hub: number, half: number, height: number)
     };
 }
 
-function wing(quarter: Quarter, side: number)
+function wing(quarter: Quarter)
 {
     const { hub, half, from, to, inner, columns, height, tongue } = quarter;
     const { shoot, grid, roll, parts } = panelMesh(quarter.surface);
     const outer = 0.979;
     const up = new Vector3(0, 1, 0);
-    const out = new Vector3(side, 0, 0);
-    const lift = (x: number, z: number) => shoot(new Vector3(side * x, height(x, z) - 0.07, z), up, 0.2);
+    const out = new Vector3(1, 0, 0);
+    const lift = (x: number, z: number) => shoot(new Vector3(x, height(x, z) - 0.07, z), up, 0.2);
     const flat = steps(inner, outer, columns);
     // Stations bunch above the squared corners of the opening, so the side's rows run nearly upright.
     const arch = archAngles.map(archCurve(hub, half, rise));
@@ -178,7 +178,7 @@ function wing(quarter: Quarter, side: number)
     {
         const y = centre(z);
         const shoulder = steps(Math.PI / 2, 0, 9).slice(1)
-            .map(angle => shoot(new Vector3(side * outer, y, z), new Vector3(side * Math.cos(angle), Math.sin(angle), 0), 0.2));
+            .map(angle => shoot(new Vector3(outer, y, z), new Vector3(Math.cos(angle), Math.sin(angle), 0), 0.2));
         return [...flat.map(x => lift(x, z)), ...shoulder];
     });
     grid(top);
@@ -191,7 +191,7 @@ function wing(quarter: Quarter, side: number)
     // The side fans out from the wheel opening to the shoulder and down both posts, closest at the flared lip.
     const spokes = [0, 0.25, 0.5, 0.65, 0.76, 0.85, 0.93, 1];
     const spoke = (start: number | undefined, [y0, z0]: [number, number], [y1, z1]: [number, number]) => spokes.map((t, i) =>
-        i === 0 && start !== undefined ? start : shoot(new Vector3(side * 0.9, lerp(y0, y1, t), lerp(z0, z1, t)), out, 0.3));
+        i === 0 && start !== undefined ? start : shoot(new Vector3(0.9, lerp(y0, y1, t), lerp(z0, z1, t)), out, 0.3));
     const over = arch.map((lip, i) => spoke(top[i]?.at(-1), [centre(stations[i] ?? hub), stations[i] ?? hub], lip));
     const post = (line: number, end: number) => steps(0, 1, 5).slice(1).map(t =>
         spoke(undefined, [lerp(centre(line), bottom, t), line], [lerp(spring, bottom, t), hub + end * half]));
@@ -208,7 +208,7 @@ function wing(quarter: Quarter, side: number)
 }
 
 /** The dark return from an opening's lip to the chassis, clear of the tyre at full lock and travel. */
-function liner({ hub, half, width: skin }: Quarter, side: number)
+function liner({ hub, half, width: skin }: Quarter)
 {
     const positions: number[] = [];
     const normals: number[] = [];
@@ -218,7 +218,7 @@ function liner({ hub, half, width: skin }: Quarter, side: number)
     const rows = ([[lap, half - 0.0025], [() => 1, 0.53], [() => 0.525, 0.53]] as const).map(([x, reach]) =>
     {
         const line = archAngles.map(archCurve(hub, reach, rise - 0.0025));
-        return [[bottom, hub - reach] as const, ...line, [bottom, hub + reach] as const].map(([y, z]) => new Vector3(side * x(y, z), y, z));
+        return [[bottom, hub - reach] as const, ...line, [bottom, hub + reach] as const].map(([y, z]) => new Vector3(x(y, z), y, z));
     });
     const width = archAngles.length + 2;
     for (const [i, row] of rows.entries())
@@ -230,8 +230,7 @@ function liner({ hub, half, width: skin }: Quarter, side: number)
             normals.push(...normal.toArray());
             if (i + 1 === rows.length || j + 1 === width) {continue;}
             const a = i * width + j;
-            const quad = [a, a + 1, a + width, a + 1, a + width + 1, a + width];
-            index.push(...side < 0 ? quad.reverse() : quad);
+            index.push(a, a + 1, a + width, a + 1, a + width + 1, a + width);
         }
     }
     const result = new BufferGeometry();
@@ -244,6 +243,11 @@ function liner({ hub, half, width: skin }: Quarter, side: number)
 /** Build the bonnet, then the panel and wheel liner around each of the four openings. */
 export function wagonPanels()
 {
-    const quarters = [frontQuarter, rearQuarter].flatMap(quarter => [-1, 1].map(side => ({ wing: wing(quarter, side), liner: liner(quarter, side) })));
+    const quarters = [frontQuarter, rearQuarter].flatMap(quarter =>
+    {
+        const right = { wing: wing(quarter), liner: liner(quarter) };
+        const left = { wing: { skin: mirrored(right.wing.skin), recess: mirrored(right.wing.recess) }, liner: mirrored(right.liner) };
+        return [left, right];
+    });
     return { bonnet: bonnet(), quarters };
 }
