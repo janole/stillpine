@@ -1,5 +1,4 @@
-import type { MeshStandardNodeMaterial } from "three/webgpu";
-import { BoxGeometry, ExtrudeGeometry, Group, PlaneGeometry, Shape, Vector2 } from "three/webgpu";
+import { BoxGeometry, ExtrudeGeometry, Group, MeshStandardNodeMaterial, PlaneGeometry, Shape, Vector2 } from "three/webgpu";
 
 import { wagon } from "./car.ts";
 import type { Daylight } from "./daylight.ts";
@@ -15,6 +14,7 @@ import { frontHeight, wagonPanels } from "./wagon-body.ts";
 import { wagonCockpit } from "./wagon-cockpit.ts";
 import { gatherDirt } from "./wagon-dirt.ts";
 import { facing, fixings, handle, hinge, mirrors, rearFittings, seats, straps } from "./wagon-fittings.ts";
+import { wagonGear } from "./wagon-gear.ts";
 import { wagonGlass } from "./wagon-glass.ts";
 import type { WagonLook } from "./wagon-look.ts";
 import { carValues, dress, dressWheel } from "./wagon-look.ts";
@@ -346,16 +346,20 @@ export function wagonModel(cockpit: boolean, { sculpted = false, shaped: shapely
     const windows = panes.mesh(detailed ? glazing({ muddy, lifelike }, light) : plainGlazing(light));
     windows.castShadow = false;
     const trim = shaped ? wagonTrim(finish) : undefined;
+    const tyre = detailed ? wheelMaterial({ muddy, lifelike }, light) : new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.78 });
+    const wheel = roadWheel(wagon.radius, wagon.tyreWidth, fitted, tyre);
+    const gear = wagonGear(finish, wheel);
     const car = (look: WagonLook) =>
     {
         const values = carValues(look);
         const group = new Group();
         group.add(body.clone(), windows.clone());
         if (look.trim && trim) {group.add(trim.clone());}
+        if (look.gear?.length) {group.add(gear(look.gear));}
         dress(group, values);
         return { body: group, values };
     };
-    return { light, finish, car, snow: wagonSnow(finish), wheel: roadWheel(wagon.radius, wagon.tyreWidth, fitted, detailed ? wheelMaterial({ muddy, lifelike }, light) : undefined) };
+    return { light, finish, car, snow: wagonSnow(finish, tyre), wheel };
 }
 
 /** Build the 4×4 the player drives, with its optional cockpit, wet glass and the road wheel for the four hub pivots. Paint and glass mirror `daylight` until `reflect` changes it. */

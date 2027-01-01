@@ -3,7 +3,7 @@
 Build a four-door forestry wagon with room for tools behind the rear seats.
 Use the broad stance and short overhangs of a Humvee, with a continuous
 windscreen, one slatted grille, rectangular inset lamps and a folded
-steel bumper. Keep the roof bare. Use muted spruce paint, charcoal
+steel bumper. Keep what it carries low, plain and useful. Use muted spruce paint, charcoal
 rubber and a warm grey cloth cabin. Leave off badges and military fittings.
 
 ## What to look for
@@ -132,6 +132,20 @@ takes mud and snow like the rest of the shell. The trim is part of a car's look:
 about 3 cm further out than the panels around the wheels, in looks only: what the
 car collides with stays the same. It is a mesh of its own with the shell's material,
 about 14,200 triangles. `&off=trim` leaves it off, and so does `&off=shape`.
+
+## What it carries
+
+`src/wagon-gear.ts` builds a low black roof rack, two recovery boards and a canvas
+bag strapped onto it, and a spare wheel on the right rear door. Each is an entry in
+`gear` in `WagonLook`, so another car can carry other things; boards and bag need
+the rack. The rack starts behind the roof's front edge, out of the driver's view.
+The rail stands 12 cm above the roof and the bag 28 cm. The spare clears the
+bumper and both lamps and covers the lowest 12 cm of one rear window. Snow and
+dust settle on all of it. The spare is one of the car's road wheels in the tail's
+dirt, with no soil at its foot. All of this is for the eye: what the car collides
+with still ends at its roof and bumper. It adds about 26,200 triangles in five
+meshes. `&off=gear` leaves all of it off; `&off=rack`, `boards`, `bag` or `spare`
+leaves off one piece, and without the rack what lies on it goes too.
 
 ## Paint, rubber, metal and glass
 

@@ -4,7 +4,7 @@ import type { DrivingFrame } from "./driving.ts";
 import type { Layer } from "./layer.ts";
 import type { Settings } from "./settings.ts";
 import { gearLabel, vehicles } from "./vehicle.ts";
-import { lightlyUsed, spruce } from "./wagon-look.ts";
+import { allGear, lightlyUsed, spruce } from "./wagon-look.ts";
 
 /** Metres the drawn tyres sink into the ground. The physics rolls them on top, often a few millimetres clear of the drawn ground. */
 const pressed = { firm: 0.025, soft: 0.06 };
@@ -86,7 +86,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
     const wantsModel = kind === "offroad" && !settings.off.includes("model");
     const finish = { sculpted: !settings.off.includes("bodywork"), shaped: !settings.off.includes("shape"), fitted: !settings.off.includes("parts"), coated: !settings.off.includes("paint"), detailed: !settings.off.includes("materials"), muddy: !settings.off.includes("mud"), lifelike: !settings.off.includes("lifelike") };
     const model = wantsModel
-        ? await import("./wagon.ts").then(module => module.createWagon({ paint: spruce, seed: settings.seed, dirt: lightlyUsed, trim: !settings.off.includes("trim") }, !settings.off.includes("cockpit"), finish)).catch((error: unknown) =>
+        ? await import("./wagon.ts").then(module => module.createWagon({ paint: spruce, seed: settings.seed, dirt: lightlyUsed, trim: !settings.off.includes("trim"), gear: settings.off.includes("gear") ? [] : allGear.filter(name => !settings.off.includes(name)) }, !settings.off.includes("cockpit"), finish)).catch((error: unknown) =>
         {
             console.warn(opening ? "Walking without the 4×4" : "Using vehicle outline", error);
             return undefined;

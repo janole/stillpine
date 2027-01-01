@@ -57,7 +57,7 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
 {
     const worn = wornValues();
     const p = positionLocal;
-    const [paint, lamp, rubber, metal, trim, chrome, cloth] = (["paint", "lamp", "rubber", "metal", "trim", "chrome", "cloth"] as const).map(isSurface) as [Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">];
+    const [paint, lamp, rubber, metal, trim, chrome, cloth, canvas] = (["paint", "lamp", "rubber", "metal", "trim", "chrome", "cloth", "canvas"] as const).map(isSurface) as [Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">];
     const enamel = paint.add(lamp);
     const sky = lifelike ? openness(p).mul(closeness()).toVar() : openness(p);
     const form = lifelike ? bowedNormal().toVar() : normalLocal;
@@ -89,13 +89,16 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
     const threads = p.mul(Math.PI * 1000).sin();
     const weave = threads.x.mul(threads.y.add(threads.z)).mul(smoothstep(0.0011, 0.0004, pixel));
     const woven = tint.mul(weave.mul(0.17).add(fine.mul(0.1)).add(broad.mul(0.12)).add(0.95));
+    // Coarser than the seats, bleached and stained in patches.
+    const thick = p.mul(Math.PI * 420).sin();
+    const duck = tint.mul(thick.x.add(thick.y).mul(thick.z).mul(smoothstep(0.0026, 0.0009, pixel)).mul(0.12).add(streak.mul(0.12)).add(broad.mul(0.24)).add(fine.mul(0.1)).add(1));
     let surface: Node<"vec3"> = tint;
-    for (const [share, look] of [[chrome, tint.mul(0.3)], [cloth, woven], [paint, painted], [metal, steel], [rubber, perished], [trim, grained]] as const) {surface = mix(surface, look, share);}
+    for (const [share, look] of [[chrome, tint.mul(0.3)], [cloth, woven], [canvas, duck], [paint, painted], [metal, steel], [rubber, perished], [trim, grained]] as const) {surface = mix(surface, look, share);}
 
     // Joints are thinner than a pixel from a few metres on. There they blend into the paint instead of breaking into dashes.
     surface = mix(surface, tint.add(worn.paint.mul(0.22).mul(smoothstep(0.003, 0.008, cameraPosition.sub(positionWorld).length().div(screenSize.y)))), isSurface("seam"));
 
-    const outside = paint.add(lamp).add(rubber).add(metal).add(trim).min(1);
+    const outside = paint.add(lamp).add(rubber).add(metal).add(trim).add(canvas).min(1);
     const dirt = muddy ? shellDirt(form) : undefined;
     /** Water standing on the paint. */
     const wet = lifelike && dirt ? dirt.rain.mul(paint).toVar() : float(0);

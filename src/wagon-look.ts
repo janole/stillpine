@@ -8,6 +8,10 @@ import { back, dirtOf } from "./vehicle-dirt.ts";
 // What makes one 4×4 look different from the next. Cars share their geometry and materials; each
 // car's own values travel with its meshes and reach the shader one object at a time.
 
+/** Everything a 4×4 can carry. */
+export const allGear = ["rack", "boards", "bag", "spare"] as const;
+export type Gear = typeof allGear[number];
+
 /** One car's appearance. */
 export interface WagonLook
 {
@@ -19,6 +23,8 @@ export interface WagonLook
     dirt: number;
     /** Whether it wears black trim round its wheels and along its sills. Needs the shaped body. */
     trim?: boolean;
+    /** What it carries. Boards and bag lie on the rack and need it. */
+    gear?: readonly Gear[];
 }
 
 /** As the 4×4 stands at the road: used, but not just back from the mud. */
@@ -103,19 +109,25 @@ export function dressWheel(root: Object3D, values: CarValues, place: number): vo
     root.traverse(object => { places.set(object, place); });
 }
 
-/** Metres the wheel being drawn is sunk into the ground. */
+/** Metres the wheel being drawn is sunk into the ground. A spare, which has no place under the car, hangs a metre above it. */
 export function wheelSunk()
 {
-    return uniform(0).onObjectUpdate(({ object }, self) => (object && wearers.get(object)?.sunk.getComponent(places.get(object) ?? 0)) ?? self.value);
+    return uniform(0).onObjectUpdate(({ object }, self) =>
+    {
+        if (!object) {return self.value;}
+        const place = places.get(object);
+        return place === undefined ? -1 : wearers.get(object)?.sunk.getComponent(place) ?? self.value;
+    });
 }
 
-/** Mud, dust and wetness of the wheel being drawn. */
+/** Mud, dust and wetness of the wheel being drawn. A spare gets what reaches the back of the car, with less mud so high up. */
 export function wheelDirt()
 {
     return uniform(new Vector3()).onObjectUpdate(({ object }, { value }) =>
     {
         const car = object && wearers.get(object);
-        const place = (object && places.get(object)) ?? 0;
-        return car ? value.set(car.mud.getComponent(place), car.dust.getComponent(place), car.wet.getComponent(place)) : value;
+        if (!car) {return value;}
+        const place = places.get(object);
+        return place === undefined ? value.set(0.55 * car.rest.x, car.rest.y, car.rest.z) : value.set(car.mud.getComponent(place), car.dust.getComponent(place), car.wet.getComponent(place));
     });
 }
