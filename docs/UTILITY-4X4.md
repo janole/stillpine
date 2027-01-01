@@ -112,13 +112,24 @@ openings and rolls their edges. This adds about 10,400 triangles and no draw
 calls, and leaves the car's outer size and the view from the seat as they were.
 `&off=shape` goes back to flat doors, square windows and a plain nose.
 
+`src/wagon-fittings.ts` adds the small parts. Headlamps, indicators and rear
+lamps are mirrored bowls with a bulb behind glass, coloured by the bowl. Doors
+have a grip in a dished frame, a lock and bolted hinges. The mirrors stand on two
+thin arms, the seats are sewn from panels, and the roof's ribs are round beads.
+Rivets, a fuel cap, flaps, bonnet straps and tow eyes finish the shell, and
+`src/tyre-marks.ts` moulds an invented name and ribs into the sidewalls. Together
+they add about 27,100 triangles to the car and 3,700 to each wheel, with no draw
+calls. Weave, flutes and scratches fade before they get narrower than a pixel.
+The car's outer size stays as it was, and from the seat the parts hide next to no
+more of the road. `&off=parts` goes back to plain boxes, and so does `&off=shape`.
+
 ## Paint, rubber, metal and glass
 
 `src/wagon-materials.ts` gives each part of the car its own finish. The spruce
 carries a worn clear coat, uneven by a few percent, and is rubbed lighter along
 folds and edges. Bumpers and steps are scuffed steel with fine scratches, lamp
 surrounds and mirror housings grained plastic. Tyres are grey at the sidewall,
-darker in the tread, on satin rims. Panes are clear with a light tint. Less sky
+darker in the tread, on satin rims. Panes are clear with a light tint. Mirrors and lamp bowls are silvered. Less sky
 reaches the belly and the insides of the arches.
 
 Everything that shines mirrors a procedural country under the current sky: a

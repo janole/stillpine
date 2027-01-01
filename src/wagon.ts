@@ -14,6 +14,7 @@ import { parts } from "./vehicle-parts.ts";
 import { frontHeight, wagonPanels } from "./wagon-body.ts";
 import { wagonCockpit } from "./wagon-cockpit.ts";
 import { gatherDirt } from "./wagon-dirt.ts";
+import { facing, fixings, handle, hinge, mirrors, rearFittings, roofRibs, seats, straps } from "./wagon-fittings.ts";
 import { wagonGlass } from "./wagon-glass.ts";
 import type { WagonLook } from "./wagon-look.ts";
 import { carValues, dress, dressWheel } from "./wagon-look.ts";
@@ -47,7 +48,7 @@ function sculptedPanels({ box, add }: ShellParts)
     }
 }
 
-function chassis(panels: ShellParts, sculpted: boolean)
+function chassis(panels: ShellParts, sculpted: boolean, fitted: boolean)
 {
     const { box, add } = panels;
     box(shell.rubber, 0, -0.56, 0, 0.99, 0.42, 4.44, 0.07);
@@ -96,7 +97,7 @@ function chassis(panels: ShellParts, sculpted: boolean)
                 returnPanel(1.055, 0.07, shell.paint);
             }
             box(shell.rubber, side * 0.51, -0.335, axle, 0.03, 0.69, 1.12);
-            box(shell.rubber, side * 0.89, -0.64, axle + 0.55, 0.345, 0.29, 0.022);
+            if (!fitted) {box(shell.rubber, side * 0.89, -0.64, axle + 0.55, 0.345, 0.29, 0.022);}
         }
     }
 }
@@ -122,11 +123,17 @@ function plainNose({ box }: ShellParts)
 }
 
 /** What stands on the bonnet. */
-function latches({ box }: ShellParts, sculpted: boolean)
+function latches(panels: ShellParts, sculpted: boolean, fitted: boolean)
 {
+    const { box } = panels;
+    const lift = sculpted ? frontHeight(0.874, -1.989) - 0.0845 : 0;
+    if (fitted)
+    {
+        straps(panels, lift);
+        return;
+    }
     for (const side of [-1, 1])
     {
-        const lift = sculpted ? frontHeight(0.874, -1.989) - 0.0845 : 0;
         box(shell.rubber, side * 0.874, 0.086 + lift, -1.989, 0.047, 0.039, 0.135, 0.008);
         // The plain bonnet covers these vents. The curved one dips below them.
         if (sculpted) {continue;}
@@ -147,8 +154,9 @@ function doorSeal(box: ShellParts["box"], side: number, sculpted: boolean)
     box(shell.rubber, side * 0.9885, -0.228, -1.08, 0.107, 0.746, 0.16);
 }
 
-function doors(box: ShellParts["box"], side: number, shaped: boolean)
+function doors(panels: ShellParts, side: number, shaped: boolean, fitted: boolean)
 {
+    const { box } = panels;
     for (const [start, end] of shaped ? doorSpans : [[-1.124, 0.025], [0.039, 1.023]] as const)
     {
         const z = (start + end) / 2;
@@ -160,9 +168,16 @@ function doors(box: ShellParts["box"], side: number, shaped: boolean)
         }
         /** How far a curved door stands out beyond the flat one. */
         const out = (y: number, at: number): number => shaped ? doorWidth(y, at) - 1.0685 : 0;
-        const handle = end - 0.163;
-        box(shell.plastic, side * (1.069 + out(0.001, handle)), 0.001, handle, 0.022, 0.079, 0.217, 0.011);
-        box(shell.steel, side * (1.086 + out(0.001, handle)), 0.014, handle, 0.026, 0.032, 0.161, 0.007);
+        const grip = end - 0.163;
+        if (fitted)
+        {
+            // Both are turned into place, so their own x runs the other way on each side.
+            handle(panels, facing([side * (1.0685 + out(0.005, grip)), 0.005, grip], "side", side), -side);
+            for (const y of [-0.424, 0.009]) {hinge(panels, facing([side * (1.0685 + out(y, start + 0.05)), y, start], "side", side), -side);}
+            continue;
+        }
+        box(shell.plastic, side * (1.069 + out(0.001, grip)), 0.001, grip, 0.022, 0.079, 0.217, 0.011);
+        box(shell.steel, side * (1.086 + out(0.001, grip)), 0.014, grip, 0.026, 0.032, 0.161, 0.007);
         for (const y of [-0.424, 0.009])
         {
             box(shell.edge, side * (1.073 + out(y, start + 0.04)), y, start + 0.04, 0.016, 0.062, 0.116, 0.005);
@@ -171,10 +186,18 @@ function doors(box: ShellParts["box"], side: number, shaped: boolean)
     }
 }
 
-function cabin({ box }: ShellParts, panes: Panes, sculpted: boolean, shaped: boolean)
+function cabin(panels: ShellParts, panes: Panes, sculpted: boolean, shaped: boolean, fitted: boolean)
 {
+    const { box } = panels;
     box(shell.paint, 0, 0.698, 0.747, 2.04, 0.104, 3.08, 0.049);
-    for (let i = -3; i <= 3; i++)
+    if (fitted)
+    {
+        roofRibs(panels);
+        mirrors(panels);
+        seats(panels);
+        fixings(panels, [front + 0.55, rear + 0.55]);
+    }
+    for (let i = -3; i <= 3 && !fitted; i++)
     {
         box(shell.paint, i * 0.249, 0.749, 0.838, 0.088, 0.042, 2.556, 0.02);
     }
@@ -217,8 +240,9 @@ function cabin({ box }: ShellParts, panes: Panes, sculpted: boolean, shaped: boo
                 box(shell.rubber, x, 0.4, at + (slope ? 0.086 : 0), 0.087, 0.47, 0.033, 0, slope ? 0.35 : 0);
             }
         }
-        doors(box, side, shaped);
+        doors(panels, side, shaped, fitted);
         if (!sculpted) {box(shell.paint, side * 1.01, 0.115, 1.638, 0.12, 0.121, 1.18, 0.017);}
+        if (fitted) {continue;}
         box(shell.steel, side * 1.13, 0.204, -0.802, 0.27, 0.042, 0.054, 0.01);
         box(shell.plastic, side * 1.26, 0.307, -0.802, 0.188, 0.27, 0.078, 0.032);
         box(shell.mirror, side * 1.26, 0.309, -0.761, 0.152, 0.227, 0.009, 0.004);
@@ -233,8 +257,25 @@ function cabin({ box }: ShellParts, panes: Panes, sculpted: boolean, shaped: boo
     }
 }
 
-function tail({ box }: ShellParts, panes: Panes, shaped: boolean)
+/** The plain rear lamps, hinges and handle. */
+function plainTail({ box }: ShellParts)
 {
+    for (const side of [-1, 1])
+    {
+        box(shell.plastic, side * 0.975, -0.119, 2.259, 0.156, 0.405, 0.037, 0.015);
+        for (const [y, made] of [[0.008, shell.rearIndicator], [-0.112, shell.tailLamp], [-0.242, shell.reversingLamp]] as const)
+        {
+            box(made, side * 0.975, y, 2.278, 0.127, 0.106, 0.039, 0.011);
+        }
+        for (const y of [-0.343, 0.103]) {box(shell.steel, side * 0.858, y, 2.271, 0.127, 0.056, 0.039, 0.009);}
+    }
+    box(shell.plastic, -0.144, -0.019, 2.27, 0.206, 0.079, 0.039, 0.014);
+    box(shell.alloy, -0.144, -0.005, 2.294, 0.165, 0.026, 0.016, 0.006);
+}
+
+function tail(panels: ShellParts, panes: Panes, shaped: boolean, fitted: boolean)
+{
+    const { box } = panels;
     if (!shaped) {box(shell.steel, 0, -0.529, 2.246, 2.18, 0.146, 0.208, 0.019);}
     box(shell.rubber, 0, -0.45, 2.292, 1.55, 0.024, 0.113, 0.008);
     box(shell.rubber, 0, 0.407, 2.204, 0.03, 0.53, 0.079);
@@ -245,20 +286,14 @@ function tail({ box }: ShellParts, panes: Panes, shaped: boolean)
         box(shell.paint, x, -0.13, 2.219, 0.868, 0.595, 0.08, 0.023);
         box(shell.edge, x, -0.281, 2.258, 0.762, 0.027, 0.014, 0.006);
         box(shell.paint, side * 0.974, -0.135, 2.184, 0.194, 0.62, 0.15, 0.021);
-        box(shell.plastic, side * 0.975, -0.119, 2.259, 0.156, 0.405, 0.037, 0.015);
-        for (const [y, made] of [[0.008, shell.rearIndicator], [-0.112, shell.tailLamp], [-0.242, shell.reversingLamp]] as const)
-        {
-            box(made, side * 0.975, y, 2.278, 0.127, 0.106, 0.039, 0.011);
-        }
-        for (const y of [-0.343, 0.103]) {box(shell.steel, side * 0.858, y, 2.271, 0.127, 0.056, 0.039, 0.009);}
         for (const pillar of [0.038, 0.862]) {box(shell.paint, side * pillar, 0.407, 2.209, 0.063, 0.518, 0.097, 0.011);}
         for (const y of [0.172, 0.625]) {box(shell.rubber, x, y, 2.209, 0.814, 0.038, 0.069);}
         for (const pillar of [0.083, 0.815]) {box(shell.rubber, side * pillar, 0.398, 2.209, 0.036, 0.433, 0.069);}
         panes.add(new PlaneGeometry(0.739, 0.45).translate(x, 0.402, 2.199), 0xffffff, 0.49);
         box(shell.reflector, side * 0.872, -0.53, 2.349, 0.15, 0.039, 0.008, 0.004);
     }
-    box(shell.plastic, -0.144, -0.019, 2.27, 0.206, 0.079, 0.039, 0.014);
-    box(shell.alloy, -0.144, -0.005, 2.294, 0.165, 0.026, 0.016, 0.006);
+    if (fitted) {rearFittings(panels, panes);}
+    else {plainTail(panels);}
     box(shell.steel, 0.45, -0.682, 2.174, 0.101, 0.085, 0.31, 0.023);
     box(shell.rubber, 0.45, -0.682, 2.33, 0.079, 0.065, 0.01, 0.005);
 }
@@ -270,6 +305,8 @@ interface Build
     /** Curved doors, rounded windows, a deep nose and folded bumpers. Needs `sculpted`. */
     shaped?: boolean;
     coated?: boolean;
+    /** Lamps with bowls, real handles and hinges, sewn seats and marked tyres. Needs `shaped`. */
+    fitted?: boolean;
     /** A finish of its own for every surface. */
     detailed?: boolean;
     /** Mud and dust from driving in place of an even dust. Needs `detailed`. */
@@ -280,23 +317,24 @@ interface Build
 }
 
 /** What all 4×4s share: one geometry and one material per part. `car` adds another that differs only in its look. */
-export function wagonModel(cockpit: boolean, { sculpted = false, shaped: shapely = false, coated = false, detailed = false, muddy = false, lifelike = false, daylight = daylights.overcast }: Build = {})
+export function wagonModel(cockpit: boolean, { sculpted = false, shaped: shapely = false, fitted: fittings = false, coated = false, detailed = false, muddy = false, lifelike = false, daylight = daylights.overcast }: Build = {})
 {
     const light = reflectedLight(daylight);
     const panels = shellParts();
     const panes = parts();
-    chassis(panels, sculpted);
     const shaped = sculpted && shapely;
+    const fitted = shaped && fittings;
+    chassis(panels, sculpted, fitted);
     if (shaped)
     {
         shapedSides(panels);
-        shapedEnds(panels);
+        shapedEnds(panels, panes, fitted);
     }
     else {plainNose(panels);}
-    latches(panels, sculpted);
-    cabin(panels, panes, sculpted, shaped);
+    latches(panels, sculpted, fitted);
+    cabin(panels, panes, sculpted, shaped, fitted);
     if (!cockpit) {panels.box(shell.rubber, 0, 0.12, -0.83, 1.92, 0.086, 0.32, 0.036);}
-    tail(panels, panes, shaped);
+    tail(panels, panes, shaped, fitted);
     const finish = detailed ? shellMaterial({ coated, muddy, lifelike }, light) : plainShell(coated, light);
     const body = panels.mesh(finish);
     const windows = panes.mesh(detailed ? glazing({ muddy, lifelike }, light) : plainGlazing(light));
@@ -309,7 +347,7 @@ export function wagonModel(cockpit: boolean, { sculpted = false, shaped: shapely
         dress(group, values);
         return { body: group, values };
     };
-    return { light, finish, car, snow: wagonSnow(finish), wheel: roadWheel(wagon.radius, wagon.tyreWidth, detailed ? wheelMaterial({ muddy, lifelike }, light) : undefined) };
+    return { light, finish, car, snow: wagonSnow(finish), wheel: roadWheel(wagon.radius, wagon.tyreWidth, fitted, detailed ? wheelMaterial({ muddy, lifelike }, light) : undefined) };
 }
 
 /** Build the 4×4 the player drives, with its optional cockpit, wet glass and the road wheel for the four hub pivots. Paint and glass mirror `daylight` until `reflect` changes it. */

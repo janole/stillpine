@@ -9,7 +9,7 @@ import { spruce } from "./wagon-look.ts";
 // What the 4×4's shell is made of. Every vertex says which surface it belongs to, so the shader never
 // has to guess from a colour or a roughness. RoundedBoxGeometry is from Three.js (MIT).
 
-const kinds = ["paint", "lamp", "rubber", "metal", "trim", "cloth", "seam"] as const;
+const kinds = ["paint", "lamp", "rubber", "metal", "trim", "cloth", "seam", "chrome"] as const;
 
 /** A kind of surface on the shell. */
 export type SurfaceKind = typeof kinds[number];
@@ -48,11 +48,18 @@ export const shell = {
     rearIndicator: lamp(0xeb8028, 0.24),
     tailLamp: lamp(0xad1714, 0.24),
     reversingLamp: lamp(0xdddac9, 0.24),
+    /** Mirror glass and the bowls behind the lamps, which mirror in their own colour. */
+    silvered: swatch("chrome", 0xb9bfbd, 0.3),
+    chrome: swatch("chrome", 0xe6e8e6, 0.3),
+    amberBowl: swatch("chrome", 0xf27a14, 0.3),
+    redBowl: swatch("chrome", 0xc4160f, 0.3),
     mirror: lamp(0x899899, 0.2),
     reflector: swatch("trim", 0xa41f16),
     cushion: swatch("cloth", 0x615e55),
     backrest: swatch("cloth", 0x756f63, 0.91),
     headrest: swatch("cloth", 0x706a60),
+    /** Between the panels of a seat. */
+    stitching: swatch("cloth", 0x3d3a34, 0.95),
 } satisfies Record<string, Swatch>;
 
 /** 1 on surfaces of this kind, 0 elsewhere. */

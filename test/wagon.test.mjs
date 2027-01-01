@@ -22,12 +22,16 @@ const look = { paint: spruce, seed: 1, dirt: 0 };
 const { body, wheel } = createWagon(look, false);
 const sculpted = createWagon(look, false, { sculpted: true }).body;
 const shaped = createWagon(look, false, { sculpted: true, shaped: true }).body;
+const fittedCar = createWagon(look, false, { sculpted: true, shaped: true, fitted: true });
+const fitted = fittedCar.body;
 const { bonnet, quarters } = wagonPanels();
 const axles = [-1, 1].map(end => wagon.axleMidpoint + end * wagon.wheelbase / 2);
 
-test("tyre and lugs fit the cylinder used for contacts", () =>
+test("tyre and lugs fit the cylinder used for contacts", () => { for (const turned of [wheel, fittedCar.wheel]) {fitsContacts(turned);} });
+
+function fitsContacts(turned)
 {
-    const points = wheel(0).geometry.getAttribute("position");
+    const points = turned(0).geometry.getAttribute("position");
     let radius = 0;
     let half = 0;
     for (let i = 0; i < points.count; i++)
@@ -37,9 +41,9 @@ test("tyre and lugs fit the cylinder used for contacts", () =>
     }
     assert.ok(Math.abs(radius - wagon.radius) < 0.003, String(radius));
     assert.ok(Math.abs(half - wagon.tyreWidth / 2) < 0.001, String(half));
-});
+}
 
-for (const [name, shell] of [["plain", body], ["sculpted", sculpted], ["shaped", shaped]])
+for (const [name, shell] of [["plain", body], ["sculpted", sculpted], ["shaped", shaped], ["fitted", fitted]])
 {
     test(`the ${name} shell clears all four tyres through full travel and steering lock`, () => clearsTyres(shell));
 }
@@ -98,7 +102,7 @@ function clearsTyres(shell)
 test("the sculpted panels keep the wagon's outline and the view over the bonnet", () =>
 {
     const size = shell => new Box3().setFromBufferAttribute(shell.children[0].geometry.getAttribute("position"));
-    for (const shell of [sculpted, shaped])
+    for (const shell of [sculpted, shaped, fitted])
     {
         const [kept, own] = [size(body), size(shell)];
         assert.ok(kept.min.distanceTo(own.min) < 1e-6 && kept.max.distanceTo(own.max) < 1e-6, JSON.stringify([kept, own]));
@@ -123,7 +127,7 @@ test("the sculpted panels keep the wagon's outline and the view over the bonnet"
     }
 });
 
-for (const [name, front] of [["sculpted", sculpted], ["shaped", shaped]])
+for (const [name, front] of [["sculpted", sculpted], ["shaped", shaped], ["fitted", fitted]])
 {
     test(`the ${name} body hides next to no verge or road beside and beyond it`, () => keepsView(front));
 }
@@ -217,10 +221,10 @@ function closesJoints(side, shell)
     }
 }
 
-test("the 4×4 comes with curved bodywork, shaped doors, coated paint and real materials unless the address leaves them out", async () =>
+test("the 4×4 comes with curved bodywork, shaped doors, small parts, coated paint and real materials unless the address leaves them out", async () =>
 {
     const vertices = shell => shell.children[0].geometry.getAttribute("position").count;
-    for (const [off, shell, coated, detailed, lifelike = detailed] of [["", shaped, true, true], [",shape", sculpted, true, true], [",bodywork", body, true, true], [",paint", shaped, false, true], [",materials", shaped, true, false], [",lifelike", shaped, true, true, false], [",bodywork,paint,materials", body, false, false]])
+    for (const [off, shell, coated, detailed, lifelike = detailed] of [["", fitted, true, true], [",parts", shaped, true, true], [",shape", sculpted, true, true], [",bodywork", body, true, true], [",paint", fitted, false, true], [",materials", fitted, true, false], [",lifelike", fitted, true, true, false], [",bodywork,paint,materials", body, false, false]])
     {
         const scene = new Scene();
         const conditions = createConditions("morning", () => ({}));
@@ -235,6 +239,29 @@ test("the 4×4 comes with curved bodywork, shaped doors, coated paint and real m
         assert.equal(Boolean(material.clearcoatNode), coated, off);
         assert.equal(Boolean(material.metalnessNode), detailed, off);
         assert.equal(Boolean(material.outputNode), lifelike, off);
+    }
+});
+
+test("every lamp is a bowl behind glass, and every small part has a usable normal", () =>
+{
+    const [shell, glass] = fitted.children;
+    for (const side of [-1, 1])
+    {
+        for (const [name, x, y, way, depth] of [["headlamp", 0.72, -0.1, -1, 0.02], ["front indicator", 0.998, -0.12, -1, 0.006], ["rear indicator", 1, 0.03, 1, 0.012], ["tail lamp", 1, -0.097, 1, 0.012], ["reversing lamp", 1, -0.224, 1, 0.012]])
+        {
+            const ray = new Raycaster(new Vector3(side * x, y, way * 3), new Vector3(0, 0, -way));
+            const [[pane], [bowl]] = [glass, shell].map(mesh => ray.intersectObject(mesh));
+            assert.ok(bowl.distance - pane.distance > depth, `${name} ${side}: ${bowl.distance - pane.distance}`);
+        }
+    }
+    for (const { geometry } of [shell, glass, fittedCar.wheel(0)])
+    {
+        const normals = geometry.getAttribute("normal");
+        for (let i = 0; i < normals.count; i++)
+        {
+            const length = Math.hypot(normals.getX(i), normals.getY(i), normals.getZ(i));
+            assert.ok(Math.abs(length - 1) < 0.01, `${i}: ${length}`);
+        }
     }
 });
 

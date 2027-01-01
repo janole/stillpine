@@ -3,11 +3,15 @@ import type { Group, Material, MeshStandardNodeMaterial } from "three/webgpu";
 import { BoxGeometry, CylinderGeometry, LatheGeometry, Matrix4, Vector2, Vector3 } from "three/webgpu";
 
 import type { DrivingFrame } from "./driving.ts";
+import { tyreMarks } from "./tyre-marks.ts";
 import { parts } from "./vehicle-parts.ts";
 
+/** Tells the moulded name from the rest of the rubber. */
+const letterTint = 0x8c877e;
+
 // The mesh rolls about local X. Each lug sits just inside the rolling cylinder.
-/** Make a shared tyre and pressed steel rim with staggered tread and recessed vents. */
-export function roadWheel(radius: number, width: number, material?: Material)
+/** Make a shared tyre and pressed steel rim with staggered tread and recessed vents. `marked` moulds a name and ribs into the sidewalls. */
+export function roadWheel(radius: number, width: number, marked: boolean, material?: Material)
 {
     const { add, mesh } = parts();
     const half = width / 2;
@@ -35,6 +39,18 @@ export function roadWheel(radius: number, width: number, material?: Material)
             lug.translate(row * width * 0.245, radius * 0.972, 0).rotateX((i + row * 0.35) * pitch);
             add(lug, 0x292a2b);
         }
+    }
+    if (marked)
+    {
+        const wall = opposite.map(({ x, y }) => [x, y] as const).reverse();
+        const { letters, ribs } = tyreMarks(radius, r =>
+        {
+            const next = Math.max(1, wall.findIndex(([at]) => at >= r));
+            const [[r0, x0], [r1, x1]] = [wall[next - 1] ?? [0, 0], wall[next] ?? [1, 0]];
+            return x0 + (x1 - x0) * (r - r0) / (r1 - r0);
+        });
+        for (const letter of letters) {add(letter, letterTint);}
+        for (const rib of ribs) {add(rib, 0x474440);}
     }
     disc(rim * 1.05, width * 0.78, 0, steel);
     for (const side of [-1, 1])
