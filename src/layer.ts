@@ -25,6 +25,7 @@ import type { Pawfall } from "./snow-spray.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import type { Terrain } from "./terrain.ts";
 import type { TreeSpot } from "./tree-placement.ts";
+import type { SnowLeft } from "./vehicle-snow.ts";
 import type { GlassState } from "./wagon-glass.ts";
 import type { Pose } from "./walker.ts";
 import type { SurfaceLevel } from "./wet-surfaces.ts";
@@ -116,6 +117,8 @@ export interface LayerContext
     spray?: () => { flecks: number; clouds: number; thrown: number };
     /** The drops on the 4×4's windscreen, left and right window, how many of them run, and the wipers, for the sound and the checks. */
     glass?: () => GlassState;
+    /** What the wind of driving has left of the snow on the 4×4, from the vehicle layer. */
+    vehicleSnow?: () => SnowLeft;
     /** Where the coarse landscape of a long view is, and how often it moved, for the checks. */
     vista?: () => { steps: number; jumps: number; failed: boolean; middle?: { x: number; z: number } };
     /** Called at every physics step while driving. Add to it while the layers are built. */

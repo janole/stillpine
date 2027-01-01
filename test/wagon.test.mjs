@@ -13,6 +13,7 @@ import { techniques } from "../src/techniques.ts";
 import { createVehicleLayer } from "../src/vehicle-layer.ts";
 import { createWagon } from "../src/wagon.ts";
 import { wagonPanels } from "../src/wagon-body.ts";
+import { surfaceLevel } from "../src/wet-surfaces.ts";
 
 const { body, wheel } = createWagon(1, false);
 const sculpted = createWagon(1, false, { sculpted: true }).body;
@@ -210,7 +211,8 @@ test("the 4×4 comes with curved bodywork and coated paint unless the address le
         const conditions = createConditions("morning", () => ({}));
         const layer = await createVehicleLayer("offroad", readSettings(`?off=cockpit,telemetry${off}`), false);
         const fx = createBoard(techniques, readFx(techniques, ""), "webgpu");
-        layer.add({ scene, conditions, fx, camera: new PerspectiveCamera(), sceneCopy: () => undefined, weather: createWeather({ kind: "off", intensity: 1 }) });
+        const snowCover = surfaceLevel({ level: () => 0 }, fx, "snowCover");
+        layer.add({ scene, conditions, fx, camera: new PerspectiveCamera(), sceneCopy: () => undefined, weather: createWeather({ kind: "off", intensity: 1 }), snowCover });
         // The four hubs come first.
         const drawn = scene.children[0].children.at(-1);
         assert.equal(vertices(drawn), vertices(shell), off);

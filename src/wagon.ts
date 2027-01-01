@@ -12,6 +12,7 @@ import { frontHeight, wagonPanels } from "./wagon-body.ts";
 import { wagonCockpit } from "./wagon-cockpit.ts";
 import { wagonGlass } from "./wagon-glass.ts";
 import { clearCoat } from "./wagon-paint.ts";
+import { wagonSnow } from "./wagon-snow.ts";
 
 // Original forestry wagon. Dimensions in docs/UTILITY-4X4.md use the collision box centre.
 const spruce = 0x566659;
@@ -312,6 +313,7 @@ export function createWagon(seed: number, cockpit: boolean, { sculpted = false, 
             glass.setLight(next);
         },
         glass: glass.attach,
+        snow: wagonSnow(finish),
         update: cabinDetail?.update,
         wheel: roadWheel(wagon.radius, wagon.tyreWidth),
         contacts: (material: MeshStandardNodeMaterial) => contactShade(material, wagon.radius, wagon.width, wagon.length),

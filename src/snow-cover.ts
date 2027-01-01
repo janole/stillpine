@@ -21,11 +21,11 @@ export function snowLies(level: Node<"float">, hold: Node<"float">, threshold: N
 // Drawn noise costs a fraction of noise in the shader, and its mipmaps fade it out in the distance.
 const noise = noiseMap(23, 128);
 
-/** Uneven patches, about a half, with details of `size` metres, or by a surface's own `grain`. */
-export function snowPatches(size: number, grain?: Node<"vec2">): Node<"float">
+/** Uneven patches, about a half, with details of `size` metres, or by a surface's own `grain`. `place` is where the surface is, in its own space if it moves. */
+export function snowPatches(size: number, grain?: Node<"vec2">, place: Node<"vec3"> = positionWorld): Node<"float">
 {
     // Slanted, so the patches stretch only on faces too steep for snow. The second reading is turned to hide the repetition.
-    const at = positionWorld.xz.add(positionWorld.yy.mul(vec2(0.25, 0.19)));
+    const at = place.xz.add(place.yy.mul(vec2(0.25, 0.19)));
     const broad = vec2(at.x.mul(0.8).add(at.y.mul(0.6)), at.y.mul(0.8).sub(at.x.mul(0.6)));
     return texture(noise, grain ?? at.div(size * 6)).r.mul(0.7).add(texture(noise, broad.div(size * 30)).r.mul(0.6)).sub(0.2);
 }
@@ -42,10 +42,10 @@ export function upperSide(): Node<"float">
     return normalFlat.transformNormalByInverseViewMatrix(cameraViewMatrix).y;
 }
 
-/** The tilt of the light on drifts over open ground, in world space. */
-export function snowDrifts(): Node<"vec3">
+/** The tilt of the light on drifts, over open ground in world space unless told otherwise. */
+export function snowDrifts(normal: Node<"vec3"> = normalWorldGeometry, at: Node<"vec2"> = positionWorld.xz.div(5)): Node<"vec3">
 {
-    return normalWorldGeometry.add(bumps(noise, positionWorld.xz.div(5)).mul(0.22)).normalize();
+    return normal.add(bumps(noise, at).mul(0.22)).normalize();
 }
 
 /** Whitens an opaque material where snow `lies` on it. */
