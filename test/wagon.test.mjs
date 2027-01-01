@@ -11,12 +11,14 @@ import { createWeather } from "../src/precipitation.ts";
 import { readSettings } from "../src/settings.ts";
 import { techniques } from "../src/techniques.ts";
 import { createVehicleLayer } from "../src/vehicle-layer.ts";
-import { createWagon } from "../src/wagon.ts";
+import { createWagon, wagonModel } from "../src/wagon.ts";
 import { wagonPanels } from "../src/wagon-body.ts";
+import { spruce, wornValues } from "../src/wagon-look.ts";
 import { surfaceLevel } from "../src/wet-surfaces.ts";
 
-const { body, wheel } = createWagon(1, false);
-const sculpted = createWagon(1, false, { sculpted: true }).body;
+const look = { paint: spruce, seed: 1 };
+const { body, wheel } = createWagon(look, false);
+const sculpted = createWagon(look, false, { sculpted: true }).body;
 const { bonnet, quarters } = wagonPanels();
 const axles = [-1, 1].map(end => wagon.axleMidpoint + end * wagon.wheelbase / 2);
 
@@ -222,9 +224,30 @@ test("the 4×4 comes with curved bodywork and coated paint unless the address le
 
 test("the paint changes the material alone", () =>
 {
-    const [plain, coated] = [body, createWagon(1, false, { coated: true }).body].map(({ children }) => children[0]);
+    const [plain, coated] = [body, createWagon(look, false, { coated: true }).body].map(({ children }) => children[0]);
     assert.ok(coated.material.isMeshPhysicalNodeMaterial && !plain.material.isMeshPhysicalNodeMaterial);
     assert.deepEqual(coated.geometry.getAttribute("position").array, plain.geometry.getAttribute("position").array);
+});
+
+test("two cars share every mesh and material and keep their own looks", () =>
+{
+    const { car } = wagonModel(false, { sculpted: true, coated: true });
+    const [first, second] = [car(look), car({ paint: 0x7a2f24, seed: 2 })];
+    first.body.children.forEach((mesh, i) =>
+    {
+        assert.equal(mesh.geometry, second.body.children[i].geometry);
+        assert.equal(mesh.material, second.body.children[i].material);
+    });
+    const worn = wornValues();
+    const seen = ({ body: { children: [object] } }) => Object.fromEntries(Object.entries(worn).map(([name, node]) =>
+    {
+        node.update({ object });
+        return [name, name === "paint" ? node.value.getHex() : node.value];
+    }));
+    assert.deepEqual(seen(first), { paint: spruce, grain: 1, bonnet: 1, roof: 1 });
+    first.values.bonnet = 0.25;
+    assert.deepEqual(seen(second), { paint: 0x7a2f24, grain: 2, bonnet: 1, roof: 1 });
+    assert.equal(seen(first).bonnet, 0.25);
 });
 
 test("each sculpted panel closes on itself with outward normals", () =>
@@ -275,7 +298,7 @@ test("each wheel liner faces its tyre", () =>
 
 test("the driver sees the road over plain dials whose needles follow the drive", () =>
 {
-    const model = createWagon(1, true);
+    const model = createWagon(look, true);
     const named = name => model.body.getObjectByName(name);
     const [tach, speed, steering] = ["Tachometer", "Speedometer", "Steering wheel"].map(named);
     assert.equal(named("Map"), undefined);
@@ -321,6 +344,6 @@ test("the cabin is lit through its windows and shaded by its own parts", () =>
     // A lid leaning up at the front lets in light from behind only.
     const leaning = windowLight([{ ...lid, tilt: 0.6 }])([0, 0.25, -0.6], [0, 1, 0]);
     assert.ok(leaning[0] < open([0, 0.25, -0.6], [0, 1, 0])[0]);
-    const shares = createWagon(1, true).body.getObjectByName("Cabin trim").geometry.getAttribute("windows");
+    const shares = createWagon(look, true).body.getObjectByName("Cabin trim").geometry.getAttribute("windows");
     assert.ok(shares.array.every(share => share >= 0 && share <= 1));
 });

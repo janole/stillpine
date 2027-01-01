@@ -11,7 +11,7 @@ export function parts(extras: Readonly<Record<string, number>> = {})
     const colours: number[] = [];
     const finish: number[] = [];
     const kept = Object.entries(extras).map(([name, size]) => ({ name, size, values: [] as number[] }));
-    const add = (geometry: BufferGeometry, tint: number, roughness = 0.76) =>
+    const add = (geometry: BufferGeometry, tint: number | Color, roughness = 0.76) =>
     {
         const colour = new Color(tint);
         const position = geometry.getAttribute("position");

@@ -4,6 +4,7 @@ import type { DrivingFrame } from "./driving.ts";
 import type { Layer } from "./layer.ts";
 import type { Settings } from "./settings.ts";
 import { gearLabel, vehicles } from "./vehicle.ts";
+import { spruce } from "./wagon-look.ts";
 
 // Keep the lines above the paint when inspecting the swept tyre envelope.
 function outline(kind: DrivingFrame["kind"], hubs: Group[])
@@ -80,7 +81,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
     const wantsModel = kind === "offroad" && !settings.off.includes("model");
     const finish = { sculpted: !settings.off.includes("bodywork"), coated: !settings.off.includes("paint") };
     const model = wantsModel
-        ? await import("./wagon.ts").then(module => module.createWagon(settings.seed, !settings.off.includes("cockpit"), finish)).catch((error: unknown) =>
+        ? await import("./wagon.ts").then(module => module.createWagon({ paint: spruce, seed: settings.seed }, !settings.off.includes("cockpit"), finish)).catch((error: unknown) =>
         {
             console.warn(opening ? "Walking without the 4×4" : "Using vehicle outline", error);
             return undefined;

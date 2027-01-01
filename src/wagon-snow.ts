@@ -1,10 +1,13 @@
-import { attribute, float, mix, normalGeometry, normalView, positionLocal, smoothstep, step, transformNormalToView, uniform, vec3 } from "three/tsl";
+import { float, mix, normalGeometry, normalView, positionLocal, smoothstep, step, transformNormalToView, vec3 } from "three/tsl";
 import type { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, Node } from "three/webgpu";
 
 import type { DrivingFrame } from "./driving.ts";
 import type { LayerContext } from "./layer.ts";
+import { isSurface } from "./shell-parts.ts";
 import { snowDrifts, snowLies, snowMaterial, snowPatches } from "./snow-cover.ts";
 import { createVehicleSnow } from "./vehicle-snow.ts";
+import type { CarValues } from "./wagon-look.ts";
+import { wornValues } from "./wagon-look.ts";
 
 // Snow on the 4×4's shell, as deep as on the ground around it. Everything is read in the body's own
 // space, so it stays put on the paint while the car drives, pitches and rolls.
@@ -23,14 +26,12 @@ function openToSky(p: Node<"vec3">): Node<"float">
     return cabin.oneMinus().mul(under.oneMinus());
 }
 
-/** Lays snow on the shell's `material`. Returns how to join it to the scene. */
+/** Lays snow on the shell's `material`. Returns how to join it to the scene, and then how each car keeps its own. */
 export function wagonSnow(material: MeshStandardNodeMaterial)
 {
     return ({ snowCover, weather }: Pick<LayerContext, "snowCover" | "weather">) =>
     {
-        const snow = createVehicleSnow();
-        const bonnet = uniform(1);
-        const roof = uniform(1);
+        const { bonnet, roof } = wornValues();
 
         const p = positionLocal;
         const onRoof = step(0.66, p.y);
@@ -42,8 +43,8 @@ export function wagonSnow(material: MeshStandardNodeMaterial)
         const swept = smoothstep(0, 0.25, left.oneMinus().mul(2.05).sub(along.mul(0.8)).sub(patches.clamp().mul(0.8)).sub(0.05)).mul(reached);
         // Deep snow fills the grooves between the roof's ribs.
         const filled = step(0.745, p.y).mul(smoothstep(0.55, 0.95, snowCover.node));
-        // It hangs over rounded edges a little further than on stones. Lamps are the smoothest parts.
-        const hold = smoothstep(0.2, 0.68, normalGeometry.y).max(filled).mul(openToSky(p)).mul(step(0.3, attribute("finish", "float")));
+        // It hangs over rounded edges a little further than on stones. It slides off the lamps.
+        const hold = smoothstep(0.2, 0.68, normalGeometry.y).max(filled).mul(openToSky(p)).mul(isSurface("lamp").oneMinus());
         const lies = snowLies(snowCover.node, hold.mul(swept.oneMinus()), patches).toVar();
 
         snowMaterial(snowCover, material, lies);
@@ -67,19 +68,21 @@ export function wagonSnow(material: MeshStandardNodeMaterial)
             material.needsUpdate = true;
         });
 
-        let last: number | undefined;
-        let run: number | undefined;
-        const update = (vehicle: Pick<DrivingFrame, "run" | "speed">, time: number): void =>
+        return (car: Pick<CarValues, "bonnet" | "roof">) =>
         {
-            const seconds = last === undefined ? 0 : time - last;
-            last = time;
-            if (run !== vehicle.run) {snow.reset();}
-            ({ run } = vehicle);
-            snow.advance(seconds > 0 && seconds < longest ? seconds : 0, { speed: vehicle.speed, falling: weather.snow(), level: snowCover.level() });
-            const now = snow.left();
-            bonnet.value = now.bonnet;
-            roof.value = now.roof;
+            const snow = createVehicleSnow();
+            let last: number | undefined;
+            let run: number | undefined;
+            const update = (vehicle: Pick<DrivingFrame, "run" | "speed">, time: number): void =>
+            {
+                const seconds = last === undefined ? 0 : time - last;
+                last = time;
+                if (run !== vehicle.run) {snow.reset();}
+                ({ run } = vehicle);
+                snow.advance(seconds > 0 && seconds < longest ? seconds : 0, { speed: vehicle.speed, falling: weather.snow(), level: snowCover.level() });
+                Object.assign(car, snow.left());
+            };
+            return { update, state: () => ({ ...snow.left() }) };
         };
-        return { update, state: () => ({ ...snow.left() }) };
     };
 }
