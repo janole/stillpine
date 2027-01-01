@@ -85,17 +85,25 @@ export function shellDirt(surface: Node<"vec3"> = normalLocal): DirtNodes
     const reach = muddy.mul(fans.mul(0.62).add(0.2)).add(muddy.mul(lip).mul(0.2));
     const over = reach.sub(height).add(coarse.mul(0.2).add(fine.sub(0.5).mul(0.3)).mul(muddy)).toVar();
     const caked = smoothstep(0, 0.1, over);
-    // Single splashes fly higher than the cake.
-    const splashed = smoothstep(0.6, 0.68, speck.add(fine.sub(0.5).mul(0.4))).mul(smoothstep(-0.34, 0, over)).mul(smoothstep(0.02, 0.2, muddy));
-    // Thin streaks the tyres fling up and back, all leading away from the tread.
+    // Where the tyres fling more: loose rays, all leading away from the tread.
     const flung = [front, rear].map(axle =>
     {
         const from = p.zy.sub(vec2(axle + 0.35, -0.62));
         const away = from.length();
-        const line = texture(map, vec2(atan(from.y, from.x).mul(1.9), away.mul(0.16)).add(axle)).r.add(fine.sub(0.5).mul(0.25));
-        return smoothstep(0.52, 0.6, line).mul(smoothstep(0.1, 0.3, from.x)).mul(smoothstep(muddy.mul(0.75).add(0.28), 0.3, away));
-    }).reduce<Node<"float">>((most, each) => most.max(each), float(0)).mul(tail.oneMinus()).mul(smoothstep(0.1, 0.4, muddy));
-    const covered = caked.mul(smoothstep(0.2, 0.55, fine.add(over.mul(2))).mul(0.35).add(0.65)).max(splashed.mul(0.9)).max(flung.mul(0.85)).mul(smoothstep(0.01, 0.1, muddy)).toVar();
+        const ray = texture(map, vec2(atan(from.y, from.x).mul(0.9), away.mul(0.1)).add(axle)).r;
+        return smoothstep(0.35, 0.7, ray).mul(smoothstep(0.1, 0.3, from.x)).mul(smoothstep(muddy.mul(0.85).add(0.3), 0.3, away));
+    }).reduce<Node<"float">>((most, each) => most.max(each), float(0)).mul(tail.oneMinus()).mul(smoothstep(0.05, 0.4, muddy));
+    // Drops a few millimetres to a centimetre wide. Larger ones read as camouflage.
+    const crowded = smoothstep(-0.36, 0.04, over).mul(0.8).max(flung.mul(0.75)).toVar();
+    const drops = ([[5.3, 0.17], [11.7, 0.43]] as const).map(([scale, shift]) =>
+    {
+        const grain = texture(map, at.mul(scale).add(coarse.mul(0.3)).add(shift)).r;
+        const least = mix(float(0.86), float(0.56), crowded);
+        return smoothstep(least, least.add(0.07), grain);
+    }).reduce((most, each) => most.max(each)).mul(smoothstep(0.02, 0.2, muddy)).mul(smoothstep(0, 0.15, crowded));
+    // The tyres throw mud at the sides, not onto the bonnet and the roof.
+    const top = smoothstep(0.35, 0.75, normalLocal.y).mul(smoothstep(-0.3, -0.1, p.y));
+    const covered = caked.mul(smoothstep(0.2, 0.55, fine.add(over.mul(2))).mul(0.35).add(0.65)).max(drops.mul(0.9)).mul(smoothstep(0.01, 0.1, muddy)).mul(top.oneMinus()).toVar();
 
     const dusty = beside(dust, rest.y);
     const settled = rest.w.mul(normalLocal.y.max(0).mul(0.3).add(0.12));

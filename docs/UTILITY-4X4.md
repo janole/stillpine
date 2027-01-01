@@ -153,7 +153,7 @@ dries in some minutes. The same drive leaves the same dirt at any frame rate, an
 a reset brings back the start: lightly used (`lightlyUsed` in `src/wagon-look.ts`).
 
 `src/wagon-dirt.ts` places it by position on the body: a fan behind each wheel,
-the sills, the arch lips and the tail, with thin streaks flung from the tyres. Wet mud is dark and shiny, dry mud pale and
+the sills, the arch lips and the tail, with fine spatter flung from the tyres, thickest behind them. None of it lands on the bonnet or the roof, where only dust settles. Wet mud is dark and shiny, dry mud pale and
 dull. Dust on the windows leaves the wiper sweep clear and is only seen from
 outside. Snow lies on top. `&off=mud` leaves the plain, even dust instead. In the
 console, `stillpine.vehicleDirt.start(1)` shows the car after a day on wet gravel
