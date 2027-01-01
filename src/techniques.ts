@@ -178,6 +178,14 @@ export const techniques: readonly Technique[] = [
         live: true,
     },
     {
+        name: "tracks",
+        label: "Tracks",
+        options: ["off", "snow"],
+        labels: { off: "none", snow: "in lying snow" },
+        default: "snow",
+        live: true,
+    },
+    {
         name: "spray",
         label: "Wheel spray",
         options: ["off", "on"],

@@ -37,7 +37,7 @@ import { frameStats } from "./frame-stats.ts";
 import type { FxState, Preset } from "./fx.ts";
 import { createBoard, fxSearch, presetNames, readFx } from "./fx.ts";
 import { attachFxPanel } from "./fx-panel.ts";
-import { stepBob, stillBob } from "./gait.ts";
+import { footfall, stepBob, stillBob } from "./gait.ts";
 import { groundLayer } from "./ground.ts";
 import { headPose, stepHead, stillHead } from "./head.ts";
 import type { StationKey } from "./highland-road.ts";
@@ -335,6 +335,8 @@ interface CheckHandle
     /** Drops on the 4×4's windscreen, left and right window, how many of them run, and the wipers' angle in radians, speed and sweeps; absent without its model. */
     glass?: LayerContext["glass"];
     vehicleSnow?: LayerContext["vehicleSnow"];
+    /** Marks in the snow and how much of their depth has filled since the first; absent with `?off=snowcover`. */
+    tracks?: LayerContext["tracks"];
     /** The coarse landscape's middle and how often a worker or, after a jump, the page moved it; absent in the forest or with `?off=vista`. */
     vista?: LayerContext["vista"];
     /** Records a change and shows it: `{ kind: "cut", target: "t1234", height: 0.4, side: 90 }` or `{ kind: "clear", target: "f12" }`; `kind: "notch"` is one blow of the axe, and the last of them fells the tree. Throws if it cannot be made. */
@@ -530,7 +532,7 @@ try
     const wetness = createWetness(weather.soaking(), settings.wetness);
     // Snow hides the wet ground, and gives the puddles back as it melts.
     const surfaces = surfaceLevel({ level: () => wetness.level() * (1 - snowCover.level()) }, fx, "wetness");
-    const context: LayerContext = { cover, tiles, lakes, waterLevel, lakeShown: uniform(0), waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, release: view.release, conditions, weather, wetness: surfaces, snowCover, sceneCopy: view.sceneCopy, terrain, views, course, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [], teamSteps: [] };
+    const context: LayerContext = { cover, tiles, lakes, waterLevel, lakeShown: uniform(0), waterDepth: depthBelow(waterLevel), scans: scans?.sets, palette, edits, scene: view.scene, camera: view.camera, setLook: view.setLook, addMirror: view.addMirror, addScreenPass: view.addScreenPass, addLighting: view.addLighting, addMap: view.addMap, release: view.release, conditions, weather, wetness: surfaces, snowCover, sceneCopy: view.sceneCopy, terrain, views, course, trees, settings, fx, solids, curves: new Map(), vehicleSteps: [], footfalls: [], resets: [], teamSteps: [] };
     if (race && active.includes(raceTeamLayer))
     {
         const { createTeamDogs } = await import("./race-husky.ts");
@@ -730,6 +732,7 @@ try
             return;
         }
         if (canRecover()) {controls.release();}
+        for (const startOver of context.resets) {startOver();}
         if (driving?.occupied()) {driving.right(road);}
         else
         {
@@ -1165,6 +1168,7 @@ try
         powder: context.powder,
         glass: context.glass,
         vehicleSnow: context.vehicleSnow,
+        tracks: context.tracks,
         applyEdit: request =>
         {
             if (!terrain.wooded) {throw new Error("Only the forest keeps changes.");}
@@ -1230,7 +1234,12 @@ try
         const after = walker.pose();
         const previousPhase = bob.phase;
         bob = stepBob(bob, Math.hypot(after.x - before.x, after.z - before.z), walker.grounded(), step);
-        if (Math.floor(bob.phase) > Math.floor(previousPhase)) {sound.land(after, bob);}
+        if (Math.floor(bob.phase) > Math.floor(previousPhase))
+        {
+            sound.land(after, bob);
+            const foot = footfall(after, { x: after.x - before.x, z: after.z - before.z }, Math.floor(bob.phase));
+            for (const each of context.footfalls) {each(foot);}
+        }
         head = stepHead(head, bob, { eyeY: walker.eye()[1], yaw: after.yaw, dx: after.x - before.x, dz: after.z - before.z }, settings.walk, step);
         return look.yaw === 0 && look.pitch === 0 && samePose(before, after);
     };

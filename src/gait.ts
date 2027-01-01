@@ -1,4 +1,5 @@
-import type { WalkInput } from "./walker.ts";
+import type { Footfall } from "./traces.ts";
+import type { Pose, WalkInput } from "./walker.ts";
 
 // How a walker's body moves, apart from what it collides with: speeds that differ forwards,
 // sideways and backwards, a body that takes time to get going, stop and turn, and the eye's small
@@ -204,6 +205,22 @@ export function bobOffset(bob: Bob, scale: number): { up: number; right: number 
     const up = (walking + (springing - walking) * running) * height * bob.strength * scale;
     const right = Math.sin(Math.PI * bob.phase) * sway * bob.strength * scale;
     return { up, right };
+}
+
+/** Where the foot of a step comes down for a body that moved by `moved`: to its side, as in `bobOffset`, a little ahead and turned slightly outwards. */
+export function footfall({ x, z, yaw }: Pick<Pose, "x" | "z" | "yaw">, moved: { x: number; z: number }, step: number): Footfall
+{
+    const side = step % 2 === 0 ? 1 : -1;
+    const length = Math.hypot(moved.x, moved.z);
+    const ahead = length > 0 ? 0.2 / length : 0;
+    // The heel stands behind the middle of the foot.
+    const [back, aside] = [0.15, 0.1 * side];
+    return {
+        x: x + moved.x * ahead + Math.cos(yaw) * aside + Math.sin(yaw) * back,
+        z: z + moved.z * ahead - Math.sin(yaw) * aside + Math.cos(yaw) * back,
+        yaw: yaw - 0.1 * side,
+        side,
+    };
 }
 
 /** Steps per second at a ground speed, from a walk's cadence up to a run's. */
