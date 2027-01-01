@@ -1,4 +1,4 @@
-import { atan, color, float, mix, normalLocal, positionLocal, smoothstep, step, texture, transformNormalToView, vec2, vec3 } from "three/tsl";
+import { atan, color, float, floor, fract, fwidth, mix, mx_cell_noise_float, normalLocal, positionLocal, smoothstep, step, texture, transformNormalToView, vec2, vec3 } from "three/tsl";
 import type { Node } from "three/webgpu";
 
 import { wagon } from "./car.ts";
@@ -46,10 +46,32 @@ function colours(wet: Node<"float">, lumps: Node<"float">)
     };
 }
 
+/** Round drops of a few millimetres that fell on a surface, by how `crowded` they lie there, from 0 to 1. `at` is in metres. */
+function fallenDrops(at: Node<"vec2">, crowded: Node<"float">): Node<"float">
+{
+    const pixel = fwidth(at).length().toVar();
+    // Each size has a grid of its own, turned against the others, with at most one drop to a cell.
+    return ([[0.0085, 0.4, 1], [0.018, 1.3, 0.95], [0.041, 2.2, 0.6]] as const).map(([cell, turn, share], i) =>
+    {
+        const [c, s] = [Math.cos(turn), Math.sin(turn)];
+        const grid = vec2(at.dot(vec2(c, s)), at.dot(vec2(-s, c))).div(cell).toVar();
+        const home = floor(grid).toVar();
+        const random = (n: number) => mx_cell_noise_float(vec3(home, i * 7 + n));
+        const radius = random(2).pow(2).mul(0.23).add(0.08);
+        const middle = vec2(random(0), random(1)).mul(0.4).add(0.3);
+        const blur = pixel.div(cell);
+        const away = fract(grid).sub(middle).length().sub(radius);
+        const sharp = smoothstep(blur.mul(0.6).add(0.02), blur.mul(-0.6).sub(0.02), away);
+        const chance = crowded.mul(share).toVar();
+        // Smaller than a pixel they melt into an even tint as dark as all of them together.
+        return mix(sharp.mul(step(random(3), chance)), chance.mul(0.1), smoothstep(0.15, 0.4, blur));
+    }).reduce((most, each) => most.max(each));
+}
+
 /** The dirt on the shell: a fan behind each wheel, low sills, the tail, and a thin film above them. `surface` is the normal under it, in the car's space. */
 export function shellDirt(surface: Node<"vec3"> = normalLocal): DirtNodes
 {
-    const { mud, dust, wet, rest } = wornDirt();
+    const { mud, dust, wet, rest, splash } = wornDirt();
     const p = positionLocal;
     const map = noiseMap(131);
     // Along the sides and across the tail, drawn out a little the way the dirt flies. Ledges go on into their depth.
@@ -101,14 +123,27 @@ export function shellDirt(surface: Node<"vec3"> = normalLocal): DirtNodes
         const least = mix(float(0.86), float(0.56), crowded);
         return smoothstep(least, least.add(0.07), grain);
     }).reduce((most, each) => most.max(each)).mul(smoothstep(0.02, 0.2, muddy)).mul(smoothstep(0, 0.15, crowded));
-    // The tyres throw mud at the sides, not onto the bonnet and the roof.
+    // The tyres throw mud at the sides, not up at the bonnet and the roof.
     const top = smoothstep(0.35, 0.75, normalLocal.y).mul(smoothstep(-0.3, -0.1, p.y));
-    const covered = caked.mul(smoothstep(0.2, 0.55, fine.add(over.mul(2))).mul(0.35).add(0.65)).max(drops.mul(0.9)).mul(smoothstep(0.01, 0.1, muddy)).mul(top.oneMinus()).toVar();
+    const thrown = caked.mul(smoothstep(0.2, 0.55, fine.add(over.mul(2))).mul(0.35).add(0.65)).max(drops.mul(0.9)).mul(smoothstep(0.01, 0.1, muddy)).mul(top.oneMinus());
+
+    // What a puddle sends over the nose comes down on the bonnet, thickest in front and over the wheels.
+    const fallen = mix(splash.x, splash.y, smoothstep(-0.55, 0.55, p.x));
+    const nose = smoothstep(-1.15, -2.2, p.z).mul(0.75);
+    const wings = vec2(p.x.abs().sub(0.92).div(0.3), p.z.sub(front).div(0.5)).length();
+    const near = nose.max(smoothstep(1.3, 0.2, wings)).mul(0.75).add(0.25);
+    // Rain runs forward down the slope and clears lanes.
+    const lanes = texture(map, vec2(p.x.mul(1.7), p.z.mul(0.09))).r;
+    const washed = smoothstep(0.35, 0.62, lanes.add(fallen.mul(0.6))).max(rest.z.oneMinus());
+    const bonnet = top.mul(step(p.z, -0.95)).toVar();
+    const crowd = fallen.sqrt().mul(near).mul(washed).mul(coarse.mul(0.35).add(0.85)).mul(bonnet).clamp(0, 1).toVar();
+    const spots = fallenDrops(p.xz.add(vec2(speck, fine).sub(0.5).mul(0.014)), crowd).toVar();
+    const covered = thrown.max(spots.mul(0.92)).toVar();
 
     const dusty = beside(dust, rest.y);
     const settled = rest.w.mul(normalLocal.y.max(0).mul(0.3).add(0.12));
     const low = smoothstep(0.85, 0.05, height.sub(fans.mul(0.25)).add(coarse.mul(0.12)));
-    const film = dusty.mul(low.mul(0.62).add(tail.mul(0.16))).add(settled).mul(fine.mul(0.7).add(speck.mul(0.35)).add(0.5)).clamp(0, 0.66);
+    const film = dusty.mul(low.mul(0.62).add(tail.mul(0.16))).add(settled).add(crowd.mul(0.34)).mul(fine.mul(0.7).add(speck.mul(0.35)).add(0.5)).clamp(0, 0.66);
 
     // Thick mud stays wet the longest.
     const soaked = beside(wet, rest.z);
@@ -118,7 +153,8 @@ export function shellDirt(surface: Node<"vec3"> = normalLocal): DirtNodes
     const above = texture(map, at.mul(vec2(2.1, 2.7)).add(vec2(0.61, 0.61 + 0.012))).r;
     const slope = vec2(speck.sub(beyond), speck.sub(above)).mul(covered).mul(1.6);
     return {
-        mud: covered, dust: film.mul(wetness.mul(0.45).oneMinus()), wet: wetness, colour: colours(wetness, speck),
+        mud: covered, dust: film.mul(wetness.mul(0.45).oneMinus()), wet: wetness, // Lone drops dry to a thin crust and stay darker than caked mud.
+        colour: colours(wetness, speck.sub(spots.mul(0.6))),
         rain: wet.x.min(wet.y).min(wet.z).min(wet.w).min(rest.z),
         normal: transformNormalToView(surface.add(vec3(slope.x.mul(tail), slope.y, slope.x.mul(tail.oneMinus()))).normalize()),
     };
@@ -145,7 +181,7 @@ export function tyreDirt(radius: Node<"float">): Omit<DirtNodes, "normal" | "rai
 /** Dust on the panes, thickest along their lower edges and gone where the wipers pass. Only seen from outside. */
 export function glassDust(): { cover: Node<"float">; colour: Node<"vec3"> }
 {
-    const { wet, rest } = wornDirt();
+    const { wet, rest, splash } = wornDirt();
     const p = positionLocal;
     const map = noiseMap(139);
     const speck = texture(map, vec2(p.z.add(p.x), p.y).mul(0.9)).r;
@@ -160,9 +196,13 @@ export function glassDust(): { cover: Node<"float">; colour: Node<"vec3"> }
     const edge = smoothstep(0.62, 0.17, p.y);
     const amount = rest.w.max(rest.y.mul(behind));
     const soaked = mix(wet.x.add(wet.y).mul(0.5), rest.z, behind);
+    // A few drops clear the bonnet and land on the windscreen, where the wipers take most of them.
+    const ahead = step(p.z, -0.7).mul(step(p.x.abs(), 0.93));
+    const landed = fallenDrops(pane, mix(splash.x, splash.y, smoothstep(-0.55, 0.55, p.x)).sqrt().mul(0.3).mul(ahead)).mul(swept.oneMinus()).toVar();
+    const film = amount.mul(edge.mul(0.42).add(0.14)).mul(speck.mul(0.8).add(0.6)).mul(swept.mul(0.93).oneMinus()).mul(soaked.mul(0.7).oneMinus()).clamp(0, 0.6);
     return {
-        cover: amount.mul(edge.mul(0.42).add(0.14)).mul(speck.mul(0.8).add(0.6)).mul(swept.mul(0.93).oneMinus()).mul(soaked.mul(0.7).oneMinus()).clamp(0, 0.6),
-        colour: dustTones.dry.rgb,
+        cover: film.max(landed.mul(0.85)),
+        colour: mix(dustTones.dry.rgb, mix(mudTones.dry.rgb, mudTones.wet.rgb, soaked), landed),
     };
 }
 
