@@ -62,6 +62,8 @@ function chassis(panels: ShellParts, sculpted: boolean)
     // Keep the floor above the curved liners.
     box(shell.steel, 0, sculpted ? 0.012 : 0.002, 1.61, 2.06, 0.032, 1.18);
     box(shell.rubber, 0, 0.021, 1.615, 1.84, 0.016, 1.17);
+    // Closes the slit between the floor and the beam under the rear windows.
+    for (const side of [-1, 1]) {box(shell.rubber, side * 0.968, 0.045, 1.62, 0.03, 0.05, 1.16);}
     box(shell.rubber, 0, -0.194, -2.218, 2.06, 0.494, 0.012);
     for (const side of [-1, 1])
     {

@@ -119,11 +119,13 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
     }
     // Pressed sheet is never quite flat, which shows in what it mirrors and nowhere else.
     const normal = normalWorld.add(vec3(broad, broad.mul(-0.6), broad.negate()).mul(paint).mul(0.022)).normalize();
-    const soften = mix(mix(mix(float(lifelike ? 0.09 : 0.18), float(0.4), dull), float(0.09), wet), float(0.34), metal.add(rubber).add(trim).min(1));
+    // Water runs off doors and tail, so they never shine like the roof.
+    const upright = lifelike ? smoothstep(0.75, 0.35, normalLocal.y.abs()).mul(paint) : float(0);
+    const soften = mix(mix(mix(float(lifelike ? 0.09 : 0.18), float(0.4), dull), float(0.09), wet).add(upright.mul(0.13)), float(0.34), metal.add(rubber).add(trim).min(1));
     const { ray, heading, view } = mirrored(normal, soften, light);
     // Trees stand back where the road opens the forest ahead and behind.
     const clearing = smoothstep(0.7, 1, heading.dot(modelWorldMatrix.mul(vec4(0, 0, -1, 0)).xz).abs());
-    const gloss = lifelike ? mix(mirroredShare(normal, 0.11, 0.75), mirroredShare(normal, 0.2, 1), wet) : mirroredShare(normal, 0.045, 0.4);
+    const gloss = lifelike ? mix(mix(mirroredShare(normal, 0.11, 0.75), mirroredShare(normal, 0.2, 1), wet), mix(mirroredShare(normal, 0.09, 0.6), mirroredShare(normal, 0.11, 0.65), wet), upright) : mirroredShare(normal, 0.045, 0.4);
     const share = gloss.mul(coat)
         .add(mirroredShare(normal, 0.04, 0.5).mul(lamp))
         .add(mirroredShare(normal, 0.02, 0.1).mul(rubber))

@@ -135,7 +135,7 @@ joints and arches shade what is close to them. Doors, roof and tail are built
 flat but take the light as if bowed like pressed sheet, so they run from light to
 dark. The paint is deep, mirrors more of the sky and has faded a little in broad
 patches. Rain on the whole car makes it darker and glossy until it dries; a puddle
-on one side does not. The page's tone curve turns dark grey-green into a near-black teal, so
+on one side does not. The roof shines most; doors and tail keep a softer sheen. The page's tone curve turns dark grey-green into a near-black teal, so
 the car makes up for most of that. `&off=lifelike` leaves all of this out.
 
 `&off=materials` goes back to `src/plain-finish.ts`, where only paint and glass

@@ -90,7 +90,8 @@ function dash({ sheet, box, tube, screw, stitches, add }: CabinParts)
 
 function tunnel({ box, add, tube }: CabinParts)
 {
-    box(carpet, [0, 0.03, 0.35], [0.69, 0.02, 2.3], { bevel: 0.008 });
+    // Its top lies clear of the shell's own tunnel at 0.04, or the two flicker through each other.
+    box(carpet, [0, 0.038, 0.35], [0.69, 0.02, 2.3], { bevel: 0.008 });
     box(vinyl, [0, 0.054, -0.308], [0.68, 0.078, 0.837], { bevel: 0.022, edges: 0.6 });
     box(rubber, [0, 0.092, -0.349], [0.57, 0.01, 0.547], { bevel: 0.004 });
     for (let i = -7; i <= 7; i++) {box(rubber, [i * 0.035, 0.098, -0.349], [0.009, 0.005, 0.502]);}

@@ -22,7 +22,7 @@ export function bowedNormal(): Node<"vec3">
     // Below the windows a door swells towards its middle; above them the sides lean in to the roof.
     const rise = p.y.add(0.16).div(0.34).clamp(-1.3, 1);
     const swell = rise.mul(0.24).add(rise.pow(3).mul(0.2));
-    const lean = mix(swell, smoothstep(0.17, 0.64, p.y).mul(0.14).add(0.06), smoothstep(0.155, 0.17, p.y));
+    const lean = mix(swell.mul(mix(1, 0.75, n.z.abs())), smoothstep(0.17, 0.64, p.y).mul(0.14).add(0.06), smoothstep(0.155, 0.17, p.y));
     const roof = smoothstep(0.95, 0.995, n.y).mul(smoothstep(0.6, 0.64, p.y));
     return n.add(vec3(roof.mul(p.x).mul(0.3), upright.mul(lean), roof.mul(p.z.sub(0.5)).mul(0.07))).normalize();
 }

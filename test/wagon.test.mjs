@@ -238,6 +238,28 @@ test("the 4×4 comes with curved bodywork, shaped doors, coated paint and real m
     }
 });
 
+test("through the windows the cabin's carpet lies clear of the shell and no ground shows under the rear panes", () =>
+{
+    const { body: seen } = createWagon(look, true, { sculpted: true, shaped: true });
+    seen.updateMatrixWorld(true);
+    for (const x of [-0.25, 0, 0.25])
+    {
+        for (const z of [0.3, 0.8, 1.3])
+        {
+            const [first, second] = new Raycaster(new Vector3(x, 0.2, z), new Vector3(0, -1, 0)).intersectObject(seen);
+            assert.ok(second.distance - first.distance > 0.004, `${x} ${z}`);
+        }
+    }
+    for (const side of [-1, 1])
+    {
+        for (const z of [1.1, 1.5, 2.1])
+        {
+            const through = new Raycaster(new Vector3(side * 0.9, 0.045, z), new Vector3(side, 0, 0), 0, 0.1);
+            assert.ok(through.intersectObject(seen).length > 0, `${side} ${z}`);
+        }
+    }
+});
+
 test("the ground throws warm light at the 4×4 in the sun, less under cloud and more off snow", () =>
 {
     const light = reflectedLight(daylights.sunny);
