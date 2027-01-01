@@ -2,8 +2,8 @@
 
 Build a four-door forestry wagon with room for tools behind the rear seats.
 Use the broad stance and short overhangs of a Humvee, with a continuous
-windscreen, two horizontal mesh openings, rectangular inset lamps and a
-plain steel bumper. Keep the roof bare. Use muted spruce paint, charcoal
+windscreen, one slatted grille, rectangular inset lamps and a folded
+steel bumper. Keep the roof bare. Use muted spruce paint, charcoal
 rubber and a warm grey cloth cabin. Leave off badges and military fittings.
 
 ## What to look for
@@ -96,12 +96,21 @@ The 4×4 has a curved bonnet and curved panels around all four wheels, built in
 `src/wagon-body.ts`. Use `&off=bodywork` for the plain boxes. The bonnet and
 front wings are cut from one smooth surface, so highlights run across the gaps
 between them. The panels over the rear wheels sit between the rear doors and the
-tail lamps. Doors, roof, nose and lamps keep their shape. The wheel openings
+tail lamps. The wheel openings
 have a flat top and tight corners, and keep clear of the tyres through full lock
 and travel. Dark or painted backing closes every joint. The panels add about
 9,200 triangles to the body's 16,100, with no extra draw calls. From the seat
 they hide at most 0.18° more than the plain body, in a strip less than 1° wide
 beside the driver's pillar, and at most 0.02° in every other direction.
+
+`src/wagon-shape.ts` shapes the rest of the shell. The doors bulge a little,
+fold at a soft crease and carry a pressed groove near the foot, and meet their
+neighbours flush. Every window has rounded corners and a rubber seal. The grille
+and lamps sit in openings in the nose, and both bumpers are folded sheet with
+swept ends. The flat parts come from `src/pressed-plate.ts`, which cuts rounded
+openings and rolls their edges. This adds about 10,400 triangles and no draw
+calls, and leaves the car's outer size and the view from the seat as they were.
+`&off=shape` goes back to flat doors, square windows and a plain nose.
 
 ## Paint, rubber, metal and glass
 

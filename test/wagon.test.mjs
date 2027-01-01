@@ -19,6 +19,7 @@ import { surfaceLevel } from "../src/wet-surfaces.ts";
 const look = { paint: spruce, seed: 1, dirt: 0 };
 const { body, wheel } = createWagon(look, false);
 const sculpted = createWagon(look, false, { sculpted: true }).body;
+const shaped = createWagon(look, false, { sculpted: true, shaped: true }).body;
 const { bonnet, quarters } = wagonPanels();
 const axles = [-1, 1].map(end => wagon.axleMidpoint + end * wagon.wheelbase / 2);
 
@@ -36,7 +37,7 @@ test("tyre and lugs fit the cylinder used for contacts", () =>
     assert.ok(Math.abs(half - wagon.tyreWidth / 2) < 0.001, String(half));
 });
 
-for (const [name, shell] of [["plain", body], ["sculpted", sculpted]])
+for (const [name, shell] of [["plain", body], ["sculpted", sculpted], ["shaped", shaped]])
 {
     test(`the ${name} shell clears all four tyres through full travel and steering lock`, () => clearsTyres(shell));
 }
@@ -95,9 +96,12 @@ function clearsTyres(shell)
 test("the sculpted panels keep the wagon's outline and the view over the bonnet", () =>
 {
     const size = shell => new Box3().setFromBufferAttribute(shell.children[0].geometry.getAttribute("position"));
-    assert.deepEqual(size(sculpted), size(body));
-    const positions = Array.from(sculpted.children[0].geometry.getAttribute("position").array);
-    assert.ok(positions.every(Number.isFinite));
+    for (const shell of [sculpted, shaped])
+    {
+        const [kept, own] = [size(body), size(shell)];
+        assert.ok(kept.min.distanceTo(own.min) < 1e-6 && kept.max.distanceTo(own.max) < 1e-6, JSON.stringify([kept, own]));
+        assert.ok(Array.from(shell.children[0].geometry.getAttribute("position").array).every(Number.isFinite));
+    }
     const skins = [bonnet, ...quarters.map(({ wing }) => wing)].map(({ skin }) => new Mesh(skin));
     for (const { geometry } of skins)
     {
@@ -117,7 +121,12 @@ test("the sculpted panels keep the wagon's outline and the view over the bonnet"
     }
 });
 
-test("the sculpted front hides next to no verge or road beside and beyond it", () =>
+for (const [name, front] of [["sculpted", sculpted], ["shaped", shaped]])
+{
+    test(`the ${name} body hides next to no verge or road beside and beyond it`, () => keepsView(front));
+}
+
+function keepsView(front)
 {
     // Find the steepest clear look downwards per heading, in degrees left of straight ahead. The whole
     // shell counts, so the wing beside the pillar and the raised latch are included.
@@ -148,20 +157,22 @@ test("the sculpted front hides next to no verge or road beside and beyond it", (
         // The pillar itself fills these headings.
         if (degrees > 20 && degrees < 32) {continue;}
         const heading = degrees * Math.PI / 180;
-        const lost = horizon(sculpted, heading) - horizon(body, heading);
+        const lost = horizon(front, heading) - horizon(body, heading);
         // Accepted change: 0.02°, or 0.18° in the sliver. A 0.001° sweep peaks there at 0.171°, 17.389° left.
         assert.ok(lost <= (degrees > 16.8 && degrees < 17.8 ? 0.18 : 0.02), `${degrees}° left loses ${lost}°`);
     }
-});
+}
 
 for (const [side, name] of [[-1, "driver's"], [1, "passenger's"]])
 {
-    test(`dark backing closes every joint on the ${name} side`, () => closesJoints(side));
+    for (const [body, shell] of [["sculpted", sculpted], ["shaped", shaped]])
+    {
+        test(`dark backing closes every joint of the ${body} body on the ${name} side`, () => closesJoints(side, shell.children[0]));
+    }
 }
 
-function closesJoints(side)
+function closesJoints(side, shell)
 {
-    const shell = sculpted.children[0];
     const first = (from, direction) => new Raycaster(new Vector3(...from), new Vector3(...direction)).intersectObject(shell)[0]?.point;
     const depth = (y, z) => side * (first([side * 1.6, y, z], [-side, 0, 0])?.x ?? 0);
     // Down through the joint behind the nose, out to the side of the car.
@@ -204,10 +215,10 @@ function closesJoints(side)
     }
 }
 
-test("the 4×4 comes with curved bodywork, coated paint and real materials unless the address leaves them out", async () =>
+test("the 4×4 comes with curved bodywork, shaped doors, coated paint and real materials unless the address leaves them out", async () =>
 {
     const vertices = shell => shell.children[0].geometry.getAttribute("position").count;
-    for (const [off, shell, coated, detailed] of [["", sculpted, true, true], [",bodywork", body, true, true], [",paint", sculpted, false, true], [",materials", sculpted, true, false], [",bodywork,paint,materials", body, false, false]])
+    for (const [off, shell, coated, detailed] of [["", shaped, true, true], [",shape", sculpted, true, true], [",bodywork", body, true, true], [",paint", shaped, false, true], [",materials", shaped, true, false], [",bodywork,paint,materials", body, false, false]])
     {
         const scene = new Scene();
         const conditions = createConditions("morning", () => ({}));

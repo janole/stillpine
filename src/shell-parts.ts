@@ -9,7 +9,7 @@ import { spruce } from "./wagon-look.ts";
 // What the 4×4's shell is made of. Every vertex says which surface it belongs to, so the shader never
 // has to guess from a colour or a roughness. RoundedBoxGeometry is from Three.js (MIT).
 
-const kinds = ["paint", "lamp", "rubber", "metal", "trim", "cloth"] as const;
+const kinds = ["paint", "lamp", "rubber", "metal", "trim", "cloth", "seam"] as const;
 
 /** A kind of surface on the shell. */
 export type SurfaceKind = typeof kinds[number];
@@ -38,6 +38,8 @@ export const shell = {
     rubber: swatch("rubber", 0x171c1b),
     /** Rubber and lining out of the weather, in seams and arches. */
     dark: swatch("rubber", 0x171c1b, 0.86),
+    /** The depth of a joint between two panels, which neither dust nor mud lightens. */
+    seam: swatch("seam", 0x171c1b, 0.86),
     plastic: swatch("trim", 0x171c1b),
     steel: swatch("metal", 0x414644),
     alloy: swatch("metal", 0x999a8e),

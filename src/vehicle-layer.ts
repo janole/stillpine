@@ -79,7 +79,7 @@ function telemetry(state: DrivingFrame)
 export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings, opening: boolean): Promise<Layer | undefined>
 {
     const wantsModel = kind === "offroad" && !settings.off.includes("model");
-    const finish = { sculpted: !settings.off.includes("bodywork"), coated: !settings.off.includes("paint"), detailed: !settings.off.includes("materials"), muddy: !settings.off.includes("mud") };
+    const finish = { sculpted: !settings.off.includes("bodywork"), shaped: !settings.off.includes("shape"), coated: !settings.off.includes("paint"), detailed: !settings.off.includes("materials"), muddy: !settings.off.includes("mud") };
     const model = wantsModel
         ? await import("./wagon.ts").then(module => module.createWagon({ paint: spruce, seed: settings.seed, dirt: lightlyUsed }, !settings.off.includes("cockpit"), finish)).catch((error: unknown) =>
         {

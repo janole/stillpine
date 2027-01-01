@@ -1,4 +1,4 @@
-import { attribute, cameraPosition, color, float, mix, modelWorldMatrix, mx_noise_float, normalLocal, normalWorld, normalWorldGeometry, positionLocal, positionWorld, reflect, smoothstep, texture, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, cameraPosition, color, float, mix, modelWorldMatrix, mx_noise_float, normalLocal, normalWorld, normalWorldGeometry, positionLocal, positionWorld, reflect, screenSize, smoothstep, texture, vec2, vec3, vec4 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from "three/webgpu";
 
@@ -80,6 +80,9 @@ export function shellMaterial(coated: boolean, muddy: boolean, light: ReflectedL
     let surface: Node<"vec3"> = tint;
     for (const [share, look] of [[paint, painted], [metal, steel], [rubber, perished], [trim, grained]] as const) {surface = mix(surface, look, share);}
 
+    // Joints are thinner than a pixel from a few metres on. There they blend into the paint instead of breaking into dashes.
+    surface = mix(surface, tint.add(worn.paint.mul(0.22).mul(smoothstep(0.003, 0.008, cameraPosition.sub(positionWorld).length().div(screenSize.y)))), isSurface("seam"));
+
     const outside = paint.add(lamp).add(rubber).add(metal).add(trim).min(1);
     const dirt = muddy ? shellDirt() : undefined;
     const mud = dirt ? dirt.mud.mul(outside).mul(lamp.mul(0.6).oneMinus()).toVar() : float(0);
@@ -120,9 +123,11 @@ export function shellMaterial(coated: boolean, muddy: boolean, light: ReflectedL
         .add(mirroredShare(normal, 0.03, 0.2).mul(trim))
         .add(mirroredShare(normal, 0.17, 0.5).mul(metal).mul(tint.g.mul(6).clamp(0.4, 1)).mul(rubbed.mul(0.6).add(0.85))).mul(clean)
         .add(dirt ? mirroredShare(normal, 0.06, 0.4).mul(mud).mul(dirt.wet) : 0);
+    // A rolled edge within one pixel would sparkle as the car moves.
+    const steady = smoothstep(0.25, 0.9, normalWorldGeometry.fwidth().length()).mul(0.8).oneMinus();
     const sheen = light.zenith.mul(coat).mul(0.015);
     // Undersides mirror the dark ground, not the country beyond it.
-    material.emissiveNode = view(clearing).mul(share).mul(smoothstep(-0.9, -0.2, ray.y).mul(0.7).add(0.3)).add(sheen).mul(sky);
+    material.emissiveNode = view(clearing).mul(share).mul(steady).mul(smoothstep(-0.9, -0.2, ray.y).mul(0.7).add(0.3)).add(sheen).mul(sky);
     return material;
 }
 

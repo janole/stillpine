@@ -48,7 +48,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/vehicle-layer.ts` - shared chassis and hub transforms for the model and outline. `?off=vehicle` disables the rig and display together. If the model fails to load, a named vehicle keeps its outline and the plain page goes without the 4×4.
 - `src/vehicle-parts.ts` - batches the rigid parts of a body or wheel into one coloured mesh.
 - `src/panel-mesh.ts` - trims body panels out of one implicit surface, with normals from that surface and rolled edges.
-- `src/wagon-body.ts` - curved bonnet and the panels around all four wheels of the 4×4, drawn unless `?off=bodywork` is set.
+- `src/wagon-body.ts` - curved bonnet and the panels around all four wheels of the 4×4, drawn unless `?off=bodywork` is set. They are built for the right side and mirrored.
+- `src/wagon-shape.ts` - the 4×4's curved doors, rounded windows with seals, recessed grille and lamps, and folded bumpers, cut with `src/pressed-plate.ts`. `?off=shape` draws the plainer parts in `src/wagon.ts`, and so does `?off=bodywork`.
 - `src/wagon-materials.ts` - the 4×4's paint, rubber, metal, plastic and glass, each with its own finish, and what they mirror of forest or open country. `?off=materials` draws the simpler `src/plain-finish.ts`.
 - `src/vehicle-dirt.ts` - how much mud and dust one vehicle carries and how wet it is, from what its wheels throw and the weather. `src/wagon-dirt.ts` draws it on the 4×4. `?off=mud` leaves an even dust instead.
 - `src/ground-moisture.ts` - what the weather has made of the ground, as the wheels read it for spray and dirt.
