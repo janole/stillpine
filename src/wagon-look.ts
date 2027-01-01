@@ -1,6 +1,9 @@
 import { uniform } from "three/tsl";
 import type { Object3D } from "three/webgpu";
-import { Color } from "three/webgpu";
+import { Color, Vector3, Vector4 } from "three/webgpu";
+
+import type { Dirt } from "./vehicle-dirt.ts";
+import { back, dirtOf } from "./vehicle-dirt.ts";
 
 // What makes one 4×4 look different from the next. Cars share their geometry and materials; each
 // car's own values travel with its meshes and reach the shader one object at a time.
@@ -12,7 +15,12 @@ export interface WagonLook
     paint: number;
     /** Varies the grain of its dust, and the drops on its glass. */
     seed: number;
+    /** The dirt it starts with, from 0, washed, to 1, a day on wet gravel. */
+    dirt: number;
 }
+
+/** As the 4×4 stands at the road: used, but not just back from the mud. */
+export const lightlyUsed = 0.16;
 
 /** Muted spruce, as the forestry wagon wears it. */
 export const spruce = 0x566659;
@@ -25,14 +33,31 @@ export interface CarValues
     /** Snow left on the bonnet and the roof, from 0 to 1. */
     bonnet: number;
     roof: number;
+    /** Mud, dust and wetness beside the four wheels. */
+    mud: Vector4;
+    dust: Vector4;
+    wet: Vector4;
+    /** The same three at the back, and the film higher up. */
+    rest: Vector4;
 }
 
 const wearers = new WeakMap<Object3D, CarValues>();
 
 /** A car's values as it leaves the yard. */
-export function carValues({ paint, seed }: WagonLook): CarValues
+export function carValues({ paint, seed, dirt }: WagonLook): CarValues
 {
-    return { paint: new Color(paint), grain: seed % 251, bonnet: 1, roof: 1 };
+    const values = { paint: new Color(paint), grain: seed % 251, bonnet: 1, roof: 1, mud: new Vector4(), dust: new Vector4(), wet: new Vector4(), rest: new Vector4() };
+    soil(values, dirtOf(dirt));
+    return values;
+}
+
+/** Hands a car's dirt to what it is drawn with. */
+export function soil({ mud, dust, wet, rest }: Pick<CarValues, "mud" | "dust" | "wet" | "rest">, dirt: Readonly<Dirt>): void
+{
+    mud.fromArray(dirt.mud);
+    dust.fromArray(dirt.dust);
+    wet.fromArray(dirt.wet);
+    rest.set(dirt.mud[back] ?? 0, dirt.dust[back] ?? 0, dirt.wet[back] ?? 0, dirt.film);
 }
 
 /** Gives `values` to everything under `root`. Meshes drawn with the shell's material need them. */
@@ -51,4 +76,33 @@ export function wornValues()
         paint: uniform(new Color()).onObjectUpdate(({ object }, self) => (object && wearers.get(object)?.paint) ?? self.value),
         grain: amount("grain"), bonnet: amount("bonnet"), roof: amount("roof"),
     };
+}
+
+const four = (name: "mud" | "dust" | "wet" | "rest") =>
+    uniform(new Vector4()).onObjectUpdate(({ object }, self) => (object && wearers.get(object)?.[name]) ?? self.value);
+
+/** Nodes that read the dirt of whichever car is being drawn. */
+export function wornDirt()
+{
+    return { mud: four("mud"), dust: four("dust"), wet: four("wet"), rest: four("rest") };
+}
+
+const places = new WeakMap<Object3D, number>();
+
+/** Gives a road wheel its car's `values` and its place, in the order of the hubs. */
+export function dressWheel(root: Object3D, values: CarValues, place: number): void
+{
+    dress(root, values);
+    root.traverse(object => { places.set(object, place); });
+}
+
+/** Mud, dust and wetness of the wheel being drawn. */
+export function wheelDirt()
+{
+    return uniform(new Vector3()).onObjectUpdate(({ object }, { value }) =>
+    {
+        const car = object && wearers.get(object);
+        const place = (object && places.get(object)) ?? 0;
+        return car ? value.set(car.mud.getComponent(place), car.dust.getComponent(place), car.wet.getComponent(place)) : value;
+    });
 }

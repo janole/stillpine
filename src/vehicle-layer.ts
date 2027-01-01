@@ -4,7 +4,7 @@ import type { DrivingFrame } from "./driving.ts";
 import type { Layer } from "./layer.ts";
 import type { Settings } from "./settings.ts";
 import { gearLabel, vehicles } from "./vehicle.ts";
-import { spruce } from "./wagon-look.ts";
+import { lightlyUsed, spruce } from "./wagon-look.ts";
 
 // Keep the lines above the paint when inspecting the swept tyre envelope.
 function outline(kind: DrivingFrame["kind"], hubs: Group[])
@@ -79,9 +79,9 @@ function telemetry(state: DrivingFrame)
 export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings, opening: boolean): Promise<Layer | undefined>
 {
     const wantsModel = kind === "offroad" && !settings.off.includes("model");
-    const finish = { sculpted: !settings.off.includes("bodywork"), coated: !settings.off.includes("paint"), detailed: !settings.off.includes("materials") };
+    const finish = { sculpted: !settings.off.includes("bodywork"), coated: !settings.off.includes("paint"), detailed: !settings.off.includes("materials"), muddy: !settings.off.includes("mud") };
     const model = wantsModel
-        ? await import("./wagon.ts").then(module => module.createWagon({ paint: spruce, seed: settings.seed }, !settings.off.includes("cockpit"), finish)).catch((error: unknown) =>
+        ? await import("./wagon.ts").then(module => module.createWagon({ paint: spruce, seed: settings.seed, dirt: lightlyUsed }, !settings.off.includes("cockpit"), finish)).catch((error: unknown) =>
         {
             console.warn(opening ? "Walking without the 4×4" : "Using vehicle outline", error);
             return undefined;
@@ -103,12 +103,14 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
             {
                 frame.add(model.body);
                 conditions.follow(({ daylight }) => { model.reflect(daylight, !terrain.wooded); });
-                for (const hub of hubs) {hub.add(model.wheel.clone());}
+                hubs.forEach((hub, place) => { hub.add(model.wheel(place)); });
             }
             const glass = model?.glass(context);
             context.glass = glass?.state;
             const snow = model?.snow(context);
             context.vehicleSnow = snow?.state;
+            const dirt = model?.dirt(context);
+            context.vehicleDirt = dirt?.check;
             // A failed physics start must leave the ground untouched too.
             let shade: ((frame: Group, state: DrivingFrame) => void) | undefined;
             scene.add(frame);
@@ -137,6 +139,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
                 model?.update?.(vehicle);
                 glass?.update(vehicle, time);
                 snow?.update(vehicle, time);
+                dirt?.update(vehicle, time);
                 lines?.update(!vehicle.occupied || vehicle.camera === "chase");
                 shade?.(frame, vehicle);
                 if (!display) {return;}

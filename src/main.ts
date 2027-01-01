@@ -335,6 +335,8 @@ interface CheckHandle
     /** Drops on the 4×4's windscreen, left and right window, how many of them run, and the wipers' angle in radians, speed and sweeps; absent without its model. */
     glass?: LayerContext["glass"];
     vehicleSnow?: LayerContext["vehicleSnow"];
+    /** Mud, dust and wetness by wheel and at the back; `start(1)` starts over that dirty and `pass(600, 0.5)` lets ten minutes of rain at it. Absent with `?off=mud`. */
+    vehicleDirt?: LayerContext["vehicleDirt"];
     /** Marks in the snow and how much of their depth has filled since the first; absent with `?off=snowcover`. */
     tracks?: LayerContext["tracks"];
     /** The coarse landscape's middle and how often a worker or, after a jump, the page moved it; absent in the forest or with `?off=vista`. */
@@ -1168,6 +1170,7 @@ try
         powder: context.powder,
         glass: context.glass,
         vehicleSnow: context.vehicleSnow,
+        vehicleDirt: context.vehicleDirt,
         tracks: context.tracks,
         applyEdit: request =>
         {

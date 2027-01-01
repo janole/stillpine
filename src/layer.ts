@@ -27,6 +27,7 @@ import type { Terrain } from "./terrain.ts";
 import type { Footfall } from "./traces.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import type { SnowLeft } from "./vehicle-snow.ts";
+import type { DirtCheck } from "./wagon-dirt.ts";
 import type { GlassState } from "./wagon-glass.ts";
 import type { Pose } from "./walker.ts";
 import type { SurfaceLevel } from "./wet-surfaces.ts";
@@ -123,6 +124,8 @@ export interface LayerContext
     tracks?: () => { marks: number; healed: number };
     /** What the wind of driving has left of the snow on the 4×4, from the vehicle layer. */
     vehicleSnow?: () => SnowLeft;
+    /** The dirt on the 4×4, for the checks. */
+    vehicleDirt?: DirtCheck;
     /** Where the coarse landscape of a long view is, and how often it moved, for the checks. */
     vista?: () => { steps: number; jumps: number; failed: boolean; middle?: { x: number; z: number } };
     /** Called at every physics step while driving. Add to it while the layers are built. */
