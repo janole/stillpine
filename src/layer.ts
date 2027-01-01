@@ -24,6 +24,7 @@ import type { TeamState } from "./sled-team.ts";
 import type { Pawfall } from "./snow-spray.ts";
 import type { TileCover, TileLayer } from "./stream.ts";
 import type { Terrain } from "./terrain.ts";
+import type { Footfall } from "./traces.ts";
 import type { TreeSpot } from "./tree-placement.ts";
 import type { SnowLeft } from "./vehicle-snow.ts";
 import type { GlassState } from "./wagon-glass.ts";
@@ -60,6 +61,7 @@ export interface LayerContext
     /** Draws into a small texture before every frame; only the light layer is expected to call it. */
     addScreenPass: View["addScreenPass"];
     addLighting: View["addLighting"];
+    addMap: View["addMap"];
     /** Frees a material that a preparation in the background may still be compiling. */
     release: View["release"];
     /** The lighting condition with its sky and haze or mist. What depends on it belongs in `watch`. */
@@ -117,12 +119,18 @@ export interface LayerContext
     spray?: () => { flecks: number; clouds: number; thrown: number };
     /** The drops on the 4×4's windscreen, left and right window, how many of them run, and the wipers, for the sound and the checks. */
     glass?: () => GlassState;
+    /** How many marks the snow holds and how much it has healed since the first, for the checks. */
+    tracks?: () => { marks: number; healed: number };
     /** What the wind of driving has left of the snow on the 4×4, from the vehicle layer. */
     vehicleSnow?: () => SnowLeft;
     /** Where the coarse landscape of a long view is, and how often it moved, for the checks. */
     vista?: () => { steps: number; jumps: number; failed: boolean; middle?: { x: number; z: number } };
     /** Called at every physics step while driving. Add to it while the layers are built. */
     vehicleSteps: ((step: VehicleStep) => void)[];
+    /** Called with every foot the walker sets down. Add to it while the layers are built. */
+    footfalls: ((foot: Footfall) => void)[];
+    /** Called when R starts the scene over. Add to it while the layers are built. */
+    resets: (() => void)[];
     views: Record<ViewName, Pose>;
     /** The race course, in the race or with `?on=course`. */
     course?: RaceCourse;

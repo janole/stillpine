@@ -3,6 +3,7 @@ import type { MeshStandardNodeMaterial, Node } from "three/webgpu";
 
 import type { GroundFinish, Layer, LayerContext } from "./layer.ts";
 import { snowColour, snowDrifts, snowHold, snowLies, snowMaterial, snowPatches } from "./snow-cover.ts";
+import { snowTracks } from "./snow-tracks.ts";
 
 // Snow on the shared ground, last of its treatments, so it covers the gravel, the forest floor and
 // the far tones of open country alike. The lake's edge stays bare where the waves reach.
@@ -27,9 +28,11 @@ export function shoreSnow(snowCover: LayerContext["snowCover"], depth: Node<"flo
 /** Covers the ground of the walk and of the streamed tiles. */
 export const snowGroundLayer: Layer = {
     name: "snowcover",
-    add: ({ ground, snowCover }) =>
+    add: context =>
     {
+        const { ground, snowCover } = context;
         if (!ground) {return undefined;}
+        const tracks = snowTracks(context);
         const finish: GroundFinish = (base, position = positionLocal) =>
         {
             const surface = attribute("surface", "vec4");
@@ -39,19 +42,29 @@ export const snowGroundLayer: Layer = {
             const relief = mix(grain.sub(0.5).mul(0.35), (ground.chips ?? float(0.5)).sub(0.5).mul(0.45).add(surface.y.clamp().mul(0.14)), road);
             const shore = smoothstep(0.25, 1.1, surface.w.add(mx_noise_float(positionWorld.xz.mul(1.1)).mul(0.35)));
             const lies = forestSnow(snowCover.node, attribute("lane", "vec3").z, relief).mul(shore).toVar();
-            const smooth = transformNormalToView(snowDrifts());
+            const marked = tracks.look(lies, relief);
+            const smooth = transformNormalToView(marked ? marked.tilt(snowDrifts()) : snowDrifts());
             return {
                 positionNode: position,
-                colorNode: mix(base.colorNode, snowColour, lies),
-                roughnessNode: mix(base.roughnessNode ?? float(0.95), 0.9, lies),
-                normalNode: mix(base.normalNode ?? normalView, smooth, lies.mul(0.85)).normalize(),
+                colorNode: mix(base.colorNode, marked?.colour ?? snowColour, marked?.lies ?? lies),
+                roughnessNode: mix(base.roughnessNode ?? float(0.95), 0.9, marked?.lies ?? lies),
+                normalNode: mix(base.normalNode ?? normalView, smooth, (marked?.lies ?? lies).mul(0.85)).normalize(),
             };
+        };
+        // A treatment of its own for each, so the ground keeps both materials.
+        const plain: GroundFinish = (...channels) => finish(...channels);
+        let snowy = false;
+        const dress = (): void =>
+        {
+            const added = snowy && ground.addLanes();
+            ground.treat("snow", !snowy ? undefined : tracks.on() ? finish : plain, added);
         };
         snowCover.watch(on =>
         {
-            const added = on && ground.addLanes();
-            ground.treat("snow", on ? finish : undefined, added);
+            snowy = on;
+            dress();
         });
-        return undefined;
+        context.fx.watch("tracks", dress);
+        return tracks.update;
     },
 };

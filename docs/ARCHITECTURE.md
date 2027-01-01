@@ -286,6 +286,9 @@ dense north road is part of the trees and their colliders.
 - `src/snow-depth.ts` - pure: how much snow lies on open ground, from what falls. It builds up, stays and melts in rain. `?snowcover=` holds a level.
 - `src/snow-cover.ts` - how lying snow changes a surface: `snowLies` turns level, slope and patches into coverage and `snowMaterial` lays it over a material's finished colour. It has no thickness. Every surface that snow can lie on uses these. `?fx=snowCover:off` keeps the bare materials.
 - `src/snow-ground.ts` - lying snow on the shared ground, the last of its treatments, thinner under crowns and bare at the water's edge, and on the stones of a shore. `?off=snowcover` leaves the ground out.
+- `src/traces.ts` - pure: what passed over soft ground, as a bounded list of marks: stretches of tyre and single prints. It knows no surface. Add a shape to `traceShapes` for a paw or a runner.
+- `src/trace-map.ts` - draws such a list from above into a texture around the eye, sharp nearby and coarse out to about 90 m, and reads it back as depth, edges, ridges and slope.
+- `src/snow-tracks.ts` - what lying snow does with the two: when it takes a mark, how fast snowfall fills it and how it looks. Soil or moss would be another module like it, with its own list. `?fx=tracks:off` leaves the snow untouched; the scanned ground has no texture to spare for marks.
 - `src/dry-cabin.ts` - the room in and under the 4×4 that rain and snow keep out of.
 - `src/wheel-spray.ts` - what the tyres throw up, at each physics step: the one lookup from ground to dust, grit and water, the rates, and two rings of at most 8,192 flecks and 512 clouds. Pure, for the tests.
 - `src/spray-ring.ts` - pure: the ring that holds what is thrown up, by the tyres or on the race's snow, each piece written once.

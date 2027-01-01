@@ -216,6 +216,12 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   bonnet, then the roof, from the front edge back; `stillpine.vehicleSnow()` gives what is left of both, from
   0 to 1. Only fresh snow or R brings it back. Drive
   `?world=highland&start=highland-road&snowcover=1` for half a minute and look from both cameras.
+- **Tracks in the snow.** Tyres and boots mark snow above a level of 0.05. `stillpine.tracks()` counts the
+  `marks` and says how much of their depth has filled since the first; `setFx("tracks:off")` hides them, pixel for
+  pixel. Look at `?vehicle=offroad&drive&t=8&pause&snowcover=1` and `0.5`, then walk beside the tracks and
+  drive, turn, reverse and brake at `?world=highland&start=highland-road&snowcover=1`. They hold still in a pause and
+  when the eye leaves and returns. Heavy snow fills them in two and a half minutes, rain melts them with the
+  rest, and R clears them. Check `?fx=tiling:stochastic&snowcover=1` after adding a texture to the ground.
 - **Wet surfaces.** `stillpine.wetness()` says how wet the open ground is, from
   0 to 1, and `stillpine.setWetness(0.5)` (or `?wetness=0.5`) holds it there;
   without a level it follows the rain again. An address with rain opens soaked,

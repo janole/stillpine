@@ -1,6 +1,6 @@
 import { cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, cameraWorldMatrix, getScreenPosition, getViewPosition, screenUV, texture, vec2, vec4, viewportDepthTexture, viewportSharedTexture } from "three/tsl";
 import type { Box3, Node, Object3D, Texture, ToneMapping } from "three/webgpu";
-import { Frustum, HalfFloatType, InstancedMesh, Lighting, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, PerspectiveCamera, Plane, QuadMesh, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
+import { Camera, Frustum, HalfFloatType, InstancedMesh, Lighting, LinearFilter, LinearMipmapLinearFilter, Matrix4, NodeMaterial, PerspectiveCamera, Plane, QuadMesh, RenderTarget, Scene, Vector3, Vector4, WebGLCoordinateSystem, WebGPURenderer } from "three/webgpu";
 
 import { createAutoResolution } from "./auto-resolution.ts";
 import type { Backend, BackendRequest } from "./backend.ts";
@@ -49,6 +49,8 @@ export interface View
     sceneCopy: () => SceneCopy | undefined;
     /** Draws a node over the whole view into a small linear texture before every frame, until disposed. Nothing when the device can't. */
     addScreenPass: (pass: ScreenPass) => DrawnPass | undefined;
+    /** Draws a picture of its own, such as a map of the ground, before the frames that need it anew. */
+    addMap: (map: DrawnMap) => void;
     /** Frees something once nothing is being compiled any more. A shader freed halfway would never be ready. */
     release: (free: () => void) => void;
     /** What is drawn under one set of lights. Another set can be compiled beside the one in use. */
@@ -102,6 +104,20 @@ export interface ScreenPass
     ready?: (result: Texture) => void;
 }
 
+/** A picture of a fixed size with smaller copies for the distance, drawn from a scene whose materials place their own vertices. */
+export interface DrawnMap
+{
+    width: number;
+    height: number;
+    scene: Scene;
+    /** Whether the last picture still holds. */
+    idle: () => boolean;
+    /** Runs after each draw. */
+    drawn: () => void;
+    /** Receives the texture once it has been drawn. */
+    ready: (result: Texture) => void;
+}
+
 /** How a view of the scene gets its shaders ready. */
 interface Preparation
 {
@@ -152,6 +168,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
 
     camera.coordinateSystem = renderer.coordinateSystem;
     const mirrors = new Map<Object3D, (warm?: boolean) => void>();
+    const maps: (() => void)[] = [];
     // three.js gathers what to compile before its first wait, so the scene may change right after the call.
     const compile = async (eye: PerspectiveCamera): Promise<void> =>
     {
@@ -284,6 +301,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
                 },
             };
         },
+        addMap: map => { maps.push(drawnMap(renderer, map)); },
         release,
         addLighting: () =>
         {
@@ -314,6 +332,7 @@ export async function startView(canvas: HTMLCanvasElement, request: BackendReque
             const before = renderer.info.render.drawCalls;
             if (passes.size > 0) {camera.updateMatrixWorld();}
             for (const pass of passes) {pass.draw();}
+            for (const drawMap of maps) {drawMap();}
             const restore = warm && showEveryShader(scene, true);
             try
             {
@@ -520,6 +539,23 @@ function screenPass(renderer: WebGPURenderer, camera: PerspectiveCamera, { heigh
         target.dispose();
     };
     return { draw, rehearse, result: () => quad && target.texture, dispose };
+}
+
+function drawnMap(renderer: WebGPURenderer, { width, height, scene, idle, drawn, ready }: DrawnMap): () => void
+{
+    const target = new RenderTarget(width, height, { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, anisotropy: 8 });
+    const eye = new Camera();
+    let shown = false;
+    return () =>
+    {
+        if (idle()) {return;}
+        renderer.setRenderTarget(target);
+        renderer.render(scene, eye);
+        renderer.setRenderTarget(null);
+        drawn();
+        if (!shown) {ready(target.texture);}
+        shown = true;
+    };
 }
 
 /** Project world rays into the opaque scene captured immediately before this draw. */
