@@ -50,13 +50,14 @@ export function wagonSnow(material: MeshStandardNodeMaterial)
         snowMaterial(snowCover, material, lies);
         // Snow covers the clear coat and what it mirrors too.
         const coat = material as MeshStandardNodeMaterial & Partial<Pick<MeshPhysicalNodeMaterial, "clearcoatNode">>;
-        const { roughnessNode, emissiveNode, clearcoatNode } = coat;
+        const { roughnessNode, emissiveNode, clearcoatNode, metalnessNode } = coat;
         const bare = lies.oneMinus();
         const soft = snowDrifts(mix(normalGeometry, vec3(0, 1, 0), filled.mul(0.8)), p.xz.div(1.7));
         const snowy = {
             roughness: mix((roughnessNode ?? float(0.8)) as Node<"float">, 0.9, lies),
             emissive: ((emissiveNode ?? vec3(0)) as Node<"vec3">).mul(bare),
             clearcoat: clearcoatNode && (clearcoatNode as Node<"float">).mul(bare),
+            metalness: metalnessNode && (metalnessNode as Node<"float">).mul(bare),
             normal: mix(normalView, transformNormalToView(soft), lies.mul(0.85)).normalize(),
         };
         snowCover.watch(on =>
@@ -64,6 +65,7 @@ export function wagonSnow(material: MeshStandardNodeMaterial)
             material.roughnessNode = on ? snowy.roughness : roughnessNode;
             material.emissiveNode = on ? snowy.emissive : emissiveNode;
             material.normalNode = on ? snowy.normal : null;
+            if (snowy.metalness) {material.metalnessNode = on ? snowy.metalness : metalnessNode;}
             if (clearcoatNode) {coat.clearcoatNode = on ? snowy.clearcoat : clearcoatNode;}
             material.needsUpdate = true;
         });

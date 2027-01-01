@@ -38,6 +38,7 @@ export const shell = {
     rubber: swatch("rubber", 0x171c1b),
     /** Rubber and lining out of the weather, in seams and arches. */
     dark: swatch("rubber", 0x171c1b, 0.86),
+    plastic: swatch("trim", 0x171c1b),
     steel: swatch("metal", 0x414644),
     alloy: swatch("metal", 0x999a8e),
     headlamp: lamp(0xe4e2cb, 0.21),

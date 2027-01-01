@@ -1,0 +1,159 @@
+import { attribute, cameraPosition, color, float, mix, modelWorldMatrix, mx_noise_float, normalLocal, normalWorld, positionLocal, positionWorld, reflect, smoothstep, texture, vec2, vec3, vec4 } from "three/tsl";
+import type { Node } from "three/webgpu";
+import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from "three/webgpu";
+
+import { wagon } from "./car.ts";
+import { noiseMap } from "./noise-map.ts";
+import type { ReflectedLight } from "./reflected-light.ts";
+import { horizonLine } from "./reflected-light.ts";
+import { isSurface } from "./shell-parts.ts";
+import { wornValues } from "./wagon-look.ts";
+
+// What the 4×4 is made of, as light tells it apart: satin paint, dull rubber, scuffed bare metal,
+// grained plastic and clear glass. Everything that shines mirrors the sky and the country around it,
+// worked out in the shader. `?off=materials` draws plain-finish.ts instead.
+
+/** Metres from the body down to the mirrored road. */
+const roadBelow = 1.2;
+
+const towardsEye = () => cameraPosition.sub(positionWorld).normalize();
+const facing = (normal: Node<"vec3">) => normal.dot(towardsEye()).clamp(0, 1);
+/** Schlick's share of light mirrored at this angle, from `straight` head on to `most` at the edge. */
+const mirroredShare = (normal: Node<"vec3">, straight: number, most: number) =>
+    mix(float(straight), float(most), facing(normal).oneMinus().pow(5));
+
+/** The country mirrored by `normal`, with its crowns drifting past while driving. `soften` blurs it. */
+function mirrored(normal: Node<"vec3">, soften: Node<"float">, light: ReflectedLight)
+{
+    const ray = reflect(towardsEye().negate(), normal);
+    const heading = ray.xz.div(ray.xz.length().max(0.001));
+    const trees = mx_noise_float(vec3(heading.mul(5), positionWorld.x.add(positionWorld.z).mul(0.09)));
+    return { ray, heading, view: (clearing: Node<"float">) => horizonLine(ray, mix(float(0.52), float(0.2), clearing).add(trees.mul(0.17)), soften, roadBelow, light) };
+}
+
+/** How much open sky reaches a place on the shell: little under the body and inside the arches. */
+function openness(p: Node<"vec3">)
+{
+    const below = smoothstep(-0.34, -0.62, p.y).mul(smoothstep(1.08, 0.86, p.x.abs()));
+    const wells = [-1, 1].map(end =>
+    {
+        const hub = vec2(wagon.axleMidpoint + end * wagon.wheelbase / 2, -0.55);
+        const inside = smoothstep(0.62, 0.5, p.zy.sub(hub).length());
+        return inside.mul(smoothstep(1.06, 0.9, p.x.abs()));
+    }).reduce<Node<"float">>((sum, well) => sum.max(well), float(0));
+    // Panels darken a little towards the ground, whatever they are made of.
+    const low = smoothstep(0.1, -0.6, p.y).mul(normalLocal.y.max(0).oneMinus()).mul(0.22);
+    return below.max(wells).mul(0.8).add(low).min(0.9).oneMinus();
+}
+
+/** The shell's material. `coated` adds the clear coat to its paint. */
+export function shellMaterial(coated: boolean, light: ReflectedLight)
+{
+    const worn = wornValues();
+    const p = positionLocal;
+    const [paint, lamp, rubber, metal, trim] = (["paint", "lamp", "rubber", "metal", "trim"] as const).map(isSurface) as [Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">];
+    const enamel = paint.add(lamp);
+    const sky = openness(p);
+    const scuffs = noiseMap(83);
+
+    const fine = mx_noise_float(p.mul(95).add(worn.grain)).toVar();
+    const streak = mx_noise_float(p.mul(vec3(6, 21, 6))).toVar();
+    const broad = mx_noise_float(p.mul(2.3).add(worn.grain)).toVar();
+    const low = smoothstep(-0.66, -0.15, p.y.add(streak.mul(0.09))).oneMinus();
+    const film = smoothstep(2.16, 2.24, p.z).mul(smoothstep(-0.1, 0.24, p.y).oneMinus()).mul(0.23);
+    const dust = low.add(film).mul(fine.mul(0.36).add(streak.mul(0.13)).add(0.24)).clamp(0, 0.57);
+
+    // Folds and edges turn the normal within millimetres. Seen from afar they are narrower than a pixel.
+    const pixel = positionWorld.fwidth().length();
+    const bend = normalWorld.fwidth().length().div(pixel.max(1e-5));
+    const edge = smoothstep(8, 40, bend).mul(smoothstep(0.006, 0.002, pixel));
+    const rubbed = edge.mul(smoothstep(-0.1, 0.55, fine.mul(0.35).add(streak.mul(0.45)).add(broad.mul(0.5)))).toVar();
+    // Long scratches along the car, in the bumpers and steps.
+    const scratches = smoothstep(0.28, 0.5, texture(scuffs, vec2(p.x.add(p.z).mul(0.35), p.y.mul(6))).r.sub(0.5).mul(2)).mul(smoothstep(0.007, 0.002, pixel));
+
+    const tint = attribute("color", "vec3");
+    const painted = tint.mul(worn.paint).mul(broad.mul(0.14).add(1)).mul(rubbed.mul(0.45).add(1));
+    const steel = tint.mul(broad.mul(0.3).add(1.25)).add(rubbed.mul(0.2).add(scratches.mul(0.09)));
+    const perished = tint.mul(1.25).add(vec3(0.016, 0.014, 0.012).mul(broad.mul(0.5).add(1))).add(rubbed.mul(0.012));
+    const grained = tint.mul(fine.mul(0.25).add(1.1)).add(rubbed.mul(0.02));
+    let surface: Node<"vec3"> = tint;
+    for (const [share, look] of [[paint, painted], [metal, steel], [rubber, perished], [trim, grained]] as const) {surface = mix(surface, look, share);}
+
+    const dull = dust.mul(1.7).min(1);
+    const roughness = attribute("finish", "float")
+        .add(paint.mul(coated ? 0.16 : 0)).add(paint.mul(rubbed).mul(0.25))
+        .sub(metal.mul(broad.mul(0.1).add(0.24).add(rubbed.mul(0.1))))
+        .add(rubber.mul(0.14)).sub(trim.mul(fine.mul(0.1).add(0.16)));
+
+    const material = new MeshPhysicalNodeMaterial();
+    material.colorNode = mix(surface, color(0xa08c72), dust.mul(enamel));
+    material.roughnessNode = roughness.add(dust.mul(enamel)).clamp(0.05, 1);
+    material.metalnessNode = metal.mul(0.45);
+    material.aoNode = sky;
+
+    const coat = paint.mul(coated ? 1 : 0).mul(dull.mul(0.85).oneMinus()).mul(rubbed.mul(0.7).oneMinus());
+    if (coated)
+    {
+        material.clearcoatNode = coat.mul(light.highlight);
+        material.specularIntensityNode = paint.mul(light.highlight.oneMinus()).oneMinus();
+        // A smoother coat burns the bonnet's fold to a white stripe.
+        material.clearcoatRoughnessNode = mix(float(0.52), float(0.7), dull);
+    }
+    // Pressed sheet is never quite flat, which shows in what it mirrors and nowhere else.
+    const normal = normalWorld.add(vec3(broad, broad.mul(-0.6), broad.negate()).mul(paint).mul(0.022)).normalize();
+    const soften = mix(mix(float(0.18), float(0.4), dull), float(0.34), metal.add(rubber).add(trim).min(1));
+    const { ray, heading, view } = mirrored(normal, soften, light);
+    // Trees stand back where the road opens the forest ahead and behind.
+    const clearing = smoothstep(0.7, 1, heading.dot(modelWorldMatrix.mul(vec4(0, 0, -1, 0)).xz).abs());
+    const share = mirroredShare(normal, 0.045, 0.4).mul(coat)
+        .add(mirroredShare(normal, 0.04, 0.5).mul(lamp))
+        .add(mirroredShare(normal, 0.02, 0.1).mul(rubber))
+        .add(mirroredShare(normal, 0.03, 0.2).mul(trim))
+        .add(mirroredShare(normal, 0.17, 0.5).mul(metal).mul(tint.g.mul(6).clamp(0.4, 1)).mul(rubbed.mul(0.6).add(0.85)));
+    const sheen = light.zenith.mul(coat).mul(0.015);
+    // Undersides mirror the dark ground, not the country beyond it.
+    material.emissiveNode = view(clearing).mul(share).mul(smoothstep(-0.9, -0.2, ray.y).mul(0.7).add(0.3)).add(sheen).mul(sky);
+    return material;
+}
+
+/** Clear panes with a tint of their own over the cabin, and the country mirrored on top. */
+export function glazing(light: ReflectedLight)
+{
+    const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+    const { view } = mirrored(normalWorld, float(0.05), light);
+    // Both faces of a pane mirror.
+    const share = mirroredShare(normalWorld, 0.085, 0.9);
+    const tint = attribute("finish", "float").mul(1.1);
+    const opacity = tint.add(share.mul(tint.oneMinus()));
+    // Divided by the opacity, which the blending multiplies back in.
+    material.colorNode = color(0x0c1210).rgb.mul(tint).mul(share.oneMinus()).add(view(float(0)).mul(share)).div(opacity);
+    material.opacityNode = opacity;
+    return material;
+}
+
+/** A tyre with a greyed sidewall and darker tread on a satin steel rim. Read in the wheel's own space, so wear turns with it. */
+export function wheelMaterial(light: ReflectedLight)
+{
+    const material = new MeshStandardNodeMaterial();
+    const p = positionLocal;
+    const radius = p.yz.length().div(wagon.radius);
+    const tyre = smoothstep(0.52, 0.53, radius);
+    const tread = smoothstep(0.93, 0.965, radius);
+    const fine = mx_noise_float(p.mul(85));
+    const broad = mx_noise_float(p.mul(7));
+    const tint = attribute("color", "vec3");
+    const sidewall = mix(color(0x45423e).rgb, color(0x57534c).rgb, broad.mul(0.5).add(0.5)).add(fine.mul(0.006));
+    const rubber = mix(sidewall, color(0x2c2a28).rgb.add(fine.mul(0.004)), tread);
+    const rim = tint.mul(broad.mul(0.12).add(0.95));
+    material.colorNode = mix(rim, rubber, tyre);
+    material.roughnessNode = mix(broad.mul(0.1).add(0.46), float(0.93), tyre);
+    material.metalnessNode = tyre.oneMinus().mul(0.45);
+    // The rim's dish and the grooves between the lugs see less of the sky.
+    const shade = mix(smoothstep(0.1, 0.5, radius).mul(0.25).add(0.7), float(1), tyre);
+    material.aoNode = shade;
+    const { view } = mirrored(normalWorld, float(0.36), light);
+    // Painted holes and bolts keep their own darkness in what the rim mirrors.
+    const share = mix(mirroredShare(normalWorld, 0.15, 0.45).mul(tint.g.mul(3.6).min(1)), mirroredShare(normalWorld, 0.015, 0.07), tyre);
+    material.emissiveNode = view(float(0.3)).mul(share).mul(shade);
+    return material;
+}

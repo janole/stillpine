@@ -204,21 +204,23 @@ function closesJoints(side)
     }
 }
 
-test("the 4×4 comes with curved bodywork and coated paint unless the address leaves them out", async () =>
+test("the 4×4 comes with curved bodywork, coated paint and real materials unless the address leaves them out", async () =>
 {
     const vertices = shell => shell.children[0].geometry.getAttribute("position").count;
-    for (const [off, shell, coated] of [["", sculpted, true], [",bodywork", body, true], [",paint", sculpted, false], [",bodywork,paint", body, false]])
+    for (const [off, shell, coated, detailed] of [["", sculpted, true, true], [",bodywork", body, true, true], [",paint", sculpted, false, true], [",materials", sculpted, true, false], [",bodywork,paint,materials", body, false, false]])
     {
         const scene = new Scene();
         const conditions = createConditions("morning", () => ({}));
         const layer = await createVehicleLayer("offroad", readSettings(`?off=cockpit,telemetry${off}`), false);
         const fx = createBoard(techniques, readFx(techniques, ""), "webgpu");
         const snowCover = surfaceLevel({ level: () => 0 }, fx, "snowCover");
-        layer.add({ scene, conditions, fx, camera: new PerspectiveCamera(), sceneCopy: () => undefined, weather: createWeather({ kind: "off", intensity: 1 }), snowCover });
+        layer.add({ scene, conditions, terrain: { wooded: true }, fx, camera: new PerspectiveCamera(), sceneCopy: () => undefined, weather: createWeather({ kind: "off", intensity: 1 }), snowCover });
         // The four hubs come first.
         const drawn = scene.children[0].children.at(-1);
         assert.equal(vertices(drawn), vertices(shell), off);
-        assert.equal(drawn.children[0].material.isMeshPhysicalNodeMaterial === true, coated, off);
+        const { material } = drawn.children[0];
+        assert.equal(Boolean(material.clearcoatNode), coated, off);
+        assert.equal(Boolean(material.metalnessNode), detailed, off);
     }
 });
 
