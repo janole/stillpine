@@ -16,7 +16,7 @@ import { wagonPanels } from "../src/wagon-body.ts";
 import { spruce, wornValues } from "../src/wagon-look.ts";
 import { surfaceLevel } from "../src/wet-surfaces.ts";
 
-const look = { paint: spruce, seed: 1 };
+const look = { paint: spruce, seed: 1, dirt: 0 };
 const { body, wheel } = createWagon(look, false);
 const sculpted = createWagon(look, false, { sculpted: true }).body;
 const { bonnet, quarters } = wagonPanels();
@@ -24,7 +24,7 @@ const axles = [-1, 1].map(end => wagon.axleMidpoint + end * wagon.wheelbase / 2)
 
 test("tyre and lugs fit the cylinder used for contacts", () =>
 {
-    const points = wheel.geometry.getAttribute("position");
+    const points = wheel(0).geometry.getAttribute("position");
     let radius = 0;
     let half = 0;
     for (let i = 0; i < points.count; i++)
@@ -214,7 +214,7 @@ test("the 4×4 comes with curved bodywork, coated paint and real materials unles
         const layer = await createVehicleLayer("offroad", readSettings(`?off=cockpit,telemetry${off}`), false);
         const fx = createBoard(techniques, readFx(techniques, ""), "webgpu");
         const snowCover = surfaceLevel({ level: () => 0 }, fx, "snowCover");
-        layer.add({ scene, conditions, terrain: { wooded: true }, fx, camera: new PerspectiveCamera(), sceneCopy: () => undefined, weather: createWeather({ kind: "off", intensity: 1 }), snowCover });
+        layer.add({ scene, conditions, terrain: { wooded: true }, fx, vehicleSteps: [], camera: new PerspectiveCamera(), sceneCopy: () => undefined, weather: createWeather({ kind: "off", intensity: 1 }), snowCover });
         // The four hubs come first.
         const drawn = scene.children[0].children.at(-1);
         assert.equal(vertices(drawn), vertices(shell), off);
@@ -234,7 +234,7 @@ test("the paint changes the material alone", () =>
 test("two cars share every mesh and material and keep their own looks", () =>
 {
     const { car } = wagonModel(false, { sculpted: true, coated: true });
-    const [first, second] = [car(look), car({ paint: 0x7a2f24, seed: 2 })];
+    const [first, second] = [car(look), car({ paint: 0x7a2f24, seed: 2, dirt: 1 })];
     first.body.children.forEach((mesh, i) =>
     {
         assert.equal(mesh.geometry, second.body.children[i].geometry);
@@ -250,6 +250,7 @@ test("two cars share every mesh and material and keep their own looks", () =>
     first.values.bonnet = 0.25;
     assert.deepEqual(seen(second), { paint: 0x7a2f24, grain: 2, bonnet: 1, roof: 1 });
     assert.equal(seen(first).bonnet, 0.25);
+    assert.deepEqual([first, second].map(({ values }) => values.mud.x), [0, 1]);
 });
 
 test("each sculpted panel closes on itself with outward normals", () =>

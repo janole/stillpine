@@ -5,6 +5,7 @@ import { DoubleSide, Euler, Matrix4, Mesh, MeshBasicNodeMaterial, Vector3 } from
 import { breeze } from "./breeze.ts";
 import type { Daylight } from "./daylight.ts";
 import type { VehicleStep } from "./driving.ts";
+import { groundMoisture } from "./ground-moisture.ts";
 import type { Layer } from "./layer.ts";
 import { eyeMotion } from "./rain-motion.ts";
 import { quads, tatters } from "./spray-draw.ts";
@@ -12,9 +13,7 @@ import type { Ring } from "./spray-ring.ts";
 import { alive, gravity } from "./spray-ring.ts";
 import type { VehicleKind } from "./vehicle.ts";
 import { vehicles } from "./vehicle.ts";
-import type { Moisture } from "./wheel-spray.ts";
 import { cloudKinds, createWheelSpray, drag } from "./wheel-spray.ts";
-import { shelterAround } from "./world-tile.ts";
 
 // Draws what the wheels throw up (wheel-spray.ts) in two batches: flecks as the streaks a short
 // exposure leaves, seen from the moving camera as in rain.ts, and soft clouds that turn to the eye.
@@ -57,23 +56,15 @@ export function createSprayLayer(kind: VehicleKind): Layer
         name: "spray",
         add: context =>
         {
-            const { scene, camera, conditions, terrain, fx, settings, ground, wetness, snowCover, vehicleSteps } = context;
+            const { scene, camera, conditions, terrain, fx, settings, vehicleSteps } = context;
             const spray = createWheelSpray(settings.seed, terrain, vehicles[kind]);
             const on = (): boolean => fx.option("spray") === "on";
-            const sheltered = shelterAround(terrain);
-            /** How full a resident hollow is here, once the puddles have filled them. */
-            const hollow = (x: number, z: number): number =>
-            {
-                const drawn = ground?.drawn(x, z);
-                const bed = drawn?.geometry.getAttribute("poolBed");
-                return drawn && bed ? drawn.corners.reduce((sum, corner, i) => sum + bed.getY(corner) * (drawn.weights[i] ?? 0), 0) : 0;
-            };
+            const moisture = groundMoisture(context);
             const throwSpray = ({ read, seconds, stepSeconds, run }: VehicleStep): void =>
             {
                 if (!on()) {return;}
                 spray.follow(run, seconds);
-                const moisture: Moisture = { level: wetness.level(), snow: snowCover.level(), pools: fx.option("puddles") !== "off", hollow, shelter: sheltered };
-                spray.step(read(), seconds, stepSeconds, moisture);
+                spray.step(read(), seconds, stepSeconds, moisture());
             };
             vehicleSteps.push(throwSpray);
 

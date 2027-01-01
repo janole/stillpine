@@ -122,6 +122,24 @@ in it.
 `&off=materials` goes back to `src/plain-finish.ts`, where only paint and glass
 differ from the rest. `&off=paint` leaves out the clear coat with either.
 
+## Mud and dust
+
+Dirt builds up with driving. Every physics step reads what one of the wheels
+throws (`src/wheel-spray.ts`, whether or not the spray is drawn), and
+`src/vehicle-dirt.ts` keeps mud, dust and wetness for each wheel and the back,
+with a thin film above. Dry gravel leaves dust, most of it at the back. Wet gravel
+and puddles leave mud on the side that ran through them. Rain soaks the dirt and
+washes it off from the top down, a ford rinses wheels and sills, and a parked car
+dries in some minutes. The same drive leaves the same dirt at any frame rate, and
+a reset brings back the start: lightly used (`lightlyUsed` in `src/wagon-look.ts`).
+
+`src/wagon-dirt.ts` places it by position on the body: a fan behind each wheel,
+the sills, the arch lips and the tail. Wet mud is dark and shiny, dry mud pale and
+dull. Dust on the windows leaves the wiper sweep clear and is only seen from
+outside. Snow lies on top. `&off=mud` leaves the plain, even dust instead. In the
+console, `stillpine.vehicleDirt.start(1)` shows the car after a day on wet gravel
+and `pass(600, 0.5)` lets ten minutes of rain at it.
+
 ## Ride
 
 The springs run at 1.35 Hz with a damping ratio of 0.70. A Jolt anti-roll
