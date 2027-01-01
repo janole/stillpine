@@ -212,6 +212,10 @@ Headless checks can't reach WebGPU, so confirm it in a real browser:
   Look at `?snowcover=1&pause`, `0.6` and `0.35` at `bend`, `grove` and `shore`, in every light, and at
   `?world=highland&start=highland-road&t=8&pause&snowcover=0.6`, where near and far ground meet.
   Trunks and open water stay clear, and the far shore's reflection turns white with it.
+- **Snow on the 4×4.** It follows the level on the ground. Above about 20 km/h the wind sweeps the
+  bonnet, then the roof, from the front edge back; `stillpine.vehicleSnow()` gives what is left of both, from
+  0 to 1. Only fresh snow or R brings it back. Drive
+  `?world=highland&start=highland-road&snowcover=1` for half a minute and look from both cameras.
 - **Wet surfaces.** `stillpine.wetness()` says how wet the open ground is, from
   0 to 1, and `stillpine.setWetness(0.5)` (or `?wetness=0.5`) holds it there;
   without a level it follows the rain again. An address with rain opens soaked,

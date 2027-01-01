@@ -65,6 +65,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/wipers.ts` - pure: when the 4×4's wipers sweep, how far, and what a blade passes. It takes any load from 0 to 1 and knows nothing of rain, so snow can drive it too.
 - `src/glass-drops.ts` - pure: the seeded drops on one pane, which land, stick, merge, run with gravity and the air stream, leave a trail, dry and are wiped.
 - `src/wagon-glass.ts` - draws those drops as small lenses on the windscreen and front side windows, with the wiper arms and the film they leave. The glass is worked out from the seat only; the wipers move in every view. `?fx=windscreen:off` brings back the dry glass and its fixed wipers.
+- `src/vehicle-snow.ts` - pure: how much of the 4×4's snow the wind of driving has taken from bonnet and roof, and how fresh snow brings it back.
+- `src/wagon-snow.ts` - lays that snow on the body's upward faces, read in the body's own space so it stays put while driving, and none in the cabin, on the lamps or the glass. `?fx=snowCover:off` keeps the bare paint.
 - `src/wagon.ts` - on-demand utility 4×4 body, cabin and glass. See [the fit and reference](UTILITY-4X4.md).
 
 ## Axe

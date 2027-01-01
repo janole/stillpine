@@ -1,0 +1,85 @@
+import { attribute, float, mix, normalGeometry, normalView, positionLocal, smoothstep, step, transformNormalToView, uniform, vec3 } from "three/tsl";
+import type { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial, Node } from "three/webgpu";
+
+import type { DrivingFrame } from "./driving.ts";
+import type { LayerContext } from "./layer.ts";
+import { snowDrifts, snowLies, snowMaterial, snowPatches } from "./snow-cover.ts";
+import { createVehicleSnow } from "./vehicle-snow.ts";
+
+// Snow on the 4×4's shell, as deep as on the ground around it. Everything is read in the body's own
+// space, so it stays put on the paint while the car drives, pitches and rolls.
+
+/** Longest step between two frames that still counts as driving, in seconds. */
+const longest = 2;
+
+/** 1 outside the cabin and on the outer faces, 0 where the body keeps the snow off. The wipers' own small frame falls inside. */
+function openToSky(p: Node<"vec3">): Node<"float">
+{
+    // Out to the panes, along the raked windscreen in front.
+    const windscreen = p.y.sub(0.15).max(0).mul(0.365).sub(0.99);
+    const cabin = step(p.x.abs(), 0.963).mul(step(p.y, 0.66)).mul(step(windscreen, p.z)).mul(step(p.z, 2.2));
+    // Below the doors only the bumpers stick out; the rest is frame and wheel housing.
+    const under = step(p.y, -0.44).mul(step(-2.21, p.z)).mul(step(p.z, 2.14));
+    return cabin.oneMinus().mul(under.oneMinus());
+}
+
+/** Lays snow on the shell's `material`. Returns how to join it to the scene. */
+export function wagonSnow(material: MeshStandardNodeMaterial)
+{
+    return ({ snowCover, weather }: Pick<LayerContext, "snowCover" | "weather">) =>
+    {
+        const snow = createVehicleSnow();
+        const bonnet = uniform(1);
+        const roof = uniform(1);
+
+        const p = positionLocal;
+        const onRoof = step(0.66, p.y);
+        const patches = snowPatches(0.14, undefined, p).toVar();
+        // The wind clears each panel from its front edge backwards, raggedly. The mirrors go with the bonnet.
+        const along = mix(smoothstep(-2.3, -1, p.z), smoothstep(-0.8, 2.3, p.z), onRoof);
+        const reached = mix(step(p.z, -0.74).mul(step(-0.1, p.y)), 1, onRoof);
+        const left = mix(bonnet, roof, onRoof);
+        const swept = smoothstep(0, 0.25, left.oneMinus().mul(2.05).sub(along.mul(0.8)).sub(patches.clamp().mul(0.8)).sub(0.05)).mul(reached);
+        // Deep snow fills the grooves between the roof's ribs.
+        const filled = step(0.745, p.y).mul(smoothstep(0.55, 0.95, snowCover.node));
+        // It hangs over rounded edges a little further than on stones. Lamps are the smoothest parts.
+        const hold = smoothstep(0.2, 0.68, normalGeometry.y).max(filled).mul(openToSky(p)).mul(step(0.3, attribute("finish", "float")));
+        const lies = snowLies(snowCover.node, hold.mul(swept.oneMinus()), patches).toVar();
+
+        snowMaterial(snowCover, material, lies);
+        // Snow covers the clear coat and what it mirrors too.
+        const coat = material as MeshStandardNodeMaterial & Partial<Pick<MeshPhysicalNodeMaterial, "clearcoatNode">>;
+        const { roughnessNode, emissiveNode, clearcoatNode } = coat;
+        const bare = lies.oneMinus();
+        const soft = snowDrifts(mix(normalGeometry, vec3(0, 1, 0), filled.mul(0.8)), p.xz.div(1.7));
+        const snowy = {
+            roughness: mix((roughnessNode ?? float(0.8)) as Node<"float">, 0.9, lies),
+            emissive: ((emissiveNode ?? vec3(0)) as Node<"vec3">).mul(bare),
+            clearcoat: clearcoatNode && (clearcoatNode as Node<"float">).mul(bare),
+            normal: mix(normalView, transformNormalToView(soft), lies.mul(0.85)).normalize(),
+        };
+        snowCover.watch(on =>
+        {
+            material.roughnessNode = on ? snowy.roughness : roughnessNode;
+            material.emissiveNode = on ? snowy.emissive : emissiveNode;
+            material.normalNode = on ? snowy.normal : null;
+            if (clearcoatNode) {coat.clearcoatNode = on ? snowy.clearcoat : clearcoatNode;}
+            material.needsUpdate = true;
+        });
+
+        let last: number | undefined;
+        let run: number | undefined;
+        const update = (vehicle: Pick<DrivingFrame, "run" | "speed">, time: number): void =>
+        {
+            const seconds = last === undefined ? 0 : time - last;
+            last = time;
+            if (run !== vehicle.run) {snow.reset();}
+            ({ run } = vehicle);
+            snow.advance(seconds > 0 && seconds < longest ? seconds : 0, { speed: vehicle.speed, falling: weather.snow(), level: snowCover.level() });
+            const now = snow.left();
+            bonnet.value = now.bonnet;
+            roof.value = now.roof;
+        };
+        return { update, state: () => ({ ...snow.left() }) };
+    };
+}

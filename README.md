@@ -129,7 +129,7 @@ roads from the junction beyond lead on under a blue sky. **Precipitation** below
 a sparse drizzle to a downpour (`?precipitation=rain`, or `rain:0.2` for less), or snow, from a few
 flakes to a thick fall (`?precipitation=snow`). Snow whitens the road, forest floor, stones and boughs within a few
 minutes, later under the crowns, on slopes and in a sparse fall. It stays when the snowfall stops, and
-rain melts it. `?snowcover=1` opens in settled snow under a still sky, and lower levels in patches.
+rain melts it. It lies on the 4×4 too, until you drive fast enough. `?snowcover=1` opens in settled snow under a still sky, and lower levels in patches.
 The rain soaks the road, forest floor and bark within a minute, less so under the crowns, and
 they dry over about five once it stops. With **Road puddles** on (`?fx=puddles:planar`),
 water also stands in the wheel tracks and mirrors the trees.

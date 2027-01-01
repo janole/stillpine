@@ -106,6 +106,8 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
             }
             const glass = model?.glass(context);
             context.glass = glass?.state;
+            const snow = model?.snow(context);
+            context.vehicleSnow = snow?.state;
             // A failed physics start must leave the ground untouched too.
             let shade: ((frame: Group, state: DrivingFrame) => void) | undefined;
             scene.add(frame);
@@ -133,6 +135,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
                 });
                 model?.update?.(vehicle);
                 glass?.update(vehicle, time);
+                snow?.update(vehicle, time);
                 lines?.update(!vehicle.occupied || vehicle.camera === "chase");
                 shade?.(frame, vehicle);
                 if (!display) {return;}
