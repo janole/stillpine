@@ -14,7 +14,7 @@ import { parts } from "./vehicle-parts.ts";
 import { frontHeight, wagonPanels } from "./wagon-body.ts";
 import { wagonCockpit } from "./wagon-cockpit.ts";
 import { gatherDirt } from "./wagon-dirt.ts";
-import { facing, fixings, handle, hinge, mirrors, rearFittings, roofRibs, seats, straps } from "./wagon-fittings.ts";
+import { facing, fixings, handle, hinge, mirrors, rearFittings, seats, straps } from "./wagon-fittings.ts";
 import { wagonGlass } from "./wagon-glass.ts";
 import type { WagonLook } from "./wagon-look.ts";
 import { carValues, dress, dressWheel } from "./wagon-look.ts";
@@ -192,12 +192,11 @@ function cabin(panels: ShellParts, panes: Panes, sculpted: boolean, shaped: bool
     box(shell.paint, 0, 0.698, 0.747, 2.04, 0.104, 3.08, 0.049);
     if (fitted)
     {
-        roofRibs(panels);
         mirrors(panels);
         seats(panels);
         fixings(panels, [front + 0.55, rear + 0.55]);
     }
-    for (let i = -3; i <= 3 && !fitted; i++)
+    for (let i = -3; i <= 3; i++)
     {
         box(shell.paint, i * 0.249, 0.749, 0.838, 0.088, 0.042, 2.556, 0.02);
     }

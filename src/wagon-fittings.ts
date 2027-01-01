@@ -1,6 +1,6 @@
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { BufferGeometry } from "three/webgpu";
-import { CylinderGeometry, LatheGeometry, MathUtils, Matrix4, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3 } from "three/webgpu";
+import { CylinderGeometry, LatheGeometry, Matrix4, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3 } from "three/webgpu";
 
 import type { Corner, Placing } from "./pressed-plate.ts";
 import { pressedPlate, rectangle } from "./pressed-plate.ts";
@@ -206,24 +206,6 @@ export function seats({ add }: ShellParts): void
             }
             pad(shell.headrest, [x, 0.482, z + 0.3], [0.33, 0.19, 0.14], 0.055);
         }
-    }
-}
-
-/** Round beads pressed into the roof, lower at their ends. They rise as high as the plain ribs. */
-export function roofRibs({ add }: ShellParts): void
-{
-    const [half, length, middle, foot, rise] = [0.064, 2.64, 0.838, 0.7485, 0.0215];
-    for (let i = -3; i <= 3; i++)
-    {
-        add(curvedSheet(10, 14, (s, t) =>
-        {
-            // Stations crowd at both ends, where the bead comes up.
-            const along = t - 0.11 * Math.sin(4 * Math.PI * t) * 0.5 - 0.06 * Math.sin(2 * Math.PI * t);
-            const across = 2 * s - 1;
-            const end = MathUtils.clamp((0.5 - Math.abs(along - 0.5)) * length / 0.09, 0, 1);
-            const swell = Math.max(0, Math.cos(across * Math.PI / 2)) ** 1.5 * Math.sin(end * Math.PI / 2) ** 1.5;
-            return [i * 0.249 + half * across, foot + rise * swell, middle - length * (along - 0.5)];
-        }), shell.paint);
     }
 }
 
