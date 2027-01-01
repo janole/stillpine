@@ -122,6 +122,19 @@ const rearQuarter: Quarter = {
     surface: (x, y, z) => join(Math.abs(x) - rearWidth(y, z), y - rearHeight(x, z), 0.021),
 };
 
+/** A wheel opening as what is bolted around it needs it. Lengths are in metres. */
+export interface Arch extends Pick<Quarter, "hub" | "half" | "width">
+{
+    /** The posts beside the wheel run straight up from `bottom` to `spring`, and the top is `rise` higher. */
+    bottom: number;
+    spring: number;
+    rise: number;
+    /** Directions from the middle of the opening, from its front to its back. */
+    angles: readonly number[];
+    /** The outline of an opening this long and high, by direction. */
+    curve: typeof archCurve;
+}
+
 const steps = (from: number, to: number, count: number) => Array.from({ length: count + 1 }, (_, i) => lerp(from, to, i / count));
 
 function bonnet()
@@ -160,6 +173,10 @@ function archCurve(hub: number, half: number, height: number)
         return [spring + height * s * reach, hub + half * c * reach];
     };
 }
+
+const arch = ({ hub, half, width }: Quarter): Arch => ({ hub, half, width, bottom, spring, rise, angles: archAngles, curve: archCurve });
+/** The wheel openings on the right of the car. */
+export const arches = { front: arch(frontQuarter), rear: arch(rearQuarter) };
 
 function wing(quarter: Quarter)
 {

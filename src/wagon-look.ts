@@ -17,6 +17,8 @@ export interface WagonLook
     seed: number;
     /** The dirt it starts with, from 0, washed, to 1, a day on wet gravel. */
     dirt: number;
+    /** Whether it wears black trim round its wheels and along its sills. Needs the shaped body. */
+    trim?: boolean;
 }
 
 /** As the 4×4 stands at the road: used, but not just back from the mud. */
