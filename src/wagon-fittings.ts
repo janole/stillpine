@@ -24,7 +24,8 @@ export function facing(origin: Spot, out: "side" | "rear" | "nose", side = 1): P
     return { origin, u: [way, 0, 0], v: [0, 1, 0], face: [0, 0, way] };
 }
 
-function put(geometry: BufferGeometry, { origin, u, v, face }: Placing): BufferGeometry
+/** Moves a part built in a plane that faces +z to its place on the car. */
+export function put(geometry: BufferGeometry, { origin, u, v, face }: Placing): BufferGeometry
 {
     return geometry.applyMatrix4(new Matrix4().makeBasis(new Vector3(...u), new Vector3(...v), new Vector3(...face)).setPosition(...origin));
 }
@@ -40,7 +41,7 @@ function rod(from: Spot, to: Spot, radius: number): BufferGeometry
 }
 
 /** The low dome of a bolt or a rivet on a face at z = 0. */
-const stud = (radius: number, sides = 6): BufferGeometry =>
+export const stud = (radius: number, sides = 6): BufferGeometry =>
     new LatheGeometry([new Vector2(radius, 0), new Vector2(radius * 0.72, radius * 0.5), new Vector2(0, radius * 0.66)], sides).rotateX(Math.PI / 2);
 
 interface Lamp

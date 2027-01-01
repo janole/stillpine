@@ -123,6 +123,16 @@ calls. Weave, flutes and scratches fade before they get narrower than a pixel.
 The car's outer size stays as it was, and from the seat the parts hide next to no
 more of the road. `&off=parts` goes back to plain boxes, and so does `&off=shape`.
 
+`src/wagon-trim.ts` bolts black plastic round the wheel openings and along the
+foot of the doors. A rounded lip covers the sheet metal's edge and returns into
+the arch, short of the tyres through full lock and travel. Towards the bumpers
+the trim gets narrower and flatter. It is greyed where it faces the sky, and
+takes mud and snow like the rest of the shell. The trim is part of a car's look:
+`trim` in `WagonLook` says whether it wears one, and this car does. It stands
+about 3 cm further out than the panels around the wheels, in looks only: what the
+car collides with stays the same. It is a mesh of its own with the shell's material,
+about 14,200 triangles. `&off=trim` leaves it off, and so does `&off=shape`.
+
 ## Paint, rubber, metal and glass
 
 `src/wagon-materials.ts` gives each part of the car its own finish. The spruce

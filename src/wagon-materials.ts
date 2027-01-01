@@ -78,7 +78,9 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
     const painted = tint.mul(lifelike ? fadedPaint(worn.paint.rgb, worn.grain) : worn.paint.rgb).mul(broad.mul(0.14).add(1)).mul(rubbed.mul(0.45).add(1));
     const steel = tint.mul(broad.mul(0.3).add(1.25)).add(rubbed.mul(0.2).add(scratches.mul(0.09)));
     const perished = tint.mul(1.25).add(vec3(0.016, 0.014, 0.012).mul(broad.mul(0.5).add(1))).add(rubbed.mul(0.012));
-    const grained = tint.mul(fine.mul(0.25).add(1.1)).add(rubbed.mul(0.02));
+    // Sun and rain bleach what faces up.
+    const bleached = smoothstep(0.25, 0.9, normalLocal.y).mul(streak.mul(0.3).add(0.8)).mul(0.016);
+    const grained = tint.mul(fine.mul(0.25).add(1.1)).add(rubbed.mul(0.02)).add(bleached);
     // Threads two millimetres apart, which blur to an even cloth a few steps away.
     const threads = p.mul(Math.PI * 1000).sin();
     const weave = threads.x.mul(threads.y.add(threads.z)).mul(smoothstep(0.0011, 0.0004, pixel));

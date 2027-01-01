@@ -21,6 +21,7 @@ import { carValues, dress, dressWheel } from "./wagon-look.ts";
 import { glazing, shellMaterial, wheelMaterial } from "./wagon-materials.ts";
 import { doorSpans, doorWidth, shapedEnds, shapedSides } from "./wagon-shape.ts";
 import { wagonSnow } from "./wagon-snow.ts";
+import { wagonTrim } from "./wagon-trim.ts";
 
 // Original forestry wagon. Dimensions in docs/UTILITY-4X4.md use the collision box centre.
 const front = wagon.axleMidpoint - wagon.wheelbase / 2;
@@ -338,11 +339,13 @@ export function wagonModel(cockpit: boolean, { sculpted = false, shaped: shapely
     const body = panels.mesh(finish);
     const windows = panes.mesh(detailed ? glazing({ muddy, lifelike }, light) : plainGlazing(light));
     windows.castShadow = false;
+    const trim = shaped ? wagonTrim(finish) : undefined;
     const car = (look: WagonLook) =>
     {
         const values = carValues(look);
         const group = new Group();
         group.add(body.clone(), windows.clone());
+        if (look.trim && trim) {group.add(trim.clone());}
         dress(group, values);
         return { body: group, values };
     };

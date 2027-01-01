@@ -41,6 +41,8 @@ export const shell = {
     /** The depth of a joint between two panels, which neither dust nor mud lightens. */
     seam: swatch("seam", 0x171c1b, 0.86),
     plastic: swatch("trim", 0x171c1b),
+    /** The plastic round the wheels and along the sills, dull and a little greyed. */
+    trim: swatch("trim", 0x1f2322, 0.9),
     steel: swatch("metal", 0x414644),
     alloy: swatch("metal", 0x999a8e),
     headlamp: lamp(0xe4e2cb, 0.21),

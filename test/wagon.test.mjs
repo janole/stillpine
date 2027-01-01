@@ -24,6 +24,8 @@ const sculpted = createWagon(look, false, { sculpted: true }).body;
 const shaped = createWagon(look, false, { sculpted: true, shaped: true }).body;
 const fittedCar = createWagon(look, false, { sculpted: true, shaped: true, fitted: true });
 const fitted = fittedCar.body;
+const trimmedCar = createWagon({ ...look, trim: true }, false, { sculpted: true, shaped: true, fitted: true });
+const trimmed = trimmedCar.body;
 const { bonnet, quarters } = wagonPanels();
 const axles = [-1, 1].map(end => wagon.axleMidpoint + end * wagon.wheelbase / 2);
 
@@ -43,9 +45,17 @@ function fitsContacts(turned)
     assert.ok(Math.abs(half - wagon.tyreWidth / 2) < 0.001, String(half));
 }
 
-for (const [name, shell] of [["plain", body], ["sculpted", sculpted], ["shaped", shaped], ["fitted", fitted]])
+for (const [name, shell] of [["plain", body], ["sculpted", sculpted], ["shaped", shaped], ["fitted", fitted], ["trimmed", trimmed]])
 {
-    test(`the ${name} shell clears all four tyres through full travel and steering lock`, () => clearsTyres(shell));
+    test(`the ${name} shell clears all four tyres through full travel and steering lock`, () => { for (const mesh of solid(shell)) {clearsTyres(mesh);} });
+}
+
+const trimOf = shell => shell.getObjectByName("Wheel arch trim");
+
+/** Everything on the body but its glass. */
+function solid(shell)
+{
+    return [shell.children[0], trimOf(shell)].filter(Boolean);
 }
 
 function clearsTyres(shell)
@@ -65,7 +75,7 @@ function clearsTyres(shell)
     }
     const reach = Math.hypot(radius, tyreWidth / 2) + margin;
     const half = tyreWidth / 2 + margin;
-    const vertices = shell.children[0].geometry.getAttribute("position");
+    const vertices = shell.geometry.getAttribute("position");
     const triangle = new Triangle();
     const up = new Vector3(0, 1, 0);
     const bounds = new Box3();
@@ -127,7 +137,7 @@ test("the sculpted panels keep the wagon's outline and the view over the bonnet"
     }
 });
 
-for (const [name, front] of [["sculpted", sculpted], ["shaped", shaped], ["fitted", fitted]])
+for (const [name, front] of [["sculpted", sculpted], ["shaped", shaped], ["fitted", fitted], ["trimmed", trimmed]])
 {
     test(`the ${name} body hides next to no verge or road beside and beyond it`, () => keepsView(front));
 }
@@ -143,7 +153,7 @@ function keepsView(front)
         {
             const pitch = degrees * Math.PI / 180;
             const direction = new Vector3(-Math.sin(heading) * Math.cos(pitch), Math.sin(pitch), -Math.cos(heading) * Math.cos(pitch));
-            return new Raycaster(eye, direction).intersectObject(shell.children[0]).length === 0;
+            return new Raycaster(eye, direction).intersectObjects(solid(shell)).length === 0;
         };
         let high = -30;
         while (high < 5 && !clear(high)) {high++;}
@@ -221,25 +231,38 @@ function closesJoints(side, shell)
     }
 }
 
+/** The 4×4's body as the page shows it with more parts left out. */
+async function drawnCar(off)
+{
+    const scene = new Scene();
+    const conditions = createConditions("morning", () => ({}));
+    const layer = await createVehicleLayer("offroad", readSettings(`?off=cockpit,telemetry${off}`), false);
+    const fx = createBoard(techniques, readFx(techniques, ""), "webgpu");
+    const snowCover = surfaceLevel({ level: () => 0 }, fx, "snowCover");
+    layer.add({ scene, conditions, terrain: { wooded: true }, fx, vehicleSteps: [], camera: new PerspectiveCamera(), sceneCopy: () => undefined, weather: createWeather({ kind: "off", intensity: 1 }), snowCover });
+    // The four hubs come first.
+    return scene.children[0].children.at(-1);
+}
+
 test("the 4×4 comes with curved bodywork, shaped doors, small parts, coated paint and real materials unless the address leaves them out", async () =>
 {
     const vertices = shell => shell.children[0].geometry.getAttribute("position").count;
     for (const [off, shell, coated, detailed, lifelike = detailed] of [["", fitted, true, true], [",parts", shaped, true, true], [",shape", sculpted, true, true], [",bodywork", body, true, true], [",paint", fitted, false, true], [",materials", fitted, true, false], [",lifelike", fitted, true, true, false], [",bodywork,paint,materials", body, false, false]])
     {
-        const scene = new Scene();
-        const conditions = createConditions("morning", () => ({}));
-        const layer = await createVehicleLayer("offroad", readSettings(`?off=cockpit,telemetry${off}`), false);
-        const fx = createBoard(techniques, readFx(techniques, ""), "webgpu");
-        const snowCover = surfaceLevel({ level: () => 0 }, fx, "snowCover");
-        layer.add({ scene, conditions, terrain: { wooded: true }, fx, vehicleSteps: [], camera: new PerspectiveCamera(), sceneCopy: () => undefined, weather: createWeather({ kind: "off", intensity: 1 }), snowCover });
-        // The four hubs come first.
-        const drawn = scene.children[0].children.at(-1);
+        const drawn = await drawnCar(off);
         assert.equal(vertices(drawn), vertices(shell), off);
         const { material } = drawn.children[0];
         assert.equal(Boolean(material.clearcoatNode), coated, off);
         assert.equal(Boolean(material.metalnessNode), detailed, off);
         assert.equal(Boolean(material.outputNode), lifelike, off);
     }
+});
+
+test("the black trim is a part of one car's look, and ours wears it unless the address leaves it out", async () =>
+{
+    const { car } = wagonModel(false, { sculpted: true, shaped: true });
+    assert.deepEqual([car({ ...look, trim: true }), car(look)].map(({ body }) => Boolean(trimOf(body))), [true, false]);
+    for (const [off, worn] of [["", true], [",trim", false], [",shape", false]]) {assert.equal(Boolean(trimOf(await drawnCar(off))), worn, off);}
 });
 
 test("every lamp is a bowl behind glass, and every small part has a usable normal", () =>
@@ -254,7 +277,7 @@ test("every lamp is a bowl behind glass, and every small part has a usable norma
             assert.ok(bowl.distance - pane.distance > depth, `${name} ${side}: ${bowl.distance - pane.distance}`);
         }
     }
-    for (const { geometry } of [shell, glass, fittedCar.wheel(0)])
+    for (const { geometry } of [shell, glass, fittedCar.wheel(0), trimOf(trimmed)])
     {
         const normals = geometry.getAttribute("normal");
         for (let i = 0; i < normals.count; i++)
