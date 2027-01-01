@@ -9,6 +9,7 @@ import { horizonLine } from "./reflected-light.ts";
 import { isSurface } from "./shell-parts.ts";
 import { glassDust, shellDirt, tyreDirt } from "./wagon-dirt.ts";
 import { wornValues } from "./wagon-look.ts";
+import { closeness, fadedPaint, keepDarkTones, thrownLight } from "./wagon-surroundings.ts";
 
 // What the 4×4 is made of, as light tells it apart: satin paint, dull rubber, scuffed bare metal,
 // grained plastic and clear glass. Everything that shines mirrors the sky and the country around it,
@@ -47,14 +48,14 @@ function openness(p: Node<"vec3">)
     return below.max(wells).mul(0.8).add(low).min(0.9).oneMinus();
 }
 
-/** The shell's material. `coated` adds the clear coat to its paint, and `muddy` the dirt of driving in place of an even dust. */
-export function shellMaterial(coated: boolean, muddy: boolean, light: ReflectedLight)
+/** The shell's material. `coated` adds the clear coat to its paint, `muddy` the dirt of driving in place of an even dust, and `lifelike` the light and shade of its surroundings. */
+export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; muddy: boolean; lifelike: boolean }, light: ReflectedLight)
 {
     const worn = wornValues();
     const p = positionLocal;
     const [paint, lamp, rubber, metal, trim] = (["paint", "lamp", "rubber", "metal", "trim"] as const).map(isSurface) as [Node<"float">, Node<"float">, Node<"float">, Node<"float">, Node<"float">];
     const enamel = paint.add(lamp);
-    const sky = openness(p);
+    const sky = lifelike ? openness(p).mul(closeness()).toVar() : openness(p);
     const scuffs = noiseMap(83);
 
     const fine = mx_noise_float(p.mul(95).add(worn.grain)).toVar();
@@ -73,7 +74,7 @@ export function shellMaterial(coated: boolean, muddy: boolean, light: ReflectedL
     const scratches = smoothstep(0.28, 0.5, texture(scuffs, vec2(p.x.add(p.z).mul(0.35), p.y.mul(6))).r.sub(0.5).mul(2)).mul(smoothstep(0.007, 0.002, pixel));
 
     const tint = attribute("color", "vec3");
-    const painted = tint.mul(worn.paint).mul(broad.mul(0.14).add(1)).mul(rubbed.mul(0.45).add(1));
+    const painted = tint.mul(lifelike ? fadedPaint(worn.paint.rgb, worn.grain) : worn.paint.rgb).mul(broad.mul(0.14).add(1)).mul(rubbed.mul(0.45).add(1));
     const steel = tint.mul(broad.mul(0.3).add(1.25)).add(rubbed.mul(0.2).add(scratches.mul(0.09)));
     const perished = tint.mul(1.25).add(vec3(0.016, 0.014, 0.012).mul(broad.mul(0.5).add(1))).add(rubbed.mul(0.012));
     const grained = tint.mul(fine.mul(0.25).add(1.1)).add(rubbed.mul(0.02));
@@ -96,7 +97,8 @@ export function shellMaterial(coated: boolean, muddy: boolean, light: ReflectedL
 
     const material = new MeshPhysicalNodeMaterial();
     const dusted = mix(surface, dirt ? dirt.colour.dust : color(0xa08c72), powder);
-    material.colorNode = dirt ? mix(dusted, dirt.colour.mud, mud) : dusted;
+    const seen = (dirt ? mix(dusted, dirt.colour.mud, mud) : dusted).toVar();
+    material.colorNode = seen;
     const grip = roughness.add(powder).clamp(0.05, 1);
     material.roughnessNode = dirt ? mix(grip, mix(float(0.96), float(0.4), dirt.wet), mud) : grip;
     material.metalnessNode = metal.mul(0.45).mul(clean);
@@ -127,12 +129,14 @@ export function shellMaterial(coated: boolean, muddy: boolean, light: ReflectedL
     const steady = smoothstep(0.25, 0.9, normalWorldGeometry.fwidth().length()).mul(0.8).oneMinus();
     const sheen = light.zenith.mul(coat).mul(0.015);
     // Undersides mirror the dark ground, not the country beyond it.
-    material.emissiveNode = view(clearing).mul(share).mul(steady).mul(smoothstep(-0.9, -0.2, ray.y).mul(0.7).add(0.3)).add(sheen).mul(sky);
+    const gleam = view(clearing).mul(share).mul(steady).mul(smoothstep(-0.9, -0.2, ray.y).mul(0.7).add(0.3)).add(sheen);
+    material.emissiveNode = (lifelike ? gleam.add(seen.mul(thrownLight(light))) : gleam).mul(sky);
+    if (lifelike) {keepDarkTones(material, light);}
     return material;
 }
 
 /** Clear panes with a tint of their own over the cabin, and the country mirrored on top. */
-export function glazing(muddy: boolean, light: ReflectedLight)
+export function glazing({ muddy, lifelike }: { muddy: boolean; lifelike: boolean }, light: ReflectedLight)
 {
     const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
     const { view } = mirrored(normalWorld, float(0.05), light);
@@ -153,11 +157,12 @@ export function glazing(muddy: boolean, light: ReflectedLight)
         material.colorNode = lit.mul(cover).add(pane.mul(opacity).mul(cover.oneMinus())).div(both);
         material.opacityNode = both;
     }
+    if (lifelike) {keepDarkTones(material, light, 0.5);}
     return material;
 }
 
 /** A tyre with a greyed sidewall and darker tread on a satin steel rim. Read in the wheel's own space, so wear turns with it. */
-export function wheelMaterial(muddy: boolean, light: ReflectedLight)
+export function wheelMaterial({ muddy, lifelike }: { muddy: boolean; lifelike: boolean }, light: ReflectedLight)
 {
     const material = new MeshStandardNodeMaterial();
     const p = positionLocal;
@@ -169,12 +174,15 @@ export function wheelMaterial(muddy: boolean, light: ReflectedLight)
     const tint = attribute("color", "vec3");
     const sidewall = mix(color(0x45423e).rgb, color(0x57534c).rgb, broad.mul(0.5).add(0.5)).add(fine.mul(0.006));
     const rubber = mix(sidewall, color(0x2c2a28).rgb.add(fine.mul(0.004)), tread);
-    const rim = tint.mul(broad.mul(0.12).add(0.95));
+    // Without the curve's loss the same rubber needs a darker colour.
+    const black = lifelike ? vec3(0.4, 0.42, 0.43) : vec3(1);
+    const rim = tint.mul(lifelike ? 0.8 : 1).mul(broad.mul(0.12).add(0.95));
     const dirt = muddy ? tyreDirt(radius) : undefined;
     const clean = dirt ? dirt.mud.oneMinus().mul(dirt.dust.oneMinus()) : float(1);
-    const bare = mix(rim, rubber, tyre);
+    const bare = mix(rim, rubber.mul(black), tyre);
     const finish = mix(broad.mul(0.1).add(0.46), float(0.93), tyre);
-    material.colorNode = dirt ? mix(mix(bare, dirt.colour.dust, dirt.dust), dirt.colour.mud, dirt.mud) : bare;
+    const seen = (dirt ? mix(mix(bare, dirt.colour.dust, dirt.dust), dirt.colour.mud, dirt.mud) : bare).toVar();
+    material.colorNode = seen;
     material.roughnessNode = dirt ? mix(finish, mix(float(0.96), float(0.42), dirt.wet), clean.oneMinus()) : finish;
     material.metalnessNode = tyre.oneMinus().mul(0.45).mul(clean);
     // The rim's dish and the grooves between the lugs see less of the sky.
@@ -184,6 +192,8 @@ export function wheelMaterial(muddy: boolean, light: ReflectedLight)
     // Painted holes and bolts keep their own darkness in what the rim mirrors.
     const share = mix(mirroredShare(normalWorld, 0.15, 0.45).mul(tint.g.mul(3.6).min(1)), mirroredShare(normalWorld, 0.015, 0.07), tyre).mul(clean)
         .add(dirt ? mirroredShare(normalWorld, 0.025, 0.2).mul(dirt.mud).mul(dirt.wet) : 0);
-    material.emissiveNode = view(float(0.3)).mul(share).mul(shade);
+    const gleam = view(float(0.3)).mul(share);
+    material.emissiveNode = (lifelike ? gleam.add(seen.mul(thrownLight(light))) : gleam).mul(shade);
+    if (lifelike) {keepDarkTones(material, light);}
     return material;
 }

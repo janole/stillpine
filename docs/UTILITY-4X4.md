@@ -128,6 +128,13 @@ reflection pass and one code path for WebGPU and WebGL 2. Dust dulls and blurs
 it. That country is invented, so individual trees beside the car do not appear
 in it.
 
+`src/wagon-surroundings.ts` sets the car into its surroundings. The ground throws
+light at its sides and belly: warm off gravel in the sun, white off snow, little
+among trees or on the side in the car's own shadow. Roof edge, window ledge, door
+joints and arches shade what is close to them. The paint has faded in broad
+patches. The page's tone curve turns dark grey-green into a near-black teal, so
+the car makes up for most of that. `&off=lifelike` leaves all of this out.
+
 `&off=materials` goes back to `src/plain-finish.ts`, where only paint and glass
 differ from the rest. `&off=paint` leaves out the clear coat with either.
 
@@ -143,7 +150,7 @@ dries in some minutes. The same drive leaves the same dirt at any frame rate, an
 a reset brings back the start: lightly used (`lightlyUsed` in `src/wagon-look.ts`).
 
 `src/wagon-dirt.ts` places it by position on the body: a fan behind each wheel,
-the sills, the arch lips and the tail. Wet mud is dark and shiny, dry mud pale and
+the sills, the arch lips and the tail, with thin streaks flung from the tyres. Wet mud is dark and shiny, dry mud pale and
 dull. Dust on the windows leaves the wiper sweep clear and is only seen from
 outside. Snow lies on top. `&off=mud` leaves the plain, even dust instead. In the
 console, `stillpine.vehicleDirt.start(1)` shows the car after a day on wet gravel

@@ -79,7 +79,7 @@ function telemetry(state: DrivingFrame)
 export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: Settings, opening: boolean): Promise<Layer | undefined>
 {
     const wantsModel = kind === "offroad" && !settings.off.includes("model");
-    const finish = { sculpted: !settings.off.includes("bodywork"), shaped: !settings.off.includes("shape"), coated: !settings.off.includes("paint"), detailed: !settings.off.includes("materials"), muddy: !settings.off.includes("mud") };
+    const finish = { sculpted: !settings.off.includes("bodywork"), shaped: !settings.off.includes("shape"), coated: !settings.off.includes("paint"), detailed: !settings.off.includes("materials"), muddy: !settings.off.includes("mud"), lifelike: !settings.off.includes("lifelike") };
     const model = wantsModel
         ? await import("./wagon.ts").then(module => module.createWagon({ paint: spruce, seed: settings.seed, dirt: lightlyUsed }, !settings.off.includes("cockpit"), finish)).catch((error: unknown) =>
         {
@@ -92,7 +92,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
         name: "vehicle",
         add: context =>
         {
-            const { scene, ground, conditions, terrain } = context;
+            const { scene, ground, conditions, terrain, snowCover } = context;
             const frame = new Group();
             const hubs = Array.from({ length: 4 }, () => new Group());
             frame.visible = false;
@@ -137,6 +137,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
                     hub.rotation.set(-spin, steer, 0, "YXZ");
                 });
                 model?.update?.(vehicle);
+                model?.whiten(snowCover.level());
                 glass?.update(vehicle, time);
                 snow?.update(vehicle, time);
                 dirt?.update(vehicle, time);

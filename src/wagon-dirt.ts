@@ -1,4 +1,4 @@
-import { color, float, mix, normalLocal, positionLocal, smoothstep, step, texture, transformNormalToView, vec2, vec3 } from "three/tsl";
+import { atan, color, float, mix, normalLocal, positionLocal, smoothstep, step, texture, transformNormalToView, vec2, vec3 } from "three/tsl";
 import type { Node } from "three/webgpu";
 
 import { wagon } from "./car.ts";
@@ -22,8 +22,8 @@ const parkedStep = 1 / 4;
 const front = wagon.axleMidpoint - wagon.wheelbase / 2;
 const rear = front + wagon.wheelbase;
 /** Linear reflectance, dry and wet. */
-const mudTones = { dry: color(0x857a6b), wet: color(0x443c34) } as const;
-const dustTones = { dry: color(0x9c9080), wet: color(0x514a40) } as const;
+const mudTones = { dry: color(0x6c5e4a), wet: color(0x352b21) } as const;
+const dustTones = { dry: color(0x857762), wet: color(0x463d31) } as const;
 
 /** Dirt at the point being drawn. Coverage and wetness run from 0 to 1. */
 export interface DirtNodes
@@ -85,12 +85,20 @@ export function shellDirt(): DirtNodes
     const caked = smoothstep(0, 0.1, over);
     // Single splashes fly higher than the cake.
     const splashed = smoothstep(0.6, 0.68, speck.add(fine.sub(0.5).mul(0.4))).mul(smoothstep(-0.34, 0, over)).mul(smoothstep(0.02, 0.2, muddy));
-    const covered = caked.mul(smoothstep(0.2, 0.55, fine.add(over.mul(2))).mul(0.35).add(0.65)).max(splashed.mul(0.9)).mul(smoothstep(0.01, 0.1, muddy)).toVar();
+    // Thin streaks the tyres fling up and back, all leading away from the tread.
+    const flung = [front, rear].map(axle =>
+    {
+        const from = p.zy.sub(vec2(axle + 0.35, -0.62));
+        const away = from.length();
+        const line = texture(map, vec2(atan(from.y, from.x).mul(1.9), away.mul(0.16)).add(axle)).r.add(fine.sub(0.5).mul(0.25));
+        return smoothstep(0.52, 0.6, line).mul(smoothstep(0.1, 0.3, from.x)).mul(smoothstep(muddy.mul(0.75).add(0.28), 0.3, away));
+    }).reduce<Node<"float">>((most, each) => most.max(each), float(0)).mul(tail.oneMinus()).mul(smoothstep(0.1, 0.4, muddy));
+    const covered = caked.mul(smoothstep(0.2, 0.55, fine.add(over.mul(2))).mul(0.35).add(0.65)).max(splashed.mul(0.9)).max(flung.mul(0.85)).mul(smoothstep(0.01, 0.1, muddy)).toVar();
 
     const dusty = beside(dust, rest.y);
     const settled = rest.w.mul(normalLocal.y.max(0).mul(0.3).add(0.12));
     const low = smoothstep(0.85, 0.05, height.sub(fans.mul(0.25)).add(coarse.mul(0.12)));
-    const film = dusty.mul(low.mul(0.62).add(tail.mul(0.16))).add(settled).mul(fine.mul(0.7).add(speck.mul(0.35)).add(0.5)).clamp(0, 0.82);
+    const film = dusty.mul(low.mul(0.62).add(tail.mul(0.16))).add(settled).mul(fine.mul(0.7).add(speck.mul(0.35)).add(0.5)).clamp(0, 0.66);
 
     // Thick mud stays wet the longest.
     const soaked = beside(wet, rest.z);
@@ -119,7 +127,7 @@ export function tyreDirt(radius: Node<"float">): Omit<DirtNodes, "normal">
     const lugs = smoothstep(0.985, 0.995, radius).oneMinus();
     const outer = smoothstep(0.35, 0.95, radius).mul(0.62).add(0.3);
     const covered = smoothstep(0.02, 0.28, muddy.mul(outer).mul(1.15).sub(coarse.mul(0.5)).sub(fine.mul(0.28))).mul(lugs.mul(0.75).add(0.25));
-    const film = dust.mul(0.5).mul(coarse.mul(0.8).add(0.4)).mul(lugs.mul(0.6).add(0.4)).clamp(0, 0.8);
+    const film = dust.mul(0.38).mul(coarse.mul(0.8).add(0.4)).mul(lugs.mul(0.6).add(0.4)).clamp(0, 0.8);
     return { mud: covered, dust: film.mul(wet.mul(0.45).oneMinus()), wet, colour: colours(wet, fine) };
 }
 

@@ -272,11 +272,13 @@ interface Build
     detailed?: boolean;
     /** Mud and dust from driving in place of an even dust. Needs `detailed`. */
     muddy?: boolean;
+    /** Light thrown back by the ground, shade between close parts and faded paint. Needs `detailed`. */
+    lifelike?: boolean;
     daylight?: Daylight;
 }
 
 /** What all 4×4s share: one geometry and one material per part. `car` adds another that differs only in its look. */
-export function wagonModel(cockpit: boolean, { sculpted = false, shaped: shapely = false, coated = false, detailed = false, muddy = false, daylight = daylights.overcast }: Build = {})
+export function wagonModel(cockpit: boolean, { sculpted = false, shaped: shapely = false, coated = false, detailed = false, muddy = false, lifelike = false, daylight = daylights.overcast }: Build = {})
 {
     const light = reflectedLight(daylight);
     const panels = shellParts();
@@ -293,9 +295,9 @@ export function wagonModel(cockpit: boolean, { sculpted = false, shaped: shapely
     cabin(panels, panes, sculpted, shaped);
     if (!cockpit) {panels.box(shell.rubber, 0, 0.12, -0.83, 1.92, 0.086, 0.32, 0.036);}
     tail(panels, panes, shaped);
-    const finish = detailed ? shellMaterial(coated, muddy, light) : plainShell(coated, light);
+    const finish = detailed ? shellMaterial({ coated, muddy, lifelike }, light) : plainShell(coated, light);
     const body = panels.mesh(finish);
-    const windows = panes.mesh(detailed ? glazing(muddy, light) : plainGlazing(light));
+    const windows = panes.mesh(detailed ? glazing({ muddy, lifelike }, light) : plainGlazing(light));
     windows.castShadow = false;
     const car = (look: WagonLook) =>
     {
@@ -305,7 +307,7 @@ export function wagonModel(cockpit: boolean, { sculpted = false, shaped: shapely
         dress(group, values);
         return { body: group, values };
     };
-    return { light, finish, car, snow: wagonSnow(finish), wheel: roadWheel(wagon.radius, wagon.tyreWidth, detailed ? wheelMaterial(muddy, light) : undefined) };
+    return { light, finish, car, snow: wagonSnow(finish), wheel: roadWheel(wagon.radius, wagon.tyreWidth, detailed ? wheelMaterial({ muddy, lifelike }, light) : undefined) };
 }
 
 /** Build the 4×4 the player drives, with its optional cockpit, wet glass and the road wheel for the four hub pivots. Paint and glass mirror `daylight` until `reflect` changes it. */
@@ -327,6 +329,8 @@ export function createWagon(look: WagonLook, cockpit: boolean, build: Build = {}
             light.open.value = open ? 1 : 0;
             glass.setLight(next);
         },
+        /** Covers the ground that lights it with snow, from 0 to 1. */
+        whiten: light.whiten,
         glass: glass.attach,
         snow: (context: Parameters<typeof snow>[0]) => snow(context)(values),
         update: cabinDetail?.update,
