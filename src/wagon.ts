@@ -380,6 +380,8 @@ export function createWagon(look: WagonLook, cockpit: boolean, build: Build = {}
             dressWheel(own, values, place);
             return own;
         },
+        /** Says how many metres each tyre is drawn into the ground. */
+        press: (depths: readonly number[]): void => { values.sunk.fromArray(depths); },
         /** Lets it gather dirt, unless it is built without. */
         dirt: (context: LayerContext) => build.detailed && build.muddy ? gatherDirt(context, values, look.dirt) : undefined,
         contacts: (material: MeshStandardNodeMaterial) => contactShade(material, wagon.radius, wagon.width, wagon.length),

@@ -80,8 +80,8 @@ export const groundLayer: Layer = {
             let next = worn.get(key);
             if (!next)
             {
-                const { color: tint, roughness, emissiveNode, aoNode } = material;
-                next = Object.assign(new MeshStandardNodeMaterial({ roughness }), { color: tint, emissiveNode, aoNode }, channels);
+                const { color: tint, roughness, emissiveNode, aoNode, receivedShadowNode } = material;
+                next = Object.assign(new MeshStandardNodeMaterial({ roughness }), { color: tint, emissiveNode, aoNode, receivedShadowNode }, channels);
                 worn.set(key, next);
             }
             mesh.material = next;

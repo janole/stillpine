@@ -41,6 +41,8 @@ export interface CarValues
     rest: Vector4;
     /** Mud fallen on the left and right of the bonnet, in x and y. */
     splash: Vector4;
+    /** Metres each tyre is drawn into the ground. */
+    sunk: Vector4;
 }
 
 const wearers = new WeakMap<Object3D, CarValues>();
@@ -48,7 +50,7 @@ const wearers = new WeakMap<Object3D, CarValues>();
 /** A car's values as it leaves the yard. */
 export function carValues({ paint, seed, dirt }: WagonLook): CarValues
 {
-    const values = { paint: new Color(paint), grain: seed % 251, bonnet: 1, roof: 1, mud: new Vector4(), dust: new Vector4(), wet: new Vector4(), rest: new Vector4(), splash: new Vector4() };
+    const values = { paint: new Color(paint), grain: seed % 251, bonnet: 1, roof: 1, mud: new Vector4(), dust: new Vector4(), wet: new Vector4(), rest: new Vector4(), splash: new Vector4(), sunk: new Vector4() };
     soil(values, dirtOf(dirt));
     return values;
 }
@@ -97,6 +99,12 @@ export function dressWheel(root: Object3D, values: CarValues, place: number): vo
 {
     dress(root, values);
     root.traverse(object => { places.set(object, place); });
+}
+
+/** Metres the wheel being drawn is sunk into the ground. */
+export function wheelSunk()
+{
+    return uniform(0).onObjectUpdate(({ object }, self) => (object && wearers.get(object)?.sunk.getComponent(places.get(object) ?? 0)) ?? self.value);
 }
 
 /** Mud, dust and wetness of the wheel being drawn. */
