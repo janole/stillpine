@@ -115,10 +115,10 @@ calls, and leaves the car's outer size and the view from the seat as they were.
 `src/wagon-fittings.ts` adds the small parts. Headlamps, indicators and rear
 lamps are mirrored bowls with a bulb behind glass, coloured by the bowl. Doors
 have a grip in a dished frame, a lock and bolted hinges. The mirrors stand on two
-thin arms, the seats are sewn from panels, and the roof's ribs are round beads.
+thin arms, and the seats are sewn from panels.
 Rivets, a fuel cap, flaps, bonnet straps and tow eyes finish the shell, and
 `src/tyre-marks.ts` moulds an invented name and ribs into the sidewalls. Together
-they add about 27,100 triangles to the car and 3,700 to each wheel, with no draw
+they add about 25,900 triangles to the car and 3,700 to each wheel, with no draw
 calls. Weave, flutes and scratches fade before they get narrower than a pixel.
 The car's outer size stays as it was, and from the seat the parts hide next to no
 more of the road. `&off=parts` goes back to plain boxes, and so does `&off=shape`.
