@@ -199,6 +199,19 @@ function closesJoints(side, shell)
             assert.ok(first([side * x, 1, z], [0, -1, 0])?.y > 0, `nose ${x} ${z}`);
         }
     }
+    // Past the nose's rounded shoulder from beside the car, where the ground behind it would show.
+    for (const height of [0.3, 0.6])
+    {
+        for (const y of [0.03, 0.04, 0.05, 0.055, 0.058])
+        {
+            for (const z of [-2.2205, -2.219, -2.2175])
+            {
+                const eye = [side * 3.3, height, -1.1];
+                const seen = first(eye, new Vector3(side * 1.045, y, z).sub(new Vector3(...eye)).normalize().toArray());
+                assert.ok(side * (seen?.x ?? 0) > 0.85, `nose shoulder from ${height}: ${y} ${z}`);
+            }
+        }
+    }
     // Down along the shut line between the bonnet and the wing, up to the windscreen.
     for (let z = -2.262; z <= -1.01; z += 0.004)
     {

@@ -33,19 +33,23 @@ function mirrored(normal: Node<"vec3">, soften: Node<"float">, light: ReflectedL
     return { ray, heading, view: (clearing: Node<"float">) => horizonLine(ray, mix(float(0.52), float(0.2), clearing).add(trees.mul(0.17)), soften, roadBelow, light) };
 }
 
+/** 1 inside the wheel housings, 0 elsewhere. Each is a box up to the liner's top, and its corners lie as deep as its middle. */
+function housed(p: Node<"vec3">)
+{
+    return [-1, 1].map(end =>
+    {
+        const along = p.z.sub(wagon.axleMidpoint + end * wagon.wheelbase / 2).abs();
+        return smoothstep(0.56, 0.53, along).mul(smoothstep(0.015, -0.005, p.y)).mul(smoothstep(1.06, 0.9, p.x.abs()));
+    }).reduce<Node<"float">>((sum, well) => sum.max(well), float(0));
+}
+
 /** How much open sky reaches a place on the shell: little under the body and inside the arches. */
 function openness(p: Node<"vec3">)
 {
     const below = smoothstep(-0.34, -0.62, p.y).mul(smoothstep(1.08, 0.86, p.x.abs()));
-    const wells = [-1, 1].map(end =>
-    {
-        const hub = vec2(wagon.axleMidpoint + end * wagon.wheelbase / 2, -0.55);
-        const inside = smoothstep(0.62, 0.5, p.zy.sub(hub).length());
-        return inside.mul(smoothstep(1.06, 0.9, p.x.abs()));
-    }).reduce<Node<"float">>((sum, well) => sum.max(well), float(0));
     // Panels darken a little towards the ground, whatever they are made of.
     const low = smoothstep(0.1, -0.6, p.y).mul(normalLocal.y.max(0).oneMinus()).mul(0.22);
-    return below.max(wells).mul(0.8).add(low).min(0.9).oneMinus();
+    return below.max(housed(p)).mul(0.8).add(low).min(0.9).oneMinus();
 }
 
 /** The shell's material. `coated` adds the clear coat to its paint, `muddy` the dirt of driving in place of an even dust, and `lifelike` the light and shade of its surroundings. */
@@ -116,6 +120,10 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
     if (dirt) {material.normalNode = dirt.normal;}
     else if (lifelike) {material.normalNode = transformNormalToView(form);}
     material.aoNode = sky;
+    // A shadow map starts its shadows a few centimetres behind what casts them, so the sun would shine into the corners
+    // behind the tyre and under the housing's top. three.js types this hook by what it hands over, a shadow of any kind.
+    const corner = housed(p).mul(smoothstep(0.75, 0.62, p.x.abs()).max(smoothstep(-0.12, -0.05, p.y))).oneMinus();
+    (material as { receivedShadowNode: unknown }).receivedShadowNode = (cast: Node<"float">) => cast.mul(corner);
 
     const coat = paint.mul(coated ? 1 : 0).mul(clean).mul(dull.mul(0.85).oneMinus()).mul(rubbed.mul(0.7).oneMinus());
     if (coated)

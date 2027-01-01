@@ -1,5 +1,5 @@
 import type { MeshStandardNodeMaterial } from "three/webgpu";
-import { BoxGeometry, Group, PlaneGeometry } from "three/webgpu";
+import { BoxGeometry, ExtrudeGeometry, Group, PlaneGeometry, Shape, Vector2 } from "three/webgpu";
 
 import { wagon } from "./car.ts";
 import type { Daylight } from "./daylight.ts";
@@ -29,6 +29,9 @@ const rear = front + wagon.wheelbase;
 type Panes = ReturnType<typeof parts>;
 
 // Dark filler closes what the gaps between the curved panels would reveal.
+/** The skin's outline at the seam behind the nose, 2 mm further in, from the top round to the side. */
+const noseShoulder = [[0.9, 0], [0.9, 0.0695], [0.95, 0.0715], [1, 0.0685], [1.02, 0.067], [1.03, 0.0655], [1.04, 0.063], [1.045, 0.06], [1.05, 0.0535], [1.053, 0.045], [1.055, 0]] as const;
+
 function sculptedPanels({ box, add }: ShellParts)
 {
     const { bonnet, quarters } = wagonPanels();
@@ -44,6 +47,9 @@ function sculptedPanels({ box, add }: ShellParts)
         box(shell.rubber, side * 0.89, 0.025, -1.6165, 0.24, 0.05, 1.211);
         // Behind the seam at the nose, a few millimetres under the skin. Painted, so the seam looks no bolder than the door's.
         box(shell.edge, side * 0.975, -0.197, -2.2205, 0.16, 0.494, 0.012, 0);
+        // Up to the rounded shoulder, where the ground would show through the seam.
+        const shoulder = new Shape(noseShoulder.map(([x, y]) => new Vector2(side * x, y)));
+        add(new ExtrudeGeometry(shoulder, { depth: 0.012, bevelEnabled: false }).translate(0, 0, -2.2265), shell.edge);
         // Below the corner post, between the rear opening and the bumper.
         box(shell.rubber, side * 0.98, -0.4975, 2.124, 0.15, 0.136, 0.05);
     }
