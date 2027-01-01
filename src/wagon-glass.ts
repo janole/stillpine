@@ -9,7 +9,7 @@ import { createDrops, glassSettling } from "./glass-drops.ts";
 import type { LayerContext } from "./layer.ts";
 import type { ReflectedLight } from "./reflected-light.ts";
 import { treeline } from "./reflected-light.ts";
-import { parts } from "./vehicle-parts.ts";
+import { shell, shellParts } from "./shell-parts.ts";
 import type { Wipers } from "./wipers.ts";
 import { createWipers, wiperBlade, wiperPivots } from "./wipers.ts";
 
@@ -203,16 +203,16 @@ function filmOf(light: ReflectedLight)
 }
 
 /** The arms with their blades, turning about the foot of the windscreen. Each is a thin steel arm along the rubber's back. */
-function arms(finish: Material, black: number, steel: number)
+function arms(finish: Material)
 {
-    const { add, mesh, box } = parts();
+    const { add, mesh, box } = shellParts();
     const { from, to } = wiperBlade;
     // The rubber, the spine that holds it, and the arm rising from the pivot to its middle.
-    box(black, (from + to) / 2, 0, 0.002, to - from, 0.006, 0.011);
-    box(steel, (from + to) / 2, 0, -0.006, to - from - 0.03, 0.008, 0.005);
-    box(steel, 0.12, 0, -0.016, 0.24, 0.012, 0.007, 0.002);
-    box(steel, 0.237, 0, -0.011, 0.02, 0.015, 0.014, 0.003);
-    add(new CylinderGeometry(0.015, 0.019, 0.026, 14).rotateX(Math.PI / 2).translate(0, 0, -0.008), black);
+    box(shell.rubber, (from + to) / 2, 0, 0.002, to - from, 0.006, 0.011);
+    box(shell.steel, (from + to) / 2, 0, -0.006, to - from - 0.03, 0.008, 0.005);
+    box(shell.steel, 0.12, 0, -0.016, 0.24, 0.012, 0.007, 0.002);
+    box(shell.steel, 0.237, 0, -0.011, 0.02, 0.015, 0.014, 0.003);
+    add(new CylinderGeometry(0.015, 0.019, 0.026, 14).rotateX(Math.PI / 2).translate(0, 0, -0.008), shell.rubber);
     const arm = mesh(finish);
     return wiperPivots.map(pivot =>
     {
@@ -224,22 +224,22 @@ function arms(finish: Material, black: number, steel: number)
 }
 
 /** The trim of a windscreen without working wipers. */
-function fixedTrim(finish: Material, black: number)
+function fixedTrim(finish: Material)
 {
-    const { add, mesh } = parts();
-    for (const side of [-1, 1]) {add(new BoxGeometry(0.66, 0.018, 0.015).rotateZ(-0.09).rotateX(screen.rake).translate(side * 0.444, 0.233, -0.939), black);}
+    const { add, mesh } = shellParts();
+    for (const side of [-1, 1]) {add(new BoxGeometry(0.66, 0.018, 0.015).rotateZ(-0.09).rotateX(screen.rake).translate(side * 0.444, 0.233, -0.939), shell.rubber);}
     return mesh(finish);
 }
 
-/** The wet glass and the wipers of one 4×4. `finish` is the body's own material. */
-export function wagonGlass(finish: Material, light: ReflectedLight, seed: number, tints: { black: number; steel: number })
+/** The wet glass and the wipers of one 4×4. `finish` is the body's own material, so its parts must wear a car's values. */
+export function wagonGlass(finish: Material, light: ReflectedLight, seed: number)
 {
     const pane = new Group();
     pane.position.set(0, screen.y, screen.z);
     pane.rotation.x = screen.rake;
-    const blades = arms(finish, tints.black, tints.steel);
+    const blades = arms(finish);
     pane.add(...blades);
-    const trim = fixedTrim(finish, tints.black);
+    const trim = fixedTrim(finish);
     const group = new Group();
     group.add(pane, trim);
     const sun = sunOnGlass();

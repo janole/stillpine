@@ -8,6 +8,7 @@ import { createDrops } from "../src/glass-drops.ts";
 import { createWeather } from "../src/precipitation.ts";
 import { techniques } from "../src/techniques.ts";
 import { createWagon } from "../src/wagon.ts";
+import { spruce } from "../src/wagon-look.ts";
 import { createWipers, passes, wiperBlade, wiperPace, wiperPivots, wiperTurns } from "../src/wipers.ts";
 
 // The wipers' timing and reach, how drops land, run, dry and are wiped, and the 4×4 that carries them.
@@ -139,7 +140,7 @@ test("rain follows its seed, thins out in the arcs, stays in bounds and dries", 
 
 test("the 4×4 rains on from the seat alone, wipes in every view and clears for a new run", () =>
 {
-    const model = createWagon(1, true);
+    const model = createWagon({ paint: spruce, seed: 1 }, true);
     const fx = createBoard(techniques, readFx(techniques, ""), "webgpu");
     const weather = createWeather({ kind: "off", intensity: 0.8 });
     const glass = model.glass({ camera: new PerspectiveCamera(), fx, sceneCopy: () => undefined, weather });
@@ -172,7 +173,7 @@ test("the 4×4 rains on from the seat alone, wipes in every view and clears for 
 
 test("the turning arms clear the bonnet, the pillars and the roof", () =>
 {
-    const { body } = createWagon(1, false, { sculpted: true });
+    const { body } = createWagon({ paint: spruce, seed: 1 }, false, { sculpted: true });
     body.updateMatrixWorld(true);
     const wipers = [];
     body.traverse(object => { if (object.name === "Wiper") {wipers.push(object);} });
