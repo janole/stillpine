@@ -6,6 +6,9 @@ import type { Settings } from "./settings.ts";
 import { gearLabel, vehicles } from "./vehicle.ts";
 import { lightlyUsed, spruce } from "./wagon-look.ts";
 
+/** Metres the drawn tyres sink into the soil. The physics rolls them on top, often a few millimetres clear of the drawn ground. */
+const pressed = 0.012;
+
 // Keep the lines above the paint when inspecting the swept tyre envelope.
 function outline(kind: DrivingFrame["kind"], hubs: Group[])
 {
@@ -133,6 +136,7 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
                     const hub = hubs[index];
                     if (!hub) {return;}
                     hub.position.copy(centre);
+                    if (model) {hub.position.y -= pressed;}
                     // Jolt counts forward turns positive. Forward here is −Z.
                     hub.rotation.set(-spin, steer, 0, "YXZ");
                 });

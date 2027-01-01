@@ -93,8 +93,10 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
     const dirt = muddy ? shellDirt(form) : undefined;
     /** Water standing on the paint. */
     const wet = lifelike && dirt ? dirt.rain.mul(paint).toVar() : float(0);
-    const mud = dirt ? dirt.mud.mul(outside).mul(lamp.mul(0.6).oneMinus()).toVar() : float(0);
-    const powder = dirt ? dirt.dust.mul(outside).toVar() : dust.mul(enamel);
+    // The flaps flex it off and the bumpers and the underside keep only a thin coat: as brown as the road, they leave the car hovering over it.
+    const holds = lamp.mul(0.6).add(rubber.mul(0.93)).add(metal.add(trim).mul(mix(float(0.5), float(0.88), smoothstep(-0.56, -0.62, p.y)))).min(1).oneMinus();
+    const mud = dirt ? dirt.mud.mul(outside).mul(holds).toVar() : float(0);
+    const powder = dirt ? dirt.dust.mul(outside).mul(rubber.mul(0.75).oneMinus()).toVar() : dust.mul(enamel);
     const clean = mud.oneMinus();
     const dull = dirt ? powder.mul(1.2).min(1) : dust.mul(1.7).min(1);
     const roughness = attribute("finish", "float")
