@@ -8,7 +8,7 @@ import type { ReflectedLight } from "./reflected-light.ts";
 import { horizonLine } from "./reflected-light.ts";
 import { isSurface } from "./shell-parts.ts";
 import { glassDust, shellDirt, tyreDirt } from "./wagon-dirt.ts";
-import { wornValues } from "./wagon-look.ts";
+import { wheelSunk, wornValues } from "./wagon-look.ts";
 import { bowedNormal, closeness, fadedPaint, keepDarkTones, thrownLight } from "./wagon-surroundings.ts";
 
 // What the 4×4 is made of, as light tells it apart: satin paint, dull rubber, scuffed bare metal,
@@ -201,7 +201,14 @@ export function wheelMaterial({ muddy, lifelike }: { muddy: boolean; lifelike: b
     const clean = dirt ? dirt.mud.oneMinus().mul(dirt.dust.oneMinus()) : float(1);
     const bare = mix(rim, rubber.mul(black), tyre);
     const finish = mix(broad.mul(0.1).add(0.46), float(0.93), tyre);
-    const seen = (dirt ? mix(mix(bare, dirt.colour.dust, dirt.dust), dirt.colour.mud, dirt.mud) : bare).toVar();
+    // Little light reaches the foot of the tyre, and soil pushed up around it breaks the line it would draw on the ground.
+    const sunk = wheelSunk();
+    const height = positionWorld.y.sub(modelWorldMatrix.mul(vec4(0, 0, 0, 1)).y).add(wagon.radius).sub(sunk);
+    const crumbs = mx_noise_float(positionWorld.mul(26)).mul(0.6).add(mx_noise_float(positionWorld.mul(70)).mul(0.4));
+    const foot = lifelike ? smoothstep(0, 0.17, height).mul(0.7).add(0.3) : float(1);
+    const pushed = lifelike ? smoothstep(0.012, -0.012, height.sub(crumbs.mul(0.9).add(0.6).mul(sunk))) : float(0);
+    const worn = dirt ? mix(mix(bare, dirt.colour.dust, dirt.dust), dirt.colour.mud, dirt.mud) : bare;
+    const seen = mix(worn.mul(foot), color(0x43382a).rgb.mul(crumbs.mul(0.6).add(0.8)), pushed).toVar();
     material.colorNode = seen;
     material.roughnessNode = dirt ? mix(finish, mix(float(0.96), float(0.42), dirt.wet), clean.oneMinus()) : finish;
     material.metalnessNode = tyre.oneMinus().mul(0.45).mul(clean);

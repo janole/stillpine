@@ -6,8 +6,10 @@ import type { Settings } from "./settings.ts";
 import { gearLabel, vehicles } from "./vehicle.ts";
 import { lightlyUsed, spruce } from "./wagon-look.ts";
 
-/** Metres the drawn tyres sink into the soil. The physics rolls them on top, often a few millimetres clear of the drawn ground. */
-const pressed = 0.012;
+/** Metres the drawn tyres sink into the ground. The physics rolls them on top, often a few millimetres clear of the drawn ground. */
+const pressed = { firm: 0.025, soft: 0.06 };
+/** Seconds in which a tyre settles to most of its depth on new ground. */
+const settling = 0.08;
 
 // Keep the lines above the paint when inspecting the swept tyre envelope.
 function outline(kind: DrivingFrame["kind"], hubs: Group[])
@@ -124,6 +126,8 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
                 display.hidden = true;
                 document.body.append(display);
             }
+            const depths = hubs.map(() => 0);
+            let last = -Infinity;
             return ({ vehicle, time }) =>
             {
                 if (!vehicle) {return;}
@@ -131,15 +135,24 @@ export async function createVehicleLayer(kind: DrivingFrame["kind"], settings: S
                 frame.visible = true;
                 frame.position.set(vehicle.x, vehicle.y, vehicle.z);
                 frame.rotation.set(vehicle.pitch, vehicle.yaw, vehicle.roll, "YXZ");
-                vehicle.wheels.forEach(({ centre, steer, spin }, index) =>
+                const passed = time - last;
+                const settled = passed >= 0 && passed < 1 ? 1 - Math.exp(-passed / settling) : 1;
+                last = time;
+                vehicle.wheels.forEach(({ centre, steer, spin, surface }, index) =>
                 {
                     const hub = hubs[index];
                     if (!hub) {return;}
                     hub.position.copy(centre);
-                    if (model) {hub.position.y -= pressed;}
+                    if (model)
+                    {
+                        const depth = surface === "air" ? 0 : surface === "moss" || surface === "mud" ? pressed.soft : pressed.firm;
+                        depths[index] = (depths[index] ?? 0) + (depth - (depths[index] ?? 0)) * settled;
+                        hub.position.y -= depths[index] ?? 0;
+                    }
                     // Jolt counts forward turns positive. Forward here is −Z.
                     hub.rotation.set(-spin, steer, 0, "YXZ");
                 });
+                model?.press(depths);
                 model?.update?.(vehicle);
                 model?.whiten(snowCover.level());
                 glass?.update(vehicle, time);
