@@ -6,8 +6,10 @@ import { Box3, DoubleSide, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, Rayca
 import { windowLight } from "../src/cabin-light.ts";
 import { wagon } from "../src/car.ts";
 import { createConditions } from "../src/conditions.ts";
+import { daylights } from "../src/daylight.ts";
 import { createBoard, readFx } from "../src/fx.ts";
 import { createWeather } from "../src/precipitation.ts";
+import { reflectedLight } from "../src/reflected-light.ts";
 import { readSettings } from "../src/settings.ts";
 import { techniques } from "../src/techniques.ts";
 import { createVehicleLayer } from "../src/vehicle-layer.ts";
@@ -218,7 +220,7 @@ function closesJoints(side, shell)
 test("the 4×4 comes with curved bodywork, shaped doors, coated paint and real materials unless the address leaves them out", async () =>
 {
     const vertices = shell => shell.children[0].geometry.getAttribute("position").count;
-    for (const [off, shell, coated, detailed] of [["", shaped, true, true], [",shape", sculpted, true, true], [",bodywork", body, true, true], [",paint", shaped, false, true], [",materials", shaped, true, false], [",bodywork,paint,materials", body, false, false]])
+    for (const [off, shell, coated, detailed, lifelike = detailed] of [["", shaped, true, true], [",shape", sculpted, true, true], [",bodywork", body, true, true], [",paint", shaped, false, true], [",materials", shaped, true, false], [",lifelike", shaped, true, true, false], [",bodywork,paint,materials", body, false, false]])
     {
         const scene = new Scene();
         const conditions = createConditions("morning", () => ({}));
@@ -232,7 +234,47 @@ test("the 4×4 comes with curved bodywork, shaped doors, coated paint and real m
         const { material } = drawn.children[0];
         assert.equal(Boolean(material.clearcoatNode), coated, off);
         assert.equal(Boolean(material.metalnessNode), detailed, off);
+        assert.equal(Boolean(material.outputNode), lifelike, off);
     }
+});
+
+test("through the windows the cabin's carpet lies clear of the shell and no ground shows under the rear panes", () =>
+{
+    const { body: seen } = createWagon(look, true, { sculpted: true, shaped: true });
+    seen.updateMatrixWorld(true);
+    for (const x of [-0.25, 0, 0.25])
+    {
+        for (const z of [0.3, 0.8, 1.3])
+        {
+            const [first, second] = new Raycaster(new Vector3(x, 0.2, z), new Vector3(0, -1, 0)).intersectObject(seen);
+            assert.ok(second.distance - first.distance > 0.004, `${x} ${z}`);
+        }
+    }
+    for (const side of [-1, 1])
+    {
+        for (const z of [1.1, 1.5, 2.1])
+        {
+            const through = new Raycaster(new Vector3(side * 0.9, 0.045, z), new Vector3(side, 0, 0), 0, 0.1);
+            assert.ok(through.intersectObject(seen).length > 0, `${side} ${z}`);
+        }
+    }
+});
+
+test("the ground throws warm light at the 4×4 in the sun, less under cloud and more off snow", () =>
+{
+    const light = reflectedLight(daylights.sunny);
+    const ground = () => light.groundSeen.value.clone();
+    const sunny = ground();
+    assert.ok(sunny.x > sunny.y && sunny.y > sunny.z, "bare ground is warm");
+    light.whiten(1);
+    const snowy = ground();
+    assert.ok(snowy.y > sunny.y * 2);
+    light.set(daylights.overcast);
+    assert.ok(ground().y < snowy.y, "new daylight");
+    light.whiten(0);
+    assert.ok(ground().y < sunny.y);
+    light.set(daylights.sunny);
+    assert.deepEqual(ground(), sunny);
 });
 
 test("the paint changes the material alone", () =>
