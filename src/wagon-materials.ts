@@ -1,9 +1,9 @@
-import { attribute, cameraPosition, color, float, mix, modelWorldMatrix, mx_noise_float, normalLocal, normalWorld, normalWorldGeometry, positionLocal, positionWorld, reflect, screenSize, smoothstep, step, texture, transformNormalToView, vec2, vec3, vec4 } from "three/tsl";
+import { attribute, cameraPosition, color, float, mix, modelWorldMatrix, normalLocal, normalWorld, normalWorldGeometry, positionLocal, positionWorld, reflect, screenSize, smoothstep, step, texture, transformNormalToView, vec2, vec3, vec4 } from "three/tsl";
 import type { Node } from "three/webgpu";
 import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from "three/webgpu";
 
 import { wagon } from "./car.ts";
-import { noiseMap } from "./noise-map.ts";
+import { drawnNoise, noiseMap } from "./noise-map.ts";
 import type { ReflectedLight } from "./reflected-light.ts";
 import { horizonLine } from "./reflected-light.ts";
 import { isSurface } from "./shell-parts.ts";
@@ -14,6 +14,9 @@ import { bowedNormal, closeness, fadedPaint, keepDarkTones, thrownLight } from "
 // What the 4×4 is made of, as light tells it apart: satin paint, dull rubber, scuffed bare metal,
 // grained plastic and clear glass. Everything that shines mirrors the sky and the country around it,
 // worked out in the shader. `?off=materials` draws plain-finish.ts instead.
+
+/** One drawing for all wear and for the crowns in what the car mirrors. */
+const wearMap = noiseMap(83);
 
 /** Metres from the body down to the mirrored road. */
 const roadBelow = 1.2;
@@ -29,7 +32,7 @@ function mirrored(normal: Node<"vec3">, soften: Node<"float">, light: ReflectedL
 {
     const ray = reflect(towardsEye().negate(), normal);
     const heading = ray.xz.div(ray.xz.length().max(0.001));
-    const trees = mx_noise_float(vec3(heading.mul(5), positionWorld.x.add(positionWorld.z).mul(0.09)));
+    const trees = drawnNoise(wearMap, vec3(heading.mul(5), positionWorld.x.add(positionWorld.z).mul(0.09)));
     return { ray, heading, view: (clearing: Node<"float">) => horizonLine(ray, mix(float(0.52), float(0.2), clearing).add(trees.mul(0.17)), soften, roadBelow, light) };
 }
 
@@ -61,11 +64,10 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
     const enamel = paint.add(lamp);
     const sky = lifelike ? openness(p).mul(closeness()).toVar() : openness(p);
     const form = lifelike ? bowedNormal().toVar() : normalLocal;
-    const scuffs = noiseMap(83);
 
-    const fine = mx_noise_float(p.mul(95).add(worn.grain)).toVar();
-    const streak = mx_noise_float(p.mul(vec3(6, 21, 6))).toVar();
-    const broad = mx_noise_float(p.mul(2.3).add(worn.grain)).toVar();
+    const fine = drawnNoise(wearMap, p.mul(95).add(worn.grain)).toVar();
+    const streak = drawnNoise(wearMap, p.mul(vec3(6, 21, 6))).toVar();
+    const broad = drawnNoise(wearMap, p.mul(2.3).add(worn.grain)).toVar();
     const low = smoothstep(-0.66, -0.15, p.y.add(streak.mul(0.09))).oneMinus();
     const film = smoothstep(2.16, 2.24, p.z).mul(smoothstep(-0.1, 0.24, p.y).oneMinus()).mul(0.23);
     const dust = low.add(film).mul(fine.mul(0.36).add(streak.mul(0.13)).add(0.24)).clamp(0, 0.57);
@@ -76,10 +78,10 @@ export function shellMaterial({ coated, muddy, lifelike }: { coated: boolean; mu
     const edge = smoothstep(8, 40, bend).mul(smoothstep(0.006, 0.002, pixel));
     const rubbed = edge.mul(smoothstep(-0.1, 0.55, fine.mul(0.35).add(streak.mul(0.45)).add(broad.mul(0.5)))).toVar();
     // Long scratches along the car, in the bumpers and steps.
-    const scratches = smoothstep(0.28, 0.5, texture(scuffs, vec2(p.x.add(p.z).mul(0.35), p.y.mul(6))).r.sub(0.5).mul(2)).mul(smoothstep(0.007, 0.002, pixel));
+    const scratches = smoothstep(0.28, 0.5, texture(wearMap, vec2(p.x.add(p.z).mul(0.35), p.y.mul(6))).r.sub(0.5).mul(2)).mul(smoothstep(0.007, 0.002, pixel));
 
     const tint = attribute("color", "vec3");
-    const painted = tint.mul(lifelike ? fadedPaint(worn.paint.rgb, worn.grain) : worn.paint.rgb).mul(broad.mul(0.14).add(1)).mul(rubbed.mul(0.45).add(1));
+    const painted = tint.mul(lifelike ? fadedPaint(worn.paint.rgb, wearMap, worn.grain) : worn.paint.rgb).mul(broad.mul(0.14).add(1)).mul(rubbed.mul(0.45).add(1));
     const steel = tint.mul(broad.mul(0.3).add(1.25)).add(rubbed.mul(0.2).add(scratches.mul(0.09)));
     const perished = tint.mul(1.25).add(vec3(0.016, 0.014, 0.012).mul(broad.mul(0.5).add(1))).add(rubbed.mul(0.012));
     // Sun and rain bleach what faces up.
@@ -200,8 +202,8 @@ export function wheelMaterial({ muddy, lifelike }: { muddy: boolean; lifelike: b
     const radius = p.yz.length().div(wagon.radius);
     const tyre = smoothstep(0.52, 0.53, radius);
     const tread = smoothstep(0.93, 0.965, radius);
-    const fine = mx_noise_float(p.mul(85));
-    const broad = mx_noise_float(p.mul(7));
+    const fine = drawnNoise(wearMap, p.mul(85));
+    const broad = drawnNoise(wearMap, p.mul(7));
     const tint = attribute("color", "vec3");
     const sidewall = mix(color(0x45423e).rgb, color(0x57534c).rgb, broad.mul(0.5).add(0.5)).add(fine.mul(0.006));
     // The name is scuffed paler than the wall it stands on.
@@ -217,7 +219,7 @@ export function wheelMaterial({ muddy, lifelike }: { muddy: boolean; lifelike: b
     // Little light reaches the foot of the tyre, and soil pushed up around it breaks the line it would draw on the ground.
     const sunk = wheelSunk();
     const height = positionWorld.y.sub(modelWorldMatrix.mul(vec4(0, 0, 0, 1)).y).add(wagon.radius).sub(sunk);
-    const crumbs = mx_noise_float(positionWorld.mul(26)).mul(0.6).add(mx_noise_float(positionWorld.mul(70)).mul(0.4));
+    const crumbs = drawnNoise(wearMap, positionWorld.mul(26)).mul(0.6).add(drawnNoise(wearMap, positionWorld.mul(70)).mul(0.4));
     const foot = lifelike ? smoothstep(0, 0.17, height).mul(0.7).add(0.3) : float(1);
     const pushed = lifelike ? smoothstep(0.012, -0.012, height.sub(crumbs.mul(0.9).add(0.6).mul(sunk))) : float(0);
     const worn = dirt ? mix(mix(bare, dirt.colour.dust, dirt.dust), dirt.colour.mud, dirt.mud) : bare;

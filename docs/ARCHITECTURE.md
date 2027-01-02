@@ -178,7 +178,7 @@ dense north road is part of the trees and their colliders.
 ## World
 
 - `src/noise.ts` - seeded PRNG, 2D gradient noise and a tiling noise image.
-- `src/noise-map.ts` - that image as a texture with mipmaps, and the tilt it gives a surface.
+- `src/noise-map.ts` - that image as a texture with mipmaps, the tilt it gives a surface, and a cheap stand-in for shader noise on solid things.
 - `src/world.ts` - which world this page shows, as plain data (seed, lakebed, stretch), and the one factory that builds its terrain on the page and in the workers. A worker refuses a second world. Runs in Node.
 - `src/terrain.ts` - the shared sampler: centreline, height, normal, road wear, plant density and shore distance, answered for the nearest lake. Its `wooded` says whether trees, deadwood, felling and the change log belong to the world.
 - `src/lakes.ts` - the list of lakes: place, size, outline, water level, lakebed, islands and name, the basin each one shapes, the openings in the trees towards it, how many reeds and stones its banks get, how much peat and how many beaches, and the level the mist takes between them.
