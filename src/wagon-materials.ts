@@ -16,7 +16,7 @@ import { bowedNormal, closeness, fadedPaint, keepDarkTones, thrownLight } from "
 // worked out in the shader. `?off=materials` draws plain-finish.ts instead.
 
 /** One drawing for all wear and for the crowns in what the car mirrors. */
-const wearMap = noiseMap(83);
+export const wearMap = noiseMap(83);
 
 /** Metres from the body down to the mirrored road. */
 const roadBelow = 1.2;
@@ -24,11 +24,11 @@ const roadBelow = 1.2;
 const towardsEye = () => cameraPosition.sub(positionWorld).normalize();
 const facing = (normal: Node<"vec3">) => normal.dot(towardsEye()).clamp(0, 1);
 /** Schlick's share of light mirrored at this angle, from `straight` head on to `most` at the edge. */
-const mirroredShare = (normal: Node<"vec3">, straight: number, most: number) =>
+export const mirroredShare = (normal: Node<"vec3">, straight: number, most: number) =>
     mix(float(straight), float(most), facing(normal).oneMinus().pow(5));
 
 /** The country mirrored by `normal`, with its crowns drifting past while driving. `soften` blurs it. */
-function mirrored(normal: Node<"vec3">, soften: Node<"float">, light: ReflectedLight)
+export function mirrored(normal: Node<"vec3">, soften: Node<"float">, light: ReflectedLight)
 {
     const ray = reflect(towardsEye().negate(), normal);
     const heading = ray.xz.div(ray.xz.length().max(0.001));

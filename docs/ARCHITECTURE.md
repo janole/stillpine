@@ -78,6 +78,13 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/wagon-look.ts` - what sets one 4×4 apart from another: its paint, seed, trim, gear and snow, read by the shared material one car at a time.
 - `src/shell-parts.ts` - the surfaces of the 4×4's shell, such as paint, rubber and lamps, and the builder that marks each vertex with its own.
 - `src/wagon.ts` - on-demand utility 4×4 body, cabin and glass. See [the fit and reference](UTILITY-4X4.md).
+- `src/quad.ts` - the on-demand yellow quad bike: puts its parts together and moves bars, front arms, swingarm, axle and springs with the wheels. `?off=model` shows its outline.
+- `src/quad-body.ts` - the quad's creased bodywork with black flares, saddle, nose, lamps and rear rack.
+- `src/quad-frame.ts` - its tubular frame, engine, exhaust, footrests and front bumper.
+- `src/quad-gear.ts` - its wheels, arms, springs, axle and handlebars, each round its own pivot.
+- `src/quad-finish.ts` - one material for all of it, with a fixed coat of dust and dried mud. Its paint is one value.
+- `src/sheet-shapes.ts` - bent tubes and creased sheets with a rim and a back.
+- `src/openness.ts` - how much sky each corner of a model sees past the parts around it, worked out while building.
 
 ## Axe
 
