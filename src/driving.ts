@@ -1,12 +1,12 @@
 import { Euler, Vector3 } from "three/webgpu";
 
 import type { ForestPhysics } from "./forest-physics.ts";
-import { wagonRecovery } from "./recovery.ts";
+import { vehicleRecovery } from "./recovery.ts";
 import { readScene } from "./scenes.ts";
 import type { Lens, Settings } from "./settings.ts";
 import type { Terrain } from "./terrain.ts";
 import type { DriverInput, VehicleKind, VehicleState } from "./vehicle.ts";
-import { createVehicle, released, vehicles } from "./vehicle.ts";
+import { createVehicle, released, roams, vehicles } from "./vehicle.ts";
 import { walkGround } from "./walk-ground.ts";
 import type { Pose, Trunk } from "./walker.ts";
 import { wrapAngle } from "./walker.ts";
@@ -103,7 +103,7 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
         }
     };
     ensure(parked ?? start);
-    const recovery = kind === "offroad" ? wagonRecovery(terrain, trunks, start) : undefined;
+    const recovery = roams(kind) ? vehicleRecovery(terrain, trunks, start, vehicles[kind]) : undefined;
     let vehicle = createVehicle(physics, terrain, kind, parked ?? start);
     // Settle on the actual colliders before the first parked frame.
     for (let i = 0; i < 30; i++) {physics.step();}
@@ -136,7 +136,7 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
         pedals = released;
         reverseHold = 0;
     };
-    // Only manual wagon input uses S as a direction request. Keep the script's
+    // Only manual input to a vehicle that roams uses S as a direction request. Keep the script's
     // three-second brake application and every other drivetrain literal.
     const manual = () =>
     {
@@ -192,7 +192,7 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
         {
             restart(start);
         }
-        if (kind === "offroad")
+        if (roams(kind))
         {
             fromTilt = tilt;
             tilt = {
@@ -247,7 +247,7 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
             wheel.steer = from.steer + (wheel.steer - from.steer) * blend;
             wheel.spin = from.spin + wrapAngle(wheel.spin - from.spin) * blend;
         });
-        const reference = kind === "offroad" && camera === "cockpit" ? {
+        const reference = roams(kind) && camera === "cockpit" ? {
             pitch: fromTilt.pitch + (tilt.pitch - fromTilt.pitch) * blend,
             roll: fromTilt.roll + (tilt.roll - fromTilt.roll) * blend,
         } : undefined;
@@ -311,7 +311,7 @@ export type DrivingFrame = ReturnType<ReturnType<typeof createDriving>["frame"]>
 /** Use the walking lens for parked vehicles and for vehicles without their own lenses. */
 export function cameraLens(state?: Pick<DrivingFrame, "occupied" | "kind" | "camera">): Lens
 {
-    if (!state?.occupied || state.kind !== "offroad") {return "fov";}
+    if (!state?.occupied || !roams(state.kind)) {return "fov";}
     return state.camera === "cockpit" ? "cockpitFov" : "chaseFov";
 }
 
@@ -326,9 +326,9 @@ export function driverCamera(terrain: Terrain, state: DrivingFrame, stabilize = 
 {
     const { x, y, z, pitch, yaw, roll, kind } = state;
     const chase = state.camera === "chase";
-    const behind = vehicles[kind].length / 2 + 4;
-    const seat = kind === "offroad" ? vehicles.offroad.eye : [0, 0.74, 0.15] as const;
-    const position = chase ? new Vector3(Math.sin(yaw) * behind, 2.45, Math.cos(yaw) * behind)
+    const [behind, above] = kind === "quad" ? vehicles.quad.chase : [vehicles[kind].length / 2 + 4, 2.45] as const;
+    const seat = roams(kind) ? vehicles[kind].eye : [0, 0.74, 0.15] as const;
+    const position = chase ? new Vector3(Math.sin(yaw) * behind, above, Math.cos(yaw) * behind)
         : new Vector3(...seat).applyEuler(new Euler(pitch, yaw, roll, "YXZ"));
     position.add(new Vector3(x, y, z));
     position.y = Math.max(position.y, terrain.height(position.x, position.z) + 0.35);

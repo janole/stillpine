@@ -3,13 +3,14 @@ import { test } from "node:test";
 
 import initJolt from "jolt-physics/wasm";
 
+import { wagon } from "../src/car.ts";
 import { chooseVehicle, createDriving } from "../src/driving.ts";
 import { createForestPhysics } from "../src/forest-physics.ts";
 import { placeStones } from "../src/gravel.ts";
 import { groundGrid } from "../src/ground-grid.ts";
 import { groundSamples } from "../src/ground-samples.ts";
 import { isPosed } from "../src/hud.ts";
-import { wagonRecovery } from "../src/recovery.ts";
+import { vehicleRecovery } from "../src/recovery.ts";
 import { namedViews, startPose, stationPose, viewNames, viewsIn } from "../src/route.ts";
 import { sceneSearch } from "../src/scenes.ts";
 import { readSettings, viewSearch } from "../src/settings.ts";
@@ -98,7 +99,7 @@ test("road recovery finds a place close by all along the road, in the direction 
         {
             const { x, z, yaw } = highland.roadPoint(along);
             const here = { x: x + 5 * Math.cos(yaw), z: z - 5 * Math.sin(yaw), yaw: yaw + turn, pitch: 0 };
-            const at = wagonRecovery(highland, [], start).destination(here, true);
+            const at = vehicleRecovery(highland, [], start, wagon).destination(here, true);
             assert.ok(at && highland.roadAt(at.x, at.z).distance < 0.01);
             assert.ok(Math.cos(at.yaw - here.yaw) > 0);
             furthest = Math.max(furthest, apart(at, here));

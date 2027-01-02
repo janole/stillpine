@@ -1,6 +1,6 @@
 import { Euler, Quaternion, Vector3 } from "three/webgpu";
 
-import { carHandling, estate, tuneCar, wagon } from "./car.ts";
+import { carHandling, estate, quad, tuneCar, wagon } from "./car.ts";
 import type { ForestPhysics } from "./forest-physics.ts";
 import { layerHeavy, layerHeavyWheels } from "./forest-physics.ts";
 import type { Hull } from "./impacts.ts";
@@ -15,13 +15,19 @@ const chassis = { height: 0.54, tyreWidth: 0.22, minLength: 0.14, maxLength: 0.4
 export const vehicles = {
     offroad: wagon,
     car: { ...chassis, ...estate },
-    quad: { ...chassis, width: 1.1, length: 2, radius: 0.3, mass: 250 },
+    quad,
     buggy: { ...chassis, width: 1.7, length: 3.2, radius: 0.38, mass: 800 },
     tracked: { ...chassis, width: 2.2, length: 4, radius: 0.36, mass: 3500 },
 };
 
 /** The single vehicle requested by the address. */
 export type VehicleKind = keyof typeof vehicles;
+
+/** The vehicles that reverse on a held brake, recover to a clear place and bring the map. */
+export function roams(kind: VehicleKind | undefined): kind is "offroad" | "quad"
+{
+    return kind === "offroad" || kind === "quad";
+}
 
 /** Signed throttle (negative in reverse), brake in [0,1] and steering in [-1,1], positive right. */
 export interface DriverInput
@@ -65,12 +71,12 @@ export function createVehicle(physics: ForestPhysics, terrain: Terrain, kind: Ve
     const bodies = system.GetBodyInterface();
     const { width, length, radius, mass, height, tyreWidth, minLength, maxLength } = vehicles[kind];
     const half = new jolt.Vec3(width / 2, height / 2, length / 2);
-    const origin = new jolt.RVec3(at.x, terrain.height(at.x, at.z) + radius + (kind === "offroad" ? maxLength : 0.36), at.z);
+    const origin = new jolt.RVec3(at.x, terrain.height(at.x, at.z) + radius + (roams(kind) ? maxLength : 0.36), at.z);
     const turn = new jolt.Quat(0, Math.sin(at.yaw / 2), 0, Math.cos(at.yaw / 2));
     let shape: InstanceType<typeof jolt.Shape> = new jolt.BoxShape(half);
-    if (kind === "offroad")
+    if (roams(kind))
     {
-        const offset = new jolt.Vec3(0, wagon.massOffset, wagon.axleMidpoint);
+        const offset = new jolt.Vec3(0, vehicles[kind].massOffset, vehicles[kind].axleMidpoint);
         shape = new jolt.OffsetCenterOfMassShape(shape, offset);
         jolt.destroy(offset);
     }
@@ -85,7 +91,7 @@ export function createVehicle(physics: ForestPhysics, terrain: Terrain, kind: Ve
     const settings = new jolt.VehicleConstraintSettings();
     settings.mForward.Set(0, 0, -1);
     settings.mMaxPitchRollAngle = Math.PI;
-    const tuning = kind === "car" || kind === "offroad" ? vehicles[kind] : undefined;
+    const tuning = kind === "car" || roams(kind) ? vehicles[kind] : undefined;
     const tracked = kind === "tracked";
     const mount = (side: number, axle: number) =>
     {
@@ -128,12 +134,13 @@ export function createVehicle(physics: ForestPhysics, terrain: Terrain, kind: Ve
     {
         const wheeled = new jolt.WheeledVehicleControllerSettings();
         const axles = tuning?.drivenAxles ?? 1;
+        const first = tuning && "rearDrive" in tuning ? 2 : 0;
         wheeled.mDifferentials.resize(axles);
         for (let axle = 0; axle < axles; axle++)
         {
             const drive = wheeled.mDifferentials.at(axle);
-            drive.mLeftWheel = axle * 2;
-            drive.mRightWheel = axle * 2 + 1;
+            drive.mLeftWheel = first + axle * 2;
+            drive.mRightWheel = first + axle * 2 + 1;
             drive.mEngineTorqueRatio = 1 / axles;
         }
         if (tuning) {tuneCar(tuning, jolt, settings, wheeled);}

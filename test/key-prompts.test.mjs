@@ -76,4 +76,7 @@ test("the lists name only keys that do something on the page", () =>
     assert.ok(actions(full.walking).includes("Get in the 4×4, beside it"));
     assert.ok(actions(full.walking).some(action => action.startsWith("Swing the axe")));
     assert.ok(actions(full.driving).includes("Map"));
+    const ridden = keyRows({ vehicle: "quad bike", astride: true, offroad: true, map: true, hud: true, axe: false });
+    assert.ok(actions(ridden.walking).includes("Get on the quad bike, beside it"));
+    assert.ok(actions(ridden.driving).includes("Get off") && !actions(ridden.driving).includes("Get out"));
 });

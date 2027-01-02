@@ -18,6 +18,8 @@ export interface Abilities
 {
     /** What the vehicle is called, if there is one. */
     vehicle?: string;
+    /** Whether you sit on it, not in it. */
+    astride?: boolean;
     /** Whether it reverses and recovers like the 4×4. */
     offroad: boolean;
     map: boolean;
@@ -38,8 +40,9 @@ export const raceKeys: readonly KeyRow[] = [
 ];
 
 /** Every key by what it is for, and the few shown after getting in. */
-export function keyRows({ vehicle, offroad, map, hud, axe, race }: Abilities): Record<"walking" | "driving" | "anytime" | "entry", KeyRow[]>
+export function keyRows({ vehicle, astride, offroad, map, hud, axe, race }: Abilities): Record<"walking" | "driving" | "anytime" | "entry", KeyRow[]>
 {
+    const getOut = astride ? "Get off" : "Get out";
     return {
         walking: [
             ["Walk", "W", "A", "S", "D"],
@@ -47,7 +50,7 @@ export function keyRows({ vehicle, offroad, map, hud, axe, race }: Abilities): R
             ["Run", "Shift"],
             ["Mouse look and sound", "Click"],
             ...axe ? [["Swing the axe, while the mouse looks", "Click"] as const] : [],
-            ...vehicle ? [[`Get in the ${vehicle}, beside it`, "E"] as const] : [],
+            ...vehicle ? [[`Get ${astride ? "on" : "in"} the ${vehicle}, beside it`, "E"] as const] : [],
             ["Back to the start", "R"],
         ],
         driving: [
@@ -55,10 +58,10 @@ export function keyRows({ vehicle, offroad, map, hud, axe, race }: Abilities): R
             [offroad ? "Brake, hold for reverse" : "Brake", "S", "↓"],
             ["Steer", "A", "D", "←", "→"],
             ["Handbrake", "Space"],
-            ["Cockpit or chase view", "V"],
+            [astride ? "Riding or chase view" : "Cockpit or chase view", "V"],
             [offroad ? "Recover, hold for the road" : "Set it upright", "R"],
             ...map ? [["Map", "N"] as const] : [],
-            ["Get out", "E"],
+            [getOut, "E"],
         ],
         anytime: [
             ...hud ? [["More or less HUD", "H"] as const] : [],
@@ -74,7 +77,7 @@ export function keyRows({ vehicle, offroad, map, hud, axe, race }: Abilities): R
             ["Steer", "A", "D"],
             ["Handbrake", "Space"],
             ["View", "V"],
-            ["Get out", "E"],
+            [getOut, "E"],
             ["All keys", "K"],
         ],
     };
@@ -160,7 +163,7 @@ export function attachKeyPrompts(root: HTMLElement, abilities: Abilities)
     const enter = element("div", "enter");
     // Announced when it fills, on coming near.
     enter.ariaLive = "polite";
-    const enterText = [...caps(["E"]), `Get in the ${abilities.vehicle ?? "vehicle"}`];
+    const enterText = [...caps(["E"]), `Get ${abilities.astride ? "on" : "in"} the ${abilities.vehicle ?? "vehicle"}`];
     root.append(onFoot, atWheel, strip, enter);
 
     const prompts = createPrompts();

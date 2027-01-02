@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import initJolt from "jolt-physics/wasm";
+
+import { createDriving, driverCamera } from "../src/driving.ts";
+import { createForestPhysics } from "../src/forest-physics.ts";
+import { roadsidePose } from "../src/recovery.ts";
+import { createTerrain } from "../src/terrain.ts";
+import { createVehicle, released, vehicles } from "../src/vehicle.ts";
+import { wrapAngle } from "../src/walker.ts";
+import { buildTile, span, tileAt } from "../src/world-tile.ts";
+
+const jolt = await initJolt();
+const terrain = createTerrain(1, "shelf");
+const { quad } = vehicles;
+const gravel = {
+    ...terrain, core: { x: 0, z: 0, radius: 120 },
+    height: () => 0, shore: () => 10, bog: () => 0, surface: () => terrain.surface(0, 700),
+};
+
+function setup(t, ground = gravel, at = { x: 0, z: 50, yaw: 0 }, tiles = [])
+{
+    const physics = createForestPhysics(jolt, ground, []);
+    for (const tile of tiles) {physics.addTile(buildTile(terrain, tile).grid.samples, []);}
+    const vehicle = createVehicle(physics, ground, "quad", { ...at, pitch: 0 });
+    t.after(() =>
+    {
+        vehicle.dispose();
+        physics.dispose();
+    });
+    const run = (steps, input, watch = () => undefined) =>
+    {
+        for (let i = 0; i < steps; i++)
+        {
+            vehicle.input({ ...released, ...typeof input === "function" ? input(i) : input });
+            physics.step();
+            watch(vehicle.state());
+        }
+    };
+    run(60, {});
+    return { vehicle, run };
+}
+
+const upright = ({ pitch, roll }) => Math.cos(pitch) * Math.cos(roll);
+
+/** Reaches `kmh`, holds full lock for `steps` and lets go. */
+function turn(t, kmh, steps)
+{
+    const { vehicle, run } = setup(t);
+    for (let i = 0; i < 1200 && vehicle.speed() * 3.6 < kmh; i++) {run(1, { throttle: 1 });}
+    let lifted = 0;
+    let over = false;
+    run(steps + 60, i => ({ steer: i < steps ? 1 : 0, throttle: vehicle.speed() * 3.6 < kmh ? 0.5 : 0 }), state =>
+    {
+        // Turning right, the right-hand wheels are on the inside.
+        if (state.wheels[1].surface === "air" || state.wheels[3].surface === "air") {lifted++;}
+        over ||= upright(state) < 0;
+    });
+    return { lifted, over };
+}
+
+test("the quad stands level on its tyres with a quarter metre below it", t =>
+{
+    const { vehicle } = setup(t);
+    const state = vehicle.state();
+    assert.ok(Math.abs(state.pitch) < 0.002 && Math.abs(state.roll) < 0.002);
+    assert.ok(Math.abs(state.y - quad.height / 2 - 0.24) < 0.01);
+    for (const { centre, travel } of state.wheels)
+    {
+        assert.ok(Math.abs(state.y + centre.y - quad.radius) < 0.005);
+        assert.ok(travel > 0.04 && travel < 0.09);
+    }
+});
+
+test("one shaft turns both rear wheels, also in a turn, a slide and off the ground", t =>
+{
+    const { run } = setup(t);
+    let turned = 0;
+    let apart = 0;
+    run(360, i => ({ throttle: 1, steer: i > 60 ? Math.sign(Math.sin(i / 25)) : 0, handbrake: i % 120 > 100 }), ({ wheels }) =>
+    {
+        assert.ok(Math.abs(wrapAngle(wheels[2].spin - wheels[3].spin)) < 1e-3);
+        turned = Math.max(turned, Math.abs(wheels[2].spin));
+        apart = Math.max(apart, Math.abs(wrapAngle(wheels[0].spin - wheels[1].spin)));
+    });
+    // The front wheels roll on their own.
+    assert.ok(turned > 1 && apart > 0.1);
+});
+
+test("a turn lifts the inside wheels as the speed rises, and held too fast it rolls the quad", t =>
+{
+    assert.deepEqual(turn(t, 10, 45), { lifted: 0, over: false });
+    for (const kmh of [20, 30])
+    {
+        const { lifted, over } = turn(t, kmh, 45);
+        assert.ok(lifted > 10 && !over, `${kmh} km/h: ${lifted} steps lifted, over ${over}`);
+    }
+    assert.ok([44, 48, 52].some(kmh => turn(t, kmh, 180).over));
+});
+
+test("the quad holds a gentle side slope and falls off a steep one", t =>
+{
+    const traverse = degrees =>
+    {
+        // Level at the start, so it drives onto the slope.
+        const rise = z => Math.max(0, Math.min(1, (45 - z) / 15));
+        const { vehicle, run } = setup(t, { ...gravel, height: (x, z) => x * Math.tan(degrees * Math.PI / 180) * rise(z) });
+        let least = 1;
+        run(600, () => ({ throttle: vehicle.speed() < 5 ? 0.4 : 0 }), state => { least = Math.min(least, upright(state)); });
+        t.diagnostic(`${degrees} degrees: leant at most ${(Math.acos(least) * 180 / Math.PI).toFixed(0)}`);
+        return least;
+    };
+    assert.ok(traverse(25) > Math.cos(Math.PI / 6));
+    assert.ok(traverse(42) < 0);
+});
+
+test("the quad climbs the washboard and gets through the bog", t =>
+{
+    const tiles = [];
+    for (let z = -159; z < -35; z += span) {tiles.push(tileAt(terrain, -420, z));}
+    const hill = setup(t, terrain, { x: -420, z: -155, yaw: Math.PI }, tiles);
+    for (let i = 0; i < 1500 && hill.vehicle.pose().z < -65; i++)
+    {
+        const { x, yaw } = hill.vehicle.pose();
+        hill.run(1, { throttle: 1, steer: Math.max(-1, Math.min(1, 3 * (wrapAngle(yaw - Math.PI) + (x + 420) / 8))) });
+    }
+    assert.ok(hill.vehicle.pose().z >= -65 && Math.abs(hill.vehicle.pose().x + 420) < 1.5);
+
+    const bog = setup(t, { ...terrain, core: { x: 295, z: 370, radius: 60 } }, { x: 295, z: 400, yaw: 0 });
+    let muddy = 0;
+    bog.run(600, () => ({ throttle: bog.vehicle.pose().z > 340 ? 1 : 0 }), ({ wheels }) => { muddy += Number(wheels[2].surface === "mud"); });
+    assert.ok(muddy > 60 && bog.vehicle.pose().z < 341);
+});
+
+test("the quad parks at the roadside, reverses on a held brake and recovers upright", t =>
+{
+    assert.ok(roadsidePose(terrain, [], quad));
+    const ground = { ...gravel, roadPoint: along => ({ x: 0, z: 3.5 - along, yaw: 0 }) };
+    const physics = createForestPhysics(jolt, ground, []);
+    const driver = createDriving(physics, ground, [], "quad");
+    t.after(() =>
+    {
+        driver.dispose();
+        physics.dispose();
+    });
+    assert.ok(driver.enter({ x: 0, z: 0 }));
+    const run = (steps, input) => { for (let i = 0; i < steps; i++) {driver.advance(physics.stepSeconds, { ...released, ...input });} };
+    run(150, { brake: 1 });
+    assert.ok(driver.state().gear < 0 && driver.state().speed > 1);
+    run(120, { throttle: 1 });
+    for (let i = 0; i < 1200 && driver.state().speed < 13.4; i++) {run(1, { throttle: 1 });}
+    for (let i = 0; i < 240 && upright(driver.state()) > 0; i++) {run(1, { throttle: driver.state().speed < 13.4 ? 0.5 : 0, steer: 1 });}
+    assert.ok(upright(driver.state()) < 0);
+    driver.right();
+    run(30, {});
+    assert.ok(upright(driver.state()) > 0.99);
+});
+
+test("the rider's eye sits above the bars and the chase view keeps close", t =>
+{
+    const { vehicle } = setup(t);
+    const state = { ...vehicle.state(), occupied: true };
+    const riding = driverCamera(gravel, { ...state, camera: "cockpit" });
+    const chase = driverCamera(gravel, { ...state, camera: "chase" });
+    assert.ok(riding.eye[1] > 1.45 && riding.eye[1] < 1.7);
+    assert.ok(chase.eye[2] - state.z > 3 && chase.eye[2] - state.z < 4.5);
+});
