@@ -6,6 +6,7 @@ import initJolt from "jolt-physics/wasm";
 import { createDriving, driverCamera } from "../src/driving.ts";
 import { createForestPhysics } from "../src/forest-physics.ts";
 import { roadsidePose } from "../src/recovery.ts";
+import { rider } from "../src/rider-weight.ts";
 import { createTerrain } from "../src/terrain.ts";
 import { createVehicle, released, vehicles } from "../src/vehicle.ts";
 import { wrapAngle } from "../src/walker.ts";
@@ -24,11 +25,16 @@ function setup(t, ground = gravel, at = { x: 0, z: 50, yaw: 0 }, tiles = [])
     const physics = createForestPhysics(jolt, ground, []);
     for (const tile of tiles) {physics.addTile(buildTile(terrain, tile).grid.samples, []);}
     const vehicle = createVehicle(physics, ground, "quad", { ...at, pitch: 0 });
-    t.after(() =>
+    let ended = false;
+    /** Frees the world early: Jolt has memory for only a few at once. */
+    const end = () =>
     {
+        if (ended) {return;}
+        ended = true;
         vehicle.dispose();
         physics.dispose();
-    });
+    };
+    t.after(end);
     const run = (steps, input, watch = () => undefined) =>
     {
         for (let i = 0; i < steps; i++)
@@ -39,24 +45,25 @@ function setup(t, ground = gravel, at = { x: 0, z: 50, yaw: 0 }, tiles = [])
         }
     };
     run(60, {});
-    return { vehicle, run };
+    return { vehicle, run, end };
 }
 
 const upright = ({ pitch, roll }) => Math.cos(pitch) * Math.cos(roll);
 
 /** Reaches `kmh`, holds full lock for `steps` and lets go. */
-function turn(t, kmh, steps)
+function turn(t, kmh, steps, power = false)
 {
-    const { vehicle, run } = setup(t);
+    const { vehicle, run, end } = setup(t);
     for (let i = 0; i < 1200 && vehicle.speed() * 3.6 < kmh; i++) {run(1, { throttle: 1 });}
     let lifted = 0;
     let over = false;
-    run(steps + 60, i => ({ steer: i < steps ? 1 : 0, throttle: vehicle.speed() * 3.6 < kmh ? 0.5 : 0 }), state =>
+    run(steps + 60, i => ({ steer: i < steps ? 1 : 0, throttle: power ? 1 : vehicle.speed() * 3.6 < kmh ? 0.5 : 0 }), state =>
     {
         // Turning right, the right-hand wheels are on the inside.
         if (state.wheels[1].surface === "air" || state.wheels[3].surface === "air") {lifted++;}
         over ||= upright(state) < 0;
     });
+    end();
     return { lifted, over };
 }
 
@@ -91,12 +98,12 @@ test("one shaft turns both rear wheels, also in a turn, a slide and off the grou
 test("a turn lifts the inside wheels as the speed rises, and held too fast it rolls the quad", t =>
 {
     assert.deepEqual(turn(t, 10, 45), { lifted: 0, over: false });
-    for (const kmh of [20, 30])
+    for (const kmh of [20, 30, 50])
     {
         const { lifted, over } = turn(t, kmh, 45);
         assert.ok(lifted > 10 && !over, `${kmh} km/h: ${lifted} steps lifted, over ${over}`);
     }
-    assert.ok([44, 48, 52].some(kmh => turn(t, kmh, 180).over));
+    assert.ok([36, 44, 52].every(kmh => turn(t, kmh, 180, true).over));
 });
 
 test("the quad holds a gentle side slope and falls off a steep one", t =>
@@ -115,12 +122,64 @@ test("the quad holds a gentle side slope and falls off a steep one", t =>
     assert.ok(traverse(42) < 0);
 });
 
+/** Runs the same ride with the rider's weight and without it. */
+function withAndWithout(ride)
+{
+    const { mass } = rider;
+    const leaning = ride();
+    rider.mass = 0;
+    try {return [leaning, ride()];}
+    finally {rider.mass = mass;}
+}
+
+test("leaning into a turn keeps the quad on its wheels where a stiff rider rolls over", t =>
+{
+    for (const kmh of [26, 36])
+    {
+        const [leaning, stiff] = withAndWithout(() => turn(t, kmh, 180));
+        assert.ok(!leaning.over && stiff.over, `${kmh} km/h`);
+    }
+});
+
+test("leaning forward takes the quad up a climb that throws a stiff rider over backwards", t =>
+{
+    const slope = Math.tan(38 * Math.PI / 180);
+    const ground = { ...gravel, height: (_, z) => z > 44 ? 0 : slope * (44 - z) * Math.min(1, (44 - z) / 8) };
+    const [leaning, stiff] = withAndWithout(() =>
+    {
+        const { vehicle, run } = setup(t, ground);
+        let least = 1;
+        run(500, { throttle: 1 }, state => { least = Math.min(least, upright(state)); });
+        return { least, z: vehicle.pose().z };
+    });
+    assert.ok(leaning.least > Math.cos(65 * Math.PI / 180) && leaning.z < 32);
+    assert.ok(stiff.least < 0);
+});
+
+test("the rider leans into the turn and uphill, and sits up when parked", t =>
+{
+    const { vehicle, run } = setup(t);
+    run(120, { throttle: 1 });
+    run(40, { steer: 1, throttle: 0.5 });
+    assert.ok(vehicle.state().lean.side > 0.5);
+    run(40, { steer: -1, throttle: 0.5 });
+    assert.ok(vehicle.state().lean.side < -0.5);
+    vehicle.park(true);
+    assert.deepEqual(vehicle.state().lean, { side: 0, fore: 0 });
+
+    // The ground rises to the right.
+    const bank = setup(t, { ...gravel, height: x => x * 0.2 });
+    bank.run(120, {});
+    const { side, fore } = bank.vehicle.state().lean;
+    assert.ok(side > 0.2 && side < 0.6 && Math.abs(fore) < 0.1);
+});
+
 test("the quad climbs the washboard and gets through the bog", t =>
 {
     const tiles = [];
     for (let z = -159; z < -35; z += span) {tiles.push(tileAt(terrain, -420, z));}
     const hill = setup(t, terrain, { x: -420, z: -155, yaw: Math.PI }, tiles);
-    for (let i = 0; i < 1500 && hill.vehicle.pose().z < -65; i++)
+    for (let i = 0; i < 1800 && hill.vehicle.pose().z < -65; i++)
     {
         const { x, yaw } = hill.vehicle.pose();
         hill.run(1, { throttle: 1, steer: Math.max(-1, Math.min(1, 3 * (wrapAngle(yaw - Math.PI) + (x + 420) / 8))) });
@@ -150,7 +209,7 @@ test("the quad parks at the roadside, reverses on a held brake and recovers upri
     assert.ok(driver.state().gear < 0 && driver.state().speed > 1);
     run(120, { throttle: 1 });
     for (let i = 0; i < 1200 && driver.state().speed < 13.4; i++) {run(1, { throttle: 1 });}
-    for (let i = 0; i < 240 && upright(driver.state()) > 0; i++) {run(1, { throttle: driver.state().speed < 13.4 ? 0.5 : 0, steer: 1 });}
+    for (let i = 0; i < 240 && upright(driver.state()) > 0; i++) {run(1, { throttle: 1, steer: 1 });}
     assert.ok(upright(driver.state()) < 0);
     driver.right();
     run(30, {});

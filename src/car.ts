@@ -59,10 +59,10 @@ export const quad = {
     frontBrake: 230, rearBrake: 130, handbrake: 420,
     // Handlebars: a quick, wide lock that still narrows with speed.
     lock: 0.62, halfLockSpeed: 4.1, steerSeconds: 0.07,
-    frontCornering: 0.9, slidingCornering: 0.3, spinCornering: 0.8,
+    frontCornering: 0.9, slidingCornering: 0.3, spinCornering: 0.88,
     // Tall lugs at low pressure.
     dry: 0.9, dampLoss: 0.06, wet: 0.62, moss: 0.54, mud: 0.38,
-    sideways: 0.66,
+    sideways: 0.76,
     // The rider's eye, a little behind the middle.
     eye: [0, 1.06, 0.22] as const,
     // Closer than behind a car, in metres behind the middle and above it.

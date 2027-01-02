@@ -55,7 +55,8 @@ leave the maps out, the small one too.
 `?vehicle=car` swaps it for the estate. `?vehicle=offroad` parks the same 4×4
 with a telemetry readout, which `&off=telemetry` hides and `?on=telemetry` adds
 to the plain page. `?vehicle=quad` parks a light quad bike there instead: its rear wheels
-share one axle, and a turn taken too fast lifts the inside wheels and tips it over. `&on=outline` shows the chassis through the 4×4 and
+share one axle, and a turn taken too fast lifts the inside wheels and tips it over, although
+the rider leans against it. `&on=outline` shows the chassis through the 4×4 and
 `&off=model` draws lines alone. The estate, `quad`, `buggy` and `tracked` use
 outlines.
 Click to hear the 4×4 and press **M** to mute. Add `&off=vehicle-audio` to

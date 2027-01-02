@@ -5,6 +5,7 @@ import type { ForestPhysics } from "./forest-physics.ts";
 import { layerHeavy, layerHeavyWheels } from "./forest-physics.ts";
 import type { Hull } from "./impacts.ts";
 import { layerMoving } from "./physics.ts";
+import { riderWeight } from "./rider-weight.ts";
 import type { Terrain } from "./terrain.ts";
 import { wheelSurface } from "./terrain.ts";
 import type { Pose } from "./walker.ts";
@@ -154,6 +155,7 @@ export function createVehicle(physics: ForestPhysics, terrain: Terrain, kind: Ve
     const controller = tracked ? jolt.castObject(constraint.GetController(), jolt.TrackedVehicleController) : jolt.castObject(constraint.GetController(), jolt.WheeledVehicleController);
     const wheels = ["FL", "FR", "RL", "RR"].map((label, index) => ({ label, wheel: constraint.GetWheel(index) }));
     const car = tuning ? carHandling(tuning, jolt, constraint, terrain, physics.stepSeconds) : undefined;
+    const rider = kind === "quad" ? riderWeight(jolt, body, physics.stepSeconds) : undefined;
     let parked = false;
     system.AddConstraint(constraint);
     system.AddStepListener(listener);
@@ -168,6 +170,7 @@ export function createVehicle(physics: ForestPhysics, terrain: Terrain, kind: Ve
             system.RemoveStepListener(listener);
             system.RemoveConstraint(constraint);
             car?.centre();
+            rider?.sitUp();
             for (const { wheel } of wheels) {wheel.SetAngularVelocity(0);}
             bodies.DeactivateBody(id);
             bodies.SetMotionType(id, jolt.EMotionType_Kinematic, jolt.EActivation_DontActivate);
@@ -194,12 +197,12 @@ export function createVehicle(physics: ForestPhysics, terrain: Terrain, kind: Ve
         const centre = new Vector3(mountPoint.GetX(), travel - maxLength, mountPoint.GetZ());
         return { centre, travel, steer: wheel.GetSteerAngle(), spin: wheel.GetRotationAngle() };
     };
-    const motion = () => ({ ...pose(), wheels: wheels.map(wheelPose) });
+    const motion = () => ({ ...pose(), lean: rider?.lean(), wheels: wheels.map(wheelPose) });
     const state = () =>
     {
         const here = pose();
         return {
-            kind, ...here,
+            kind, ...here, lean: rider?.lean(),
             speed: body.GetLinearVelocity().Length(),
             gear: controller.GetTransmission().GetCurrentGear(),
             shifting: controller.GetTransmission().IsSwitchingGear(),
@@ -265,6 +268,7 @@ export function createVehicle(physics: ForestPhysics, terrain: Terrain, kind: Ve
         input: ({ throttle, brake, steer, handbrake }: DriverInput) =>
         {
             if (throttle || steer || brake || handbrake) {bodies.ActivateBody(id);}
+            if (!parked && body.IsActive()) {rider?.step(wheels.some(({ wheel }) => wheel.HasContact()));}
             if (tracked)
             {
                 controller.SetDriverInput(throttle, 1 + Math.min(0, steer) * 0.8, 1 - Math.max(0, steer) * 0.8, handbrake ? 1 : brake);
@@ -283,6 +287,7 @@ export function createVehicle(physics: ForestPhysics, terrain: Terrain, kind: Ve
             jolt.destroy(impulse);
             constraint.Release();
             car?.dispose();
+            rider?.dispose();
             bodies.RemoveBody(id);
             bodies.DestroyBody(id);
         },
