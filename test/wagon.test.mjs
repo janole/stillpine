@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { Box3, DoubleSide, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, Raycaster, Scene, Triangle, Vector3 } from "three/webgpu";
+import { Box3, DoubleSide, FrontSide, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, Raycaster, Scene, Triangle, Vector3 } from "three/webgpu";
 
 import { windowLight } from "../src/cabin-light.ts";
 import { wagon } from "../src/car.ts";
@@ -15,7 +15,7 @@ import { techniques } from "../src/techniques.ts";
 import { createVehicleLayer } from "../src/vehicle-layer.ts";
 import { createWagon, wagonModel } from "../src/wagon.ts";
 import { wagonPanels } from "../src/wagon-body.ts";
-import { spruce, wornValues } from "../src/wagon-look.ts";
+import { allGear, spruce, wornValues } from "../src/wagon-look.ts";
 import { surfaceLevel } from "../src/wet-surfaces.ts";
 
 const look = { paint: spruce, seed: 1, dirt: 0 };
@@ -26,6 +26,7 @@ const fittedCar = createWagon(look, false, { sculpted: true, shaped: true, fitte
 const fitted = fittedCar.body;
 const trimmedCar = createWagon({ ...look, trim: true }, false, { sculpted: true, shaped: true, fitted: true });
 const trimmed = trimmedCar.body;
+const loaded = createWagon({ ...look, trim: true, gear: allGear }, false, { sculpted: true, shaped: true, fitted: true }).body;
 const { bonnet, quarters } = wagonPanels();
 const axles = [-1, 1].map(end => wagon.axleMidpoint + end * wagon.wheelbase / 2);
 
@@ -45,7 +46,7 @@ function fitsContacts(turned)
     assert.ok(Math.abs(half - wagon.tyreWidth / 2) < 0.001, String(half));
 }
 
-for (const [name, shell] of [["plain", body], ["sculpted", sculpted], ["shaped", shaped], ["fitted", fitted], ["trimmed", trimmed]])
+for (const [name, shell] of [["plain", body], ["sculpted", sculpted], ["shaped", shaped], ["fitted", fitted], ["loaded", loaded]])
 {
     test(`the ${name} shell clears all four tyres through full travel and steering lock`, () => { for (const mesh of solid(shell)) {clearsTyres(mesh);} });
 }
@@ -55,7 +56,13 @@ const trimOf = shell => shell.getObjectByName("Wheel arch trim");
 /** Everything on the body but its glass. */
 function solid(shell)
 {
-    return [shell.children[0], trimOf(shell)].filter(Boolean);
+    return [shell.children[0], trimOf(shell), ...gearOf(shell)].filter(Boolean);
+}
+
+/** Everything the car carries, the spare wheel itself left out. */
+function gearOf(shell)
+{
+    return allGear.map(name => shell.getObjectByName(name)).filter(Boolean);
 }
 
 function clearsTyres(shell)
@@ -137,7 +144,7 @@ test("the sculpted panels keep the wagon's outline and the view over the bonnet"
     }
 });
 
-for (const [name, front] of [["sculpted", sculpted], ["shaped", shaped], ["fitted", fitted], ["trimmed", trimmed]])
+for (const [name, front] of [["sculpted", sculpted], ["shaped", shaped], ["fitted", fitted], ["loaded", loaded]])
 {
     test(`the ${name} body hides next to no verge or road beside and beyond it`, () => keepsView(front));
 }
@@ -278,6 +285,49 @@ test("the black trim is a part of one car's look, and ours wears it unless the a
     for (const [off, worn] of [["", true], [",trim", false], [",shape", false]]) {assert.equal(Boolean(trimOf(await drawnCar(off))), worn, off);}
 });
 
+test("each piece of gear is an entry in one car's look, and ours carries all of it unless the address leaves some out", async () =>
+{
+    const carried = shell => gearOf(shell).map(({ name }) => name);
+    const { car } = wagonModel(false, { sculpted: true, shaped: true });
+    for (const [gear, expected] of [[undefined, []], [["rack"], ["rack"]], [["spare"], ["spare"]], [["bag", "boards"], []], [["rack", "bag"], ["rack", "bag"]]]) {assert.deepEqual(carried(car({ ...look, gear }).body), expected, String(gear));}
+    for (const [off, expected] of [["", allGear], [",gear", []], [",spare", ["rack", "boards", "bag"]], [",rack", ["spare"]], [",bag", ["rack", "boards", "spare"]]]) {assert.deepEqual(carried(await drawnCar(off)), expected, off);}
+});
+
+test("the gear stands on the roof and behind the bumper, leaves the windows clear and shows no insides", () =>
+{
+    loaded.updateMatrixWorld(true);
+    const [rack, boards, bag] = gearOf(loaded);
+    const tyre = new Box3().setFromObject(loaded.getObjectByName("spare wheel"), true);
+    assert.ok(tyre.min.z > wagon.length / 2, `the spare's tread touches the bumper: ${tyre.min.z}`);
+    assert.ok(tyre.max.x < 0.897, `the spare hides the lamp: ${tyre.max.x}`);
+    assert.ok(tyre.max.y < 0.3, `the spare hides the window: ${tyre.max.y}`);
+    const [low, ...load] = [rack, boards, bag].map(mesh => new Box3().setFromObject(mesh, true));
+    assert.ok(low.min.y > 0.73 && low.min.y < 0.75 && Math.max(-low.min.x, low.max.x) < 1.02, JSON.stringify(low));
+    for (const box of load)
+    {
+        assert.ok(box.min.y > 0.81 && box.min.y < 0.835, `on the slats: ${box.min.y}`);
+        assert.ok(low.containsPoint(box.min.clone().setY(0.82)) && low.containsPoint(box.max.clone().setY(0.82)), "within the rails");
+    }
+    assert.ok(!load[0].intersectsBox(load[1]));
+    // Seen from outside, the first face a ray meets must be a front face.
+    const seen = (mesh, side, ray) =>
+    {
+        const probe = new Mesh(mesh.geometry, new MeshBasicNodeMaterial({ side }));
+        return ray.intersectObject(probe)[0]?.distance;
+    };
+    for (const mesh of [boards, bag])
+    {
+        const middle = new Box3().setFromObject(mesh, true).getCenter(new Vector3());
+        for (let i = 0; i < 60; i++)
+        {
+            const [turn, rise] = [i * 2.4, 0.1 + 0.85 * i / 60];
+            const from = new Vector3(Math.cos(turn) * Math.sqrt(1 - rise ** 2), rise, Math.sin(turn) * Math.sqrt(1 - rise ** 2)).multiplyScalar(3);
+            const ray = new Raycaster(middle.clone().add(from), from.clone().negate().normalize());
+            assert.equal(seen(mesh, FrontSide, ray), seen(mesh, DoubleSide, ray), `${mesh.name} ${i}`);
+        }
+    }
+});
+
 test("every lamp is a bowl behind glass, and every small part has a usable normal", () =>
 {
     const [shell, glass] = fitted.children;
@@ -290,7 +340,7 @@ test("every lamp is a bowl behind glass, and every small part has a usable norma
             assert.ok(bowl.distance - pane.distance > depth, `${name} ${side}: ${bowl.distance - pane.distance}`);
         }
     }
-    for (const { geometry } of [shell, glass, fittedCar.wheel(0), trimOf(trimmed)])
+    for (const { geometry } of [shell, glass, fittedCar.wheel(0), trimOf(trimmed), ...gearOf(loaded)])
     {
         const normals = geometry.getAttribute("normal");
         for (let i = 0; i < normals.count; i++)

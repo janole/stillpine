@@ -31,7 +31,7 @@ export function put(geometry: BufferGeometry, { origin, u, v, face }: Placing): 
 }
 
 /** A rod between two points, open at its ends. */
-function rod(from: Spot, to: Spot, radius: number): BufferGeometry
+export function rod(from: Spot, to: Spot, radius: number): BufferGeometry
 {
     const [start, end] = [new Vector3(...from), new Vector3(...to)];
     const way = end.clone().sub(start);

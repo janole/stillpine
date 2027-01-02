@@ -52,6 +52,7 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/wagon-shape.ts` - the 4×4's curved doors, rounded windows with seals, recessed grille and lamps, and folded bumpers, cut with `src/pressed-plate.ts`. `?off=shape` draws the plainer parts in `src/wagon.ts`, and so does `?off=bodywork`.
 - `src/wagon-fittings.ts` - the 4×4's small parts: lamps, handles, hinges, mirrors, seats and what is bolted on. `src/tyre-marks.ts` moulds its sidewalls. `?off=parts` draws plain boxes, and so does `?off=shape`.
 - `src/wagon-trim.ts` - black plastic round the 4×4's wheel openings and along its doors, for cars whose look asks for it. `?off=trim` leaves it off, and so does `?off=shape`.
+- `src/wagon-gear.ts` - what a 4×4 carries, piece by piece as its look asks: roof rack, recovery boards, canvas bag and spare wheel. `?off=gear` leaves it all off, `?off=spare` and the like one piece.
 - `src/wagon-materials.ts` - the 4×4's paint, rubber, metal, plastic and glass, each with its own finish, and what they mirror of forest or open country. `?off=materials` draws the simpler `src/plain-finish.ts`.
 - `src/wagon-surroundings.ts` - light the ground throws at the 4×4, shade between its close parts, panels lit as if bowed, faded paint, and dark tones kept through the tone curve. `?off=lifelike` leaves them out.
 - `src/vehicle-dirt.ts` - how much mud and dust one vehicle carries and how wet it is, from what its wheels throw and the weather. `src/wagon-dirt.ts` draws it on the 4×4. `?off=mud` leaves an even dust instead.
@@ -73,8 +74,8 @@ the same contract. `?off=` leaves a layer out, `?on=` adds an opt-in one.
 - `src/glass-drops.ts` - pure: the seeded drops on one pane, which land, stick, merge, run with gravity and the air stream, leave a trail, dry and are wiped.
 - `src/wagon-glass.ts` - draws those drops as small lenses on the windscreen and front side windows, with the wiper arms and the film they leave. The glass is worked out from the seat only; the wipers move in every view. `?fx=windscreen:off` brings back the dry glass and its fixed wipers.
 - `src/vehicle-snow.ts` - pure: how much of the 4×4's snow the wind of driving has taken from bonnet and roof, and how fresh snow brings it back.
-- `src/wagon-snow.ts` - lays that snow on the body's upward faces, read in the body's own space so it stays put while driving, and none in the cabin, on the lamps or the glass. `?fx=snowCover:off` keeps the bare paint.
-- `src/wagon-look.ts` - what sets one 4×4 apart from another: its paint, seed and snow, read by the shared material one car at a time.
+- `src/wagon-snow.ts` - lays that snow on the upward faces of the body, its gear and a spare wheel, read in the body's own space so it stays put while driving, and none in the cabin, on the lamps or the glass. `?fx=snowCover:off` keeps the bare paint.
+- `src/wagon-look.ts` - what sets one 4×4 apart from another: its paint, seed, trim, gear and snow, read by the shared material one car at a time.
 - `src/shell-parts.ts` - the surfaces of the 4×4's shell, such as paint, rubber and lamps, and the builder that marks each vertex with its own.
 - `src/wagon.ts` - on-demand utility 4×4 body, cabin and glass. See [the fit and reference](UTILITY-4X4.md).
 
