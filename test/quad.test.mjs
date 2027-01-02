@@ -97,7 +97,7 @@ test("one shaft turns both rear wheels, also in a turn, a slide and off the grou
 
 test("a turn lifts the inside wheels as the speed rises, and a leaning rider can hold it under power", t =>
 {
-    assert.deepEqual(turn(t, 10, 45), { lifted: 0, over: false });
+    assert.deepEqual(turn(t, 6, 45), { lifted: 0, over: false });
     for (const kmh of [20, 30, 50])
     {
         const { lifted, over } = turn(t, kmh, 45);
@@ -134,6 +134,37 @@ test("a turn under power stays a turn, on gravel and on the soft verge, and the 
         }
         const swung = slide(ground, 30, true);
         assert.ok(swung > 25, `${name} with the handbrake: ${swung.toFixed(0)} degrees`);
+    }
+});
+
+test("the quad turns round within a few metres at low speed, also with the throttle held", t =>
+{
+    /** Half the width of a half turn to the left, in metres, started at `kmh`. */
+    const radius = (kmh, power) =>
+    {
+        const { vehicle, run, end } = setup(t);
+        for (let i = 0; i < 1200 && vehicle.speed() * 3.6 < kmh; i++) {run(1, { throttle: 1 });}
+        const start = vehicle.pose();
+        let { yaw } = start;
+        let turned = 0;
+        let width = 0;
+        for (let i = 0; i < 600 && turned < Math.PI; i++)
+        {
+            run(1, { steer: -1, throttle: power || vehicle.speed() * 3.6 < kmh ? 1 : 0 }, state =>
+            {
+                turned += wrapAngle(state.yaw - yaw);
+                ({ yaw } = state);
+                width = Math.max(width, Math.abs(state.x - start.x));
+            });
+        }
+        end();
+        assert.ok(turned >= Math.PI);
+        return width / 2;
+    };
+    for (const [kmh, power, most] of [[5, false, 2.6], [12, false, 3.2], [5, true, 3], [8, true, 3.4]])
+    {
+        const metres = radius(kmh, power);
+        assert.ok(metres < most, `${kmh} km/h${power ? " under power" : ""}: ${metres.toFixed(1)} m`);
     }
 });
 

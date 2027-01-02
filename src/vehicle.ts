@@ -150,7 +150,11 @@ export function createVehicle(physics: ForestPhysics, terrain: Terrain, kind: Ve
     const constraint = new jolt.VehicleConstraint(body, settings);
     constraint.AddRef();
     jolt.destroy(settings);
-    constraint.SetVehicleCollisionTester(new jolt.VehicleCollisionTesterRay(kind === "offroad" ? layerHeavyWheels : layerMoving));
+    const up = new jolt.Vec3(0, 1, 0);
+    // A light quad's tyre that meets the steep side of a pebble would stop as if at a wall. Its tyres roll over those.
+    const steepest = (kind === "quad" ? 60 : 80) * Math.PI / 180;
+    constraint.SetVehicleCollisionTester(new jolt.VehicleCollisionTesterRay(kind === "offroad" ? layerHeavyWheels : layerMoving, up, steepest));
+    jolt.destroy(up);
     const listener = new jolt.VehicleConstraintStepListener(constraint);
     const controller = tracked ? jolt.castObject(constraint.GetController(), jolt.TrackedVehicleController) : jolt.castObject(constraint.GetController(), jolt.WheeledVehicleController);
     const wheels = ["FL", "FR", "RL", "RR"].map((label, index) => ({ label, wheel: constraint.GetWheel(index) }));
@@ -276,7 +280,8 @@ export function createVehicle(physics: ForestPhysics, terrain: Terrain, kind: Ve
             else
             {
                 const turn = car?.steer(steer, body.GetLinearVelocity().Length()) ?? steer;
-                controller.SetDriverInput(throttle, turn, brake, Number(handbrake));
+                const eased = kind === "quad" ? 1 - quad.turnEase * Math.sqrt(Math.abs(turn)) : 1;
+                controller.SetDriverInput(throttle * eased, turn, brake, Number(handbrake));
             }
         },
         dispose: () =>

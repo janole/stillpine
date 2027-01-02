@@ -57,8 +57,10 @@ export const quad = {
     // A small engine spins up at once. The default flywheel would weigh tonnes at the wheels of this.
     torque: 24, finalDrive: 13, upRPM: 5200, downRPM: 2400, shiftSeconds: 0.16, engineInertia: 0.02, wheelInertia: 0.6,
     frontBrake: 230, rearBrake: 130, handbrake: 420,
-    // Handlebars: a quick, wide lock that still narrows with speed.
-    lock: 0.62, halfLockSpeed: 4.1, steerSeconds: 0.1,
+    // Handlebars: nearly the whole lock up to a fast run, then narrowing quickly, as a held key would flip it.
+    lock: 0.62, fullLockSlow: true, halfLockSpeed: 3.8, steerSeconds: 0.1,
+    // The rider eases the throttle as the bars go over. A key held down would otherwise outrun every tight turn.
+    turnEase: 0.85,
     // The front must let go before the rear, even with the rear wheels spinning: otherwise a
     // small turn under power swings the tail right round. The handbrake still lets it out.
     frontCornering: 0.82, slidingCornering: 0.3, spinCornering: 0.97,
@@ -171,7 +173,8 @@ export function carHandling(car: Car, jolt: Jolt, constraint: InstanceType<Jolt[
         centre: () => { steering = 0; },
         steer: (input: number, speed: number) =>
         {
-            const target = input / (1 + (speed / car.halfLockSpeed) ** 2);
+            const narrowing = (speed / car.halfLockSpeed) ** 2;
+            const target = input / ("fullLockSlow" in car ? Math.hypot(1, narrowing) : 1 + narrowing);
             steering += (target - steering) * response;
             return steering;
         },
