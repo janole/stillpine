@@ -1,15 +1,20 @@
+import type { quad } from "./car.ts";
 import { wagon } from "./car.ts";
 import type { Terrain } from "./terrain.ts";
 import type { Pose, Trunk } from "./walker.ts";
 import { wrapAngle } from "./walker.ts";
 
+/** What has to fit on a place. */
+type Chassis = typeof wagon | typeof quad;
+
 // Leave space beyond the bumpers to pull away, and room beside the doors to steer.
-function fits(terrain: Terrain, trunks: readonly Trunk[], { x, z, yaw }: Pose, beside = 0.5)
+function fits(terrain: Terrain, trunks: readonly Trunk[], { x, z, yaw }: Pose, chassis: Chassis, beside = 0.5)
 {
     const c = Math.cos(yaw);
     const s = Math.sin(yaw);
-    const width = wagon.width / 2;
-    const length = wagon.length / 2;
+    const width = chassis.width / 2;
+    const length = chassis.length / 2;
+    const { axleMidpoint, wheelbase } = chassis;
     const { bounds } = terrain;
     if (Math.max(Math.abs(x - bounds.x), Math.abs(z - bounds.z)) >= bounds.radius - 16) {return false;}
     for (const tree of trunks)
@@ -27,7 +32,7 @@ function fits(terrain: Terrain, trunks: readonly Trunk[], { x, z, yaw }: Pose, b
     const ground = terrain.height(x, z);
     for (const side of [-width, 0, width])
     {
-        for (const back of [-length, wagon.axleMidpoint - wagon.wheelbase / 2, 0, wagon.axleMidpoint + wagon.wheelbase / 2, length])
+        for (const back of [-length, axleMidpoint - wheelbase / 2, 0, axleMidpoint + wheelbase / 2, length])
         {
             const px = x + side * c + back * s;
             const pz = z - side * s + back * c;
@@ -44,9 +49,9 @@ const doorRoom = 1.2;
 
 /**
  * A level, clear spot a few steps down the road, facing along it. The outside of the bend comes
- * first, because a wagon on the inside hides where the road goes.
+ * first, because a vehicle on the inside hides where the road goes.
  */
-export function roadsidePose(terrain: Terrain, trunks: readonly Trunk[]): Pose | undefined
+export function roadsidePose(terrain: Terrain, trunks: readonly Trunk[], chassis: Chassis = wagon): Pose | undefined
 {
     for (const side of [-verge, verge])
     {
@@ -54,7 +59,7 @@ export function roadsidePose(terrain: Terrain, trunks: readonly Trunk[]): Pose |
         {
             const { x, z, yaw } = terrain.roadPoint(terrain.walk.start + along);
             const at = { x: x + Math.cos(yaw) * side, z: z - Math.sin(yaw) * side, yaw, pitch: 0 };
-            if (fits(terrain, trunks, at, doorRoom)) {return at;}
+            if (fits(terrain, trunks, at, chassis, doorRoom)) {return at;}
         }
     }
     return undefined;
@@ -63,7 +68,7 @@ export function roadsidePose(terrain: Terrain, trunks: readonly Trunk[]): Pose |
 /** How far along the road to look for a clear place, in metres. */
 const roadReach = 200;
 
-/** Places on the road to put the wagon back on, best first: from `start` down the walk in the forest, but the nearest ones on a road of stations, whose start may be kilometres away. */
+/** Places on the road to put a vehicle back on, best first: from `start` down the walk in the forest, but the nearest ones on a road of stations, whose start may be kilometres away. */
 function* roadPlaces(terrain: Terrain, start: Pose, here: Pose): Generator<Pose>
 {
     if (terrain.stations.length === 0)
@@ -90,13 +95,13 @@ function* roadPlaces(terrain: Terrain, start: Pose, here: Pose): Generator<Pose>
 }
 
 /** Remember grounded positions while driving and recheck against the live streamed trunks on reset. */
-export function wagonRecovery(terrain: Terrain, trunks: readonly Trunk[], start: Pose)
+export function vehicleRecovery(terrain: Terrain, trunks: readonly Trunk[], start: Pose, chassis: Chassis)
 {
     let last: Pose | undefined;
     const remember = (pose: Pose & { roll: number; wheels: { travel: number }[] }, angularSpeed: number) =>
     {
         if (Math.abs(pose.roll) > 0.25 || Math.abs(pose.pitch) > 0.2 || angularSpeed > 0.8 ||
-            !pose.wheels.every(wheel => wheel.travel > 0) || !fits(terrain, trunks, pose)) {return;}
+            !pose.wheels.every(wheel => wheel.travel > 0) || !fits(terrain, trunks, pose, chassis)) {return;}
         last = { x: pose.x, z: pose.z, yaw: pose.yaw, pitch: 0 };
     };
     return {
@@ -105,10 +110,10 @@ export function wagonRecovery(terrain: Terrain, trunks: readonly Trunk[], start:
         destination: (here: Pose, road: boolean) =>
         {
             // Stay close by or use the road.
-            if (!road && last && Math.hypot(last.x - here.x, last.z - here.z) < 40 && fits(terrain, trunks, last)) {return last;}
+            if (!road && last && Math.hypot(last.x - here.x, last.z - here.z) < 40 && fits(terrain, trunks, last, chassis)) {return last;}
             for (const at of roadPlaces(terrain, start, here))
             {
-                if (fits(terrain, trunks, at)) {return at;}
+                if (fits(terrain, trunks, at, chassis)) {return at;}
             }
             return undefined;
         },

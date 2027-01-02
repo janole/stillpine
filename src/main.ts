@@ -119,6 +119,7 @@ import { tilingLayer } from "./tiling.ts";
 import { placeWalkTrees } from "./tree-placement.ts";
 import { treesLayer } from "./trees.ts";
 import { createTrunkList } from "./trunk-list.ts";
+import { roams, vehicles } from "./vehicle.ts";
 import { createVehicleLayer } from "./vehicle-layer.ts";
 import { vistaLayer } from "./vista.ts";
 import { walkGround } from "./walk-ground.ts";
@@ -408,7 +409,7 @@ const physicsStart = performance.now();
 const joltLoading = loadJolt();
 const chosen = chooseVehicle(asked(), settings);
 const kind = chosen?.kind;
-const wantsMap = (kind === "offroad" || racing) && !settings.off.includes("map");
+const wantsMap = (roams(kind) || racing) && !settings.off.includes("map");
 // Fetch the 4×4 alongside Jolt, so the scene never waits for one after the other. The uses below
 // handle a failure.
 if (kind === "offroad" && !settings.off.includes("model")) {import("./wagon.ts").catch(() => undefined);}
@@ -457,7 +458,7 @@ try
     view.setResolution(settings.pixels);
     const trees = placeWalkTrees(terrain);
     const query = new URLSearchParams(asked());
-    const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain, course, race && { marked: "team", trip: "race" })).catch((error: unknown) =>
+    const worldMap = wantsMap ? await import("./world-map.ts").then(module => module.createWorldMap(terrain, course, race ? { marked: "team", trip: "race" } : kind === "quad" ? { marked: "quad", trip: "ride" } : undefined)).catch((error: unknown) =>
     {
         console.warn("Driving without the map", error);
         return undefined;
@@ -565,7 +566,7 @@ try
     stream.ensure(opening.x, opening.z);
     // At the north road the 4×4 waits behind the walker, within reach of its door, and on the highland road beside them; otherwise beside the opening walk.
     const onNorthRoad = settings.view === "spruces" ? { ...stretchPoint(terrain, 2.4, 0.2), pitch: 0 } : undefined;
-    const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, kind === "offroad" ? onNorthRoad ?? station ?? roadsidePose(terrain, stand) : station, context.vehicleSteps, { start: stationPose(terrain, settings.start), ensure: stream.ensure }) : undefined;
+    const driving = physics && kind && vehicleLayer ? createDriving(physics, terrain, trunks, kind, roams(kind) ? onNorthRoad ?? station ?? roadsidePose(terrain, stand, vehicles[kind]) : station, context.vehicleSteps, { start: stationPose(terrain, settings.start), ensure: stream.ensure }) : undefined;
     // Only the 4×4 is heavy enough, and what it breaks must be on show: otherwise young trunks are solid.
     const impacts = physics && driving && kind === "offroad" && active.includes(treesLayer) ? createImpacts(physics, edits, driving.hull) : undefined;
     const switchImpacts = (): void => { impacts?.enable(shown() && fx.option("impacts") === "on"); };
@@ -718,7 +719,7 @@ try
         keepEdits();
     };
     const backendLabel = backendName(view.backend);
-    const canRecover = () => !!race || kind === "offroad" && !!driving?.occupied();
+    const canRecover = () => !!race || roams(kind) && !!driving?.occupied();
     /** Starts the next run, from the results or, given up, from anywhere in one. */
     const raceAgain = (start: () => boolean): void =>
     {
@@ -746,8 +747,8 @@ try
             free(start);
         }
     };
-    const vehicleName = kind === "offroad" ? "4×4" : kind ?? "";
-    const abilities = { vehicle: driving && vehicleName, offroad: kind === "offroad", map: !!worldMap, hud: !!hud, axe: !!axe && axeOut(), race: !!race };
+    const vehicleName = kind === "offroad" ? "4×4" : kind === "quad" ? "quad bike" : kind ?? "";
+    const abilities = { vehicle: driving && vehicleName, astride: kind === "quad", offroad: roams(kind), map: !!worldMap, hud: !!hud, axe: !!axe && axeOut(), race: !!race };
     const keyPrompts = attachKeyPrompts(keysRoot, abilities);
     const showStatus = (): void => { status.textContent = [backendLabel, change.waiting() && preparing, sound.muted() && "Muted", refused && `Changes not replayed: ${refused}`].filter(Boolean).join(" · "); };
     const controls = attachControls(canvas, reset, () =>
@@ -797,7 +798,7 @@ try
             const exit = driving.leave();
             if (exit)
             {
-                if (kind === "offroad") {controls.release();}
+                if (roams(kind)) {controls.release();}
                 free(exit);
             }
         }
@@ -883,7 +884,7 @@ try
     });
     const lensNow = (): Lens => cameraLens(driving?.frame());
     const settingsPanel = createSettingsPanel(settings, {
-        offroad: !!driving && kind === "offroad",
+        offroad: !!driving && roams(kind),
         hud: !!hud,
         map: !settings.off.includes("map"),
         lens: lensNow,

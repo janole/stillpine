@@ -54,13 +54,14 @@ leave the maps out, the small one too.
 `?off=vehicle` leaves the 4×4 out, as do the named views and the scripted walk.
 `?vehicle=car` swaps it for the estate. `?vehicle=offroad` parks the same 4×4
 with a telemetry readout, which `&off=telemetry` hides and `?on=telemetry` adds
-to the plain page. `&on=outline` shows the chassis through the 4×4 and
+to the plain page. `?vehicle=quad` parks a light quad bike there instead: its rear wheels
+share one axle, and a turn taken too fast lifts the inside wheels and tips it over. `&on=outline` shows the chassis through the 4×4 and
 `&off=model` draws lines alone. The estate, `quad`, `buggy` and `tracked` use
 outlines.
 Click to hear the 4×4 and press **M** to mute. Add `&off=vehicle-audio` to
 keep only the walking and forest sounds.
 
-In the 4×4, hold **S** or **↓** for 0.6 seconds at rest to reverse.
+In the 4×4 and on the quad, hold **S** or **↓** for 0.6 seconds at rest to reverse.
 **W** or **↑** brakes before pulling forward. Tap **R** to recover at the last
 clear spot or hold it for 0.75 seconds to return to the road. Press the pedals
 again to move. In other vehicles **R** rights the vehicle in place. Try `?vehicle=car&drive` for a

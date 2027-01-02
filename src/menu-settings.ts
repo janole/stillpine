@@ -22,7 +22,7 @@ import { waterControls, waterLimits } from "./water.ts";
 /** What the page offers, which decides the settings worth showing. */
 export interface SettingsPage
 {
-    /** Whether the 4×4 with its own lenses is in the scene. */
+    /** Whether a vehicle with its own lenses, the 4×4 or the quad, is in the scene. */
     offroad: boolean;
     hud: boolean;
     map: boolean;
