@@ -95,7 +95,7 @@ test("one shaft turns both rear wheels, also in a turn, a slide and off the grou
     assert.ok(turned > 1 && apart > 0.1);
 });
 
-test("a turn lifts the inside wheels as the speed rises, and held too fast it rolls the quad", t =>
+test("a turn lifts the inside wheels as the speed rises, and a leaning rider can hold it under power", t =>
 {
     assert.deepEqual(turn(t, 10, 45), { lifted: 0, over: false });
     for (const kmh of [20, 30, 50])
@@ -103,7 +103,38 @@ test("a turn lifts the inside wheels as the speed rises, and held too fast it ro
         const { lifted, over } = turn(t, kmh, 45);
         assert.ok(lifted > 10 && !over, `${kmh} km/h: ${lifted} steps lifted, over ${over}`);
     }
-    assert.ok([36, 44, 52].every(kmh => turn(t, kmh, 180, true).over));
+    assert.ok([36, 44, 52].every(kmh => !turn(t, kmh, 180, true).over));
+});
+
+test("a turn under power stays a turn, on gravel and on the soft verge, and the handbrake still swings the tail", t =>
+{
+    const gravelRoad = terrain.surface(0, 700);
+    const verge = { ...gravelRoad, road: { ...gravelRoad.road, edge: 3 } };
+    /** The widest angle between where the quad points and where it goes, in degrees, holding left for 1.5 s. */
+    const slide = (ground, kmh, handbrake = false) =>
+    {
+        const { vehicle, run, end } = setup(t, ground);
+        for (let i = 0; i < 1200 && vehicle.speed() * 3.6 < kmh; i++) {run(1, { throttle: 1 });}
+        let last = vehicle.pose();
+        let widest = 0;
+        run(90, { throttle: handbrake ? 0 : 1, steer: -1, handbrake }, ({ x, z, yaw, speed }) =>
+        {
+            if (speed > 1.5) {widest = Math.max(widest, Math.abs(wrapAngle(Math.atan2(last.x - x, last.z - z) - yaw)));}
+            last = { x, z };
+        });
+        end();
+        return widest * 180 / Math.PI;
+    };
+    for (const [name, ground] of [["gravel", gravel], ["verge", { ...gravel, surface: () => verge }]])
+    {
+        for (const kmh of [15, 25, 40])
+        {
+            const angle = slide(ground, kmh);
+            assert.ok(angle < 12, `${name} at ${kmh} km/h: ${angle.toFixed(0)} degrees`);
+        }
+        const swung = slide(ground, 30, true);
+        assert.ok(swung > 25, `${name} with the handbrake: ${swung.toFixed(0)} degrees`);
+    }
 });
 
 test("the quad holds a gentle side slope and falls off a steep one", t =>
@@ -209,7 +240,12 @@ test("the quad parks at the roadside, reverses on a held brake and recovers upri
     assert.ok(driver.state().gear < 0 && driver.state().speed > 1);
     run(120, { throttle: 1 });
     for (let i = 0; i < 1200 && driver.state().speed < 13.4; i++) {run(1, { throttle: 1 });}
+    // Without the rider's weight the turn tips it over.
+    const { mass } = rider;
+    rider.mass = 0;
+    t.after(() => { rider.mass = mass; });
     for (let i = 0; i < 240 && upright(driver.state()) > 0; i++) {run(1, { throttle: 1, steer: 1 });}
+    rider.mass = mass;
     assert.ok(upright(driver.state()) < 0);
     driver.right();
     run(30, {});
