@@ -2,6 +2,7 @@ import { Euler, Vector3 } from "three/webgpu";
 
 import type { ForestPhysics } from "./forest-physics.ts";
 import { vehicleRecovery } from "./recovery.ts";
+import { eyeLean } from "./rider-weight.ts";
 import { readScene } from "./scenes.ts";
 import type { Lens, Settings } from "./settings.ts";
 import type { Terrain } from "./terrain.ts";
@@ -238,6 +239,8 @@ export function createDriving(physics: ForestPhysics, terrain: Terrain, trunks: 
         const blend = physics.blend();
         for (const axis of ["x", "y", "z"] as const) {state[axis] = previous[axis] + (state[axis] - previous[axis]) * blend;}
         for (const angle of ["pitch", "yaw", "roll"] as const) {state[angle] = previous[angle] + wrapAngle(state[angle] - previous[angle]) * blend;}
+        const [from, to] = [previous.lean, state.lean];
+        if (from && to) {state.lean = { side: from.side + (to.side - from.side) * blend, fore: from.fore + (to.fore - from.fore) * blend };}
         state.wheels.forEach((wheel, index) =>
         {
             const from = previous.wheels[index];
@@ -324,12 +327,12 @@ function steady(angle: number, reference: number)
 /** Keep the eye fixed in the cabin and the chase horizon level over bumps. */
 export function driverCamera(terrain: Terrain, state: DrivingFrame, stabilize = true)
 {
-    const { x, y, z, pitch, yaw, roll, kind } = state;
+    const { x, y, z, pitch, yaw, roll, kind, lean = { side: 0, fore: 0 } } = state;
     const chase = state.camera === "chase";
     const [behind, above] = kind === "quad" ? vehicles.quad.chase : [vehicles[kind].length / 2 + 4, 2.45] as const;
     const seat = roams(kind) ? vehicles[kind].eye : [0, 0.74, 0.15] as const;
     const position = chase ? new Vector3(Math.sin(yaw) * behind, above, Math.cos(yaw) * behind)
-        : new Vector3(...seat).applyEuler(new Euler(pitch, yaw, roll, "YXZ"));
+        : new Vector3(...seat).add(new Vector3(lean.side * eyeLean.side, 0, -lean.fore * eyeLean.fore)).applyEuler(new Euler(pitch, yaw, roll, "YXZ"));
     position.add(new Vector3(x, y, z));
     position.y = Math.max(position.y, terrain.height(position.x, position.z) + 0.35);
     const eye: [number, number, number] = [position.x, position.y, position.z];
