@@ -1,7 +1,8 @@
-import { float, mix, mx_noise_float, normalLocal, normalWorld, output, positionLocal, select, smoothstep, vec2, vec3, vec4 } from "three/tsl";
-import type { Node, NodeMaterial } from "three/webgpu";
+import { float, mix, normalLocal, normalWorld, output, positionLocal, select, smoothstep, vec2, vec3, vec4 } from "three/tsl";
+import type { DataTexture, Node, NodeMaterial } from "three/webgpu";
 
 import { wagon } from "./car.ts";
+import { drawnNoise } from "./noise-map.ts";
 import type { ReflectedLight } from "./reflected-light.ts";
 import { doorSpans } from "./wagon-shape.ts";
 
@@ -69,10 +70,10 @@ export function closeness(): Node<"float">
 }
 
 /** Paint bleached in broad patches, whatever its colour. */
-export function fadedPaint(paint: Node<"vec3">, grain: Node<"float">): Node<"vec3">
+export function fadedPaint(paint: Node<"vec3">, map: DataTexture, grain: Node<"float">): Node<"vec3">
 {
     const p = positionLocal;
-    const patches = mx_noise_float(p.mul(vec3(1.1, 2.6, 1.1)).add(grain)).add(mx_noise_float(p.mul(5.5)).mul(0.5)).toVar();
+    const patches = drawnNoise(map, p.mul(vec3(1.1, 2.6, 1.1)).add(grain)).add(drawnNoise(map, p.mul(5.5)).mul(0.5)).toVar();
     const chalk = vec3(0.94, 0.97, 0.6).mul(paint.dot(vec3(0.3, 0.59, 0.11)));
     // Deeper than it looks, as the sky it mirrors comes on top, and warmer, as that sky is blue.
     return mix(paint.mul(vec3(0.66, 0.74, 0.5)), chalk, smoothstep(-0.7, 0.7, patches).mul(0.42)).mul(patches.mul(0.18).add(1));
