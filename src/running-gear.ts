@@ -72,8 +72,8 @@ export function roadWheel(radius: number, width: number, marked: boolean, materi
     return mesh(material);
 }
 
-/** Darken the ground around the belly and contact patches in the moving body frame: the sky's light widely, the sun's only close to each tyre. */
-export function contactShade(material: MeshStandardNodeMaterial, radius: number, width: number, length: number)
+/** Darken the ground around the belly and contact patches in the moving body frame: the sky's light widely, the sun's only close to each tyre. `size` is how large the tyres are beside the 4×4's. */
+export function contactShade(material: MeshStandardNodeMaterial, radius: number, width: number, length: number, size = 1)
 {
     const inverse = uniform(new Matrix4());
     const local = inverse.mul(vec4(positionWorld, 1)).xyz;
@@ -83,7 +83,7 @@ export function contactShade(material: MeshStandardNodeMaterial, radius: number,
     const hubs = Array.from({ length: 4 }, () => uniform(new Vector3()));
     for (const hub of hubs)
     {
-        const gap = local.sub(hub).div(vec3(0.33, 0.28, 0.41));
+        const gap = local.sub(hub).div(vec3(0.33 * size, 0.28 * size, 0.41 * size));
         light = light.mul(smoothstep(0.27, 1, gap.length()).mul(0.84).add(0.16));
     }
     // The shadow map is too coarse for the crease under a tyre. Without it, a tyre in full sun seems to hover.
@@ -91,7 +91,7 @@ export function contactShade(material: MeshStandardNodeMaterial, radius: number,
     const open = hubs.map(hub =>
     {
         const from = local.sub(hub);
-        const beside = from.xz.abs().sub(vec2(0.16, 0.24)).max(0).length().add(from.y.abs().sub(0.14).max(0)).add(ragged);
+        const beside = from.xz.abs().sub(vec2(0.16 * size, 0.24 * size)).max(0).length().add(from.y.abs().sub(0.14 * size).max(0)).add(ragged);
         return smoothstep(0, 0.32, beside).sqrt();
     }).reduce<Node<"float">>((least, each) => least.min(each), float(1)).mul(0.95).add(0.05);
     material.aoNode = light.mul(open);

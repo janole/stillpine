@@ -64,7 +64,7 @@ export const quad = {
     dry: 0.9, dampLoss: 0.06, wet: 0.62, moss: 0.54, mud: 0.38,
     sideways: 0.66,
     // The rider's eye, a little behind the middle.
-    eye: [0, 1.06, 0.22] as const,
+    eye: [0, 0.98, 0.3] as const,
     // Closer than behind a car, in metres behind the middle and above it.
     chase: [3.9, 1.95] as const,
 };

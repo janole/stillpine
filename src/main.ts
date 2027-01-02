@@ -410,9 +410,10 @@ const joltLoading = loadJolt();
 const chosen = chooseVehicle(asked(), settings);
 const kind = chosen?.kind;
 const wantsMap = (roams(kind) || racing) && !settings.off.includes("map");
-// Fetch the 4×4 alongside Jolt, so the scene never waits for one after the other. The uses below
+// Fetch the model alongside Jolt, so the scene never waits for one after the other. The uses below
 // handle a failure.
 if (kind === "offroad" && !settings.off.includes("model")) {import("./wagon.ts").catch(() => undefined);}
+if (kind === "quad" && !settings.off.includes("model")) {import("./quad.ts").catch(() => undefined);}
 if (chosen) {import("./spray.ts").catch(() => undefined);}
 if (wantsMap) {import("./world-map.ts").catch(() => undefined);}
 const choice = readFx(techniques, asked());

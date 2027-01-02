@@ -336,6 +336,6 @@ export function driverCamera(terrain: Terrain, state: DrivingFrame, stabilize = 
     const reference = stabilize && !chase ? state.reference : undefined;
     const elevation = reference ? steady(pitch, reference.pitch) : pitch;
     const bank = reference ? steady(roll, reference.roll) : roll;
-    const look = { pitch: chase ? -0.24 : elevation - 0.06, yaw };
+    const look = { pitch: chase ? -0.24 : elevation - (kind === "quad" ? 0.2 : 0.06), yaw };
     return { pose: { x, z, ...look }, eye, roll: chase ? 0 : bank, look };
 }

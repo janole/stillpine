@@ -22,7 +22,8 @@ export interface Swatch
     roughness: number;
 }
 
-const swatch = (kind: SurfaceKind, tint: number, roughness = 0.76): Swatch => ({ kind, tint: new Color(tint), roughness });
+/** A surface that looks the same on every vehicle. */
+export const swatch = (kind: SurfaceKind, tint: number, roughness = 0.76): Swatch => ({ kind, tint: new Color(tint), roughness });
 /** Paint that looks like `tint` on a spruce car and keeps that relation on any other. */
 const shade = (tint: number): Swatch =>
 {
